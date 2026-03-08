@@ -1,0 +1,64 @@
+package com.phasma.launcher.launcher
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
+import com.phasma.launcher.core.theme.PhasmaTheme
+import dagger.hilt.android.AndroidEntryPoint
+
+/**
+ * Main HOME activity — declared with HOME intent-filter in the manifest.
+ * Hosts the Compose UI for the home screen, manages screen event receivers,
+ * and coordinates with LockScreenManager.
+ */
+@AndroidEntryPoint
+class LauncherActivity : ComponentActivity() {
+
+    private var screenEventReceiver: BroadcastReceiver? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+
+        registerScreenEventReceiver()
+
+        setContent {
+            PhasmaTheme {
+                HomeScreen(modifier = Modifier.fillMaxSize())
+            }
+        }
+    }
+
+    /**
+     * Register SCREEN_ON/OFF receivers dynamically (required since Android 8.0+).
+     */
+    private fun registerScreenEventReceiver() {
+        screenEventReceiver = ScreenEventReceiver()
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_ON)
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_USER_PRESENT)
+        }
+        registerReceiver(screenEventReceiver, filter)
+    }
+
+    override fun onDestroy() {
+        super.onDestroy()
+        screenEventReceiver?.let { unregisterReceiver(it) }
+    }
+
+    /**
+     * Prevent back press from closing the launcher (standard launcher behavior).
+     */
+    @Deprecated("Deprecated in Java")
+    override fun onBackPressed() {
+        // No-op: launcher should not close on back press
+    }
+}

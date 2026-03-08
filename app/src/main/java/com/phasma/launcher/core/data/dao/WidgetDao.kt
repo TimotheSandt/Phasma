@@ -1,0 +1,32 @@
+package com.phasma.launcher.core.data.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.phasma.launcher.core.data.entity.WidgetEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface WidgetDao {
+
+    @Query("SELECT * FROM widgets WHERE pageId = :pageId ORDER BY depthLayerIndex ASC")
+    fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>>
+
+    @Query("SELECT * FROM widgets WHERE widgetId = :id")
+    suspend fun getById(id: String): WidgetEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(widget: WidgetEntity)
+
+    @Update
+    suspend fun update(widget: WidgetEntity)
+
+    @Delete
+    suspend fun delete(widget: WidgetEntity)
+
+    @Query("DELETE FROM widgets WHERE pageId = :pageId")
+    suspend fun deleteAllForPage(pageId: String)
+}

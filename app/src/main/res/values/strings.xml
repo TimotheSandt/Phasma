@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">PHASMA</string>
+    <string name="lock_screen_notification_title">PHASMA Lock Screen</string>
+    <string name="lock_screen_notification_text">Lock screen actif</string>
+    <string name="device_admin_description">Permet a PHASMA de remplacer completement l\'ecran de verrouillage systeme.</string>
+    <string name="dream_service_label">PHASMA AOD</string>
+    <string name="swipe_to_unlock">Glissez vers le haut pour deverrouiller</string>
+    <string name="settings_title">Parametres</string>
+    <string name="search_apps">Rechercher une application...</string>
+</resources>

@@ -1,0 +1,41 @@
+package com.phasma.launcher.core.data.dao
+
+import androidx.room.Dao
+import androidx.room.Delete
+import androidx.room.Insert
+import androidx.room.OnConflictStrategy
+import androidx.room.Query
+import androidx.room.Update
+import com.phasma.launcher.core.data.entity.DefaultStateEntity
+import kotlinx.coroutines.flow.Flow
+
+@Dao
+interface DefaultStateDao {
+
+    @Query("SELECT * FROM default_states ORDER BY orderIndex ASC")
+    fun getAll(): Flow<List<DefaultStateEntity>>
+
+    @Query("SELECT * FROM default_states WHERE isActive = 1 LIMIT 1")
+    fun getActive(): Flow<DefaultStateEntity?>
+
+    @Query("SELECT * FROM default_states WHERE id = :id")
+    suspend fun getById(id: String): DefaultStateEntity?
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun insert(state: DefaultStateEntity)
+
+    @Update
+    suspend fun update(state: DefaultStateEntity)
+
+    @Delete
+    suspend fun delete(state: DefaultStateEntity)
+
+    @Query("UPDATE default_states SET isActive = 0")
+    suspend fun deactivateAll()
+
+    @Query("UPDATE default_states SET isActive = 1 WHERE id = :id")
+    suspend fun activate(id: String)
+
+    @Query("SELECT COUNT(*) FROM default_states")
+    suspend fun count(): Int
+}

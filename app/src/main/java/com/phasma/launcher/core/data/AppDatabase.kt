@@ -1,0 +1,31 @@
+package com.phasma.launcher.core.data
+
+import androidx.room.Database
+import androidx.room.RoomDatabase
+import com.phasma.launcher.core.data.dao.DefaultStateDao
+import com.phasma.launcher.core.data.dao.ScreenStateDao
+import com.phasma.launcher.core.data.dao.WallpaperDao
+import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.entity.DefaultStateEntity
+import com.phasma.launcher.core.data.entity.ScreenStateEntity
+import com.phasma.launcher.core.data.entity.SuspendedStateEntity
+import com.phasma.launcher.core.data.entity.WallpaperEntity
+import com.phasma.launcher.core.data.entity.WidgetEntity
+
+@Database(
+    entities = [
+        DefaultStateEntity::class,
+        ScreenStateEntity::class,
+        SuspendedStateEntity::class,
+        WallpaperEntity::class,
+        WidgetEntity::class,
+    ],
+    version = 1,
+    exportSchema = true
+)
+abstract class AppDatabase : RoomDatabase() {
+    abstract fun defaultStateDao(): DefaultStateDao
+    abstract fun screenStateDao(): ScreenStateDao
+    abstract fun wallpaperDao(): WallpaperDao
+    abstract fun widgetDao(): WidgetDao
+}
