@@ -4,13 +4,18 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.util.Log
+import androidx.core.content.ContextCompat
+import com.phasma.launcher.lockscreen.LockScreenOverlayService
 
 /**
  * Dynamically registered receiver for SCREEN_ON, SCREEN_OFF, USER_PRESENT.
- * Coordinates with LockScreenManager to show/hide the lock screen overlay.
+ * Registered/unregistered by LauncherActivity.
  *
- * Note: Since Android 8.0 (API 26), these receivers cannot be declared
- * statically in the manifest — they must be registered via registerReceiver().
+ * Routes events to LockScreenOverlayService via intent actions.
+ * The service itself checks isLockScreenEnabled before showing the overlay.
+ *
+ * Note: Since Android 8.0 (API 26), these broadcasts cannot be received
+ * by statically declared receivers — dynamic registration is required.
  */
 class ScreenEventReceiver : BroadcastReceiver() {
 
@@ -20,18 +25,30 @@ class ScreenEventReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            Intent.ACTION_SCREEN_OFF -> {
-                Log.d(TAG, "Screen OFF — preparing lock screen")
-                // TODO: Suspend SensorManager (parallax)
-                // TODO: Trigger lock screen display via LockScreenManager
-            }
             Intent.ACTION_SCREEN_ON -> {
-                Log.d(TAG, "Screen ON — showing lock screen")
-                // TODO: Show lock screen overlay or start LockScreenActivity
+                Log.d(TAG, "Screen ON — requesting overlay show")
+                ContextCompat.startForegroundService(
+                    context,
+                    Intent(context, LockScreenOverlayService::class.java)
+                        .setAction(LockScreenOverlayService.ACTION_SHOW_OVERLAY)
+                )
             }
+
+            Intent.ACTION_SCREEN_OFF -> {
+                Log.d(TAG, "Screen OFF — hiding overlay")
+                // Suspend SensorManager (parallax) — v0.3
+                context.startService(
+                    Intent(context, LockScreenOverlayService::class.java)
+                        .setAction(LockScreenOverlayService.ACTION_HIDE_OVERLAY)
+                )
+            }
+
             Intent.ACTION_USER_PRESENT -> {
-                Log.d(TAG, "User present — removing lock screen")
-                // TODO: Remove overlay / finish LockScreenActivity
+                Log.d(TAG, "User present — removing lock screen overlay")
+                context.startService(
+                    Intent(context, LockScreenOverlayService::class.java)
+                        .setAction(LockScreenOverlayService.ACTION_HIDE_OVERLAY)
+                )
             }
         }
     }

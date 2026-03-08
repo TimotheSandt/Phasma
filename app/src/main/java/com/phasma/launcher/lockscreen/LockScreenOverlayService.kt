@@ -6,31 +6,53 @@ import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
-import android.os.Build
 import android.os.IBinder
 import android.view.WindowManager
 import androidx.compose.ui.platform.ComposeView
-import androidx.lifecycle.setViewTreeLifecycleOwner
 import com.phasma.launcher.R
+import com.phasma.launcher.core.ComposeViewLifecycleOwner
+import com.phasma.launcher.core.theme.PhasmaTheme
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import javax.inject.Inject
 
 /**
- * Foreground service that displays the lock screen as a TYPE_APPLICATION_OVERLAY.
+ * Foreground service that displays the custom lock screen as a
+ * TYPE_APPLICATION_OVERLAY window (requires SYSTEM_ALERT_WINDOW permission).
  *
- * Flags used:
- *  - FLAG_SHOW_WHEN_LOCKED: display over keyguard
- *  - FLAG_DISMISS_KEYGUARD: bypass system swipe
- *  - FLAG_KEEP_SCREEN_ON: keep screen on while overlay visible
- *  - FLAG_LAYOUT_IN_SCREEN: extend into status/nav bar areas
- *  - FLAG_LAYOUT_NO_LIMITS: ignore insets for full-screen coverage
+ * Overlay mode limitations on Android 12+:
+ *  - FLAG_DISMISS_KEYGUARD is deprecated; the system keyguard remains behind.
+ *  - Full replacement requires Device Admin mode (LockScreenActivity + v0.7).
+ *
+ * Lifecycle:
+ *  - Service starts when lock screen is enabled (LockScreenManager.enable).
+ *  - Overlay is added/removed on SCREEN_ON / USER_PRESENT via ScreenEventReceiver.
+ *  - Service is START_STICKY; it restarts automatically if killed.
  */
+@AndroidEntryPoint
 class LockScreenOverlayService : Service() {
 
     companion object {
+        const val ACTION_SHOW_OVERLAY = "com.phasma.launcher.SHOW_OVERLAY"
+        const val ACTION_HIDE_OVERLAY = "com.phasma.launcher.HIDE_OVERLAY"
+
         private const val CHANNEL_ID = "phasma_lock_screen"
         private const val NOTIFICATION_ID = 1001
     }
 
+    @Inject
+    lateinit var lockScreenManager: LockScreenManager
+
     private var overlayView: ComposeView? = null
+    private var overlayLifecycleOwner: ComposeViewLifecycleOwner? = null
+
+    private val windowManager by lazy { getSystemService(WINDOW_SERVICE) as WindowManager }
+    private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -41,55 +63,78 @@ class LockScreenOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        // TODO: Show overlay with LockScreenUI composable
+        when (intent?.action) {
+            ACTION_SHOW_OVERLAY -> serviceScope.launch {
+                val enabled = lockScreenManager.isLockScreenEnabled.first()
+                if (enabled) showOverlay()
+            }
+            ACTION_HIDE_OVERLAY -> removeOverlay()
+        }
         return START_STICKY
     }
 
     override fun onDestroy() {
         super.onDestroy()
         removeOverlay()
+        serviceScope.cancel()
     }
 
+    // -------------------------------------------------------------------------
+
     private fun showOverlay() {
-        val wm = getSystemService(WINDOW_SERVICE) as WindowManager
+        if (overlayView != null) return // Already showing
+
+        val owner = ComposeViewLifecycleOwner()
+        overlayLifecycleOwner = owner
+
+        val view = ComposeView(this).apply {
+            owner.attachToView(this)
+            owner.start()
+            setContent {
+                PhasmaTheme {
+                    LockScreenUI(onUnlock = ::removeOverlay)
+                }
+            }
+        }
+        overlayView = view
+
+        @Suppress("DEPRECATION")
+        val overlayFlags =
+            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
+                    WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                    WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS
+
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
-                WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            overlayFlags,
             PixelFormat.TRANSLUCENT
         )
 
-        overlayView = ComposeView(this).apply {
-            // TODO: Set content to LockScreenUI composable
-            // setViewTreeLifecycleOwner(...)
-        }
-
-        wm.addView(overlayView, params)
+        windowManager.addView(view, params)
     }
 
     private fun removeOverlay() {
         overlayView?.let { view ->
-            val wm = getSystemService(WINDOW_SERVICE) as WindowManager
-            wm.removeView(view)
+            runCatching { windowManager.removeView(view) }
         }
         overlayView = null
+        overlayLifecycleOwner?.stop()
+        overlayLifecycleOwner = null
     }
+
+    // -------------------------------------------------------------------------
 
     private fun createNotificationChannel() {
         val channel = NotificationChannel(
             CHANNEL_ID,
             "Lock Screen",
             NotificationManager.IMPORTANCE_LOW
-        ).apply {
-            description = "PHASMA lock screen service"
-        }
-        val nm = getSystemService(NotificationManager::class.java)
-        nm.createNotificationChannel(channel)
+        ).apply { description = "PHASMA lock screen service" }
+        getSystemService(NotificationManager::class.java).createNotificationChannel(channel)
     }
 
     private fun createNotification(): Notification {

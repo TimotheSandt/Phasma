@@ -1,6 +1,8 @@
 package com.phasma.launcher.lockscreen
 
 import android.content.Context
+import android.content.Intent
+import androidx.core.content.ContextCompat
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -12,13 +14,14 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Singleton managing the lock screen state.
- * Supports two modes:
- *  - Overlay (TYPE_APPLICATION_OVERLAY): compatible with all devices, no special permissions
- *  - Device Admin (DevicePolicyManager): full replacement, single swipe/code
+ * Singleton managing the lock screen lifecycle and mode.
  *
- * Observes ScreenStateManager's activeState to dynamically apply
- * the current Screen State's visuals to the lock screen.
+ * Two modes (persisted in DataStore):
+ *  - Overlay (TYPE_APPLICATION_OVERLAY): LockScreenOverlayService + WindowManager.
+ *  - Device Admin (DevicePolicyManager): LockScreenActivity + lockNow() — v0.7.
+ *
+ * Observes ScreenStateManager.activeState to push Screen State visuals
+ * to the lock screen (wired in v0.5 via StateTransitionEngine).
  */
 @Singleton
 class LockScreenManager @Inject constructor(
@@ -39,39 +42,40 @@ class LockScreenManager @Inject constructor(
         prefs[KEY_DEVICE_ADMIN] ?: false
     }
 
+    /** Enable the lock screen and start the appropriate service. */
     suspend fun enable(useDeviceAdmin: Boolean = false) {
         dataStore.edit { prefs ->
             prefs[KEY_ENABLED] = true
             prefs[KEY_DEVICE_ADMIN] = useDeviceAdmin
         }
-        if (useDeviceAdmin) {
-            // TODO: Verify Device Admin is activated
-        } else {
-            // TODO: Start LockScreenOverlayService
+        if (!useDeviceAdmin) {
+            val intent = Intent(context, LockScreenOverlayService::class.java)
+            ContextCompat.startForegroundService(context, intent)
         }
+        // Device Admin mode: service start deferred until Device Admin is activated (v0.7)
     }
 
+    /** Disable the lock screen and stop the overlay service. */
     suspend fun disable() {
         dataStore.edit { prefs ->
             prefs[KEY_ENABLED] = false
         }
-        // TODO: Stop LockScreenOverlayService
+        context.stopService(Intent(context, LockScreenOverlayService::class.java))
     }
 
     /**
      * Apply a Screen State's visuals to the lock screen.
-     * Pass null to revert to the current Default State visuals.
+     * Called by StateTransitionEngine (v0.5).
+     * Pass null to revert to the active Default State visuals.
      */
     fun applyScreenState(stateId: String?) {
-        // TODO: Update lock screen wallpaper and widgets
-        //  - If stateId != null: load Screen State's wallpaper & widgets
-        //  - If stateId == null: load active Default State's wallpaper & widgets
+        // TODO (v0.5): Update lock screen wallpaper and widgets via overlay service
     }
 
     /**
-     * Lock the device immediately (Device Admin mode only).
+     * Lock the device immediately. Device Admin mode only.
      */
     fun lockNow() {
-        // TODO: Use DevicePolicyManager.lockNow()
+        // TODO (v0.7): DevicePolicyManager.lockNow()
     }
 }
