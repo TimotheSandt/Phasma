@@ -37,6 +37,6 @@ class LayerSplitter @Inject constructor() {
         //  3. Apply inpainting to fill gaps (via InpaintingEngine)
 
         // Placeholder: return N copies of the original
-        List(layerCount) { original.copy(original.config, true) }
+        List(layerCount) { original.copy(original.config ?: Bitmap.Config.ARGB_8888, true) }
     }
 }
