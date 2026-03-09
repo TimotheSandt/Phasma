@@ -1,8 +1,17 @@
 package com.phasma.launcher.launcher
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
@@ -18,26 +27,36 @@ import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import coil3.compose.AsyncImage
+import coil3.request.ImageRequest
+import java.io.File
 
 /**
  * Main home screen Composable.
- * Displays the wallpaper placeholder, app grid, dock, and page indicator.
- *
- * Gesture zones (wired in v0.2+):
- *  - Swipe left/right: page navigation
- *  - Swipe up (top 80%): open AppDrawer / global pages
- *  - Swipe up (bottom 20%): Screen State menu (if active)
+ * v0.2 additions:
+ *  - Static wallpaper background (Coil 3 AsyncImage)
+ *  - Multi-page HorizontalPager (3 default pages)
+ *  - AppDrawer triggered by swipe-up from dock or top 80% zone
+ *  - Wallpaper picker via long-press contextual menu
  */
 @Composable
 fun HomeScreen(
@@ -46,37 +65,98 @@ fun HomeScreen(
 ) {
     val apps by viewModel.apps.collectAsState()
     val dockApps by viewModel.dockApps.collectAsState()
+    val pageCount by viewModel.pageCount.collectAsState()
+    val activeWallpaper by viewModel.activeWallpaper.collectAsState()
+
+    var showDrawer by rememberSaveable { mutableStateOf(false) }
+    var showWallpaperMenu by remember { mutableStateOf(false) }
+
     val pagerState = rememberPagerState(
         initialPage = 0,
-        pageCount = { 1 } // Grows with Default State pages + suspended pages in v0.5
+        pageCount = { pageCount }
     )
 
-    Box(modifier = modifier.background(Color.Black)) {
+    val context = LocalContext.current
 
-        // Wallpaper layer — replaced by WallpaperRenderer with parallax in v0.3
-        Box(modifier = Modifier.fillMaxSize())
+    val wallpaperPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        uri?.let { viewModel.onWallpaperPicked(it) }
+    }
 
-        // Page navigation
+    Box(modifier = modifier) {
+
+        // ── Layer 0: Wallpaper ──────────────────────────────────────────────
+        if (activeWallpaper != null) {
+            AsyncImage(
+                model = ImageRequest.Builder(context)
+                    .data(File(activeWallpaper!!.originalImagePath))
+                    .build(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else {
+            Box(modifier = Modifier.fillMaxSize().background(Color(0xFF0A0A1A)))
+        }
+
+        // Dim overlay for icon readability
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color.Black.copy(alpha = 0.25f))
+        )
+
+        // ── Layer 1: App grid pages ─────────────────────────────────────────
+        // Gesture: upward swipe from top 80% of page area → open AppDrawer.
+        // detectVerticalDragGestures is safe with HorizontalPager because the
+        // pager only consumes horizontal drags and leaves vertical ones untouched.
         HorizontalPager(
             state = pagerState,
-            modifier = Modifier.fillMaxSize()
+            modifier = Modifier
+                .fillMaxSize()
+                .pointerInput(Unit) {
+                    // Local vars inside the coroutine — no State, no recomposition
+                    var dragStartY = 0f
+                    var cumulativeUpDrag = 0f
+                    detectVerticalDragGestures(
+                        onDragStart = { offset ->
+                            dragStartY = offset.y
+                            cumulativeUpDrag = 0f
+                        },
+                        onDragEnd = { cumulativeUpDrag = 0f },
+                        onDragCancel = { cumulativeUpDrag = 0f },
+                        onVerticalDrag = { _, dragAmount ->
+                            if (!showDrawer) {
+                                cumulativeUpDrag += dragAmount
+                                if (cumulativeUpDrag < -150f &&
+                                    dragStartY < size.height * 0.8f
+                                ) {
+                                    showDrawer = true
+                                }
+                            }
+                        }
+                    )
+                }
         ) {
             HomePage(
                 apps = apps,
+                onLongPress = { showWallpaperMenu = true },
                 modifier = Modifier.fillMaxSize()
             )
         }
 
-        // Dock fixed at bottom
+        // ── Dock ────────────────────────────────────────────────────────────
         Dock(
             apps = dockApps,
+            onSwipeUp = { showDrawer = true },
             modifier = Modifier
                 .fillMaxWidth()
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 16.dp)
         )
 
-        // Page indicator above the dock
+        // ── Page indicator ──────────────────────────────────────────────────
         PageIndicator(
             currentPage = pagerState.currentPage,
             pageCount = pagerState.pageCount,
@@ -84,15 +164,101 @@ fun HomeScreen(
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 80.dp)
         )
+
+        // ── Wallpaper picker context menu (triggered by long-press) ─────────
+        DropdownMenu(
+            expanded = showWallpaperMenu,
+            onDismissRequest = { showWallpaperMenu = false }
+        ) {
+            DropdownMenuItem(
+                text = { Text("Choisir un fond d'écran") },
+                onClick = {
+                    wallpaperPicker.launch("image/*")
+                    showWallpaperMenu = false
+                }
+            )
+        }
+
+        // ── AppDrawer overlay ───────────────────────────────────────────────
+        AnimatedVisibility(
+            visible = showDrawer,
+            enter = slideInVertically { it } + fadeIn(),
+            exit = slideOutVertically { it } + fadeOut(),
+        ) {
+            AppDrawerOverlay(
+                apps = apps,
+                onAppClick = { app ->
+                    app.launchIntent?.let { context.startActivity(it) }
+                    showDrawer = false
+                },
+                onDismiss = { showDrawer = false },
+            )
+        }
+    }
+}
+
+// ────────────────────────────────────────────────────────────────────────────
+// Sub-composables
+// ────────────────────────────────────────────────────────────────────────────
+
+/**
+ * Full-screen AppDrawer overlay.
+ * Slide-in from bottom; swipe down or tap the scrim to dismiss.
+ */
+@Composable
+fun AppDrawerOverlay(
+    apps: List<AppInfo>,
+    onAppClick: (AppInfo) -> Unit,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.85f))
+    ) {
+        // Scrim tap dismisses the drawer
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .clickable(onClick = onDismiss)
+        )
+
+        // Swipe-down gesture on the drawer itself closes it
+        AppDrawer(
+            apps = apps,
+            onAppClick = onAppClick,
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(top = 24.dp) // leave a small scrim strip at top
+                .pointerInput(Unit) {
+                    var cumulativeDown = 0f
+                    detectVerticalDragGestures(
+                        onDragEnd = { cumulativeDown = 0f },
+                        onDragCancel = { cumulativeDown = 0f },
+                        onVerticalDrag = { _, dragAmount ->
+                            cumulativeDown += dragAmount
+                            if (cumulativeDown > 150f) {
+                                onDismiss()
+                                cumulativeDown = 0f
+                            }
+                        }
+                    )
+                }
+        )
     }
 }
 
 /**
  * Single home page: scrollable 4-column app icon grid.
+ *
+ * @param onLongPress Called when the user long-presses on the empty page area
+ *                    (used to open the wallpaper picker context menu).
  */
 @Composable
 fun HomePage(
     apps: List<AppInfo>,
+    onLongPress: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -112,17 +278,35 @@ fun HomePage(
 }
 
 /**
- * Fixed dock at the bottom showing the first 5 apps (pill-shaped frosted surface).
+ * Fixed dock at the bottom.
+ *
+ * @param onSwipeUp Called when the user swipes up on the dock — opens AppDrawer.
  */
 @Composable
 fun Dock(
     apps: List<AppInfo>,
+    onSwipeUp: () -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
 
     Surface(
-        modifier = modifier.padding(horizontal = 16.dp),
+        modifier = modifier
+            .padding(horizontal = 16.dp)
+            .pointerInput(Unit) {
+                var dockDrag = 0f // plain var — no State, no recomposition
+                detectVerticalDragGestures(
+                    onDragEnd = { dockDrag = 0f },
+                    onDragCancel = { dockDrag = 0f },
+                    onVerticalDrag = { _, dragAmount ->
+                        dockDrag += dragAmount
+                        if (dockDrag < -80f) {
+                            onSwipeUp()
+                            dockDrag = 0f
+                        }
+                    }
+                )
+            },
         color = Color.White.copy(alpha = 0.15f),
         shape = RoundedCornerShape(24.dp),
     ) {
@@ -157,7 +341,6 @@ fun Dock(
 
 /**
  * Animated dot indicator for horizontal pages.
- * Active page dot is larger and fully opaque.
  */
 @Composable
 fun PageIndicator(

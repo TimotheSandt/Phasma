@@ -4,29 +4,38 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.core.theme.PhasmaTheme
+import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * Lock screen Activity for Device Admin mode.
- * Uses FLAG_SHOW_WHEN_LOCKED (declared in manifest via showWhenLocked="true")
- * to display over the system lock screen.
+ * Uses showWhenLocked="true" (declared in manifest) to display
+ * over the system lock screen.
  *
- * Fallback: On Android 14+ where FLAG_DISMISS_KEYGUARD may be blocked by OEMs,
- * this falls back to overlay mode automatically.
+ * In Device Admin mode, LockScreenActivity is the single entry point;
+ * LockScreenOverlayService is NOT running at the same time.
  */
 @AndroidEntryPoint
 class LockScreenActivity : ComponentActivity() {
+
+    @Inject
+    lateinit var wallpaperRepository: WallpaperRepository
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
+            val activeWallpaper by wallpaperRepository.activeWallpaper.collectAsState(initial = null)
             PhasmaTheme {
                 LockScreenUI(
                     onUnlock = { finish() },
-                    modifier = Modifier.fillMaxSize()
+                    wallpaperPath = activeWallpaper?.originalImagePath,
+                    modifier = Modifier.fillMaxSize(),
                 )
             }
         }

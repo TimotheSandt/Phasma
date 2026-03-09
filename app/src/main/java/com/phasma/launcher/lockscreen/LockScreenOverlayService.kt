@@ -8,10 +8,13 @@ import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.IBinder
 import android.view.WindowManager
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import com.phasma.launcher.R
 import com.phasma.launcher.core.ComposeViewLifecycleOwner
 import com.phasma.launcher.core.theme.PhasmaTheme
+import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -47,6 +50,9 @@ class LockScreenOverlayService : Service() {
 
     @Inject
     lateinit var lockScreenManager: LockScreenManager
+
+    @Inject
+    lateinit var wallpaperRepository: WallpaperRepository
 
     private var overlayView: ComposeView? = null
     private var overlayLifecycleOwner: ComposeViewLifecycleOwner? = null
@@ -91,8 +97,14 @@ class LockScreenOverlayService : Service() {
             owner.attachToView(this)
             owner.start()
             setContent {
+                // Observe wallpaper inside the Compose tree so it updates live
+                val activeWallpaper by wallpaperRepository.activeWallpaper
+                    .collectAsState(initial = null)
                 PhasmaTheme {
-                    LockScreenUI(onUnlock = ::removeOverlay)
+                    LockScreenUI(
+                        onUnlock = ::removeOverlay,
+                        wallpaperPath = activeWallpaper?.originalImagePath,
+                    )
                 }
             }
         }

@@ -1,8 +1,11 @@
 package com.phasma.launcher.launcher
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -17,21 +20,29 @@ import javax.inject.Inject
 /**
  * ViewModel for the home screen.
  * Coordinates with LockScreenManager (auto-enable on first launch),
- * NavigationEngine (v0.5+), and exposes app lists to the UI.
+ * WallpaperRepository (active wallpaper, picker), and NavigationEngine (v0.5+).
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
     private val appRepository: AppRepository,
     private val lockScreenManager: LockScreenManager,
+    private val wallpaperRepository: WallpaperRepository,
 ) : ViewModel() {
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
 
-    /** First 5 apps shown in the dock. Will be replaced by persisted dock config in v0.2. */
+    /** First 5 apps shown in the dock. Replaced by persisted dock config in v0.5. */
     val dockApps: StateFlow<List<AppInfo>> = _apps
         .map { it.take(5) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Number of home screen pages (Default State pages, positive indices). Default = 3. */
+    val pageCount: StateFlow<Int> = MutableStateFlow(3).asStateFlow()
+
+    /** Currently active wallpaper. Null = no wallpaper selected (solid background). */
+    val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     init {
         viewModelScope.launch {
@@ -46,6 +57,17 @@ class HomeViewModel @Inject constructor(
             if (!isEnabled) {
                 lockScreenManager.enable(useDeviceAdmin = false)
             }
+        }
+    }
+
+    /**
+     * Import a wallpaper from the gallery URI and set it as active.
+     * Called by the ActivityResultLauncher in HomeScreen.
+     */
+    fun onWallpaperPicked(uri: Uri) {
+        viewModelScope.launch {
+            val entity = wallpaperRepository.importFromUri(uri)
+            wallpaperRepository.setActive(entity.id)
         }
     }
 }
