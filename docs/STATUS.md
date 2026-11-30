@@ -19,3 +19,10 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 |---|---|---|
 | Sérialisation de la carte de profondeur | `./gradlew :app:testDebugUnitTest` | `DepthMapCodecTest` : 4 tests, 0 échec (4 octets par Float, little-endian, aller-retour sur 256×256). Avant correction : 3 tests sur 3 en échec. |
 | Build + lint de `feat/v0.3-profondeur` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL, plus d'avertissement « shadowed by a member » |
+
+## 2026-11-30 — parseur de widgets JSON (T-36)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Parseur schéma v1 | `./gradlew :app:testDebugUnitTest` | `JsonWidgetParserTest` : 6 tests, 0 échec (avant correction : 3 échecs — `method` nul au lieu de `"GET"`, NPE et JsonSyntaxException au lieu d'IllegalArgumentException) |
+| Build release minifié | `./gradlew :app:assembleRelease` | BUILD SUCCESSFUL ; `mapping.txt` confirme que les champs lus par Gson ne sont pas renommés. Le parsing en release n'est pas testé à l'exécution (appareil requis). |

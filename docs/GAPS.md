@@ -3,9 +3,9 @@
 Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque est comblé et prouvé (`STATUS.md`).
 
 ## Outillage et qualité
-- **Aucun test** JVM ni instrumenté (`app/src/test` et `app/src/androidTest` vides).
+- Peu de tests JVM (évaluateur de triggers, seuils GPU) et aucun test instrumenté.
 - **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré) ; `connectedAndroidTest` non vérifié.
-- `assembleRelease` (minification R8) non vérifié.
+- `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
 - 4 avertissements Kotlin de dépréciation : `MasterKeys` et `EncryptedSharedPreferences.create` dans `core/di/SecurityModule.kt` (`security-crypto` 1.1.0-alpha06, bibliothèque dépréciée par Google).
 - 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.
 - Pas de formateur ni d'analyse statique Kotlin (ktlint / detekt) configurés.
@@ -15,6 +15,9 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Pipeline de profondeur (v0.3, `feat/v0.3-profondeur`)
 - Tant que `DepthEstimator` est un stub (carte de profondeur à zéro), `ensureDepthLayers` peut enregistrer des couches calculées sur une profondeur vide ; elles seront considérées comme en cache (`layerCount > 1`) et ne seront pas recalculées une fois l'inférence réelle en place. Prévoir une invalidation (version du modèle dans l'entité ou purge).
 - Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
+
+## Comportements discutables figés par des tests
+- `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
 ## TODO présents dans le code (`main`, 2026-11-30)
 - `aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer
