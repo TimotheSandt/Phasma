@@ -26,6 +26,13 @@ class DepthMapCodecTest {
     }
 
     @Test
+    fun `bytes are little-endian`() {
+        val out = ByteArrayOutputStream()
+        DepthMapCodec.write(floatArrayOf(1f), out) // 1f = 0x3F800000
+        assertArrayEquals(byteArrayOf(0x00, 0x00, 0x80.toByte(), 0x3F), out.toByteArray())
+    }
+
+    @Test
     fun `full MiDaS map round-trips`() {
         val map = FloatArray(256 * 256) { it / 65535f }
         val out = ByteArrayOutputStream()

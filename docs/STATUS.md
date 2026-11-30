@@ -12,3 +12,10 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | Lint après `fix/lint-erreurs` | `./gradlew :app:assembleDebug :app:lintDebug :app:test` | BUILD SUCCESSFUL, 0 erreur lint |
 
 Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'était branché (`adb devices` vide). Le statut fonction par fonction viendra de l'audit (`FEATURES.md`).
+
+## 2026-11-30 — carte de profondeur (T-29)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Sérialisation de la carte de profondeur | `./gradlew :app:testDebugUnitTest` | `DepthMapCodecTest` : 4 tests, 0 échec (4 octets par Float, little-endian, aller-retour sur 256×256). Avant correction : 3 tests sur 3 en échec. |
+| Build + lint de `feat/v0.3-profondeur` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL, plus d'avertissement « shadowed by a member » |

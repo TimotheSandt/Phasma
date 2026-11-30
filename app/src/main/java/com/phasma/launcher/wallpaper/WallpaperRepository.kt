@@ -12,9 +12,11 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import com.phasma.launcher.core.data.dao.WallpaperDao
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import java.io.File
 import javax.inject.Inject
@@ -109,22 +111,16 @@ class WallpaperRepository @Inject constructor(
 
         depthEstimator.initialize()
 
-        val sourceBitmap = BitmapFactory.decodeFile(wallpaper.originalImagePath) ?: return wallpaper
+        // Decoding, splitting and file writes are heavy: keep them off the main thread.
+        val sourceBitmap = withContext(Dispatchers.IO) {
+            BitmapFactory.decodeFile(wallpaper.originalImagePath)
+        } ?: return wallpaper
         val depthMap = depthEstimator.estimateDepth(sourceBitmap)
-        val layerBitmaps = layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
-
-        val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
-        val depthMapFile = File(dir, "depth_${wallpaper.id}.bin")
-        depthMapFile.outputStream().buffered().use { output ->
-            DepthMapCodec.write(depthMap, output)
+        val layerBitmaps = withContext(Dispatchers.Default) {
+            layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
         }
-
-        val layerPaths = layerBitmaps.mapIndexed { index, bitmap ->
-            val file = File(dir, "wallpaper_${wallpaper.id}_layer_$index.png")
-            file.outputStream().use { output ->
-                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
-            }
-            file.absolutePath
+        val (depthMapFile, layerPaths) = withContext(Dispatchers.IO) {
+            writeDepthOutputs(wallpaper.id, depthMap, layerBitmaps)
         }
 
         val updated = wallpaper.copy(
@@ -136,10 +132,32 @@ class WallpaperRepository @Inject constructor(
         return updated
     }
 
-    fun loadLayerBitmaps(wallpaper: WallpaperEntity?): List<Bitmap> {
+    private fun writeDepthOutputs(
+        wallpaperId: Int,
+        depthMap: FloatArray,
+        layerBitmaps: List<Bitmap>,
+    ): Pair<File, List<String>> {
+        val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
+        val depthMapFile = File(dir, "depth_$wallpaperId.bin")
+        depthMapFile.outputStream().buffered().use { output ->
+            DepthMapCodec.write(depthMap, output)
+        }
+        val layerPaths = layerBitmaps.mapIndexed { index, bitmap ->
+            val file = File(dir, "wallpaper_${wallpaperId}_layer_$index.png")
+            file.outputStream().use { output ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+            file.absolutePath
+        }
+        return depthMapFile to layerPaths
+    }
+
+    suspend fun loadLayerBitmaps(wallpaper: WallpaperEntity?): List<Bitmap> {
         if (wallpaper == null) return emptyList()
-        return decodeLayerPaths(wallpaper.layerPathsJson)
-            .mapNotNull(BitmapFactory::decodeFile)
+        return withContext(Dispatchers.IO) {
+            decodeLayerPaths(wallpaper.layerPathsJson)
+                .mapNotNull(BitmapFactory::decodeFile)
+        }
     }
 
     /** Delete a wallpaper and all its associated local files. */
@@ -165,12 +183,5 @@ class WallpaperRepository @Inject constructor(
                 }
             }
         }.getOrDefault(emptyList())
-    }
-
-    private fun java.io.OutputStream.write(bits: Int) {
-        write(bits and 0xFF)
-        write(bits shr 8 and 0xFF)
-        write(bits shr 16 and 0xFF)
-        write(bits shr 24 and 0xFF)
     }
 }
