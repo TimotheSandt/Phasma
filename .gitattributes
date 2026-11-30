@@ -1,0 +1,8 @@
+# Fins de ligne : LF dans le dépôt et dans la copie de travail (évite le bruit CRLF venu de Windows).
+* text=auto eol=lf
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.jar binary
+*.png binary
+*.webp binary
+*.tflite binary

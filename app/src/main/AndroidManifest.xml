@@ -6,7 +6,10 @@
     <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
 
     <!-- Widget Hosting -->
-    <uses-permission android:name="android.permission.BIND_APPWIDGET" />
+    <!-- Réservée au système : un launcher la déclare puis demande l'accord via ACTION_APPWIDGET_BIND. -->
+    <uses-permission
+        android:name="android.permission.BIND_APPWIDGET"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- Network (API polling, model download) -->
     <uses-permission android:name="android.permission.INTERNET" />

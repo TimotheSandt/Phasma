@@ -1,13 +1,21 @@
 package com.phasma.launcher.launcher
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.wallpaper.DownloadState
+import com.phasma.launcher.wallpaper.ModelDownloadManager
+import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,7 +35,12 @@ class HomeViewModel @Inject constructor(
     private val appRepository: AppRepository,
     private val lockScreenManager: LockScreenManager,
     private val wallpaperRepository: WallpaperRepository,
+    private val modelDownloadManager: ModelDownloadManager,
+    val parallaxController: ParallaxController,
 ) : ViewModel() {
+
+    /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
+    val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -44,6 +57,9 @@ class HomeViewModel @Inject constructor(
     val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val _activeWallpaperLayers = MutableStateFlow<List<Bitmap>>(emptyList())
+    val activeWallpaperLayers: StateFlow<List<Bitmap>> = _activeWallpaperLayers.asStateFlow()
+
     init {
         viewModelScope.launch {
             appRepository.getInstalledApps().collect { appList ->
@@ -58,16 +74,48 @@ class HomeViewModel @Inject constructor(
                 lockScreenManager.enable(useDeviceAdmin = false)
             }
         }
+
+        // Single place where depth layers are generated and published. collectLatest cancels the
+        // processing of a wallpaper as soon as another one becomes active, so a stale result
+        // can never overwrite the current one.
+        viewModelScope.launch {
+            var shownId: Int? = null
+            // Re-run when the model becomes available, so the current wallpaper gets its layers.
+            val modelReady = modelDownloadManager.downloadState
+                .map { it is DownloadState.Completed }
+                .distinctUntilChanged()
+            combine(wallpaperRepository.activeWallpaper, modelReady) { wallpaper, _ -> wallpaper }
+                .collectLatest { wallpaper ->
+                    if (wallpaper?.id != shownId) {
+                        _activeWallpaperLayers.value = emptyList() // show the new static image meanwhile
+                        shownId = wallpaper?.id
+                    }
+                    val resolved = wallpaper?.let { wallpaperRepository.ensureDepthLayers(it.id) ?: it }
+                    _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolved)
+                }
+        }
     }
 
     /**
      * Import a wallpaper from the gallery URI and set it as active.
      * Called by the ActivityResultLauncher in HomeScreen.
      */
+    private var wallpaperImport: Job? = null
+
     fun onWallpaperPicked(uri: Uri) {
-        viewModelScope.launch {
-            val entity = wallpaperRepository.importFromUri(uri)
-            wallpaperRepository.setActive(entity.id)
+        // Latest choice wins: an older, slower import must not activate its image afterwards.
+        wallpaperImport?.cancel()
+        wallpaperImport = viewModelScope.launch {
+            val entity = wallpaperRepository.importFromUri(uri) ?: return@launch
+            wallpaperRepository.setActive(entity.id) // layers follow through activeWallpaper
         }
+    }
+
+    /**
+     * Download the MiDaS model (~66 MB) — only on an explicit user action, never automatically.
+     * Progress and errors are reported through [depthModelState]; calling it again retries.
+     */
+    fun onDownloadDepthModel() {
+        viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
     }
 }

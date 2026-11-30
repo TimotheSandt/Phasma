@@ -14,8 +14,8 @@ android {
         applicationId = "com.phasma.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 3
+        versionName = "0.3.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -25,8 +25,23 @@ android {
         }
     }
 
+    // Release signing only when the CI (or the developer) provides a keystore through the
+    // environment: nothing secret ever lives in the repository. See .github/workflows/release.yml.
+    val releaseKeystore = System.getenv("PHASMA_KEYSTORE_PATH")?.let(::file)?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("PHASMA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PHASMA_KEY_ALIAS")
+                keyPassword = System.getenv("PHASMA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
@@ -51,6 +66,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -101,6 +117,7 @@ dependencies {
     // TensorFlow Lite (depth estimation)
     implementation(libs.tflite)
     implementation(libs.tflite.gpu)
+    implementation(libs.tflite.gpu.api)
 
     // WorkManager
     implementation(libs.work.runtime.ktx)
@@ -113,6 +130,7 @@ dependencies {
 
     // Testing
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.compose.bom))

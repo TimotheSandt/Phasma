@@ -1,0 +1,66 @@
+# Manques, TODO et points non vérifiés
+
+Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque est comblé et prouvé (`STATUS.md`).
+
+## Outillage et qualité
+- Peu de tests JVM (évaluateur de triggers, seuils GPU) et aucun test instrumenté.
+- **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré) ; `connectedAndroidTest` non vérifié.
+- `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
+- 4 avertissements Kotlin de dépréciation : `MasterKeys` et `EncryptedSharedPreferences.create` dans `core/di/SecurityModule.kt` (`security-crypto` 1.1.0-alpha06, bibliothèque dépréciée par Google).
+- 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.
+- Pas de formateur ni d'analyse statique Kotlin (ktlint / detekt) configurés.
+- Pas de contrôle automatique des couches entre paquets (proposé : test Konsist).
+- Aucune vérification sur appareil réel : pas d'appareil branché lors de l'inventaire.
+
+## Pipeline de profondeur (v0.3, `feat/v0.3-profondeur`)
+- Convention : carte de profondeur normalisée avec 0 = le plus proche (couche 0 = premier plan, dessinée en dernier). `MidasTensors.inverseDepthToNormalizedDepth` inverse la sortie MiDaS (testé).
+- Inférence TFLite (T-24) **jamais exécutée** : aucun modèle téléchargé ni appareil. À vérifier sur téléphone : forme du tenseur d'entrée (attendue [1,256,256,3] float32), durée CPU/GPU, repli CPU si le délégué GPU échoue.
+- Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
+
+- Inpainting (T-26) : seul le remplissage rapide sans modèle existe (`EdgeFill`) ; les niveaux LaMa retombent dessus (Q-05). Le score `GpuBenchmark` est encore une valeur fixe (500 ms) : il n'a donc aucun effet réel aujourd'hui.
+
+## Réseau
+- Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
+
+## Comportements discutables figés par des tests
+- `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
+
+## TODO présents dans le code (`main`, 2026-11-30)
+- `aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer
+- `aod/AodMinimalScreen.kt:61` : Up to 2 compact widgets
+- `aod/AodViewModel.kt:18` : Read AOD mode from DataStore
+- `screenstates/GlobalPageRegistry.kt:20` : Load global page IDs from the Default State configuration
+- `lockscreen/LockScreenManager.kt:72` : (v0.5): Update lock screen wallpaper and widgets via overlay service
+- `lockscreen/LockScreenManager.kt:79` : (v0.7): DevicePolicyManager.lockNow()
+- `wallpaper/GpuBenchmark.kt:47` : Implement actual GPU render benchmark
+- `screenstates/StateTransitionEngine.kt:21` : Animate transition (configurable: fade, slide, etc.)
+- `screenstates/StateTransitionEngine.kt:22` : Notify home screen (NavigationEngine)
+- `screenstates/StateTransitionEngine.kt:24` : Notify AOD
+- `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
+- `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
+- `widgets/ApiPollingManager.kt:70` : Execute API call, resolve tokens, update widget data
+- `aod/AodContent.kt:15` : Read mode preference from AodViewModel
+- `widgets/WidgetCanvas.kt:25` : Render each widget at its position
+- `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
+- `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
+- `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
+- `screenstates/NavigationEngine.kt:113` : Load page definitions from DefaultStateRepository
+- `screenstates/DefaultStateManager.kt:56` : Notify NavigationEngine.applyDefaultState(stateId)
+- `screenstates/DefaultStateManager.kt:57` : Notify GlobalPageRegistry.update(stateId)
+- `lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode
+- `wallpaper/LayerSplitter.kt:33` : Implement layer splitting
+- `settings/SettingsScreen.kt:40` : Settings sections
+- `screenstates/ScreenStateTriggerEvaluator.kt:47` : For each configured Screen State:
+- `screenstates/ScreenStateManager.kt:42` : Notify StateTransitionEngine to animate the transition
+- `screenstates/ScreenStateManager.kt:53` : Delegate to NavigationEngine.suspendScreenState()
+- `screenstates/ScreenStateManager.kt:62` : Notify StateTransitionEngine
+wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
+- `wallpaper/WallpaperRenderer.kt:41` : Draw the layer bitmap
+- `widgets/WidgetPollingWorker.kt:17` : Determine which widget to poll from tags/input data
+- `widgets/WidgetPollingWorker.kt:18` : Execute API call via Retrofit
+- `widgets/WidgetPollingWorker.kt:19` : Resolve tokens via TokenRepository
+- `widgets/WidgetPollingWorker.kt:20` : Update widget data in Room
+- `widgets/WidgetPollingWorker.kt:21` : Notify UI via StateFlow
+- `widgets/WidgetSdkBridge.kt:28` : Verify APK signature before binding
+- `widgets/WidgetSdkBridge.kt:45` : Establish communication with the SDK widget
+- `widgets/WidgetSdkBridge.kt:49` : Handle disconnection

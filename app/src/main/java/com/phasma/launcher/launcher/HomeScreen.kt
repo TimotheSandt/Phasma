@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,22 +33,31 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import com.phasma.launcher.wallpaper.DownloadState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.phasma.launcher.wallpaper.WallpaperRenderer
 import java.io.File
 
 /**
@@ -63,10 +73,12 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val apps by viewModel.apps.collectAsState()
-    val dockApps by viewModel.dockApps.collectAsState()
-    val pageCount by viewModel.pageCount.collectAsState()
-    val activeWallpaper by viewModel.activeWallpaper.collectAsState()
+    val apps by viewModel.apps.collectAsStateWithLifecycle()
+    val dockApps by viewModel.dockApps.collectAsStateWithLifecycle()
+    val pageCount by viewModel.pageCount.collectAsStateWithLifecycle()
+    val activeWallpaper by viewModel.activeWallpaper.collectAsStateWithLifecycle()
+    val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
+    val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var showWallpaperMenu by remember { mutableStateOf(false) }
@@ -84,10 +96,22 @@ fun HomeScreen(
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
 
+    // Sensor only while the launcher is visible (ON_START..ON_STOP), not just while composed.
+    LifecycleStartEffect(viewModel.parallaxController) {
+        viewModel.parallaxController.start()
+        onStopOrDispose { viewModel.parallaxController.stop() }
+    }
+
     Box(modifier = modifier) {
 
         // ── Layer 0: Wallpaper ──────────────────────────────────────────────
-        if (activeWallpaper != null) {
+        if (activeWallpaperLayers.isNotEmpty()) {
+            WallpaperRenderer(
+                parallaxController = viewModel.parallaxController,
+                layers = activeWallpaperLayers,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (activeWallpaper != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(File(activeWallpaper!!.originalImagePath))
@@ -165,6 +189,14 @@ fun HomeScreen(
                 .padding(bottom = 80.dp)
         )
 
+        // ── Depth model download status (T-22) ──────────────────────────────
+        DepthModelStatus(
+            state = depthModelState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 48.dp, start = 16.dp, end = 16.dp)
+        )
+
         // ── Wallpaper picker context menu (triggered by long-press) ─────────
         DropdownMenu(
             expanded = showWallpaperMenu,
@@ -177,6 +209,22 @@ fun HomeScreen(
                     showWallpaperMenu = false
                 }
             )
+            // T-22: opt-in download of the depth model. Never started without this action.
+            when (val state = depthModelState) {
+                is DownloadState.NotStarted, is DownloadState.Error -> DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (state is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
+                            else "Activer la profondeur 3D (télécharge ~66 Mo)"
+                        )
+                    },
+                    onClick = {
+                        viewModel.onDownloadDepthModel()
+                        showWallpaperMenu = false
+                    }
+                )
+                else -> Unit
+            }
         }
 
         // ── AppDrawer overlay ───────────────────────────────────────────────
@@ -265,7 +313,20 @@ fun HomePage(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
-        modifier = modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            // Long-press outside an icon (gaps, bottom margin above the dock) opens the wallpaper menu.
+            // Tap detection does not consume drags: grid scrolling and pager swipes still work.
+            .pointerInput(onLongPress) {
+                detectTapGestures(onLongPress = { onLongPress() })
+            }
+            // Same action for TalkBack, which cannot perform the raw long-press gesture.
+            .semantics {
+                onLongClick(label = "Choisir un fond d'écran") {
+                    onLongPress()
+                    true
+                }
+            },
         contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         items(apps, key = { it.packageName }) { app ->
@@ -363,6 +424,36 @@ fun PageIndicator(
                         shape = CircleShape,
                     )
             )
+        }
+    }
+}
+
+/**
+ * Small status card for the MiDaS model download: progress while downloading, the error
+ * otherwise. Hidden when idle or done (the launcher then works with or without parallax).
+ */
+@Composable
+private fun DepthModelStatus(state: DownloadState, modifier: Modifier = Modifier) {
+    val message = when (state) {
+        is DownloadState.Downloading -> "Téléchargement du modèle de profondeur… ${(state.progress * 100).toInt()} %"
+        is DownloadState.Error -> "Profondeur 3D indisponible : ${state.message}"
+        else -> return
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color.Black.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(message, color = Color.White, style = MaterialTheme.typography.bodySmall)
+            if (state is DownloadState.Downloading) {
+                LinearProgressIndicator(
+                    progress = { state.progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
         }
     }
 }

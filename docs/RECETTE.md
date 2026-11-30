@@ -1,0 +1,25 @@
+# Recette sur appareil
+
+Ce que Timothe vérifie à la main, faute de tests automatiques sur appareil. Chaque ligne validée (date, appareil, version Android) fait passer la fonctionnalité de « À prouver » à « Fait » dans `FEATURES.md`. Une anomalie devient une branche `fix/`.
+
+Installation de la version à tester (depuis `dev` ou une branche de jalon) :
+```bash
+./gradlew :app:assembleDebug && adb install -r app/build/outputs/apk/debug/app-debug.apk
+```
+L'APK debug s'installe à côté d'une éventuelle version release (`com.phasma.launcher.debug`).
+
+**Avant de commencer :** donner à la main l'autorisation « Afficher par-dessus les autres applis » à PHASMA (Paramètres > Applis > PHASMA). Sans elle, le lock screen overlay ne s'affiche pas (un avertissement est journalisé, l'app ne plante pas) ; l'app ne la demande pas encore (onboarding T-63).
+
+| ID | Fonction | Étapes | Attendu | Résultat |
+|---|---|---|---|---|
+| R-01 | T-03 launcher par défaut | Appui sur Home, choisir PHASMA « Toujours » | PHASMA s'ouvre à chaque appui sur Home ; le retour ne ferme pas le launcher | |
+| R-02 | T-04 / T-06 grille d'apps | Regarder la page d'accueil | Icônes et noms des apps installées, 4 colonnes ; un tap lance l'app | |
+| R-03 | T-05 dock | Regarder le bas de l'écran | 5 apps fixes, un tap lance l'app | |
+| R-04 | T-12 / T-13 pages | Glisser à gauche / droite | 3 pages avec arrêt net sur chaque page ; l'indicateur suit la page | |
+| R-05 | T-14 / T-15 tiroir | Glisser vers le haut depuis le haut ou le milieu de l'écran, taper une recherche | Tiroir trié par ordre alphabétique, filtré par la recherche | |
+| R-06 | T-08 / T-09 lock screen | Éteindre puis rallumer l'écran | Overlay avec heure et date ; glisser vers le haut déverrouille avec une vibration | |
+| R-07 | T-10 redémarrage | Redémarrer le téléphone, puis éteindre / rallumer l'écran | L'overlay réapparaît | |
+| R-08 | T-07 app tuée | Forcer l'arrêt de PHASMA, éteindre / rallumer l'écran | Noter si l'overlay apparaît (comportement actuel non garanti) | |
+| R-09 | T-11 / T-19 fond d'écran | Appui long sur une zone vide de la page (entre les icônes ou juste au-dessus du dock), « Choisir un fond d'écran », choisir une photo | Le fond s'affiche derrière la grille ; il reste en place après redémarrage du launcher | |
+| R-10 | T-21 / T-22 / T-24 / T-28 profondeur 3D | Après R-09, appui long > « Activer la profondeur 3D (~66 Mo) », de préférence en Wi-Fi ; attendre la fin du téléchargement puis incliner le téléphone | Bandeau de progression jusqu'à 100 % ; ensuite le fond est découpé en couches (quelques secondes) et bouge en parallax, sans bord découvert. Noter le temps de traitement et le modèle du téléphone | |
+| R-11 | T-22 erreur réseau | Couper le réseau, lancer « Activer la profondeur 3D » | Bandeau d'erreur ; l'entrée du menu devient « Réessayer… » et fonctionne une fois le réseau revenu | |
