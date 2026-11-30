@@ -17,6 +17,9 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Tant que `DepthEstimator` est un stub (carte de profondeur à zéro), `ensureDepthLayers` peut enregistrer des couches calculées sur une profondeur vide ; elles seront considérées comme en cache (`layerCount > 1`) et ne seront pas recalculées une fois l'inférence réelle en place. Prévoir une invalidation (version du modèle dans l'entité ou purge).
 - Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
 
+## Réseau
+- Téléchargement du modèle MiDaS : `ModelDownloader` testé, mais rien ne déclenche `ModelDownloadManager.ensureModelDownloaded()` (onboarding T-22 absent). Source et empreinte à confirmer (`QUESTIONS.md` Q-04).
+
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
@@ -38,8 +41,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `wallpaper/DepthEstimator.kt:38` : Initialize TFLite Interpreter with GPU Delegate
 - `wallpaper/DepthEstimator.kt:54` : Implement TFLite inference
 - `widgets/WidgetCanvas.kt:25` : Render each widget at its position
-- `wallpaper/ModelDownloadManager.kt:40` : Replace with actual download URL
-- `wallpaper/ModelDownloadManager.kt:73` : Implement actual HTTP download with progress tracking
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
