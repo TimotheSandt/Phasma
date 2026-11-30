@@ -32,7 +32,7 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -46,8 +46,10 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.phasma.launcher.wallpaper.WallpaperRenderer
 import java.io.File
 
 /**
@@ -63,10 +65,11 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel()
 ) {
-    val apps by viewModel.apps.collectAsState()
-    val dockApps by viewModel.dockApps.collectAsState()
-    val pageCount by viewModel.pageCount.collectAsState()
-    val activeWallpaper by viewModel.activeWallpaper.collectAsState()
+    val apps by viewModel.apps.collectAsStateWithLifecycle()
+    val dockApps by viewModel.dockApps.collectAsStateWithLifecycle()
+    val pageCount by viewModel.pageCount.collectAsStateWithLifecycle()
+    val activeWallpaper by viewModel.activeWallpaper.collectAsStateWithLifecycle()
+    val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var showWallpaperMenu by remember { mutableStateOf(false) }
@@ -84,10 +87,21 @@ fun HomeScreen(
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
 
+    DisposableEffect(viewModel.parallaxController) {
+        viewModel.parallaxController.start()
+        onDispose { viewModel.parallaxController.stop() }
+    }
+
     Box(modifier = modifier) {
 
         // ── Layer 0: Wallpaper ──────────────────────────────────────────────
-        if (activeWallpaper != null) {
+        if (activeWallpaperLayers.isNotEmpty()) {
+            WallpaperRenderer(
+                parallaxController = viewModel.parallaxController,
+                layers = activeWallpaperLayers,
+                modifier = Modifier.fillMaxSize(),
+            )
+        } else if (activeWallpaper != null) {
             AsyncImage(
                 model = ImageRequest.Builder(context)
                     .data(File(activeWallpaper!!.originalImagePath))

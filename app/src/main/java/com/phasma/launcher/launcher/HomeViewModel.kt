@@ -1,10 +1,12 @@
 package com.phasma.launcher.launcher
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -27,6 +29,7 @@ class HomeViewModel @Inject constructor(
     private val appRepository: AppRepository,
     private val lockScreenManager: LockScreenManager,
     private val wallpaperRepository: WallpaperRepository,
+    val parallaxController: ParallaxController,
 ) : ViewModel() {
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
@@ -44,6 +47,9 @@ class HomeViewModel @Inject constructor(
     val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val _activeWallpaperLayers = MutableStateFlow<List<Bitmap>>(emptyList())
+    val activeWallpaperLayers: StateFlow<List<Bitmap>> = _activeWallpaperLayers.asStateFlow()
+
     init {
         viewModelScope.launch {
             appRepository.getInstalledApps().collect { appList ->
@@ -58,6 +64,17 @@ class HomeViewModel @Inject constructor(
                 lockScreenManager.enable(useDeviceAdmin = false)
             }
         }
+
+        viewModelScope.launch {
+            wallpaperRepository.activeWallpaper.collect { wallpaper ->
+                val resolvedWallpaper = if (wallpaper != null) {
+                    wallpaperRepository.ensureDepthLayers(wallpaper.id) ?: wallpaper
+                } else {
+                    null
+                }
+                _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolvedWallpaper)
+            }
+        }
     }
 
     /**
@@ -68,6 +85,8 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             val entity = wallpaperRepository.importFromUri(uri)
             wallpaperRepository.setActive(entity.id)
+            val processed = wallpaperRepository.ensureDepthLayers(entity.id)
+            _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(processed)
         }
     }
 }
