@@ -46,7 +46,12 @@ class LayerSplitter @Inject constructor(
         List(layerCount) { index ->
             val pixels = IntArray(sourcePixels.size) { i -> if (layerOf[i] == index) sourcePixels[i] else 0 }
             val hiddenByNearerLayers = BooleanArray(sourcePixels.size) { i -> layerOf[i] < index }
-            val filled = inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers)
+            // The front layer (and any layer nothing hides) has nothing to fill: skip the work.
+            val filled = if (hiddenByNearerLayers.any { it }) {
+                inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers)
+            } else {
+                pixels
+            }
             Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
                 setPixels(filled, 0, width, 0, 0, width, height)
             }
