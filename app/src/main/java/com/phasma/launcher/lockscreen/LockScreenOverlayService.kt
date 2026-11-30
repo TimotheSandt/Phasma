@@ -7,6 +7,8 @@ import android.app.Service
 import android.content.Intent
 import android.graphics.PixelFormat
 import android.os.IBinder
+import android.provider.Settings
+import android.util.Log
 import android.view.WindowManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -46,6 +48,7 @@ class LockScreenOverlayService : Service() {
 
         private const val CHANNEL_ID = "phasma_lock_screen"
         private const val NOTIFICATION_ID = 1001
+        private const val TAG = "LockScreenOverlay"
     }
 
     @Inject
@@ -89,6 +92,12 @@ class LockScreenOverlayService : Service() {
 
     private fun showOverlay() {
         if (overlayView != null) return // Already showing
+        if (!Settings.canDrawOverlays(this)) {
+            // Without SYSTEM_ALERT_WINDOW granted, addView() throws and kills the app.
+            // The permission request belongs to onboarding (T-63); until then, skip quietly.
+            Log.w(TAG, "Overlay permission not granted — lock screen overlay not shown")
+            return
+        }
 
         val owner = ComposeViewLifecycleOwner()
         overlayLifecycleOwner = owner

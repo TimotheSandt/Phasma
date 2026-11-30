@@ -26,3 +26,8 @@
 # Coroutines
 -keepnames class kotlinx.coroutines.internal.MainDispatcherFactory {}
 -keepnames class kotlinx.coroutines.CoroutineExceptionHandler {}
+
+# JSON widgets (schema v1) are filled by Gson through reflection: keep field names.
+-keep class com.phasma.launcher.widgets.JsonWidgetParser$Raw$* { <init>(...); <fields>; }
+-keep class com.phasma.launcher.widgets.FieldStyle { <init>(...); <fields>; }
+-keep class com.phasma.launcher.widgets.LayoutConfig { <init>(...); <fields>; }
