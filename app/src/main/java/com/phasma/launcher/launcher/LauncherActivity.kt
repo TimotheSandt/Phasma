@@ -6,6 +6,7 @@ import android.content.Intent
 import android.content.IntentFilter
 import android.os.Bundle
 import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,6 +29,7 @@ class LauncherActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         registerScreenEventReceiver()
+        consumeBackPress()
 
         setContent {
             PhasmaTheme {
@@ -56,9 +58,13 @@ class LauncherActivity : ComponentActivity() {
 
     /**
      * Prevent back press from closing the launcher (standard launcher behavior).
+     * Registered first, so Compose `BackHandler`s added later still take priority.
      */
-    @Deprecated("Deprecated in Java")
-    override fun onBackPressed() {
-        // No-op: launcher should not close on back press
+    private fun consumeBackPress() {
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                // No-op: launcher should not close on back press
+            }
+        })
     }
 }
