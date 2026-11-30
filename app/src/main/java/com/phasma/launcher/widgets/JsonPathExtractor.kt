@@ -14,7 +14,8 @@ import java.io.StringReader
  * Reads widget field values out of an API response (T-38).
  *
  * Supported JSONPath subset:
- *  - `$` root, `.name` object key, `['name']` quoted key (for keys with dots or spaces),
+ *  - `$` root, `.name` object key, `['name']` or `["name"]` quoted key (for keys with dots, spaces
+ *    or brackets; the key itself cannot contain its own quote character),
  *  - `[N]` array index (0-based),
  *  - `[*]` every element of an array (or every value of an object).
  *
@@ -93,24 +94,33 @@ object JsonPathExtractor {
                     i = end
                 }
                 '[' -> {
-                    val close = p.indexOf(']', i)
-                    require(close > i) { "Missing ']' after position $i: $path" }
-                    val inner = p.substring(i + 1, close).trim()
-                    segments += when {
-                        inner == "*" -> Segment.Wildcard
-                        inner.length >= 2 && inner.first() == '\'' && inner.last() == '\'' ->
-                            Segment.Key(inner.substring(1, inner.length - 1))
-                        inner.length >= 2 && inner.first() == '"' && inner.last() == '"' ->
-                            Segment.Key(inner.substring(1, inner.length - 1))
-                        else -> {
+                    var j = i + 1
+                    while (j < p.length && p[j] == ' ') j++
+                    val quote = p.getOrNull(j)?.takeIf { it == '\'' || it == '"' }
+                    if (quote != null) {
+                        // Quoted key: the closing bracket is the first ']' after the closing quote.
+                        val endQuote = p.indexOf(quote, j + 1)
+                        require(endQuote > j) { "Missing closing $quote after position $j: $path" }
+                        var close = endQuote + 1
+                        while (close < p.length && p[close] == ' ') close++
+                        require(close < p.length && p[close] == ']') { "Missing ']' after position $endQuote: $path" }
+                        segments += Segment.Key(p.substring(j + 1, endQuote))
+                        i = close + 1
+                    } else {
+                        val close = p.indexOf(']', i)
+                        require(close > i) { "Missing ']' after position $i: $path" }
+                        val inner = p.substring(i + 1, close).trim()
+                        segments += if (inner == "*") {
+                            Segment.Wildcard
+                        } else {
                             val index = requireNotNull(inner.toIntOrNull()) {
                                 "Unsupported selector [$inner] at position $i: $path"
                             }
                             require(index >= 0) { "Negative index [$inner] is not supported: $path" }
                             Segment.Index(index)
                         }
+                        i = close + 1
                     }
-                    i = close + 1
                 }
                 else -> throw IllegalArgumentException("Unexpected '${p[i]}' at position $i: $path")
             }

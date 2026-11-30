@@ -66,6 +66,9 @@ class JsonPathExtractorTest {
     @Test
     fun `quoted keys`() {
         assertEquals("ok", read("$['weird.key']['a b']"))
+        assertEquals("ok", JsonPathExtractor.read("""{"a]b":"ok"}""", "$['a]b']"))
+        assertEquals("ok", JsonPathExtractor.read("""{"x[0]":{"y":"ok"}}""", "$[\"x[0]\"].y"))
+        assertThrows(IllegalArgumentException::class.java) { JsonPathExtractor.parsePath("$['a]") }
     }
 
     @Test
