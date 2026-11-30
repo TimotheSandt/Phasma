@@ -1,6 +1,8 @@
 package com.phasma.launcher.wallpaper
 
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.longPreferencesKey
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,9 +22,10 @@ class GpuScoreRecordingTest {
     val tmp = TemporaryFolder()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val benchmark by lazy {
-        GpuBenchmark(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
+    private val dataStore by lazy {
+        PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }
     }
+    private val benchmark by lazy { GpuBenchmark(dataStore) }
 
     @After
     fun tearDown() = scope.cancel()
@@ -30,6 +33,14 @@ class GpuScoreRecordingTest {
     @Test
     fun `no score before the first inference`() = runBlocking {
         assertNull(benchmark.getCachedScore())
+    }
+
+    @Test
+    fun `old fixed placeholder is never read as a measurement`() = runBlocking {
+        dataStore.edit { it[longPreferencesKey("gpu_benchmark_score_ms")] = 500L }
+        assertNull(benchmark.getCachedScore())
+        benchmark.recordInferenceDuration(1200)
+        assertEquals(1200L, benchmark.getCachedScore())
     }
 
     @Test

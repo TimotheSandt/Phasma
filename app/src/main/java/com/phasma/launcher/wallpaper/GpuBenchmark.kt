@@ -27,7 +27,10 @@ class GpuBenchmark @Inject constructor(
 ) {
 
     companion object {
-        private val KEY_BENCHMARK_SCORE = longPreferencesKey("gpu_benchmark_score_ms")
+        // New key: the former "gpu_benchmark_score_ms" could hold the old fixed 500 ms placeholder,
+        // which must never be read as a measurement.
+        private val KEY_BENCHMARK_SCORE = longPreferencesKey("gpu_inference_score_ms")
+        private val LEGACY_PLACEHOLDER_KEY = longPreferencesKey("gpu_benchmark_score_ms")
     }
 
     /**
@@ -40,6 +43,7 @@ class GpuBenchmark @Inject constructor(
     /** Record the duration of the first depth inference; later calls keep the first value. */
     suspend fun recordInferenceDuration(durationMs: Long) {
         dataStore.edit { prefs ->
+            prefs.remove(LEGACY_PLACEHOLDER_KEY)
             if (prefs[KEY_BENCHMARK_SCORE] == null) prefs[KEY_BENCHMARK_SCORE] = durationMs
         }
     }
