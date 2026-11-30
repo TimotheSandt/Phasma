@@ -92,18 +92,20 @@ class ModelDownloadManager @Inject constructor(
 
         _downloadState.value = DownloadState.Downloading(0f)
 
-        withContext(Dispatchers.IO) {
-            try {
+        // try/catch around withContext: a cancellation before the IO block even starts
+        // must also reset the state, otherwise the UI would stay on "Downloading 0 %".
+        try {
+            withContext(Dispatchers.IO) {
                 downloader.download(MODEL, modelFile) { progress ->
                     if (progress >= 0f) _downloadState.value = DownloadState.Downloading(progress)
                 }
-                _downloadState.value = DownloadState.Completed
-            } catch (e: CancellationException) {
-                _downloadState.value = DownloadState.NotStarted
-                throw e
-            } catch (e: Exception) {
-                _downloadState.value = DownloadState.Error(e.message ?: "Unknown error")
             }
+            _downloadState.value = DownloadState.Completed
+        } catch (e: CancellationException) {
+            _downloadState.value = DownloadState.NotStarted
+            throw e
+        } catch (e: Exception) {
+            _downloadState.value = DownloadState.Error(e.message ?: "Unknown error")
         }
     }
 }
