@@ -16,6 +16,10 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `WallpaperRepository.ensureDepthLayers` écrit la carte de profondeur avec `OutputStream.write(Int)` : un seul octet par `Float` est écrit (avertissement Kotlin « extension is shadowed by a member »). Fichier `depth_<id>.bin` inexploitable.
 - Décodage de bitmaps, inférence et écriture de fichiers lancés depuis `viewModelScope` (`HomeViewModel`) sans changer de dispatcher : risque de blocage du thread principal.
 
+## Réseau
+- `NetworkModule` journalise les requêtes au niveau `BODY` en permanence (y compris en release) : corps de réponse chargés en mémoire et en-têtes `Authorization` (tokens des widgets) écrits dans logcat. À limiter au debug et masquer `Authorization`.
+- Téléchargement du modèle MiDaS : `ModelDownloader` testé, mais rien ne déclenche `ModelDownloadManager.ensureModelDownloaded()` (onboarding T-22 absent). Source et empreinte à confirmer (`QUESTIONS.md` Q-04).
+
 ## TODO présents dans le code (`main`, 2026-11-30)
 - `aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer
 - `aod/AodMinimalScreen.kt:61` : Up to 2 compact widgets
@@ -34,8 +38,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `wallpaper/DepthEstimator.kt:38` : Initialize TFLite Interpreter with GPU Delegate
 - `wallpaper/DepthEstimator.kt:54` : Implement TFLite inference
 - `widgets/WidgetCanvas.kt:25` : Render each widget at its position
-- `wallpaper/ModelDownloadManager.kt:40` : Replace with actual download URL
-- `wallpaper/ModelDownloadManager.kt:73` : Implement actual HTTP download with progress tracking
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
