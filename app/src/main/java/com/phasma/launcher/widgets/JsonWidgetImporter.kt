@@ -4,6 +4,7 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -51,7 +52,7 @@ class JsonWidgetImporter @Inject constructor(
 
     /**
      * Stores [tokens] (every missing token must have a non-blank value), copies the file to
-     * [widgetsDir] and inserts the entity on page [pageId]. The copy is removed if the insert fails.
+     * [widgetsDir] and inserts the entity on page [pageId]. The copy is removed if the insert fails or is cancelled.
      */
     suspend fun commit(
         ready: JsonWidgetCheck.Ready,
@@ -80,8 +81,9 @@ class JsonWidgetImporter @Inject constructor(
         )
         try {
             widgetDao.insert(entity)
-        } catch (e: Exception) {
-            withContext(Dispatchers.IO) { file.delete() }
+        } catch (e: Throwable) {
+            // Also on cancellation: NonCancellable lets the cleanup run before rethrowing.
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
             throw e
         }
         return entity

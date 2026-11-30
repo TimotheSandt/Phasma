@@ -4,6 +4,11 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.testing.InMemorySharedPreferences
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
@@ -23,13 +28,21 @@ class JsonWidgetImporterTest {
     @get:Rule
     val tmp = TemporaryFolder()
 
-    private class FakeWidgetDao(private val failInsert: Boolean = false) : WidgetDao {
+    private class FakeWidgetDao(
+        private val failInsert: Boolean = false,
+        private val hangInsert: Boolean = false,
+    ) : WidgetDao {
         val inserted = mutableListOf<WidgetEntity>()
+        val insertStarted = CompletableDeferred<Unit>()
         override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> =
             flowOf(inserted.filter { it.pageId == pageId })
         override suspend fun getById(id: String) = inserted.firstOrNull { it.widgetId == id }
         override suspend fun insert(widget: WidgetEntity) {
             if (failInsert) throw IllegalStateException("db down")
+            if (hangInsert) {
+                insertStarted.complete(Unit)
+                awaitCancellation()
+            }
             inserted += widget
         }
         override suspend fun update(widget: WidgetEntity) = Unit
@@ -114,6 +127,18 @@ class JsonWidgetImporterTest {
         assertThrows(IllegalStateException::class.java) {
             runBlocking { failing.commit(ready, emptyMap(), widgetsDir(), "home-0") }
         }
+        assertEquals(0, widgetsDir().listFiles()!!.size)
+    }
+
+    @Test
+    fun `cancelled insert removes the copied file`() = runBlocking {
+        val hangingDao = FakeWidgetDao(hangInsert = true)
+        val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, hangingDao)
+        val ready = importer.check(noToken) as JsonWidgetCheck.Ready
+        val job = launch(Dispatchers.Default) { importer.commit(ready, emptyMap(), widgetsDir(), "home-0") }
+        hangingDao.insertStarted.await()
+        assertEquals(1, widgetsDir().listFiles()!!.size)
+        job.cancelAndJoin()
         assertEquals(0, widgetsDir().listFiles()!!.size)
     }
 
