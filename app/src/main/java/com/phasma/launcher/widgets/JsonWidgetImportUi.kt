@@ -27,6 +27,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -79,7 +80,15 @@ class JsonWidgetImportViewModel @Inject constructor(
                 _state.value = JsonWidgetImportState.Finished("Accès au fichier refusé : ${e.message}")
                 return@launch
             }
-            when (val check = withContext(Dispatchers.Default) { importer.check(text) }) {
+            val check = try {
+                withContext(Dispatchers.Default) { importer.check(text) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: RuntimeException) {
+                // check() maps known schema errors to Invalid; anything else must not crash the launcher.
+                JsonWidgetCheck.Invalid("Fichier de widget invalide : ${e.message}")
+            }
+            when (check) {
                 is JsonWidgetCheck.Invalid -> _state.value = JsonWidgetImportState.Finished(check.message)
                 is JsonWidgetCheck.Ready ->
                     if (check.missingTokens.isEmpty()) commit(check, emptyMap())
@@ -106,6 +115,8 @@ class JsonWidgetImportViewModel @Inject constructor(
         _state.value = try {
             importer.commit(ready, tokens, File(context.filesDir, "widgets"), targetPageId)
             JsonWidgetImportState.Finished("Widget « ${ready.config.label} » importé")
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: Exception) {
             JsonWidgetImportState.Finished("Import impossible : ${e.message}")
         }
