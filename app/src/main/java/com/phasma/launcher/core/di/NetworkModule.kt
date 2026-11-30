@@ -1,5 +1,6 @@
 package com.phasma.launcher.core.di
 
+import com.phasma.launcher.BuildConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -18,16 +19,24 @@ object NetworkModule {
     @Provides
     @Singleton
     fun provideOkHttpClient(): OkHttpClient {
-        val logging = HttpLoggingInterceptor().apply {
-            level = HttpLoggingInterceptor.Level.BODY
-        }
         return OkHttpClient.Builder()
-            .addInterceptor(logging)
+            .addInterceptor(loggingInterceptor())
             .connectTimeout(30, TimeUnit.SECONDS)
             .readTimeout(30, TimeUnit.SECONDS)
             .writeTimeout(30, TimeUnit.SECONDS)
             .build()
     }
+
+    fun loggingInterceptor(
+        logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
+    ): HttpLoggingInterceptor = HttpLoggingInterceptor(logger).apply {
+        // Request lines only, and only in debug builds: bodies can be large (model download)
+        // and widget headers carry user tokens.
+        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+        SENSITIVE_HEADERS.forEach(::redactHeader)
+    }
+
+    private val SENSITIVE_HEADERS = listOf("Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key")
 
     @Provides
     @Singleton
