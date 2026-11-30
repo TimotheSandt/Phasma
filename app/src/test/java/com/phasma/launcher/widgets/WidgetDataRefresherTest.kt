@@ -10,6 +10,8 @@ import com.phasma.launcher.testing.unused
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
@@ -22,6 +24,7 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.util.concurrent.TimeUnit
 
 class WidgetDataRefresherTest {
 
@@ -89,6 +92,24 @@ class WidgetDataRefresherTest {
         assertEquals(1_000L, stored.fetchedAt)
         assertEquals(2_000L, stored.lastAttemptAt)
         assertEquals("HTTP 503", stored.lastError)
+    }
+
+    @Test
+    fun `a slow failing round cannot overwrite the values of a concurrent successful one`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = writeConfig("w1.json", "/a"))
+        // First request (periodic round): slow, then fails. Second (immediate round): succeeds at once.
+        server.enqueue(MockResponse().setResponseCode(503).setHeadersDelay(500, TimeUnit.MILLISECONDS))
+        server.enqueue(MockResponse().setBody("""{ "status": "active" }"""))
+
+        val slow = launch(Dispatchers.Default) { refresher.refreshAll(now = 1_000L) }
+        server.takeRequest(5, TimeUnit.SECONDS) // the slow round has read the row and is waiting
+        val fast = launch(Dispatchers.Default) { refresher.refreshAll(now = 2_000L) }
+        slow.join()
+        fast.join()
+
+        val stored = dataDao.rows.getValue("w1")
+        assertEquals(mapOf("status" to "active"), WidgetValuesCodec.decode(stored.valuesJson))
+        assertEquals(2_000L, stored.fetchedAt)
     }
 
     @Test
