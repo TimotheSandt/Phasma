@@ -46,6 +46,17 @@ class EdgeFillTest {
     }
 
     @Test
+    fun `masked island separated from the source by farther pixels is still filled`() {
+        // 2×2: source top-left, a masked pixel bottom-right, the two others belong to farther layers.
+        val pixels = intArrayOf(red, clear, clear, clear)
+        val mask = booleanArrayOf(false, false, false, true)
+        val out = EdgeFill.fill(pixels, 2, 2, mask)
+        assertEquals(red, out[3])
+        assertEquals(clear, out[1]) // traversed, but not written
+        assertEquals(clear, out[2])
+    }
+
+    @Test
     fun `layer without any content is left as is`() {
         val pixels = IntArray(4)
         val out = EdgeFill.fill(pixels, 2, 2, BooleanArray(4) { true })
