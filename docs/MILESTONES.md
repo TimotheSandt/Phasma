@@ -1,0 +1,28 @@
+# Plan par jalons
+
+Source : `docs/CustomLauncher_Roadmap_Kanban.md` (v0.1 à v0.7), recalé sur l'état réel du dépôt au 2026-11-30. Le détail des tâches est dans `FEATURES.md`.
+
+## Déroulement d'un jalon
+1. `milestone/vX.Y` est créée depuis `dev`.
+2. Lots `feat/` / `fix/` / `chore/` / `docs/` depuis le jalon, une PR par lot vers `milestone/vX.Y`. L'IA fusionne quand la CI et la revue sont vertes.
+3. PR `milestone/vX.Y` → `dev`. L'IA fusionne, sauf si le jalon précédent n'est pas encore sur `main`.
+4. Timothe teste `dev` : pendant ce temps `dev` ne reçoit que des corrections, la suite avance sur le jalon suivant.
+5. Fin de jalon : notes de version, description de la PR `dev` → `main`, vérification depuis un clone propre, commande d'ouverture. Timothe ouvre, fusionne (merge commit) et pose le tag `vX.Y`.
+
+## Jalons
+
+| Jalon | Contenu | État au 2026-11-30 |
+|---|---|---|
+| v0.1 | Squelette, launcher HOME, grille, dock, lock screen overlay (T-01 à T-10) | Tag local `v0.1` (non poussé). Non audité. |
+| v0.2 | Fond d'écran statique, multi-pages, AppDrawer, Room + DataStore (T-11 à T-20) | `main` = « chore: prepare v0.2 », tag local `v0.2`. Non audité. |
+| **Méthode** | Wrapper Gradle, CI, CodeRabbit, CLAUDE.md, docs de suivi, lint sans erreur | En cours (`chore/methode`, `fix/lint-erreurs`). |
+| **Audit** | Statut prouvé de T-01 à T-20 (et repérage de T-21+ déjà commencées) ; premiers tests JVM | Prochain travail. |
+| v0.3 | Profondeur IA et parallax (T-21 à T-30) | Commencé : travail non commité de Timothe rangé sur `feat/v0.3-profondeur` ; inférence TFLite, téléchargement, inpainting et benchmark GPU encore en stub. |
+| v0.4 | Widgets (T-31 à T-40) | Squelettes présents, polling en stub. |
+| v0.5 | Screen States et navigation avancée (T-41 à T-52) | Squelettes présents, nombreux TODO. Jalon le plus risqué d'après la roadmap. |
+| v0.6 | Énergie et polling temps réel (T-53 à T-58) | Absent. |
+| v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68) | Squelettes AOD et réglages. |
+| Prod | Durcissement : exigence relevée (avertissements à zéro, tests instrumentés en CI, release signée) | À définir après v0.7. |
+| Linux | Portage sur une distribution Linux (LNX-01) | Cible à préciser (`QUESTIONS.md` Q-01). |
+
+iOS : hors périmètre tant qu'il n'y a pas de quoi tester.
