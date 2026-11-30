@@ -8,7 +8,7 @@ Installation de la version à tester (depuis `dev` ou une branche de jalon) :
 ```
 L'APK debug s'installe à côté d'une éventuelle version release (`com.phasma.launcher.debug`).
 
-**Avant de commencer :** donner à la main l'autorisation « Afficher par-dessus les autres applis » à PHASMA (Paramètres > Applis > PHASMA). Sans elle, le lock screen overlay peut faire planter l'app au premier allumage d'écran (anomalie connue, T-08).
+**Avant de commencer :** donner à la main l'autorisation « Afficher par-dessus les autres applis » à PHASMA (Paramètres > Applis > PHASMA). Sans elle, le lock screen overlay ne s'affiche pas (un avertissement est journalisé, l'app ne plante pas) ; l'app ne la demande pas encore (onboarding T-63).
 
 | ID | Fonction | Étapes | Attendu | Résultat |
 |---|---|---|---|---|
