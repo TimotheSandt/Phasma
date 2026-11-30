@@ -56,6 +56,52 @@ class WidgetDataFetcherTest {
     }
 
     @Test
+    fun `same origin redirect is followed with the token`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/moved?page=2"))
+        server.enqueue(MockResponse().setResponseCode(301).setHeader("Location", server.url("/final").toString()))
+        server.enqueue(MockResponse().setBody("""{ "session": { "status": "ok", "currentLap": 1 } }"""))
+
+        val result = fetcher.fetch(config(headers = mapOf("X-Api-Key" to "{{TOKEN_F1}}")))
+
+        assertEquals(FetchResult.Success(mapOf("status" to "ok", "lap" to "1"), emptyList()), result)
+        assertEquals(3, server.requestCount)
+        server.takeRequest()
+        assertEquals("/moved?page=2", server.takeRequest().path)
+        val last = server.takeRequest()
+        assertEquals("/final", last.path)
+        assertEquals("secret-123", last.getHeader("X-Api-Key"))
+    }
+
+    @Test
+    fun `redirect to another origin is refused and never receives the token`() = runBlocking {
+        val other = MockWebServer().apply { start() }
+        try {
+            other.enqueue(MockResponse().setBody("""{ "session": { "status": "stolen" } }"""))
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", other.url("/steal").toString()))
+
+            val result = fetcher.fetch(config(headers = mapOf("X-Api-Key" to "{{TOKEN_F1}}")))
+
+            assertTrue(result is FetchResult.Failure)
+            val message = (result as FetchResult.Failure).message
+            assertTrue(message, message.startsWith("Redirect to another origin refused"))
+            assertFalse(message.contains("secret-123"))
+            assertEquals(0, other.requestCount)
+        } finally {
+            other.shutdown()
+        }
+    }
+
+    @Test
+    fun `too many redirects are reported`() = runBlocking {
+        repeat(WidgetDataFetcher.MAX_REDIRECTS + 1) { i ->
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/hop$i"))
+        }
+
+        assertEquals(FetchResult.Failure("Too many redirects"), fetcher.fetch(config()))
+        assertEquals(WidgetDataFetcher.MAX_REDIRECTS + 1, server.requestCount)
+    }
+
+    @Test
     fun `missing token fails without calling the API`() = runBlocking {
         val result = fetcher.fetch(config(headers = mapOf("Authorization" to "Bearer {{TOKEN_UNKNOWN}}")))
 
