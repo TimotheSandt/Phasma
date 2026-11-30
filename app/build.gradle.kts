@@ -102,6 +102,7 @@ dependencies {
     // TensorFlow Lite (depth estimation)
     implementation(libs.tflite)
     implementation(libs.tflite.gpu)
+    implementation(libs.tflite.gpu.api)
 
     // WorkManager
     implementation(libs.work.runtime.ktx)
