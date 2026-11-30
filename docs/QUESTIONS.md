@@ -16,4 +16,4 @@ Les tags existent en local mais pas sur GitHub. Timothe pose les tags : à pouss
 ## Q-04 — Quel modèle MiDaS télécharger, et quand ? (2026-11-30, ouverte)
 La spec (02, §4.1) annonce « MiDaS v2.1 Small (~30 MB) ». Le seul export TFLite officiel trouvé est `model_opt.tflite` de la release `v2_1` de isl-org/MiDaS (licence MIT) : **66 338 288 octets**, sans empreinte SHA-256 publiée. L'URL du code d'origine (`storage.googleapis.com/phasma-models/…`) n'existe pas.
 Choix provisoire (réversible) : télécharger depuis la release GitHub officielle, en vérifiant la taille. Options : (a) garder ce fichier et figer son SHA-256 après un premier téléchargement vérifié par Timothe ; (b) héberger soi-même un modèle plus léger (quantifié ~16–30 Mo) ; (c) autre source.
-Second point : le téléchargement (66 Mo) n'est déclenché nulle part. Proposition : seulement depuis l'onboarding (T-22), sur accord explicite, avec avertissement hors Wi-Fi.
+Second point : le téléchargement (66 Mo) n'est lancé que par une action explicite (menu de l'appui long, taille affichée), jamais automatiquement. L'onboarding complet reste en v0.7 (T-63). Pas encore d'avertissement spécifique hors Wi-Fi.

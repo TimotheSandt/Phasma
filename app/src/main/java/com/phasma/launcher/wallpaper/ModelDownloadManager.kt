@@ -4,7 +4,7 @@ import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
@@ -64,10 +64,15 @@ class ModelDownloadManager @Inject constructor(
     private val downloadMutex = Mutex()
 
     private val _downloadState = MutableStateFlow<DownloadState>(DownloadState.NotStarted)
-    val downloadState: Flow<DownloadState> = _downloadState.asStateFlow()
+    val downloadState: StateFlow<DownloadState> = _downloadState.asStateFlow()
 
     private val modelFile: File
         get() = File(context.filesDir, MODEL_FILENAME)
+
+    init {
+        // A model downloaded in a previous session is reported as ready right away.
+        if (isModelAvailable()) _downloadState.value = DownloadState.Completed
+    }
 
     /**
      * Check if the model is already cached locally.
