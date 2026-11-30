@@ -74,9 +74,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # Notes: the annotated tag message, then the merged PRs since the previous tag.
+          # (--notes-from-tag cannot be combined with --generate-notes, hence --notes.)
+          git fetch --force origin "refs/tags/$GITHUB_REF_NAME:refs/tags/$GITHUB_REF_NAME"
+          TAG_MESSAGE="$(git tag -l --format='%(contents)' "$GITHUB_REF_NAME")"
           gh release create "$GITHUB_REF_NAME" phasma-*.apk \
             --title "PHASMA $GITHUB_REF_NAME" \
-            --notes-from-tag \
+            --notes "$TAG_MESSAGE" \
             --generate-notes \
             --verify-tag
 
