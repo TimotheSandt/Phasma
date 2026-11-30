@@ -55,9 +55,9 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
-| T-31 | WidgetHostManager : cycle de vie AppWidgetHost | Non audité | |
-| T-32 | AndroidView Compose pour AppWidgetHostView | Non audité | |
-| T-33 | WidgetCanvas : drag & drop + grille magnétique | Non audité | |
+| T-31 | WidgetHostManager : cycle de vie AppWidgetHost | À prouver | `widgets/WidgetHostManager.kt` (`lifecycleObserver` branché dans `LauncherActivity`, allocation / libération d'id, `bindIfAllowed`) ; flux d'ajout `widgets/AddSystemWidgetLauncher.kt` (`rememberAddSystemWidgetLauncher`, décisions dans `AddWidgetFlow`, test `AddWidgetFlowTest`) ; persistance `SystemWidgetRepository`. Recette R-14 |
+| T-32 | AndroidView Compose pour AppWidgetHostView | À prouver | `widgets/WidgetCanvas.kt` (`SystemWidgetCanvas`, `AndroidView` + `createHostView`), posé sur chaque page dans `HomeScreen`. Recette R-14 |
+| T-33 | WidgetCanvas : drag & drop + grille magnétique | Partiel | Seulement le placement simple : widgets empilés en haut de la page, taille par défaut du fournisseur (`SystemWidgetPlacement`, test `SystemWidgetPlacementTest`). Pas de drag & drop ni de grille magnétique (GAPS) |
 | T-34 | SecurityModule : EncryptedSharedPreferences (Keystore) | Non audité | |
 | T-35 | TokenRepository : get/set tokens Bearer | Non audité | |
 | T-36 | JsonWidgetParser : parseur + validateur schéma v1 | Non audité | |

@@ -10,7 +10,7 @@ fun interface WidgetConfigReader {
 
 /**
  * Absolute paths are read as-is, relative ones from [baseDir] (the app's `filesDir`).
- * The import screen (T-37) decides where files are copied; see QUESTIONS Q-05.
+ * The import screen (T-37) decides where files are copied; see QUESTIONS Q-08.
  */
 class FileWidgetConfigReader(private val baseDir: File) : WidgetConfigReader {
     override fun read(path: String): String {
