@@ -20,6 +20,15 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Réseau
 - Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
 
+## Polling des widgets JSON (v0.4, `feat/t38-polling-widgets`)
+- Mode événement (coroutines + WakeLock partiel, 1–60 s pendant un Screen State actif) et WebSocket **absents** : prévus en v0.6. `ApiPollingManager` ne fait que le mode veille (15 min) ; les anciennes méthodes `startEventPolling` (boucle vide) ont été retirées.
+- Le travail périodique est planifié à chaque démarrage de l'app (`PhasmaApp.onCreate`, politique KEEP), même sans aucun widget JSON : il se termine alors immédiatement. `ApiConfig.pollingIntervalSec` est ignoré (minimum Android de 15 min pour tous les widgets).
+- Seule la méthode `GET` est prise en charge ; réponse limitée à 1 Mio. Erreurs (réseau, HTTP, JSON, token manquant, fichier absent) stockées dans `widget_data.lastError`, en anglais, sans valeur de token.
+- Les données (`WidgetDataDao.observe`) ne sont **affichées nulle part** : affichage sur l'accueil / pages suspendues hors périmètre de T-38.
+- Pas de nettoyage de `widget_data` à la suppression d'un widget (pas de clé étrangère) : appeler `WidgetDataDao.delete` depuis le futur code de suppression.
+- `HiltWorkerFactory` et le retrait de l'initialiseur WorkManager du manifeste ne sont vérifiés que par la compilation : exécution du worker jamais observée sur appareil (recette R-12).
+- Migrations Room : vérifiées sur la JVM (`MigrationsTest`, SQLite JDBC) ; la validation de Room à l'ouverture (`MigrationInstrumentedTest`, `MigrationTestHelper`) n'a jamais été exécutée (appareil ou émulateur requis, voir « Outillage »).
+
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
@@ -36,7 +45,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:24` : Notify AOD
 - `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
-- `widgets/ApiPollingManager.kt:70` : Execute API call, resolve tokens, update widget data
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
 - `widgets/WidgetCanvas.kt:25` : Render each widget at its position
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
@@ -57,11 +65,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/ScreenStateManager.kt:62` : Notify StateTransitionEngine
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
 - `wallpaper/WallpaperRenderer.kt:41` : Draw the layer bitmap
-- `widgets/WidgetPollingWorker.kt:17` : Determine which widget to poll from tags/input data
-- `widgets/WidgetPollingWorker.kt:18` : Execute API call via Retrofit
-- `widgets/WidgetPollingWorker.kt:19` : Resolve tokens via TokenRepository
-- `widgets/WidgetPollingWorker.kt:20` : Update widget data in Room
-- `widgets/WidgetPollingWorker.kt:21` : Notify UI via StateFlow
 - `widgets/WidgetSdkBridge.kt:28` : Verify APK signature before binding
 - `widgets/WidgetSdkBridge.kt:45` : Establish communication with the SDK widget
 - `widgets/WidgetSdkBridge.kt:49` : Handle disconnection
