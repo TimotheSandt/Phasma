@@ -26,7 +26,8 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Seule la méthode `GET` est prise en charge ; réponse limitée à 1 Mio. Erreurs (réseau, HTTP, JSON, token manquant, fichier absent) stockées dans `widget_data.lastError`, en anglais, sans valeur de token.
 - Les données (`WidgetDataDao.observe`) ne sont **affichées nulle part** : affichage sur l'accueil / pages suspendues hors périmètre de T-38.
 - Pas de nettoyage de `widget_data` à la suppression d'un widget (pas de clé étrangère) : appeler `WidgetDataDao.delete` depuis le futur code de suppression.
-- `HiltWorkerFactory` et le retrait de l'initialiseur WorkManager du manifeste ne sont vérifiés que par la compilation : exécution du worker jamais observée sur appareil (recette R-12).
+- `HiltWorkerFactory` et le retrait de l'initialiseur WorkManager du manifeste ne sont vérifiés que par la compilation : exécution du worker jamais observée sur appareil.
+- **Démo manuelle à faire sur téléphone** : R-12a (le job est planifié, `dumpsys jobscheduler`) puis R-12b (le worker a tourné : log `WidgetPolling`, ou ligne dans `widget_data` une fois T-37 fait). L'exécution n'a pas d'heure garantie : WorkManager et Doze peuvent la repousser bien au-delà de 15 min.
 - Migrations Room : vérifiées sur la JVM (`MigrationsTest`, SQLite JDBC) ; la validation de Room à l'ouverture (`MigrationInstrumentedTest`, `MigrationTestHelper`) n'a jamais été exécutée (appareil ou émulateur requis, voir « Outillage »).
 
 ## Comportements discutables figés par des tests
