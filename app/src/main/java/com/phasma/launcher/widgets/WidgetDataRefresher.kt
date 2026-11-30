@@ -5,6 +5,8 @@ import com.phasma.launcher.core.data.dao.WidgetDataDao
 import com.phasma.launcher.core.data.entity.WidgetDataEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -13,6 +15,9 @@ import javax.inject.Singleton
  *
  * A failing widget (missing file, invalid config, network or HTTP error) gets its error stored in
  * `WidgetDataEntity.lastError`, keeps its previous values, and does not stop the others.
+ *
+ * Rounds are serialized ([mutex]): the immediate round after an import and the periodic one may
+ * run at the same time, and each writes a copy of the row it read before its network call.
  */
 @Singleton
 class WidgetDataRefresher @Inject constructor(
@@ -25,17 +30,21 @@ class WidgetDataRefresher @Inject constructor(
 
     data class Summary(val succeeded: Int, val failed: Int)
 
-    suspend fun refreshAll(now: Long = System.currentTimeMillis()): Summary {
+    private val mutex = Mutex()
+
+    suspend fun refreshAll(now: Long = System.currentTimeMillis()): Summary = mutex.withLock {
         var ok = 0
         var failed = 0
         for (widget in widgetDao.getJsonWidgets()) {
-            if (refresh(widget, now)) ok++ else failed++
+            if (refreshLocked(widget, now)) ok++ else failed++
         }
-        return Summary(ok, failed)
+        Summary(ok, failed)
     }
 
     /** @return true if the widget's data was updated. */
-    suspend fun refresh(widget: WidgetEntity, now: Long): Boolean {
+    suspend fun refresh(widget: WidgetEntity, now: Long): Boolean = mutex.withLock { refreshLocked(widget, now) }
+
+    private suspend fun refreshLocked(widget: WidgetEntity, now: Long): Boolean {
         val previous = widgetDataDao.get(widget.widgetId) ?: WidgetDataEntity(widgetId = widget.widgetId)
         val error: String? = try {
             when (val result = fetch(widget)) {
