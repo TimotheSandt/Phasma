@@ -10,6 +10,7 @@ import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -65,14 +66,18 @@ class HomeViewModel @Inject constructor(
             }
         }
 
+        // Single place where depth layers are generated and published. collectLatest cancels the
+        // processing of a wallpaper as soon as another one becomes active, so a stale result
+        // can never overwrite the current one.
         viewModelScope.launch {
-            wallpaperRepository.activeWallpaper.collect { wallpaper ->
-                val resolvedWallpaper = if (wallpaper != null) {
-                    wallpaperRepository.ensureDepthLayers(wallpaper.id) ?: wallpaper
-                } else {
-                    null
+            var shownId: Int? = null
+            wallpaperRepository.activeWallpaper.collectLatest { wallpaper ->
+                if (wallpaper?.id != shownId) {
+                    _activeWallpaperLayers.value = emptyList() // show the new static image meanwhile
+                    shownId = wallpaper?.id
                 }
-                _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolvedWallpaper)
+                val resolved = wallpaper?.let { wallpaperRepository.ensureDepthLayers(it.id) ?: it }
+                _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolved)
             }
         }
     }
@@ -84,9 +89,7 @@ class HomeViewModel @Inject constructor(
     fun onWallpaperPicked(uri: Uri) {
         viewModelScope.launch {
             val entity = wallpaperRepository.importFromUri(uri)
-            wallpaperRepository.setActive(entity.id)
-            val processed = wallpaperRepository.ensureDepthLayers(entity.id)
-            _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(processed)
+            wallpaperRepository.setActive(entity.id) // layers follow through activeWallpaper
         }
     }
 }
