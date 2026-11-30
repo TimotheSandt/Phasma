@@ -2,6 +2,7 @@ package com.phasma.launcher.widgets
 
 import android.content.Context
 import android.net.Uri
+import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -55,6 +56,7 @@ sealed interface JsonWidgetImportState {
 class JsonWidgetImportViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
     private val importer: JsonWidgetImporter,
+    private val pollingManager: ApiPollingManager,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow<JsonWidgetImportState>(JsonWidgetImportState.Idle)
@@ -122,12 +124,26 @@ class JsonWidgetImportViewModel @Inject constructor(
     private suspend fun commit(ready: JsonWidgetCheck.Ready, tokens: Map<String, String>, pageId: String) {
         _state.value = try {
             importer.commit(ready, tokens, File(context.filesDir, "widgets"), pageId)
+            requestFirstData()
             JsonWidgetImportState.Finished("Widget « ${ready.config.label} » importé")
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             JsonWidgetImportState.Finished("Import impossible : ${e.message}")
         }
+    }
+
+    /** First data within a minute instead of up to 15; the periodic job still runs if this fails. */
+    private fun requestFirstData() {
+        try {
+            pollingManager.refreshNow()
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "Immediate refresh not scheduled", e)
+        }
+    }
+
+    private companion object {
+        const val TAG = "JsonWidgetImport"
     }
 }
 
