@@ -1,13 +1,16 @@
 package com.phasma.launcher.launcher
 
+import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +30,7 @@ class HomeViewModel @Inject constructor(
     private val appRepository: AppRepository,
     private val lockScreenManager: LockScreenManager,
     private val wallpaperRepository: WallpaperRepository,
+    val parallaxController: ParallaxController,
 ) : ViewModel() {
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
@@ -44,6 +48,9 @@ class HomeViewModel @Inject constructor(
     val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    private val _activeWallpaperLayers = MutableStateFlow<List<Bitmap>>(emptyList())
+    val activeWallpaperLayers: StateFlow<List<Bitmap>> = _activeWallpaperLayers.asStateFlow()
+
     init {
         viewModelScope.launch {
             appRepository.getInstalledApps().collect { appList ->
@@ -58,6 +65,21 @@ class HomeViewModel @Inject constructor(
                 lockScreenManager.enable(useDeviceAdmin = false)
             }
         }
+
+        // Single place where depth layers are generated and published. collectLatest cancels the
+        // processing of a wallpaper as soon as another one becomes active, so a stale result
+        // can never overwrite the current one.
+        viewModelScope.launch {
+            var shownId: Int? = null
+            wallpaperRepository.activeWallpaper.collectLatest { wallpaper ->
+                if (wallpaper?.id != shownId) {
+                    _activeWallpaperLayers.value = emptyList() // show the new static image meanwhile
+                    shownId = wallpaper?.id
+                }
+                val resolved = wallpaper?.let { wallpaperRepository.ensureDepthLayers(it.id) ?: it }
+                _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolved)
+            }
+        }
     }
 
     /**
@@ -67,7 +89,7 @@ class HomeViewModel @Inject constructor(
     fun onWallpaperPicked(uri: Uri) {
         viewModelScope.launch {
             val entity = wallpaperRepository.importFromUri(uri)
-            wallpaperRepository.setActive(entity.id)
+            wallpaperRepository.setActive(entity.id) // layers follow through activeWallpaper
         }
     }
 }

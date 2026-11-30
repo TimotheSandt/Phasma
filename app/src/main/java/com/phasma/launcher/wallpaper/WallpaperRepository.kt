@@ -1,6 +1,9 @@
 package com.phasma.launcher.wallpaper
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Context
+import android.util.Log
 import android.net.Uri
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
@@ -10,10 +13,16 @@ import androidx.datastore.preferences.core.intPreferencesKey
 import com.phasma.launcher.core.data.dao.WallpaperDao
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
 import java.io.File
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -29,9 +38,26 @@ class WallpaperRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val wallpaperDao: WallpaperDao,
     private val dataStore: DataStore<Preferences>,
+    private val modelDownloadManager: ModelDownloadManager,
+    private val depthEstimator: DepthEstimator,
+    private val layerSplitter: LayerSplitter,
+    private val gpuBenchmark: GpuBenchmark,
+    private val inpaintingEngine: InpaintingEngine,
 ) {
 
     companion object {
+        private const val TAG = "WallpaperRepository"
+
+        /** Longest side, in px, of any bitmap decoded for depth processing or display. */
+        const val MAX_DECODE_DIMENSION = 2048
+
+        /** Smallest power-of-two `inSampleSize` that brings the longest side down to at most [maxDimension]. */
+        fun sampleSizeFor(width: Int, height: Int, maxDimension: Int): Int {
+            var sample = 1
+            while (maxOf(width, height) / sample > maxDimension) sample *= 2
+            return sample
+        }
+
         private val KEY_ACTIVE_ID = intPreferencesKey("active_wallpaper_id")
         private val KEY_LOCK_SHARED = booleanPreferencesKey("wallpaper_lock_shared")
     }
@@ -86,10 +112,131 @@ class WallpaperRepository @Inject constructor(
 
     suspend fun update(wallpaper: WallpaperEntity) = wallpaperDao.update(wallpaper)
 
+    suspend fun ensureDepthLayers(wallpaperId: Int, layerCount: Int = 3): WallpaperEntity? {
+        val wallpaper = wallpaperDao.getById(wallpaperId) ?: return null
+        val cachedLayers = decodeLayerPaths(wallpaper.layerPathsJson)
+        val cacheIsUsable = wallpaper.layerCount > 1 &&
+            cachedLayers.size == wallpaper.layerCount &&
+            withContext(Dispatchers.IO) { cachedLayers.all(::isDecodableImage) }
+        if (cacheIsUsable) return wallpaper
+
+        if (!modelDownloadManager.isModelAvailable()) {
+            return wallpaper
+        }
+
+        val score = gpuBenchmark.getCachedScore() ?: gpuBenchmark.runBenchmark()
+        inpaintingEngine.setLevel(gpuBenchmark.scoreToInpaintingLevel(score))
+
+        depthEstimator.initialize()
+
+        // Decoding, splitting and file writes are heavy: keep them off the main thread.
+        // Any failure keeps the original image (no parallax) and lets the next load retry.
+        val (depthMapFile, layerPaths) = try {
+            val sourceBitmap = withContext(Dispatchers.IO) {
+                decodeBounded(wallpaper.originalImagePath)
+            } ?: return wallpaper
+            val depthMap = depthEstimator.estimateDepth(sourceBitmap)
+            val layerBitmaps = withContext(Dispatchers.Default) {
+                layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
+            }
+            withContext(Dispatchers.IO) {
+                writeDepthOutputs(wallpaper.id, depthMap, layerBitmaps)
+            }
+        } catch (e: CancellationException) {
+            // Outputs written but never recorded in Room would be orphaned: remove them first.
+            withContext(NonCancellable + Dispatchers.IO) { deleteDepthOutputs(wallpaper.id) }
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Depth layer generation failed for wallpaper ${wallpaper.id}", e)
+            withContext(Dispatchers.IO) { deleteDepthOutputs(wallpaper.id) }
+            return wallpaper
+        }
+
+        val updated = wallpaper.copy(
+            depthMapPath = depthMapFile.absolutePath,
+            layerCount = layerPaths.size,
+            layerPathsJson = encodeLayerPaths(layerPaths),
+        )
+        wallpaperDao.update(updated)
+        return updated
+    }
+
+    private fun writeDepthOutputs(
+        wallpaperId: Int,
+        depthMap: FloatArray,
+        layerBitmaps: List<Bitmap>,
+    ): Pair<File, List<String>> {
+        val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
+        val depthMapFile = File(dir, "depth_$wallpaperId.bin")
+        depthMapFile.outputStream().buffered().use { output ->
+            DepthMapCodec.write(depthMap, output)
+        }
+        val layerPaths = layerBitmaps.mapIndexed { index, bitmap ->
+            val file = File(dir, "wallpaper_${wallpaperId}_layer_$index.png")
+            val written = file.outputStream().use { output ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+            if (!written) throw IOException("PNG encoding failed for ${file.name}")
+            file.absolutePath
+        }
+        return depthMapFile to layerPaths
+    }
+
+    suspend fun loadLayerBitmaps(wallpaper: WallpaperEntity?): List<Bitmap> {
+        if (wallpaper == null) return emptyList()
+        return withContext(Dispatchers.IO) {
+            decodeLayerPaths(wallpaper.layerPathsJson)
+                .mapNotNull(::decodeBounded)
+        }
+    }
+
+    private fun deleteDepthOutputs(wallpaperId: Int) {
+        val dir = File(context.filesDir, "wallpapers")
+        File(dir, "depth_$wallpaperId.bin").delete()
+        dir.listFiles { file -> file.name.startsWith("wallpaper_${wallpaperId}_layer_") }
+            ?.forEach(File::delete)
+    }
+
+    /** Cheap check (header only) that a cached layer file still exists and is a readable image. */
+    private fun isDecodableImage(path: String): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0
+    }
+
+    /** Decode an image no larger than [MAX_DECODE_DIMENSION] on its longest side. */
+    private fun decodeBounded(path: String): Bitmap? {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
+        val options = BitmapFactory.Options().apply {
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, MAX_DECODE_DIMENSION)
+        }
+        return BitmapFactory.decodeFile(path, options)
+    }
+
     /** Delete a wallpaper and all its associated local files. */
     suspend fun delete(wallpaper: WallpaperEntity) {
         File(wallpaper.originalImagePath).delete()
         wallpaper.depthMapPath?.let { File(it).delete() }
+        decodeLayerPaths(wallpaper.layerPathsJson).forEach { File(it).delete() }
         wallpaperDao.delete(wallpaper)
+    }
+
+    private fun encodeLayerPaths(paths: List<String>): String {
+        val array = JSONArray()
+        paths.forEach(array::put)
+        return array.toString()
+    }
+
+    private fun decodeLayerPaths(json: String): List<String> {
+        return runCatching {
+            val array = JSONArray(json)
+            buildList(array.length()) {
+                for (index in 0 until array.length()) {
+                    add(array.getString(index))
+                }
+            }
+        }.getOrDefault(emptyList())
     }
 }

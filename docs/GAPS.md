@@ -12,9 +12,10 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Pas de contrôle automatique des couches entre paquets (proposé : test Konsist).
 - Aucune vérification sur appareil réel : pas d'appareil branché lors de l'inventaire.
 
-## Travail v0.3 non commité (rangé sur `feat/v0.3-profondeur`)
-- `WallpaperRepository.ensureDepthLayers` écrit la carte de profondeur avec `OutputStream.write(Int)` : un seul octet par `Float` est écrit (avertissement Kotlin « extension is shadowed by a member »). Fichier `depth_<id>.bin` inexploitable.
-- Décodage de bitmaps, inférence et écriture de fichiers lancés depuis `viewModelScope` (`HomeViewModel`) sans changer de dispatcher : risque de blocage du thread principal.
+## Pipeline de profondeur (v0.3, `feat/v0.3-profondeur`)
+- Convention : carte de profondeur normalisée avec 0 = le plus proche (couche 0 = premier plan, dessinée en dernier). MiDaS produit une profondeur *inverse* (grand = proche) : l'inférence T-24 devra l'inverser en normalisant.
+- Tant que `DepthEstimator` est un stub (carte de profondeur à zéro), `ensureDepthLayers` peut enregistrer des couches calculées sur une profondeur vide ; elles seront considérées comme en cache (`layerCount > 1`) et ne seront pas recalculées une fois l'inférence réelle en place. Prévoir une invalidation (version du modèle dans l'entité ou purge).
+- Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
 
 ## Réseau
 - Téléchargement du modèle MiDaS : `ModelDownloader` testé, mais rien ne déclenche `ModelDownloadManager.ensureModelDownloaded()` (onboarding T-22 absent). Source et empreinte à confirmer (`QUESTIONS.md` Q-04).
