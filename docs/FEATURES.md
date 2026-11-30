@@ -2,54 +2,54 @@
 
 Identifiants repris de `docs/CustomLauncher_Roadmap_Kanban.md` (`T-xx` = tâche, `US-xx` = user story du cahier des charges). Ils servent dans les noms de commits : `feat(T-24): …`.
 
-Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **Partiel** (code présent mais incomplet ou non prouvé), **Absent**, **Non audité**.
+Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prouver** (code complet et branché, mais ni test ni démo sur appareil encore : voir `RECETTE.md`), **Partiel** (incomplet, stub ou non branché), **Absent**, **Non audité**.
 
-> Au 2026-11-30, aucune ligne n'a encore été auditée : l'audit est le premier travail après la mise en place de la méthode (voir `MILESTONES.md`). Seuls le build et le lint sont prouvés (`STATUS.md`).
+> Audit du 2026-11-30 (lecture du code de `dev`, chemins relatifs à `app/src/main/java/com/phasma/launcher/`) : T-01 à T-20 audités — 1 Fait, 10 À prouver, 8 Partiel, 1 Absent (T-11 passé en « À prouver » après branchement de l'appui long). T-21 à T-30 mis à jour au fil de la v0.3 ; T-31 à T-68 : non audités. Une fonctionnalité visible sur appareil ne passe en « Fait » qu'avec une recette validée (`RECETTE.md`) ; une fonctionnalité de build ou de logique pure peut l'être par la CI ou un test JVM (ex. T-01).
 
 ## v0.1 — Squelette & launcher de base (US-01, US-02)
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
-| T-01 | Créer le projet Android (Kotlin 2.x, Compose BOM) | Non audité | |
-| T-02 | Configurer Hilt (App, CoreModule) | Non audité | |
-| T-03 | Déclarer LauncherActivity avec intent-filter HOME | Non audité | |
-| T-04 | HomeScreen basique (grille 4×5, icônes) | Non audité | |
-| T-05 | Dock fixe (4–6 apps) | Non audité | |
-| T-06 | AppRepository : liste des apps via PackageManager | Non audité | |
-| T-07 | ScreenEventReceiver (SCREEN_ON/OFF dynamique) | Non audité | |
-| T-08 | LockScreenOverlayService (ComposeView + WindowManager) | Non audité | |
-| T-09 | LockScreenUI : horloge, date, swipe unlock + haptique | Non audité | |
-| T-10 | BootReceiver : relancer le service lock screen | Non audité | |
+| T-01 | Créer le projet Android (Kotlin 2.x, Compose BOM) | Fait | `gradle/libs.versions.toml` (Kotlin 2.1.0, Compose BOM 2025.01.01) ; CI `assembleDebug` verte (run 46490703610) |
+| T-02 | Configurer Hilt (App, CoreModule) | À prouver | `core/PhasmaApp.kt:11` `@HiltAndroidApp`, `core/di/CoreModule.kt` — Injection utilisée par HomeViewModel, services, activités. |
+| T-03 | Déclarer LauncherActivity avec intent-filter HOME | À prouver | `AndroidManifest.xml:49-65` `LauncherActivity` MAIN/HOME/DEFAULT — Recette R-01. |
+| T-04 | HomeScreen basique (grille 4×5, icônes) | Partiel | `launcher/HomeScreen.kt:259` `HomePage` (`GridCells.Fixed(4)`) — Pas de limite 4×5 : la grille défile, même liste sur chaque page ; `onLongPress` jamais branché. |
+| T-05 | Dock fixe (4–6 apps) | À prouver | `HomeViewModel.kt:24` `dockApps = take(5)`, `HomeScreen.kt:286` `Dock` — 5 premières apps alphabétiques, non configurable. |
+| T-06 | AppRepository : liste des apps via PackageManager | Partiel | `launcher/AppRepository.kt:35` `getInstalledApps` — Chargé une fois : pas de mise à jour à l'installation / désinstallation (PACKAGE_ADDED/REMOVED). |
+| T-07 | ScreenEventReceiver (SCREEN_ON/OFF dynamique) | À prouver | `LauncherActivity.kt:44` `registerScreenEventReceiver`, `ScreenEventReceiver.kt:24` — Actif seulement tant que l'activité vit. |
+| T-08 | LockScreenOverlayService (ComposeView + WindowManager) | Partiel | `lockscreen/LockScreenOverlayService.kt:52` `showOverlay` — Aucune vérification `canDrawOverlays` ni demande de permission : `addView` plante sans elle, et `HomeViewModel.kt:44` active le lock screen dès le premier lancement. POST_NOTIFICATIONS non demandée. |
+| T-09 | LockScreenUI : horloge, date, swipe unlock + haptique | À prouver | `lockscreen/LockScreenUI.kt:47` `LockScreenUI` — Pas de retour visuel pendant le glissement. |
+| T-10 | BootReceiver : relancer le service lock screen | À prouver | `lockscreen/Receivers.kt:55` `BootReceiver`, manifeste l. 98 — L'overlay n'apparaît qu'au SCREEN_ON suivant. |
 
 ## v0.2 — Visuel & navigation multi-pages (US-04, US-13)
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
-| T-11 | WallpaperRenderer basique (image sans profondeur, Coil 3) | Non audité | |
-| T-12 | Navigation multi-pages (snap) | Non audité | |
-| T-13 | Indicateur de pages animé | Non audité | |
-| T-14 | AppDrawer : tri alphabétique + recherche | Non audité | |
-| T-15 | GestureZoneHandler : zones 80 % / 20 % | Non audité | |
-| T-16 | Transitions entre pages (fondu / slide configurable) | Non audité | |
-| T-17 | DatabaseModule : Room AppDatabase v1 + exportSchema | Non audité | |
-| T-18 | DataStore Preferences (thème, config de base) | Non audité | |
-| T-19 | WallpaperRepository (CRUD Room + fichiers locaux) | Non audité | |
-| T-20 | Lock screen : fond d'écran partagé ou distinct | Non audité | |
+| T-11 | WallpaperRenderer basique (image sans profondeur, Coil 3) | À prouver | `HomeScreen.kt:91` `AsyncImage` (Coil 3) ; `wallpaper/WallpaperRenderer.kt:22` — Choix du fond : appui long sur une zone vide de la page (branché le 2026-11-30), recette R-09. |
+| T-12 | Navigation multi-pages (snap) | À prouver | `HomeScreen.kt:114` `HorizontalPager`, 3 pages (`HomeViewModel.kt:29`) — Pages identiques. |
+| T-13 | Indicateur de pages animé | Partiel | `HomeScreen.kt:346` `PageIndicator` — Pas d'animation, ne suit pas `currentPageOffsetFraction`. |
+| T-14 | AppDrawer : tri alphabétique + recherche | À prouver | `AppRepository.kt:37` tri, `AppDrawer.kt:41` recherche — Tri sans `Collator` (accents). |
+| T-15 | GestureZoneHandler : zones 80 % / 20 % | Partiel | `HomeScreen.kt:133` test inline `< 0.8f` ; `GestureZoneHandler.kt:14` jamais appelé — Zone basse 20 % → menu Screen State absente. |
+| T-16 | Transitions entre pages (fondu / slide configurable) | Absent | — — Ni transition de page configurable ni préférence. |
+| T-17 | DatabaseModule : Room AppDatabase v1 + exportSchema | À prouver | `core/data/AppDatabase.kt:15-23` v1 `exportSchema = true`, `app/schemas/.../1.json` — Aucun test de migration (pas encore de v2). |
+| T-18 | DataStore Preferences (thème, config de base) | Partiel | `core/di/CoreModule.kt:14` `preferencesDataStore` — Pas de préférence de thème ; `SettingsScreen.kt:40` en TODO et jamais lancé. |
+| T-19 | WallpaperRepository (CRUD Room + fichiers locaux) | Partiel | `wallpaper/WallpaperRepository.kt:62` `importFromUri`, `setActive`, `update`, `delete` — Pas d'UI de liste/suppression. (`importFromUri` ne crée plus d'entité pour une source illisible, #14.) |
+| T-20 | Lock screen : fond d'écran partagé ou distinct | Partiel | `WallpaperRepository.kt:54` `isLockScreenWallpaperShared` (jamais lu) ; `LockScreenOverlayService.kt:101` — Toujours partagé, pas de fond distinct ni de réglage. |
 
 ## v0.3 — Profondeur IA & parallax (US-04, US-05, US-06)
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
-| T-21 | ModelDownloadManager : téléchargement MiDaS ~30 Mo | Non audité | |
-| T-22 | Onboarding : barre de progression + gestion hors ligne | Non audité | |
-| T-23 | GpuBenchmark : score persisté dans DataStore | Non audité | |
-| T-24 | DepthEstimator : wrapper TFLite GPU Delegate | Non audité | |
-| T-25 | LayerSplitter : depth map → N bitmaps avec masques alpha | Non audité | |
-| T-26 | InpaintingEngine : sélection adaptative (LaMa full / low / edge-blur) | Non audité | |
-| T-27 | ParallaxController : accéléromètre | Non audité | |
-| T-28 | WallpaperRenderer : superposition des couches + parallax (graphicsLayer) | Non audité | |
-| T-29 | Cache du résultat (traitement une seule fois) | Non audité | |
-| T-30 | Z-order widgets × couches (depthLayerIndex) | Non audité | |
+| T-21 | ModelDownloadManager : téléchargement MiDaS ~30 Mo | À prouver | `wallpaper/ModelDownloader.kt` (`.part`, taille, SHA-256, annulation, remplacement atomique) ; `ModelDownloaderTest` 5/5 — vrai téléchargement non fait (R-10). Source à confirmer (Q-04). |
+| T-22 | Onboarding : barre de progression + gestion hors ligne | Partiel | Menu de l'appui long + bandeau de progression/erreur (`HomeScreen.kt` `DepthModelStatus`) — l'onboarding complet est en T-63 ; R-10/R-11. |
+| T-23 | GpuBenchmark : score persisté dans DataStore | Partiel | `GpuBenchmark.scoreToInpaintingLevel` testé (`GpuBenchmarkTest`) — la mesure elle-même est une valeur fixe (Q-05). |
+| T-24 | DepthEstimator : wrapper TFLite GPU Delegate | À prouver | `wallpaper/DepthEstimator.kt` (TFLite, GPU sinon CPU, thread dédié) ; `MidasTensorsTest` 5/5 — jamais exécuté sur un vrai modèle (R-10). |
+| T-25 | LayerSplitter : depth map → N bitmaps avec masques alpha | À prouver | `wallpaper/LayerSplitter.kt` `splitIntoLayers`, `DepthLayers.assign` ; `DepthLayersTest` 3/3. |
+| T-26 | InpaintingEngine : sélection adaptative (LaMa full / low / edge-blur) | Partiel | `InpaintingEngine` → `EdgeFill` (remplissage plus proche couleur + flou, seulement derrière les couches plus proches) ; `EdgeFillTest` 5/5 — pas de LaMa (Q-05). |
+| T-27 | ParallaxController : accéléromètre | À prouver | `wallpaper/ParallaxController.kt` (gravité/accéléromètre, passe-bas, ±20 dp) ; `layerFactor` testé — R-10. |
+| T-28 | WallpaperRenderer : superposition des couches + parallax (graphicsLayer) | À prouver | `wallpaper/WallpaperRenderer.kt` (offset collecté, lu dans `graphicsLayer`, sur-cadrage, ordre arrière→avant) — R-10. |
+| T-29 | Cache du résultat (traitement une seule fois) | À prouver | `WallpaperRepository.ensureDepthLayers` (cache vérifié sur disque, repli sans parallax), `DepthMapCodecTest` 4/4, `WallpaperSizingTest` 4/4. |
+| T-30 | Z-order widgets × couches (depthLayerIndex) | Absent | Dépend des widgets (v0.4). |
 
 ## v0.4 — Widgets (US-06, widgets JSON, tokens)
 

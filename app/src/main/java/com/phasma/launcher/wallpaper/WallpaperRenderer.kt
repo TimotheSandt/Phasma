@@ -4,10 +4,14 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.graphics.Bitmap
 
 /**
  * Composable that renders the wallpaper with depth-based parallax.
@@ -21,27 +25,38 @@ import androidx.compose.ui.graphics.graphicsLayer
 @Composable
 fun WallpaperRenderer(
     parallaxController: ParallaxController,
-    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
+    layers: List<Bitmap>,
     modifier: Modifier = Modifier
 ) {
-    val offset by parallaxController.offset.collectAsState()
+    // Read only inside graphicsLayer{}: sensor updates redraw the layers without recomposing them.
+    val offset by parallaxController.offset.collectAsStateWithLifecycle()
 
     Box(modifier = modifier.fillMaxSize()) {
-        layers.forEachIndexed { index, layer ->
-            val layerOffset = parallaxController.getOffsetForLayer(index, layers.size)
+        // Layers are ordered front (index 0) to back: draw the deepest first so the front stays on top.
+        layers.indices.reversed().forEach { index ->
+            val layer = layers[index]
+            val factor = ParallaxController.layerFactor(index, layers.size)
 
-            Box(
+            Image(
+                bitmap = layer.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = layerOffset.x
-                        translationY = layerOffset.y
+                        // ParallaxOffset is expressed in dp.
+                        translationX = (offset.x * factor).dp.toPx()
+                        translationY = (offset.y * factor).dp.toPx()
+                        // Overscan so a fully shifted layer never uncovers the screen edge.
+                        val margin = 2 * ParallaxController.MAX_OFFSET_DP.dp.toPx()
+                        if (size.width > 0f && size.height > 0f) {
+                            // Same zoom on both axes to keep ContentScale.Crop's proportions.
+                            val zoom = 1f + margin / minOf(size.width, size.height)
+                            scaleX = zoom
+                            scaleY = zoom
+                        }
                     }
-            ) {
-                // TODO: Draw the layer bitmap
-                //  - Use Image composable with the layer's ImageBitmap
-                //  - Insert widgets between layers based on depthLayerIndex
-            }
+            )
         }
     }
 }

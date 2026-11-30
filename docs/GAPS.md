@@ -3,18 +3,27 @@
 Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque est comblé et prouvé (`STATUS.md`).
 
 ## Outillage et qualité
-- **Aucun test** JVM ni instrumenté (`app/src/test` et `app/src/androidTest` vides).
+- Peu de tests JVM (évaluateur de triggers, seuils GPU) et aucun test instrumenté.
 - **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré) ; `connectedAndroidTest` non vérifié.
-- `assembleRelease` (minification R8) non vérifié.
+- `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
 - 4 avertissements Kotlin de dépréciation : `MasterKeys` et `EncryptedSharedPreferences.create` dans `core/di/SecurityModule.kt` (`security-crypto` 1.1.0-alpha06, bibliothèque dépréciée par Google).
 - 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.
 - Pas de formateur ni d'analyse statique Kotlin (ktlint / detekt) configurés.
 - Pas de contrôle automatique des couches entre paquets (proposé : test Konsist).
 - Aucune vérification sur appareil réel : pas d'appareil branché lors de l'inventaire.
 
-## Travail v0.3 non commité (rangé sur `feat/v0.3-profondeur`)
-- `WallpaperRepository.ensureDepthLayers` écrit la carte de profondeur avec `OutputStream.write(Int)` : un seul octet par `Float` est écrit (avertissement Kotlin « extension is shadowed by a member »). Fichier `depth_<id>.bin` inexploitable.
-- Décodage de bitmaps, inférence et écriture de fichiers lancés depuis `viewModelScope` (`HomeViewModel`) sans changer de dispatcher : risque de blocage du thread principal.
+## Pipeline de profondeur (v0.3, `feat/v0.3-profondeur`)
+- Convention : carte de profondeur normalisée avec 0 = le plus proche (couche 0 = premier plan, dessinée en dernier). `MidasTensors.inverseDepthToNormalizedDepth` inverse la sortie MiDaS (testé).
+- Inférence TFLite (T-24) **jamais exécutée** : aucun modèle téléchargé ni appareil. À vérifier sur téléphone : forme du tenseur d'entrée (attendue [1,256,256,3] float32), durée CPU/GPU, repli CPU si le délégué GPU échoue.
+- Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
+
+- Inpainting (T-26) : seul le remplissage rapide sans modèle existe (`EdgeFill`) ; les niveaux LaMa retombent dessus (Q-05). Le score `GpuBenchmark` est encore une valeur fixe (500 ms) : il n'a donc aucun effet réel aujourd'hui.
+
+## Réseau
+- Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
+
+## Comportements discutables figés par des tests
+- `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
 ## TODO présents dans le code (`main`, 2026-11-30)
 - `aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer
@@ -31,11 +40,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
 - `widgets/ApiPollingManager.kt:70` : Execute API call, resolve tokens, update widget data
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
-- `wallpaper/DepthEstimator.kt:38` : Initialize TFLite Interpreter with GPU Delegate
-- `wallpaper/DepthEstimator.kt:54` : Implement TFLite inference
 - `widgets/WidgetCanvas.kt:25` : Render each widget at its position
-- `wallpaper/ModelDownloadManager.kt:40` : Replace with actual download URL
-- `wallpaper/ModelDownloadManager.kt:73` : Implement actual HTTP download with progress tracking
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
@@ -44,9 +49,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/DefaultStateManager.kt:57` : Notify GlobalPageRegistry.update(stateId)
 - `lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode
 - `wallpaper/LayerSplitter.kt:33` : Implement layer splitting
-- `wallpaper/InpaintingEngine.kt:49` : LaMa TFLite inference at full resolution
-- `wallpaper/InpaintingEngine.kt:54` : LaMa TFLite inference at reduced resolution
-- `wallpaper/InpaintingEngine.kt:59` : Simple gaussian blur on edges of missing regions
 - `settings/SettingsScreen.kt:40` : Settings sections
 - `screenstates/ScreenStateTriggerEvaluator.kt:47` : For each configured Screen State:
 - `screenstates/ScreenStateManager.kt:42` : Notify StateTransitionEngine to animate the transition

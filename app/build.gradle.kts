@@ -51,6 +51,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
@@ -101,6 +102,7 @@ dependencies {
     // TensorFlow Lite (depth estimation)
     implementation(libs.tflite)
     implementation(libs.tflite.gpu)
+    implementation(libs.tflite.gpu.api)
 
     // WorkManager
     implementation(libs.work.runtime.ktx)
@@ -113,6 +115,7 @@ dependencies {
 
     // Testing
     testImplementation(libs.junit)
+    testImplementation(libs.okhttp.mockwebserver)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.compose.bom))
