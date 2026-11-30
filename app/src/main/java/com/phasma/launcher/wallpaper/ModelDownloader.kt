@@ -1,0 +1,101 @@
+package com.phasma.launcher.wallpaper
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import okhttp3.Call
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import java.io.File
+import java.io.IOException
+import java.nio.file.Files
+import java.nio.file.StandardCopyOption
+import java.security.MessageDigest
+
+/**
+ * Downloads a model file over HTTP(S) into [target], safely:
+ *  - writes to `<target>.part` and atomically replaces [target] only once complete and verified
+ *    (an existing model is never deleted first, so a failed replacement keeps it),
+ *  - checks the expected size and, when given, the SHA-256,
+ *  - reports progress in [0, 1] (or -1 when the server gives no length),
+ *  - deletes the partial file on any failure or cancellation; cancelling the coroutine cancels
+ *    the HTTP call itself (blocking connect/read included) and surfaces as CancellationException.
+ *
+ * Pure JVM (no Android dependency) so it is unit-tested with MockWebServer.
+ */
+class ModelDownloader(private val client: OkHttpClient) {
+
+    data class Spec(
+        val url: String,
+        val expectedSizeBytes: Long? = null,
+        val sha256Hex: String? = null,
+    )
+
+    /** @throws IOException on HTTP error, size or checksum mismatch. */
+    suspend fun download(spec: Spec, target: File, onProgress: (Float) -> Unit = {}) = coroutineScope {
+        val part = File(target.parentFile, target.name + ".part")
+        val call = client.newCall(Request.Builder().url(spec.url).build())
+        // Blocking connect/read do not see coroutine cancellation: cancel the call itself.
+        val watcher = launch(start = CoroutineStart.UNDISPATCHED) {
+            try {
+                awaitCancellation()
+            } finally {
+                call.cancel()
+            }
+        }
+        try {
+            withContext(Dispatchers.IO) { transfer(call, spec, part) { onProgress(it) } }
+            Files.move(
+                part.toPath(), target.toPath(),
+                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
+            )
+        } catch (e: Throwable) {
+            part.delete()
+            // An I/O error caused by cancelling the call is a cancellation, not a network failure.
+            if (e !is CancellationException && !isActive) {
+                throw CancellationException("Model download cancelled").apply { initCause(e) }
+            }
+            throw e
+        } finally {
+            watcher.cancel()
+        }
+    }
+
+    private suspend fun transfer(call: Call, spec: Spec, part: File, onProgress: (Float) -> Unit) {
+        call.execute().use { response ->
+            if (!response.isSuccessful) throw IOException("HTTP ${response.code} for ${spec.url}")
+            val body = response.body ?: throw IOException("Empty body for ${spec.url}")
+            val total = body.contentLength().takeIf { it > 0 } ?: spec.expectedSizeBytes
+            val digest = MessageDigest.getInstance("SHA-256")
+            var received = 0L
+            part.outputStream().buffered().use { out ->
+                body.byteStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        out.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        received += read
+                        onProgress(if (total != null) (received.toFloat() / total).coerceAtMost(1f) else -1f)
+                    }
+                }
+            }
+            spec.expectedSizeBytes?.let { expected ->
+                if (received != expected) throw IOException("Size mismatch: got $received bytes, expected $expected")
+            }
+            spec.sha256Hex?.let { expected ->
+                val actual = digest.digest().joinToString("") { "%02x".format(it) }
+                if (!actual.equals(expected, ignoreCase = true)) throw IOException("SHA-256 mismatch: $actual")
+            }
+        }
+    }
+}

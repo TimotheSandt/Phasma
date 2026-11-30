@@ -2,11 +2,15 @@ package com.phasma.launcher.wallpaper
 
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import okhttp3.OkHttpClient
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,14 +36,32 @@ sealed class DownloadState {
  */
 @Singleton
 class ModelDownloadManager @Inject constructor(
-    @ApplicationContext private val context: Context
+    @ApplicationContext private val context: Context,
+    okHttpClient: OkHttpClient,
 ) {
 
     companion object {
         private const val MODEL_FILENAME = "midas_v21_small.tflite"
-        // TODO: Replace with actual download URL
-        private const val MODEL_URL = "https://storage.googleapis.com/phasma-models/midas_v21_small.tflite"
+
+        /**
+         * MiDaS v2.1 small, official TFLite export (isl-org/MiDaS release v2_1, MIT licence).
+         * 66 338 288 bytes, not ~30 MB as the spec says. Source and checksum to confirm:
+         * docs/QUESTIONS.md Q-04.
+         */
+        val MODEL = ModelDownloader.Spec(
+            url = "https://github.com/isl-org/MiDaS/releases/download/v2_1/model_opt.tflite",
+            expectedSizeBytes = 66_338_288L,
+            sha256Hex = null,
+        )
     }
+
+    // The shared client logs bodies (NetworkModule): never stream a 66 MB model through that.
+    private val downloader = ModelDownloader(
+        okHttpClient.newBuilder().apply { interceptors().clear() }.build()
+    )
+
+    /** One download at a time: concurrent callers would share the same `.part` file. */
+    private val downloadMutex = Mutex()
 
     private val _downloadState = MutableStateFlow<DownloadState>(DownloadState.NotStarted)
     val downloadState: Flow<DownloadState> = _downloadState.asStateFlow()
@@ -50,7 +72,8 @@ class ModelDownloadManager @Inject constructor(
     /**
      * Check if the model is already cached locally.
      */
-    fun isModelAvailable(): Boolean = modelFile.exists() && modelFile.length() > 0
+    fun isModelAvailable(): Boolean =
+        modelFile.exists() && (MODEL.expectedSizeBytes?.let { modelFile.length() == it } ?: (modelFile.length() > 0))
 
     /**
      * Get the path to the cached model file.
@@ -60,24 +83,29 @@ class ModelDownloadManager @Inject constructor(
     /**
      * Download the model if not already available.
      */
-    suspend fun ensureModelDownloaded() {
+    suspend fun ensureModelDownloaded() = downloadMutex.withLock {
+        // Checked under the lock: a second caller reuses the model the first one published.
         if (isModelAvailable()) {
             _downloadState.value = DownloadState.Completed
-            return
+            return@withLock
         }
 
         _downloadState.value = DownloadState.Downloading(0f)
 
-        withContext(Dispatchers.IO) {
-            try {
-                // TODO: Implement actual HTTP download with progress tracking
-                //  - Use OkHttpClient
-                //  - Report progress via _downloadState
-                //  - Save to modelFile
-                _downloadState.value = DownloadState.Error("Download not yet implemented")
-            } catch (e: Exception) {
-                _downloadState.value = DownloadState.Error(e.message ?: "Unknown error")
+        // try/catch around withContext: a cancellation before the IO block even starts
+        // must also reset the state, otherwise the UI would stay on "Downloading 0 %".
+        try {
+            withContext(Dispatchers.IO) {
+                downloader.download(MODEL, modelFile) { progress ->
+                    if (progress >= 0f) _downloadState.value = DownloadState.Downloading(progress)
+                }
             }
+            _downloadState.value = DownloadState.Completed
+        } catch (e: CancellationException) {
+            _downloadState.value = DownloadState.NotStarted
+            throw e
+        } catch (e: Exception) {
+            _downloadState.value = DownloadState.Error(e.message ?: "Unknown error")
         }
     }
 }

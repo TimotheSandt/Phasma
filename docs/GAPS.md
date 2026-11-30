@@ -16,6 +16,9 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `WallpaperRepository.ensureDepthLayers` écrit la carte de profondeur avec `OutputStream.write(Int)` : un seul octet par `Float` est écrit (avertissement Kotlin « extension is shadowed by a member »). Fichier `depth_<id>.bin` inexploitable.
 - Décodage de bitmaps, inférence et écriture de fichiers lancés depuis `viewModelScope` (`HomeViewModel`) sans changer de dispatcher : risque de blocage du thread principal.
 
+## Réseau
+- Téléchargement du modèle MiDaS : `ModelDownloader` testé, mais rien ne déclenche `ModelDownloadManager.ensureModelDownloaded()` (onboarding T-22 absent). Source et empreinte à confirmer (`QUESTIONS.md` Q-04).
+
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
@@ -37,8 +40,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `wallpaper/DepthEstimator.kt:38` : Initialize TFLite Interpreter with GPU Delegate
 - `wallpaper/DepthEstimator.kt:54` : Implement TFLite inference
 - `widgets/WidgetCanvas.kt:25` : Render each widget at its position
-- `wallpaper/ModelDownloadManager.kt:40` : Replace with actual download URL
-- `wallpaper/ModelDownloadManager.kt:73` : Implement actual HTTP download with progress tracking
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
