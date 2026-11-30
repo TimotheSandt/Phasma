@@ -4,7 +4,7 @@ Identifiants repris de `docs/CustomLauncher_Roadmap_Kanban.md` (`T-xx` = tâche,
 
 Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prouver** (code complet et branché, mais ni test ni démo sur appareil encore : voir `RECETTE.md`), **Partiel** (incomplet, stub ou non branché), **Absent**, **Non audité**.
 
-> Audit du 2026-11-30 (lecture du code de `dev`, chemins relatifs à `app/src/main/java/com/phasma/launcher/`) : T-01 à T-20 audités — 1 Fait, 9 À prouver, 9 Partiel, 1 Absent. T-21 à T-68 : non audités. Une fonctionnalité visible sur appareil ne passe en « Fait » qu'avec une recette validée (`RECETTE.md`) ; une fonctionnalité de build ou de logique pure peut l'être par la CI ou un test JVM (ex. T-01).
+> Audit du 2026-11-30 (lecture du code de `dev`, chemins relatifs à `app/src/main/java/com/phasma/launcher/`) : T-01 à T-20 audités — 1 Fait, 10 À prouver, 8 Partiel, 1 Absent (T-11 passé en « À prouver » après branchement de l'appui long). T-21 à T-68 : non audités. Une fonctionnalité visible sur appareil ne passe en « Fait » qu'avec une recette validée (`RECETTE.md`) ; une fonctionnalité de build ou de logique pure peut l'être par la CI ou un test JVM (ex. T-01).
 
 ## v0.1 — Squelette & launcher de base (US-01, US-02)
 
@@ -25,7 +25,7 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
-| T-11 | WallpaperRenderer basique (image sans profondeur, Coil 3) | Partiel | `HomeScreen.kt:91` `AsyncImage` (Coil 3) ; `wallpaper/WallpaperRenderer.kt:22` — Choix du fond inaccessible (`onLongPress` non branché, `HomeScreen.kt:169`). |
+| T-11 | WallpaperRenderer basique (image sans profondeur, Coil 3) | À prouver | `HomeScreen.kt:91` `AsyncImage` (Coil 3) ; `wallpaper/WallpaperRenderer.kt:22` — Choix du fond : appui long sur une zone vide de la page (branché le 2026-11-30), recette R-09. |
 | T-12 | Navigation multi-pages (snap) | À prouver | `HomeScreen.kt:114` `HorizontalPager`, 3 pages (`HomeViewModel.kt:29`) — Pages identiques. |
 | T-13 | Indicateur de pages animé | Partiel | `HomeScreen.kt:346` `PageIndicator` — Pas d'animation, ne suit pas `currentPageOffsetFraction`. |
 | T-14 | AppDrawer : tri alphabétique + recherche | À prouver | `AppRepository.kt:37` tri, `AppDrawer.kt:41` recherche — Tri sans `Collator` (accents). |

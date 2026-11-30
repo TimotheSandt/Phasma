@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -40,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -281,7 +284,20 @@ fun HomePage(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
-        modifier = modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            // Long-press outside an icon (gaps, bottom margin above the dock) opens the wallpaper menu.
+            // Tap detection does not consume drags: grid scrolling and pager swipes still work.
+            .pointerInput(onLongPress) {
+                detectTapGestures(onLongPress = { onLongPress() })
+            }
+            // Same action for TalkBack, which cannot perform the raw long-press gesture.
+            .semantics {
+                onLongClick(label = "Choisir un fond d'écran") {
+                    onLongPress()
+                    true
+                }
+            },
         contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         items(apps, key = { it.packageName }) { app ->

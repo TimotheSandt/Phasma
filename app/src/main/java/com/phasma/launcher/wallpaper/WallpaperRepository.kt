@@ -89,8 +89,10 @@ class WallpaperRepository @Inject constructor(
         val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
         val file = File(dir, "wallpaper_${System.currentTimeMillis()}.jpg")
 
-        context.contentResolver.openInputStream(uri)?.use { input ->
-            file.outputStream().use { output -> input.copyTo(output) }
+        withContext(Dispatchers.IO) {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                file.outputStream().use { output -> input.copyTo(output) }
+            }
         }
 
         val entity = WallpaperEntity(originalImagePath = file.absolutePath)

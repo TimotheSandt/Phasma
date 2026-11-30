@@ -20,4 +20,4 @@ L'APK debug s'installe à côté d'une éventuelle version release (`com.phasma.
 | R-06 | T-08 / T-09 lock screen | Éteindre puis rallumer l'écran | Overlay avec heure et date ; glisser vers le haut déverrouille avec une vibration | |
 | R-07 | T-10 redémarrage | Redémarrer le téléphone, puis éteindre / rallumer l'écran | L'overlay réapparaît | |
 | R-08 | T-07 app tuée | Forcer l'arrêt de PHASMA, éteindre / rallumer l'écran | Noter si l'overlay apparaît (comportement actuel non garanti) | |
-| R-09 | T-11 / T-19 fond d'écran | Chercher comment choisir un fond d'écran | Anomalie attendue : aucun accès (appui long non branché). À confirmer | |
+| R-09 | T-11 / T-19 fond d'écran | Appui long sur une zone vide de la page (entre les icônes ou juste au-dessus du dock), « Choisir un fond d'écran », choisir une photo | Le fond s'affiche derrière la grille ; il reste en place après redémarrage du launcher | |
