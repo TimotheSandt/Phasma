@@ -15,7 +15,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Pipeline de profondeur (v0.3, `feat/v0.3-profondeur`)
 - Convention : carte de profondeur normalisée avec 0 = le plus proche (couche 0 = premier plan, dessinée en dernier). `MidasTensors.inverseDepthToNormalizedDepth` inverse la sortie MiDaS (testé).
 - Inférence TFLite (T-24) **jamais exécutée** : aucun modèle téléchargé ni appareil. À vérifier sur téléphone : forme du tenseur d'entrée (attendue [1,256,256,3] float32), durée CPU/GPU, repli CPU si le délégué GPU échoue.
-- Tant que `DepthEstimator` est un stub (carte de profondeur à zéro), `ensureDepthLayers` peut enregistrer des couches calculées sur une profondeur vide ; elles seront considérées comme en cache (`layerCount > 1`) et ne seront pas recalculées une fois l'inférence réelle en place. Prévoir une invalidation (version du modèle dans l'entité ou purge).
 - Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
 
 ## Réseau
