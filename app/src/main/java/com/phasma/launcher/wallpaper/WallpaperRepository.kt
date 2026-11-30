@@ -1,5 +1,7 @@
 package com.phasma.launcher.wallpaper
 
+import android.graphics.Bitmap
+import android.graphics.BitmapFactory
 import android.content.Context
 import android.net.Uri
 import androidx.datastore.core.DataStore
@@ -13,6 +15,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
+import org.json.JSONArray
 import java.io.File
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,6 +32,11 @@ class WallpaperRepository @Inject constructor(
     @ApplicationContext private val context: Context,
     private val wallpaperDao: WallpaperDao,
     private val dataStore: DataStore<Preferences>,
+    private val modelDownloadManager: ModelDownloadManager,
+    private val depthEstimator: DepthEstimator,
+    private val layerSplitter: LayerSplitter,
+    private val gpuBenchmark: GpuBenchmark,
+    private val inpaintingEngine: InpaintingEngine,
 ) {
 
     companion object {
@@ -86,10 +94,83 @@ class WallpaperRepository @Inject constructor(
 
     suspend fun update(wallpaper: WallpaperEntity) = wallpaperDao.update(wallpaper)
 
+    suspend fun ensureDepthLayers(wallpaperId: Int, layerCount: Int = 3): WallpaperEntity? {
+        val wallpaper = wallpaperDao.getById(wallpaperId) ?: return null
+        if (decodeLayerPaths(wallpaper.layerPathsJson).size == wallpaper.layerCount && wallpaper.layerCount > 1) {
+            return wallpaper
+        }
+
+        if (!modelDownloadManager.isModelAvailable()) {
+            return wallpaper
+        }
+
+        val score = gpuBenchmark.getCachedScore() ?: gpuBenchmark.runBenchmark()
+        inpaintingEngine.setLevel(gpuBenchmark.scoreToInpaintingLevel(score))
+
+        depthEstimator.initialize()
+
+        val sourceBitmap = BitmapFactory.decodeFile(wallpaper.originalImagePath) ?: return wallpaper
+        val depthMap = depthEstimator.estimateDepth(sourceBitmap)
+        val layerBitmaps = layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
+
+        val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
+        val depthMapFile = File(dir, "depth_${wallpaper.id}.bin")
+        depthMapFile.outputStream().use { output ->
+            depthMap.forEach { output.write(it.toRawBits()) }
+        }
+
+        val layerPaths = layerBitmaps.mapIndexed { index, bitmap ->
+            val file = File(dir, "wallpaper_${wallpaper.id}_layer_$index.png")
+            file.outputStream().use { output ->
+                bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
+            }
+            file.absolutePath
+        }
+
+        val updated = wallpaper.copy(
+            depthMapPath = depthMapFile.absolutePath,
+            layerCount = layerPaths.size,
+            layerPathsJson = encodeLayerPaths(layerPaths),
+        )
+        wallpaperDao.update(updated)
+        return updated
+    }
+
+    fun loadLayerBitmaps(wallpaper: WallpaperEntity?): List<Bitmap> {
+        if (wallpaper == null) return emptyList()
+        return decodeLayerPaths(wallpaper.layerPathsJson)
+            .mapNotNull(BitmapFactory::decodeFile)
+    }
+
     /** Delete a wallpaper and all its associated local files. */
     suspend fun delete(wallpaper: WallpaperEntity) {
         File(wallpaper.originalImagePath).delete()
         wallpaper.depthMapPath?.let { File(it).delete() }
+        decodeLayerPaths(wallpaper.layerPathsJson).forEach { File(it).delete() }
         wallpaperDao.delete(wallpaper)
+    }
+
+    private fun encodeLayerPaths(paths: List<String>): String {
+        val array = JSONArray()
+        paths.forEach(array::put)
+        return array.toString()
+    }
+
+    private fun decodeLayerPaths(json: String): List<String> {
+        return runCatching {
+            val array = JSONArray(json)
+            buildList(array.length()) {
+                for (index in 0 until array.length()) {
+                    add(array.getString(index))
+                }
+            }
+        }.getOrDefault(emptyList())
+    }
+
+    private fun java.io.OutputStream.write(bits: Int) {
+        write(bits and 0xFF)
+        write(bits shr 8 and 0xFF)
+        write(bits shr 16 and 0xFF)
+        write(bits shr 24 and 0xFF)
     }
 }

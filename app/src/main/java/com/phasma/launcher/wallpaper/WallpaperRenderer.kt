@@ -4,10 +4,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
-import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.ContentScale
+import android.graphics.Bitmap
 
 /**
  * Composable that renders the wallpaper with depth-based parallax.
@@ -21,27 +22,24 @@ import androidx.compose.ui.graphics.graphicsLayer
 @Composable
 fun WallpaperRenderer(
     parallaxController: ParallaxController,
-    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
+    layers: List<Bitmap>,
     modifier: Modifier = Modifier
 ) {
-    val offset by parallaxController.offset.collectAsState()
-
     Box(modifier = modifier.fillMaxSize()) {
         layers.forEachIndexed { index, layer ->
             val layerOffset = parallaxController.getOffsetForLayer(index, layers.size)
 
-            Box(
+            Image(
+                bitmap = layer.asImageBitmap(),
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
                         translationX = layerOffset.x
                         translationY = layerOffset.y
                     }
-            ) {
-                // TODO: Draw the layer bitmap
-                //  - Use Image composable with the layer's ImageBitmap
-                //  - Insert widgets between layers based on depthLayerIndex
-            }
+            )
         }
     }
 }
