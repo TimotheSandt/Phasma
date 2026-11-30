@@ -41,7 +41,7 @@ Non vérifiés ici : `./gradlew :app:connectedAndroidTest` (appareil ou émulate
 - **Ne pas casser l'existant** : avant un refactoring, un test fige le comportement.
 - Aucune fonctionnalité supprimée sans accord. Aucun stub présenté comme fonctionnel : tout TODO est listé dans `docs/GAPS.md`.
 - Ambiguïté, désaccord, décision d'architecture imprévue : l'écrire dans `docs/QUESTIONS.md` et demander.
-- Respecter les couches de `docs/ARCHITECTURE.md` (core ← launcher/lockscreen/wallpaper ← aod ← widgets ← screenstates).
+- Respecter les couches de `docs/ARCHITECTURE.md` (« Layering rule ») : `core` en bas (n'importe aucune fonctionnalité), `launcher` en haut (assemble tout, n'est importé par personne), entre fonctionnalités suivre l'arbre. Vérifié par `CoreLayeringTest` et `LauncherLayeringTest`.
 - Chaque ajout met à jour `docs/STATUS.md` (et `FEATURES.md`), sans réécrire le reste.
 - **Bug** : branche `fix/`, d'abord un test qui échoue, puis la correction.
 - **Retour de PR** : attendre la fin de tous les jobs CI et de la revue CodeRabbit, puis un seul tri : corriger maintenant / jalon ultérieur / désaccord argumenté.

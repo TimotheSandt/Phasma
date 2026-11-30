@@ -8,7 +8,7 @@ import java.io.File
 class CoreLayeringTest {
 
     private val featurePackages = listOf("aod", "launcher", "lockscreen", "screenstates", "settings", "wallpaper", "widgets")
-    private val forbidden = Regex("^import com\\.phasma\\.launcher\\.(${featurePackages.joinToString("|")})\\b")
+    private val forbidden = Regex("^import\\s+com\\.phasma\\.launcher\\.(${featurePackages.joinToString("|")})\\b")
 
     @Test
     fun `core does not depend on feature packages`() {
