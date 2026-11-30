@@ -1,0 +1,30 @@
+package com.phasma.launcher.widgets.di
+
+import android.content.Context
+import com.phasma.launcher.core.AppStartupTask
+import com.phasma.launcher.widgets.ApiPollingManager
+import com.phasma.launcher.widgets.FileWidgetConfigReader
+import com.phasma.launcher.widgets.WidgetConfigReader
+import dagger.Module
+import dagger.Provides
+import dagger.hilt.InstallIn
+import dagger.hilt.android.qualifiers.ApplicationContext
+import dagger.hilt.components.SingletonComponent
+import dagger.multibindings.IntoSet
+import javax.inject.Singleton
+
+@Module
+@InstallIn(SingletonComponent::class)
+object WidgetsModule {
+
+    @Provides
+    @Singleton
+    fun provideWidgetConfigReader(@ApplicationContext context: Context): WidgetConfigReader =
+        FileWidgetConfigReader(context.filesDir)
+
+    /** Standby polling of JSON widgets (T-38). Unique work with KEEP: re-enqueueing is a no-op. */
+    @Provides
+    @IntoSet
+    fun provideWidgetPollingStartup(manager: ApiPollingManager): AppStartupTask =
+        AppStartupTask { manager.startStandbyPolling() }
+}
