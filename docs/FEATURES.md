@@ -4,7 +4,7 @@ Identifiants repris de `docs/CustomLauncher_Roadmap_Kanban.md` (`T-xx` = tâche,
 
 Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prouver** (code complet et branché, mais ni test ni démo sur appareil encore : voir `RECETTE.md`), **Partiel** (incomplet, stub ou non branché), **Absent**, **Non audité**.
 
-> Audit du 2026-11-30 (lecture du code de `dev`, chemins relatifs à `app/src/main/java/com/phasma/launcher/`) : T-01 à T-20 audités — 1 Fait, 10 À prouver, 8 Partiel, 1 Absent. T-21 à T-68 : non audités. Aucun « Fait » tant qu'aucun appareil n'a servi de preuve.
+> Audit du 2026-11-30 (lecture du code de `dev`, chemins relatifs à `app/src/main/java/com/phasma/launcher/`) : T-01 à T-20 audités — 1 Fait, 9 À prouver, 9 Partiel, 1 Absent. T-21 à T-68 : non audités. Une fonctionnalité visible sur appareil ne passe en « Fait » qu'avec une recette validée (`RECETTE.md`) ; une fonctionnalité de build ou de logique pure peut l'être par la CI ou un test JVM (ex. T-01).
 
 ## v0.1 — Squelette & launcher de base (US-01, US-02)
 
