@@ -38,14 +38,13 @@ class JsonWidgetRepository @Inject constructor(
     fun observeData(widgetId: String): Flow<WidgetDataEntity?> = widgetDataDao.observe(widgetId)
 
     /**
-     * Deletes the entity, then its `widget_data` row, then its copied file (only if it lies in
-     * [widgetsDir], so a path edited by hand cannot delete another file).
+     * Deletes the entity and its `widget_data` row in one transaction, then its copied file (only
+     * if it lies in [widgetsDir], so a path edited by hand cannot delete another file).
      * @return false if the file could not be deleted (the widget is gone anyway).
      * @throws Exception if a database delete fails.
      */
     suspend fun remove(widget: WidgetEntity, widgetsDir: File): Boolean {
-        widgetDao.delete(widget)
-        widgetDataDao.delete(widget.widgetId)
+        widgetDao.deleteWithData(widget)
         val path = widget.jsonConfigPath ?: return true
         return withContext(Dispatchers.IO) { deleteConfigCopy(File(path), widgetsDir) }
     }

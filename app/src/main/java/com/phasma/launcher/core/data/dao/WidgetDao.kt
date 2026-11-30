@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import kotlinx.coroutines.flow.Flow
@@ -30,6 +31,17 @@ interface WidgetDao {
 
     @Delete
     suspend fun delete(widget: WidgetEntity)
+
+    /** Polled data of a JSON widget (`widget_data`), deleted with its widget by [deleteWithData]. */
+    @Query("DELETE FROM widget_data WHERE widgetId = :widgetId")
+    suspend fun deleteDataOf(widgetId: String)
+
+    /** Removes a widget and its `widget_data` row together: both or neither. */
+    @Transaction
+    suspend fun deleteWithData(widget: WidgetEntity) {
+        delete(widget)
+        deleteDataOf(widget.widgetId)
+    }
 
     @Query("DELETE FROM widgets WHERE pageId = :pageId")
     suspend fun deleteAllForPage(pageId: String)

@@ -31,13 +31,25 @@ class JsonWidgetRepositoryTest {
             if (failDelete) throw IllegalStateException("db down")
             widgets.removeAll { it.widgetId == widget.widgetId }
         }
-    }
-    private val dataDao = object : WidgetDataDao by unused() {
-        override suspend fun delete(widgetId: String) {
+        override suspend fun deleteDataOf(widgetId: String) {
             if (failDataDelete) throw IllegalStateException("db down")
             dataRows.remove(widgetId)
         }
+        /** Stands in for Room's @Transaction: on failure, both tables are restored. */
+        override suspend fun deleteWithData(widget: WidgetEntity) {
+            val widgetsBefore = widgets.toList()
+            val dataBefore = dataRows.toMap()
+            try {
+                delete(widget)
+                deleteDataOf(widget.widgetId)
+            } catch (e: Exception) {
+                widgets.clear(); widgets += widgetsBefore
+                dataRows.clear(); dataRows += dataBefore
+                throw e
+            }
+        }
     }
+    private val dataDao: WidgetDataDao = unused()
 
     private fun repository() =
         JsonWidgetRepository(widgetDao, dataDao, JsonWidgetParser(), FileWidgetConfigReader(tmp.root))

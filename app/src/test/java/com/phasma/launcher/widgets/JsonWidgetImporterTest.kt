@@ -52,6 +52,7 @@ class JsonWidgetImporterTest {
         override suspend fun update(widget: WidgetEntity) = Unit
         override suspend fun delete(widget: WidgetEntity) = Unit
         override suspend fun deleteAllForPage(pageId: String) = Unit
+        override suspend fun deleteDataOf(widgetId: String) = Unit
     }
 
     private val tokens = TokenRepository(InMemorySharedPreferences())
