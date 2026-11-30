@@ -31,14 +31,18 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Mode événement (coroutines + WakeLock partiel, 1–60 s pendant un Screen State actif) et WebSocket **absents** : prévus en v0.6. `ApiPollingManager` ne fait que le mode veille (15 min) ; les anciennes méthodes `startEventPolling` (boucle vide) ont été retirées.
 - Le travail périodique est planifié à chaque démarrage de l'app (`AppStartupTask` fourni par `widgets/di/WidgetsModule.kt`, exécuté dans `PhasmaApp.onCreate`, politique KEEP), même sans aucun widget JSON : il se termine alors immédiatement. `ApiConfig.pollingIntervalSec` est ignoré (minimum Android de 15 min pour tous les widgets).
 - Seule la méthode `GET` est prise en charge ; réponse limitée à 1 Mio. Erreurs (réseau, HTTP, JSON, token manquant, fichier absent) stockées dans `widget_data.lastError`, en anglais, sans valeur de token.
-- Les données (`WidgetDataDao.observe`) ne sont **affichées nulle part** : affichage sur l'accueil / pages suspendues hors périmètre de T-38.
-- Pas de nettoyage de `widget_data` à la suppression d'un widget (pas de clé étrangère) : appeler `WidgetDataDao.delete` depuis le futur code de suppression.
+- Les données sont affichées sur l'accueil (T-37) mais pas encore sur les pages suspendues, le lock screen ni l'AOD ; `layouts.compact` n'est utilisé nulle part.
+- Pas de clé étrangère entre `widget_data` et `widgets` : le retrait (T-37) supprime la ligne lui-même, mais un rafraîchissement en cours au même moment peut la recréer (ligne orpheline, sans effet visible).
 - `HiltWorkerFactory` et le retrait de l'initialiseur WorkManager du manifeste ne sont vérifiés que par la compilation : exécution du worker jamais observée sur appareil.
 - **Démo manuelle à faire sur téléphone** : R-12a (le job est planifié, `dumpsys jobscheduler`) puis R-12b (le worker a tourné : log `WidgetPolling`, ou ligne dans `widget_data` une fois T-37 fait). L'exécution n'a pas d'heure garantie : WorkManager et Doze peuvent la repousser bien au-delà de 15 min.
 - Migrations Room : vérifiées sur la JVM (`MigrationsTest`, SQLite JDBC) ; la validation de Room à l'ouverture (`MigrationInstrumentedTest`, `MigrationTestHelper`) n'a jamais été exécutée (appareil ou émulateur requis, voir « Outillage »).
 
 ## Widgets JSON (v0.4, T-35 à T-37)
-- Un widget JSON importé est seulement enregistré (`WidgetEntity` type JSON + copie dans `filesDir/widgets/`) : ni affichage sur l'accueil, ni appel d'API, ni polling (autres tâches du jalon). Pas de suppression depuis l'interface : la copie et les tokens restent tant que l'entité n'est pas supprimée par une future fonction.
+- Affichage (`HomeWidgetStack`, `JsonWidgetDisplay`) jamais vérifié sur appareil (recette R-15). Rendu fixe : titre, champs de `layouts.full` (ou tous), heure de mise à jour ; pas de mise en page propre au widget, pas de taille réglable, pas de déplacement. Les erreurs de polling sont affichées telles qu'enregistrées, en anglais.
+- La config est relue chaque fois que la carte est composée (page du pager recréée) ou que le launcher revient au premier plan : fichier de quelques Ko, lu sur IO, pas de cache.
+- Rafraîchissement immédiat après import (`ApiPollingManager.refreshNow`, travail unique, réseau requis) : délai réel non mesuré ; sans réseau, il attend le retour du réseau. Il rafraîchit tous les widgets JSON, pas seulement le nouveau.
+- Retrait : les tokens du widget restent dans `TokenRepository` (ils peuvent servir à d'autres widgets). Si le fichier copié ne peut pas être supprimé, le widget disparaît quand même et le fichier reste (log `JsonWidgetsViewModel`).
+- Les widgets JSON importés avant cette version ont `y = 0` et `width = 2` : ils restent en haut de la pile (affichés pleine largeur).
 - `pageId` des widgets importés : `home:<index de page>`, même convention provisoire que les widgets Android (Q-06).
 - Pas de modification d'un token déjà enregistré : un token présent n'est plus redemandé, même s'il est faux.
 - Import non vérifié sur appareil (recette R-13), notamment le sélecteur de fichiers et le chiffrement réel des tokens.
@@ -60,7 +64,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
-- `widgets/WidgetCanvas.kt:54` : Render each widget at its position (JSON / SDK ; les widgets système passent par `SystemWidgetCanvas`)
+- `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetStack`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
