@@ -1,0 +1,14 @@
+# État prouvé
+
+Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
+
+## 2026-11-30 — inventaire initial (Linux, JDK 21, Gradle 8.11.1, SDK Android Platform 35 / Build-Tools 34)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Build debug de `main` (9ea8551) | `./gradlew :app:assembleDebug` dans un clone propre | BUILD SUCCESSFUL ; 4 avertissements Kotlin de dépréciation (`MasterKeys`, `EncryptedSharedPreferences.create` dans `core/di/SecurityModule.kt`) |
+| Tests JVM | `./gradlew :app:test` | Réussi mais **aucun test** (`testDebugUnitTest NO-SOURCE`) |
+| Lint de `main` | `./gradlew :app:lintDebug` | **Échec** : 2 erreurs (`MissingSuperCall` dans `LauncherActivity.onBackPressed`, `ProtectedPermissions` sur `BIND_APPWIDGET`), 73 avertissements dont 51 `GradleDependency` |
+| Lint après `fix/lint-erreurs` | `./gradlew :app:assembleDebug :app:lintDebug :app:test` | BUILD SUCCESSFUL, 0 erreur lint |
+
+Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'était branché (`adb devices` vide). Le statut fonction par fonction viendra de l'audit (`FEATURES.md`).
