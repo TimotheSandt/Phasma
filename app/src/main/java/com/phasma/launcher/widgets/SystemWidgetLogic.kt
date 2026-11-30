@@ -80,7 +80,7 @@ object SystemWidgetPlacement {
     fun maxStackHeightDp(pageHeightDp: Float): Float =
         (pageHeightDp * MAX_STACK_FRACTION).coerceAtLeast(0f)
 
-    /** Stable id of a home page until pages get their own identity (see QUESTIONS.md Q-05). */
+    /** Stable id of a home page until pages get their own identity (see QUESTIONS.md Q-06). */
     fun pageIdFor(pageIndex: Int): String = "home:$pageIndex"
 
     fun widgetIdFor(appWidgetId: Int): String = "system:$appWidgetId"

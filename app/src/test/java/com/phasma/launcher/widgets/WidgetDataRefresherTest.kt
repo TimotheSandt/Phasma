@@ -1,0 +1,133 @@
+package com.phasma.launcher.widgets
+
+import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.dao.WidgetDataDao
+import com.phasma.launcher.core.data.entity.WidgetDataEntity
+import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
+import com.phasma.launcher.testing.InMemorySharedPreferences
+import com.phasma.launcher.testing.unused
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+
+class WidgetDataRefresherTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val server = MockWebServer()
+    private val widgets = mutableListOf<WidgetEntity>()
+    private val dataDao = FakeWidgetDataDao()
+
+    private val widgetDao = object : WidgetDao by unused() {
+        override suspend fun getJsonWidgets(): List<WidgetEntity> = widgets.filter { it.type == WidgetType.JSON }
+    }
+
+    private lateinit var refresher: WidgetDataRefresher
+
+    @Before
+    fun setUp() {
+        server.start()
+        val fetcher = WidgetDataFetcher(OkHttpClient(), TokenRepository(InMemorySharedPreferences()))
+        refresher = WidgetDataRefresher(widgetDao, dataDao, JsonWidgetParser(), fetcher, FileWidgetConfigReader(tmp.root))
+    }
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    private fun writeConfig(name: String, path: String): String {
+        File(tmp.root, name).writeText(
+            """
+            { "id": "$name", "label": "L", "api": { "url": "${server.url(path)}" },
+              "fields": [ { "id": "status", "jsonPath": "${'$'}.status", "label": "S" } ] }
+            """.trimIndent(),
+        )
+        return name
+    }
+
+    @Test
+    fun `stores values for each json widget and ignores other types`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = writeConfig("w1.json", "/a"))
+        widgets += WidgetEntity("sys", type = WidgetType.SYSTEM)
+        server.enqueue(MockResponse().setBody("""{ "status": "active" }"""))
+
+        val summary = refresher.refreshAll(now = 1_000L)
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 0), summary)
+        val stored = dataDao.rows.getValue("w1")
+        assertEquals(mapOf("status" to "active"), WidgetValuesCodec.decode(stored.valuesJson))
+        assertEquals(1_000L, stored.fetchedAt)
+        assertEquals(1_000L, stored.lastAttemptAt)
+        assertNull(stored.lastError)
+        assertEquals(setOf("w1"), dataDao.rows.keys)
+    }
+
+    @Test
+    fun `failure keeps previous values and records the error`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = writeConfig("w1.json", "/a"))
+        server.enqueue(MockResponse().setBody("""{ "status": "active" }"""))
+        server.enqueue(MockResponse().setResponseCode(503))
+
+        refresher.refreshAll(now = 1_000L)
+        refresher.refreshAll(now = 2_000L)
+
+        val stored = dataDao.rows.getValue("w1")
+        assertEquals(mapOf("status" to "active"), WidgetValuesCodec.decode(stored.valuesJson))
+        assertEquals(1_000L, stored.fetchedAt)
+        assertEquals(2_000L, stored.lastAttemptAt)
+        assertEquals("HTTP 503", stored.lastError)
+    }
+
+    @Test
+    fun `broken widgets do not stop the others`() = runBlocking {
+        File(tmp.root, "broken.json").writeText("{ not json")
+        widgets += WidgetEntity("noPath", type = WidgetType.JSON, jsonConfigPath = null)
+        widgets += WidgetEntity("missingFile", type = WidgetType.JSON, jsonConfigPath = "absent.json")
+        widgets += WidgetEntity("broken", type = WidgetType.JSON, jsonConfigPath = "broken.json")
+        widgets += WidgetEntity("ok", type = WidgetType.JSON, jsonConfigPath = writeConfig("ok.json", "/ok"))
+        server.enqueue(MockResponse().setBody("""{ "status": "fine" }"""))
+
+        val summary = refresher.refreshAll(now = 5L)
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 3), summary)
+        assertEquals("No configuration file", dataDao.rows.getValue("noPath").lastError)
+        assertEquals(true, dataDao.rows.getValue("missingFile").lastError?.startsWith("FileNotFoundException"))
+        assertEquals(true, dataDao.rows.getValue("broken").lastError?.startsWith("IllegalArgumentException"))
+        assertNull(dataDao.rows.getValue("broken").fetchedAt)
+        assertEquals(mapOf("status" to "fine"), WidgetValuesCodec.decode(dataDao.rows.getValue("ok").valuesJson))
+    }
+
+    @Test
+    fun `absolute config paths are read as is`() {
+        val file = File(tmp.newFolder("elsewhere"), "w.json").apply { writeText("abc") }
+        assertEquals("abc", FileWidgetConfigReader(File("/nonexistent")).read(file.absolutePath))
+    }
+
+    private class FakeWidgetDataDao : WidgetDataDao {
+        private val state = MutableStateFlow<Map<String, WidgetDataEntity>>(emptyMap())
+        val rows: Map<String, WidgetDataEntity> get() = state.value
+
+        override fun observe(widgetId: String): Flow<WidgetDataEntity?> = state.map { it[widgetId] }
+        override fun observeAll(): Flow<List<WidgetDataEntity>> = state.map { it.values.toList() }
+        override suspend fun get(widgetId: String): WidgetDataEntity? = state.value[widgetId]
+        override suspend fun upsert(data: WidgetDataEntity) {
+            state.value = state.value + (data.widgetId to data)
+        }
+        override suspend fun delete(widgetId: String) {
+            state.value = state.value - widgetId
+        }
+    }
+}
