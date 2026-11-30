@@ -1,0 +1,129 @@
+package com.phasma.launcher.widgets
+
+import com.phasma.launcher.testing.InMemorySharedPreferences
+import com.phasma.launcher.widgets.WidgetDataFetcher.FetchResult
+import kotlinx.coroutines.runBlocking
+import okhttp3.OkHttpClient
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.util.concurrent.TimeUnit
+
+class WidgetDataFetcherTest {
+
+    private val server = MockWebServer()
+    private val client = OkHttpClient.Builder().readTimeout(2, TimeUnit.SECONDS).build()
+    private val tokens = TokenRepository(InMemorySharedPreferences(mapOf("TOKEN_F1" to "secret-123")))
+    private val fetcher = WidgetDataFetcher(client, tokens)
+
+    @Before
+    fun setUp() = server.start()
+
+    @After
+    fun tearDown() = server.shutdown()
+
+    private fun config(
+        path: String = "/f1/session",
+        headers: Map<String, String> = mapOf("Authorization" to "Bearer {{TOKEN_F1}}"),
+        method: String = "GET",
+    ) = ApiWidgetConfig(
+        id = "widget_f1",
+        label = "F1",
+        api = ApiConfig(url = server.url(path).toString(), method = method, headers = headers),
+        fields = listOf(
+            FieldConfig(id = "status", jsonPath = "$.session.status", label = "Status"),
+            FieldConfig(id = "lap", jsonPath = "$.session.currentLap", label = "Lap"),
+        ),
+    )
+
+    @Test
+    fun `resolves tokens and extracts fields`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{ "session": { "status": "active", "currentLap": 12 } }"""))
+
+        val result = fetcher.fetch(config(path = "/f1/session?key={{TOKEN_F1}}"))
+
+        assertEquals(FetchResult.Success(mapOf("status" to "active", "lap" to "12"), emptyList()), result)
+        val request = server.takeRequest()
+        assertEquals("GET", request.method)
+        assertEquals("Bearer secret-123", request.getHeader("Authorization"))
+        assertEquals("/f1/session?key=secret-123", request.path)
+    }
+
+    @Test
+    fun `missing token fails without calling the API`() = runBlocking {
+        val result = fetcher.fetch(config(headers = mapOf("Authorization" to "Bearer {{TOKEN_UNKNOWN}}")))
+
+        assertEquals(FetchResult.Failure("Missing token: TOKEN_UNKNOWN"), result)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `http error is reported`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(401).setBody("""{ "error": "bad token" }"""))
+
+        assertEquals(FetchResult.Failure("HTTP 401"), fetcher.fetch(config()))
+    }
+
+    @Test
+    fun `network error is reported without leaking the token`() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.DISCONNECT_AT_START))
+
+        val result = fetcher.fetch(config(path = "/x?key={{TOKEN_F1}}"))
+
+        assertTrue(result is FetchResult.Failure)
+        val message = (result as FetchResult.Failure).message
+        assertTrue(message, message.startsWith("Network error"))
+        assertFalse(message.contains("secret-123"))
+    }
+
+    @Test
+    fun `non json body is reported`() = runBlocking {
+        server.enqueue(MockResponse().setBody("<html>maintenance</html>"))
+
+        assertEquals(FetchResult.Failure("Response is not valid JSON"), fetcher.fetch(config()))
+    }
+
+    @Test
+    fun `too large body is rejected`() = runBlocking {
+        val big = "{\"a\":\"" + "x".repeat(WidgetDataFetcher.MAX_BODY_BYTES.toInt()) + "\"}"
+        server.enqueue(MockResponse().setBody(big))
+
+        assertEquals(FetchResult.Failure("Response larger than 1024 KiB"), fetcher.fetch(config()))
+    }
+
+    @Test
+    fun `invalid field path gives a warning and keeps other fields`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{ "session": { "status": "active" } }"""))
+        val config = config().copy(
+            fields = listOf(
+                FieldConfig(id = "status", jsonPath = "$.session.status", label = "Status"),
+                FieldConfig(id = "bad", jsonPath = "session", label = "Bad"),
+            ),
+        )
+
+        val result = fetcher.fetch(config) as FetchResult.Success
+
+        assertEquals(mapOf("status" to "active", "bad" to null), result.values)
+        assertEquals(1, result.warnings.size)
+        assertTrue(result.warnings.single().startsWith("Field bad:"))
+    }
+
+    @Test
+    fun `only GET is supported`() = runBlocking {
+        assertEquals(FetchResult.Failure("Unsupported HTTP method: POST (only GET)"), fetcher.fetch(config(method = "post")))
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `invalid url is reported`() = runBlocking {
+        val config = config().let { it.copy(api = it.api.copy(url = "not a url")) }
+
+        assertEquals(FetchResult.Failure("Invalid API url"), fetcher.fetch(config))
+    }
+}
