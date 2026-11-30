@@ -128,6 +128,7 @@ class DepthEstimator @Inject constructor(
                 // switch to CPU for good and retry once. A CPU failure is not retried.
                 if (gpuDelegate == null) throw e
                 Log.w(TAG, "GPU inference failed, falling back to CPU", e)
+                interpreter = null // if the CPU interpreter cannot be built, initialize() rebuilds later
                 tflite.close()
                 gpuDelegate?.close()
                 gpuDelegate = null

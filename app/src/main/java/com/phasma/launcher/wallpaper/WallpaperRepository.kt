@@ -182,7 +182,12 @@ class WallpaperRepository @Inject constructor(
         try {
             wallpaperDao.update(updated)
         } catch (e: CancellationException) {
-            withContext(NonCancellable + Dispatchers.IO) { deleteDepthOutputs(wallpaper.id) }
+            // The row may already be committed: only clean up if it does not reference the outputs.
+            withContext(NonCancellable + Dispatchers.IO) {
+                if (wallpaperDao.getById(wallpaper.id)?.layerPathsJson != updated.layerPathsJson) {
+                    deleteDepthOutputs(wallpaper.id)
+                }
+            }
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Depth layer publication failed for wallpaper ${wallpaper.id}", e)
