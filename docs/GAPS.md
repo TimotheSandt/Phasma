@@ -20,9 +20,26 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Réseau
 - Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
 
+## Widgets Android (T-31 à T-33, `feat/t31-widgets-systeme`)
+- Flux d'ajout jamais exécuté sur appareil (recette R-14). Il dépend du sélecteur système `ACTION_APPWIDGET_PICK` : s'il manque sur un appareil, un message s'affiche et rien n'est ajouté. Pas encore de sélecteur de widgets propre à PHASMA.
+- Activité de configuration non exportée : lancée par un `Intent` explicite (pas par `AppWidgetHost.startAppWidgetConfigureActivityForResult`, incompatible avec `rememberLauncherForActivityResult`). Si elle ne peut pas démarrer (`SecurityException`, `ActivityNotFoundException`), le widget n'est gardé que si son fournisseur déclare `WIDGET_FEATURE_CONFIGURATION_OPTIONAL` (Android 12+) ; sinon l'ajout est annulé avec un message. Ces widgets restent donc inutilisables tant que le lancement par `IntentSender` n'est pas fait.
+- T-33 : pas de drag & drop, pas de grille magnétique, pas de redimensionnement ; widgets empilés en haut de la page, largeur et hauteur déduites de `minWidth` / `minHeight` du fournisseur. `depthLayerIndex` ignoré pour les widgets système. Pas d'appel à `updateAppWidgetSize` / `updateAppWidgetOptions` : le widget ne connaît pas sa taille réelle. Cela ne gêne que les fournisseurs dont la mise en page dépend de la taille (mises en page adaptatives, `RemoteViews` par taille) ; les autres s'affichent normalement.
+- Ids orphelins : un appWidgetId alloué puis perdu (processus tué pendant le flux) n'est pas nettoyé au démarrage.
+- Faire glisser une page ou ouvrir le tiroir en partant d'un widget dépend de la gestion du toucher du widget lui-même (non vérifié).
+
+## Polling des widgets JSON (v0.4, `feat/t38-polling-widgets`)
+- Mode événement (coroutines + WakeLock partiel, 1–60 s pendant un Screen State actif) et WebSocket **absents** : prévus en v0.6. `ApiPollingManager` ne fait que le mode veille (15 min) ; les anciennes méthodes `startEventPolling` (boucle vide) ont été retirées.
+- Le travail périodique est planifié à chaque démarrage de l'app (`AppStartupTask` fourni par `widgets/di/WidgetsModule.kt`, exécuté dans `PhasmaApp.onCreate`, politique KEEP), même sans aucun widget JSON : il se termine alors immédiatement. `ApiConfig.pollingIntervalSec` est ignoré (minimum Android de 15 min pour tous les widgets).
+- Seule la méthode `GET` est prise en charge ; réponse limitée à 1 Mio. Erreurs (réseau, HTTP, JSON, token manquant, fichier absent) stockées dans `widget_data.lastError`, en anglais, sans valeur de token.
+- Les données (`WidgetDataDao.observe`) ne sont **affichées nulle part** : affichage sur l'accueil / pages suspendues hors périmètre de T-38.
+- Pas de nettoyage de `widget_data` à la suppression d'un widget (pas de clé étrangère) : appeler `WidgetDataDao.delete` depuis le futur code de suppression.
+- `HiltWorkerFactory` et le retrait de l'initialiseur WorkManager du manifeste ne sont vérifiés que par la compilation : exécution du worker jamais observée sur appareil.
+- **Démo manuelle à faire sur téléphone** : R-12a (le job est planifié, `dumpsys jobscheduler`) puis R-12b (le worker a tourné : log `WidgetPolling`, ou ligne dans `widget_data` une fois T-37 fait). L'exécution n'a pas d'heure garantie : WorkManager et Doze peuvent la repousser bien au-delà de 15 min.
+- Migrations Room : vérifiées sur la JVM (`MigrationsTest`, SQLite JDBC) ; la validation de Room à l'ouverture (`MigrationInstrumentedTest`, `MigrationTestHelper`) n'a jamais été exécutée (appareil ou émulateur requis, voir « Outillage »).
+
 ## Widgets JSON (v0.4, T-35 à T-37)
 - Un widget JSON importé est seulement enregistré (`WidgetEntity` type JSON + copie dans `filesDir/widgets/`) : ni affichage sur l'accueil, ni appel d'API, ni polling (autres tâches du jalon). Pas de suppression depuis l'interface : la copie et les tokens restent tant que l'entité n'est pas supprimée par une future fonction.
-- `pageId` des widgets importés : `home-<index de page>` (`JsonWidgetImporter.homePageId`), convention provisoire (Q-07).
+- `pageId` des widgets importés : `home:<index de page>`, même convention provisoire que les widgets Android (Q-06).
 - Pas de modification d'un token déjà enregistré : un token présent n'est plus redemandé, même s'il est faux.
 - Import non vérifié sur appareil (recette R-13), notamment le sélecteur de fichiers et le chiffrement réel des tokens.
 
@@ -42,9 +59,8 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:24` : Notify AOD
 - `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
-- `widgets/ApiPollingManager.kt:70` : Execute API call, resolve tokens, update widget data
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
-- `widgets/WidgetCanvas.kt:25` : Render each widget at its position
+- `widgets/WidgetCanvas.kt:54` : Render each widget at its position (JSON / SDK ; les widgets système passent par `SystemWidgetCanvas`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
@@ -63,11 +79,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/ScreenStateManager.kt:62` : Notify StateTransitionEngine
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
 - `wallpaper/WallpaperRenderer.kt:41` : Draw the layer bitmap
-- `widgets/WidgetPollingWorker.kt:17` : Determine which widget to poll from tags/input data
-- `widgets/WidgetPollingWorker.kt:18` : Execute API call via Retrofit
-- `widgets/WidgetPollingWorker.kt:19` : Resolve tokens via TokenRepository
-- `widgets/WidgetPollingWorker.kt:20` : Update widget data in Room
-- `widgets/WidgetPollingWorker.kt:21` : Notify UI via StateFlow
 - `widgets/WidgetSdkBridge.kt:28` : Verify APK signature before binding
 - `widgets/WidgetSdkBridge.kt:45` : Establish communication with the SDK widget
 - `widgets/WidgetSdkBridge.kt:49` : Handle disconnection

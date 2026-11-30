@@ -19,6 +19,11 @@ Choix provisoire (réversible) : télécharger depuis la release GitHub officiel
 Second point : le téléchargement (66 Mo) n'est lancé que par une action explicite (menu de l'appui long, taille affichée), jamais automatiquement. L'onboarding complet reste en v0.7 (T-63). Pas encore d'avertissement spécifique hors Wi-Fi.
 Décision (Timothe, 2026-11-30, dans le fil du projet) : « continue avec le model de 66Mo » — option (a). SHA-256 calculé le même jour sur l'asset de la release (taille 66 338 288 octets conforme) et vérifié à chaque téléchargement : `93d871071edff1218973ce25ee27ce95ccd20450c70a55e1b89efa3f5a772cdd`.
 
-## Q-07 — Identifiant de page des widgets importés (2026-11-30, ouverte)
-`WidgetEntity.pageId` n'a pas de convention dans le code (les pages d'accueil ne sont qu'un index de `HorizontalPager`). L'import JSON (T-37) enregistre `home-<index>` pour la page visible au moment de l'appui long (`JsonWidgetImporter.homePageId`).
-Choix provisoire (réversible, sans changer le schéma) : cette convention, à aligner avec l'ajout de widgets Android et les pages des Default States (`DefaultStateRepository`, v0.5).
+## Q-06 — Identifiant de page pour les widgets (2026-11-30, ouverte)
+`WidgetEntity.pageId` est une chaîne, mais les pages de l'accueil n'ont pas encore d'identité (seulement un index de `HorizontalPager`, 3 pages fixes). Choix provisoire (réversible, sans changer le schéma) : `pageId = "home:<index>"` (`SystemWidgetPlacement.pageIdFor`). Quand les pages des Default States auront un id (v0.5, `NavigationEngine`), il faudra migrer ces valeurs. Par ailleurs l'entité n'a pas de champ « ordre » : l'empilement utilise `y` (en lignes de grille).
+
+## Q-07 — Identifiant de page des widgets importés (2026-11-30, fusionnée dans Q-06)
+L'import JSON utilise la même convention que les widgets Android (`SystemWidgetPlacement.pageIdFor`, `home:<index>`).
+
+## Q-08 — Où vivent les fichiers `.json` des widgets ? (2026-11-30, ouverte)
+`WidgetEntity.jsonConfigPath` n'a pas de convention : l'import (T-37) n'existe pas encore. Choix provisoire (réversible) du polling (T-38) : chemin absolu lu tel quel, chemin relatif résolu depuis `context.filesDir` (`widgets/WidgetConfigReader.kt` `FileWidgetConfigReader`). Proposé pour T-37 : copier le fichier importé dans `filesDir/widgets/<id>.json` et stocker le chemin relatif `widgets/<id>.json`.

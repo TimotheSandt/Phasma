@@ -38,6 +38,7 @@ class JsonWidgetImporterTest {
         override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> =
             flowOf(inserted.filter { it.pageId == pageId })
         override suspend fun getById(id: String) = inserted.firstOrNull { it.widgetId == id }
+        override suspend fun getJsonWidgets() = inserted.filter { it.type == WidgetType.JSON }
         override suspend fun insert(widget: WidgetEntity) {
             if (failInsert) throw IllegalStateException("db down")
             if (hangInsert) {
@@ -100,11 +101,11 @@ class JsonWidgetImporterTest {
     @Test
     fun `commit stores tokens, copies the file and inserts a JSON entity`() = runBlocking {
         val ready = importer.check(withToken) as JsonWidgetCheck.Ready
-        val entity = importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), "home-1")
+        val entity = importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), JsonWidgetImporter.homePageId(1))
 
         assertEquals("secret", tokens.getToken("API_KEY"))
         assertEquals(WidgetType.JSON, entity.type)
-        assertEquals("home-1", entity.pageId)
+        assertEquals("home:1", entity.pageId)
         assertTrue(entity.widgetId.startsWith("json-m_t_o_1-"))
         val copy = File(entity.jsonConfigPath!!)
         assertEquals(widgetsDir().absolutePath, copy.parentFile!!.absolutePath)

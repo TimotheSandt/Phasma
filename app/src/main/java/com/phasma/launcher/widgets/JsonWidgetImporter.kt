@@ -97,8 +97,8 @@ class JsonWidgetImporter @Inject constructor(
         /** Upper bound for an imported file: a widget description is a few kilobytes. */
         const val MAX_FILE_BYTES = 256 * 1024
 
-        /** Page id used for widgets placed on home page [index] (see Q-07). */
-        fun homePageId(index: Int): String = "home-$index"
+        /** Page id used for widgets placed on home page [index]: same convention as Android widgets (Q-06). */
+        fun homePageId(index: Int): String = SystemWidgetPlacement.pageIdFor(index)
 
         internal fun safeFileStem(id: String): String =
             id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(40).ifEmpty { "widget" }

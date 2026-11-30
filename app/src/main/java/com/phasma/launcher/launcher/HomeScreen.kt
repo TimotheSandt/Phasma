@@ -59,6 +59,8 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
+import com.phasma.launcher.widgets.SystemWidgetCanvas
+import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import java.io.File
 
 /**
@@ -97,6 +99,8 @@ fun HomeScreen(
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
     val importJsonWidget = rememberJsonWidgetImport() // T-37: picker + token dialog
+
+    val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = { pagerState.currentPage })
 
     // Sensor only while the launcher is visible (ON_START..ON_STOP), not just while composed.
     LifecycleStartEffect(viewModel.parallaxController) {
@@ -164,12 +168,15 @@ fun HomeScreen(
                         }
                     )
                 }
-        ) {
-            HomePage(
-                apps = apps,
-                onLongPress = { showWallpaperMenu = true },
-                modifier = Modifier.fillMaxSize()
-            )
+        ) { page ->
+            Column(modifier = Modifier.fillMaxSize()) {
+                SystemWidgetCanvas(pageIndex = page, modifier = Modifier.fillMaxWidth())
+                HomePage(
+                    apps = apps,
+                    onLongPress = { showWallpaperMenu = true },
+                    modifier = Modifier.fillMaxWidth().weight(1f)
+                )
+            }
         }
 
         // ── Dock ────────────────────────────────────────────────────────────
@@ -208,6 +215,13 @@ fun HomeScreen(
                 text = { Text("Choisir un fond d'écran") },
                 onClick = {
                     wallpaperPicker.launch("image/*")
+                    showWallpaperMenu = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Ajouter un widget") },
+                onClick = {
+                    addSystemWidget.launch()
                     showWallpaperMenu = false
                 }
             )
