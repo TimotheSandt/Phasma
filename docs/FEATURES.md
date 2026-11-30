@@ -4,7 +4,7 @@ Identifiants repris de `docs/CustomLauncher_Roadmap_Kanban.md` (`T-xx` = tâche,
 
 Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prouver** (code complet et branché, mais ni test ni démo sur appareil encore : voir `RECETTE.md`), **Partiel** (incomplet, stub ou non branché), **Absent**, **Non audité**.
 
-> Audit du 2026-11-30 (lecture du code de `dev`, chemins relatifs à `app/src/main/java/com/phasma/launcher/`) : T-01 à T-20 audités — 1 Fait, 10 À prouver, 8 Partiel, 1 Absent (T-11 passé en « À prouver » après branchement de l'appui long). T-21 à T-68 : non audités. Une fonctionnalité visible sur appareil ne passe en « Fait » qu'avec une recette validée (`RECETTE.md`) ; une fonctionnalité de build ou de logique pure peut l'être par la CI ou un test JVM (ex. T-01).
+> Audit du 2026-11-30 (lecture du code de `dev`, chemins relatifs à `app/src/main/java/com/phasma/launcher/`) : T-01 à T-20 audités — 1 Fait, 10 À prouver, 8 Partiel, 1 Absent (T-11 passé en « À prouver » après branchement de l'appui long). T-21 à T-30 mis à jour au fil de la v0.3 ; T-31 à T-68 : non audités. Une fonctionnalité visible sur appareil ne passe en « Fait » qu'avec une recette validée (`RECETTE.md`) ; une fonctionnalité de build ou de logique pure peut l'être par la CI ou un test JVM (ex. T-01).
 
 ## v0.1 — Squelette & launcher de base (US-01, US-02)
 
@@ -40,16 +40,16 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
-| T-21 | ModelDownloadManager : téléchargement MiDaS ~30 Mo | Non audité | |
-| T-22 | Onboarding : barre de progression + gestion hors ligne | Non audité | |
-| T-23 | GpuBenchmark : score persisté dans DataStore | Non audité | |
-| T-24 | DepthEstimator : wrapper TFLite GPU Delegate | Non audité | |
-| T-25 | LayerSplitter : depth map → N bitmaps avec masques alpha | Non audité | |
-| T-26 | InpaintingEngine : sélection adaptative (LaMa full / low / edge-blur) | Non audité | |
-| T-27 | ParallaxController : accéléromètre | Non audité | |
-| T-28 | WallpaperRenderer : superposition des couches + parallax (graphicsLayer) | Non audité | |
-| T-29 | Cache du résultat (traitement une seule fois) | Non audité | |
-| T-30 | Z-order widgets × couches (depthLayerIndex) | Non audité | |
+| T-21 | ModelDownloadManager : téléchargement MiDaS ~30 Mo | À prouver | `wallpaper/ModelDownloader.kt` (`.part`, taille, SHA-256, annulation, remplacement atomique) ; `ModelDownloaderTest` 5/5 — vrai téléchargement non fait (R-10). Source à confirmer (Q-04). |
+| T-22 | Onboarding : barre de progression + gestion hors ligne | Partiel | Menu de l'appui long + bandeau de progression/erreur (`HomeScreen.kt` `DepthModelStatus`) — l'onboarding complet est en T-63 ; R-10/R-11. |
+| T-23 | GpuBenchmark : score persisté dans DataStore | Partiel | `GpuBenchmark.scoreToInpaintingLevel` testé (`GpuBenchmarkTest`) — la mesure elle-même est une valeur fixe (Q-05). |
+| T-24 | DepthEstimator : wrapper TFLite GPU Delegate | À prouver | `wallpaper/DepthEstimator.kt` (TFLite, GPU sinon CPU, thread dédié) ; `MidasTensorsTest` 5/5 — jamais exécuté sur un vrai modèle (R-10). |
+| T-25 | LayerSplitter : depth map → N bitmaps avec masques alpha | À prouver | `wallpaper/LayerSplitter.kt` `splitIntoLayers`, `DepthLayers.assign` ; `DepthLayersTest` 3/3. |
+| T-26 | InpaintingEngine : sélection adaptative (LaMa full / low / edge-blur) | Partiel | `InpaintingEngine` → `EdgeFill` (remplissage plus proche couleur + flou, seulement derrière les couches plus proches) ; `EdgeFillTest` 5/5 — pas de LaMa (Q-05). |
+| T-27 | ParallaxController : accéléromètre | À prouver | `wallpaper/ParallaxController.kt` (gravité/accéléromètre, passe-bas, ±20 dp) ; `layerFactor` testé — R-10. |
+| T-28 | WallpaperRenderer : superposition des couches + parallax (graphicsLayer) | À prouver | `wallpaper/WallpaperRenderer.kt` (offset collecté, lu dans `graphicsLayer`, sur-cadrage, ordre arrière→avant) — R-10. |
+| T-29 | Cache du résultat (traitement une seule fois) | À prouver | `WallpaperRepository.ensureDepthLayers` (cache vérifié sur disque, repli sans parallax), `DepthMapCodecTest` 4/4, `WallpaperSizingTest` 4/4. |
+| T-30 | Z-order widgets × couches (depthLayerIndex) | Absent | Dépend des widgets (v0.4). |
 
 ## v0.4 — Widgets (US-06, widgets JSON, tokens)
 
