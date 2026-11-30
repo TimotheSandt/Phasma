@@ -20,6 +20,13 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Réseau
 - Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
 
+## Widgets Android (T-31 à T-33, `feat/t31-widgets-systeme`)
+- Flux d'ajout jamais exécuté sur appareil (recette R-12). Il dépend du sélecteur système `ACTION_APPWIDGET_PICK` : s'il manque sur un appareil, un message s'affiche et rien n'est ajouté. Pas encore de sélecteur de widgets propre à PHASMA.
+- Activité de configuration non exportée : lancée par un `Intent` explicite (pas par `AppWidgetHost.startAppWidgetConfigureActivityForResult`, incompatible avec `rememberLauncherForActivityResult`) ; en cas de `SecurityException`, le widget est ajouté sans configuration.
+- T-33 : pas de drag & drop, pas de grille magnétique, pas de redimensionnement ; widgets empilés en haut de la page, largeur et hauteur déduites de `minWidth` / `minHeight` du fournisseur. `depthLayerIndex` ignoré pour les widgets système. Pas d'appel à `updateAppWidgetOptions` (le widget ne connaît pas sa taille réelle).
+- Ids orphelins : un appWidgetId alloué puis perdu (processus tué pendant le flux) n'est pas nettoyé au démarrage.
+- Faire glisser une page ou ouvrir le tiroir en partant d'un widget dépend de la gestion du toucher du widget lui-même (non vérifié).
+
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
@@ -38,7 +45,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
 - `widgets/ApiPollingManager.kt:70` : Execute API call, resolve tokens, update widget data
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
-- `widgets/WidgetCanvas.kt:25` : Render each widget at its position
+- `widgets/WidgetCanvas.kt:54` : Render each widget at its position (JSON / SDK ; les widgets système passent par `SystemWidgetCanvas`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
