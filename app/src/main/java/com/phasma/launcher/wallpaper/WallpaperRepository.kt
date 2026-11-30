@@ -5,6 +5,7 @@ import android.graphics.BitmapFactory
 import android.content.Context
 import android.util.Log
 import android.net.Uri
+import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -141,8 +142,9 @@ class WallpaperRepository @Inject constructor(
             return wallpaper
         }
 
-        val score = gpuBenchmark.getCachedScore() ?: gpuBenchmark.runBenchmark()
-        inpaintingEngine.setLevel(gpuBenchmark.scoreToInpaintingLevel(score))
+        // No score before the first inference: start with the fast fill (Q-05).
+        val score = gpuBenchmark.getCachedScore()
+        inpaintingEngine.setLevel(score?.let(gpuBenchmark::scoreToInpaintingLevel) ?: InpaintingLevel.EDGE_BLUR)
 
         // Decoding, splitting and file writes are heavy: keep them off the main thread.
         // Any failure keeps the original image (no parallax) and lets the next load retry.
@@ -151,7 +153,9 @@ class WallpaperRepository @Inject constructor(
             val sourceBitmap = withContext(Dispatchers.IO) {
                 decodeBounded(wallpaper.originalImagePath)
             } ?: return wallpaper
+            val inferenceStart = SystemClock.elapsedRealtime()
             val depthMap = depthEstimator.estimateDepth(sourceBitmap)
+            if (score == null) gpuBenchmark.recordInferenceDuration(SystemClock.elapsedRealtime() - inferenceStart)
             val layerBitmaps = withContext(Dispatchers.Default) {
                 layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
             }
