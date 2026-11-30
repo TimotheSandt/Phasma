@@ -3,7 +3,9 @@ package com.phasma.launcher.widgets
 import android.content.Context
 import androidx.work.Constraints
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -29,16 +31,28 @@ class ApiPollingManager @Inject constructor(
 
     /** Idempotent: keeps the existing schedule if it is already enqueued. */
     fun startStandbyPolling() {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
-            .build()
-
         val request = PeriodicWorkRequestBuilder<WidgetPollingWorker>(STANDBY_INTERVAL_MINUTES, TimeUnit.MINUTES)
-            .setConstraints(constraints)
+            .setConstraints(networkConstraints())
             .build()
 
         workManager.enqueueUniquePeriodicWork(STANDBY_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
     }
+
+    /**
+     * One refresh round as soon as the network allows (T-37: right after an import, instead of
+     * waiting for the next periodic run). REPLACE: a round already queued or running may have
+     * listed the widgets before the new one was inserted.
+     */
+    fun refreshNow() {
+        val request = OneTimeWorkRequestBuilder<WidgetPollingWorker>()
+            .setConstraints(networkConstraints())
+            .build()
+        workManager.enqueueUniqueWork(REFRESH_NOW_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+    }
+
+    private fun networkConstraints() = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
 
     fun stopStandbyPolling() {
         workManager.cancelUniqueWork(STANDBY_WORK_NAME)
@@ -47,5 +61,6 @@ class ApiPollingManager @Inject constructor(
     companion object {
         const val STANDBY_WORK_NAME = "widget_polling_standby"
         const val STANDBY_INTERVAL_MINUTES = 15L
+        const val REFRESH_NOW_WORK_NAME = "widget_polling_now"
     }
 }

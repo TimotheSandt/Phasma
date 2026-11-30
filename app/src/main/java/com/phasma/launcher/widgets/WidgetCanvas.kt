@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets
 
+import android.widget.Toast
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
@@ -19,6 +20,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -27,15 +29,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
@@ -57,7 +64,7 @@ fun WidgetCanvas(
             .forEach { widget ->
                 // TODO: Render each widget at its position
                 //  - System widgets: AndroidView wrapping AppWidgetHostView
-                //  - JSON widgets: Custom Compose UI from parsed fields
+                //  - JSON widgets: drawn by HomeWidgetStack for now (no free placement)
                 //  - SDK widgets: Bridge to external APK rendering
             }
     }
@@ -80,19 +87,26 @@ private val SYSTEM_WIDGET_ROW_HEIGHT = 80.dp
 private const val REMOVE_LABEL = "Retirer le widget"
 
 /**
- * Android system widgets of one home page (T-32, T-33 minimal): stacked at the top of the page,
- * full grid width share and provider default height. Long-press on a widget offers removal.
+ * Widget stack of one home page: Android system widgets (T-32, T-33 minimal) and imported JSON
+ * widgets (T-37), stacked at the top of the page in grid-row order. System widgets take their
+ * grid width share and provider default height; JSON widgets take the full width and the
+ * height of their content. Long-press on a widget offers removal.
  * The stack takes at most half of the page and scrolls beyond, so the app grid always keeps
  * room and every widget stays reachable (and removable).
  * Drag & drop and the magnetic grid are not done (see GAPS.md).
  */
 @Composable
-fun SystemWidgetCanvas(
+fun HomeWidgetStack(
     pageIndex: Int,
     modifier: Modifier = Modifier,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
+    jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
 ) {
-    val flow = remember(viewModel, pageIndex) { viewModel.widgetsForPage(pageIndex) }
+    val context = LocalContext.current
+    LaunchedEffect(jsonViewModel) {
+        jsonViewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    val flow = remember(viewModel, pageIndex) { viewModel.stackForPage(pageIndex) }
     val widgets by flow.collectAsStateWithLifecycle(initialValue = emptyList())
     if (widgets.isEmpty()) return
     // As the first child of the page Column, the constraints give the full page height.
@@ -107,11 +121,91 @@ fun SystemWidgetCanvas(
         ) {
             widgets.forEach { widget ->
                 key(widget.widgetId) {
-                    SystemWidgetItem(widget = widget, viewModel = viewModel)
+                    when (widget.type) {
+                        WidgetType.JSON -> JsonWidgetItem(widget = widget, viewModel = jsonViewModel)
+                        else -> SystemWidgetItem(widget = widget, viewModel = viewModel)
+                    }
                 }
             }
         }
     }
+}
+
+/** Imported JSON widget: label, fields of `layouts.full`, then last update, waiting state or error. */
+@Composable
+private fun JsonWidgetItem(widget: WidgetEntity, viewModel: JsonWidgetsViewModel) {
+    var showMenu by remember { mutableStateOf(false) }
+    val openMenu = remember { { showMenu = true } }
+    val flow = remember(viewModel, widget) { viewModel.display(widget) }
+    val ui by flow.collectAsStateWithLifecycle(initialValue = null)
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .longPressBeforeChildren(openMenu)
+            .semantics {
+                customActions = listOf(CustomAccessibilityAction(REMOVE_LABEL) { openMenu(); true })
+            }
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth(),
+            color = Color.Black.copy(alpha = 0.4f),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Column(modifier = Modifier.padding(12.dp)) {
+                val current = ui
+                if (current == null) {
+                    Text("Chargement…", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                } else {
+                    JsonWidgetContent(current)
+                }
+            }
+        }
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            DropdownMenuItem(
+                text = { Text(REMOVE_LABEL) },
+                onClick = {
+                    showMenu = false
+                    viewModel.remove(widget)
+                },
+            )
+        }
+    }
+}
+
+@Composable
+private fun JsonWidgetContent(ui: JsonWidgetUi) {
+    Text(ui.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    ui.rows.forEach { row ->
+        Text(
+            row.label,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            row.value,
+            color = Color(row.colorArgb.toInt()),
+            fontSize = row.fontSizeSp.sp,
+            fontWeight = if (row.bold) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
+    val (statusText, statusColor) = when (val status = ui.status) {
+        JsonWidgetStatus.Waiting -> "En attente de données" to Color.White.copy(alpha = 0.6f)
+        is JsonWidgetStatus.Updated -> "Mis à jour à ${status.time}" to Color.White.copy(alpha = 0.6f)
+        is JsonWidgetStatus.Failed -> buildString {
+            append("Erreur : ").append(status.message)
+            status.lastUpdate?.let { append(" (données de ").append(it).append(")") }
+        } to Color(0xFFFFB4AB)
+    }
+    Text(
+        statusText,
+        color = statusColor,
+        fontSize = 11.sp,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 8.dp),
+    )
 }
 
 @Composable

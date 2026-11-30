@@ -17,10 +17,10 @@ class SystemWidgetRepository @Inject constructor(
     private val widgetDao: WidgetDao,
 ) {
 
-    /** System widgets of a home page, top to bottom. */
-    fun observePage(pageIndex: Int): Flow<List<WidgetEntity>> =
+    /** Widgets of a home page's stack (system and JSON), top to bottom. */
+    fun observeStack(pageIndex: Int): Flow<List<WidgetEntity>> =
         widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex))
-            .map(SystemWidgetPlacement::displayOrder)
+            .map(SystemWidgetPlacement::stackOrder)
 
     suspend fun add(appWidgetId: Int, pageIndex: Int, minWidthDp: Float, minHeightDp: Float) {
         val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()

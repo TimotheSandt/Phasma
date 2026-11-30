@@ -52,6 +52,7 @@ class JsonWidgetImporterTest {
         override suspend fun update(widget: WidgetEntity) = Unit
         override suspend fun delete(widget: WidgetEntity) = Unit
         override suspend fun deleteAllForPage(pageId: String) = Unit
+        override suspend fun deleteDataOf(widgetId: String) = Unit
     }
 
     private val tokens = TokenRepository(InMemorySharedPreferences())
@@ -111,6 +112,18 @@ class JsonWidgetImporterTest {
         assertEquals(widgetsDir().absolutePath, copy.parentFile!!.absolutePath)
         assertEquals(withToken, copy.readText())
         assertEquals(listOf(entity), dao.inserted)
+    }
+
+    @Test
+    fun `imported widget is full width and stacked below the page's widgets`() = runBlocking {
+        dao.inserted += WidgetEntity("system:1", pageId = "home:0", y = 0f, height = 3)
+        dao.inserted += WidgetEntity("system:2", pageId = "home:1", y = 0f, height = 5)
+        val ready = importer.check(noToken) as JsonWidgetCheck.Ready
+
+        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0")
+
+        assertEquals(3f, entity.y)
+        assertEquals(SystemWidgetPlacement.GRID_COLUMNS, entity.width)
     }
 
     @Test

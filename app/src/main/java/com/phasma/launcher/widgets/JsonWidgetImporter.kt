@@ -5,6 +5,7 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -52,7 +53,7 @@ class JsonWidgetImporter @Inject constructor(
 
     /**
      * Stores [tokens] (every missing token must have a non-blank value), copies the file to
-     * [widgetsDir] and inserts the entity on page [pageId]. The copy is removed if the insert fails or is cancelled.
+     * [widgetsDir] and inserts the entity on page [pageId], below its other widgets. The copy is removed if the insert fails or is cancelled.
      */
     suspend fun commit(
         ready: JsonWidgetCheck.Ready,
@@ -73,14 +74,18 @@ class JsonWidgetImporter @Inject constructor(
         }
         ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
 
-        val entity = WidgetEntity(
-            widgetId = widgetId,
-            type = WidgetType.JSON,
-            jsonConfigPath = file.absolutePath,
-            pageId = pageId,
-        )
         try {
+            // Full width, stacked below the widgets already on the page (same rule as system widgets).
+            val entity = WidgetEntity(
+                widgetId = widgetId,
+                type = WidgetType.JSON,
+                jsonConfigPath = file.absolutePath,
+                pageId = pageId,
+                y = SystemWidgetPlacement.nextRow(widgetDao.getWidgetsForPage(pageId).first(), pageId),
+                width = SystemWidgetPlacement.GRID_COLUMNS,
+            )
             widgetDao.insert(entity)
+            return entity
         } catch (e: Throwable) {
             // Also on cancellation: NonCancellable lets the cleanup run before rethrowing.
             // Keep the copy when the row was committed just before the cancellation.
@@ -90,7 +95,6 @@ class JsonWidgetImporter @Inject constructor(
             }
             throw e
         }
-        return entity
     }
 
     companion object {

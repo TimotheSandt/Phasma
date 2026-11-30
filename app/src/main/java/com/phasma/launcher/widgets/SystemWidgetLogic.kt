@@ -101,9 +101,7 @@ object SystemWidgetPlacement {
         minHeightDp: Float,
     ): WidgetEntity {
         val pageId = pageIdFor(pageIndex)
-        val nextRow = existing
-            .filter { it.pageId == pageId }
-            .maxOfOrNull { it.y + it.height } ?: 0f
+        val nextRow = nextRow(existing, pageId)
         return WidgetEntity(
             widgetId = widgetIdFor(appWidgetId),
             type = WidgetType.SYSTEM,
@@ -119,4 +117,12 @@ object SystemWidgetPlacement {
     /** System widgets of a page in display order (top to bottom). */
     fun displayOrder(widgets: List<WidgetEntity>): List<WidgetEntity> =
         widgets.filter { it.type == WidgetType.SYSTEM }.sortedBy { it.y }
+
+    /** Widgets of the home stack (system and JSON, T-37), top to bottom; SDK widgets are not drawn yet. */
+    fun stackOrder(widgets: List<WidgetEntity>): List<WidgetEntity> =
+        widgets.filter { it.type == WidgetType.SYSTEM || it.type == WidgetType.JSON }.sortedBy { it.y }
+
+    /** Grid row just below the widgets already on [pageId] (0 for an empty page). */
+    fun nextRow(existing: List<WidgetEntity>, pageId: String): Float =
+        existing.filter { it.pageId == pageId }.maxOfOrNull { it.y + it.height } ?: 0f
 }
