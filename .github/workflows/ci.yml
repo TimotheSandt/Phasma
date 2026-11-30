@@ -38,6 +38,13 @@ jobs:
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain
 
+      - name: Debug APK
+        uses: actions/upload-artifact@v7
+        with:
+          name: phasma-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+
       - name: Reports
         if: always()
         uses: actions/upload-artifact@v7
