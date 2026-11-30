@@ -18,7 +18,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
 
 ## Réseau
-- Téléchargement du modèle MiDaS : `ModelDownloader` testé, mais rien ne déclenche `ModelDownloadManager.ensureModelDownloaded()` (onboarding T-22 absent). Source et empreinte à confirmer (`QUESTIONS.md` Q-04).
+- Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
 
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).

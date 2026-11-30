@@ -45,13 +45,13 @@ class ModelDownloadManager @Inject constructor(
 
         /**
          * MiDaS v2.1 small, official TFLite export (isl-org/MiDaS release v2_1, MIT licence).
-         * 66 338 288 bytes, not ~30 MB as the spec says. Source and checksum to confirm:
-         * docs/QUESTIONS.md Q-04.
+         * 66 338 288 bytes (the spec estimated ~30 MB). Model choice: docs/QUESTIONS.md Q-04.
+         * SHA-256 computed from the release asset on 2026-11-30.
          */
         val MODEL = ModelDownloader.Spec(
             url = "https://github.com/isl-org/MiDaS/releases/download/v2_1/model_opt.tflite",
             expectedSizeBytes = 66_338_288L,
-            sha256Hex = null,
+            sha256Hex = "93d871071edff1218973ce25ee27ce95ccd20450c70a55e1b89efa3f5a772cdd",
         )
     }
 
