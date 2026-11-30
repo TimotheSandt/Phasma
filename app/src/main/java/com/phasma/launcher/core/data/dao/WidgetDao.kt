@@ -15,6 +15,10 @@ interface WidgetDao {
     @Query("SELECT * FROM widgets WHERE pageId = :pageId ORDER BY depthLayerIndex ASC")
     fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>>
 
+    /** Widgets imported from a .json file, polled by `WidgetPollingWorker`. */
+    @Query("SELECT * FROM widgets WHERE type = 'JSON'")
+    suspend fun getJsonWidgets(): List<WidgetEntity>
+
     @Query("SELECT * FROM widgets WHERE widgetId = :id")
     suspend fun getById(id: String): WidgetEntity?
 

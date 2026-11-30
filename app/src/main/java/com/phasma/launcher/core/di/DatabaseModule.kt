@@ -3,10 +3,12 @@ package com.phasma.launcher.core.di
 import android.content.Context
 import androidx.room.Room
 import com.phasma.launcher.core.data.AppDatabase
+import com.phasma.launcher.core.data.Migrations
 import com.phasma.launcher.core.data.dao.DefaultStateDao
 import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.core.data.dao.WallpaperDao
 import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.dao.WidgetDataDao
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -27,7 +29,9 @@ object DatabaseModule {
             context,
             AppDatabase::class.java,
             "phasma_database"
-        ).build()
+        )
+            .addMigrations(*Migrations.ALL)
+            .build()
     }
 
     @Provides
@@ -41,4 +45,7 @@ object DatabaseModule {
 
     @Provides
     fun provideWidgetDao(db: AppDatabase): WidgetDao = db.widgetDao()
+
+    @Provides
+    fun provideWidgetDataDao(db: AppDatabase): WidgetDataDao = db.widgetDataDao()
 }

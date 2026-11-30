@@ -1,0 +1,40 @@
+package com.phasma.launcher.core.data
+
+import androidx.room.testing.MigrationTestHelper
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+/**
+ * Room's own validation of the hand-written migrations (T-40), on a device or emulator:
+ * `runMigrationsAndValidate` fails if the migrated schema differs from the exported one.
+ */
+@RunWith(AndroidJUnit4::class)
+class MigrationInstrumentedTest {
+
+    @get:Rule
+    val helper = MigrationTestHelper(InstrumentationRegistry.getInstrumentation(), AppDatabase::class.java)
+
+    @Test
+    fun migrate1To2() {
+        helper.createDatabase(DB_NAME, 1).use { db ->
+            db.execSQL(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('w1', 'JSON', -1, 'f1.json', 0, 'p0', 0.0, 0.0, 2, 2)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 2, true, Migrations.MIGRATION_1_2).use { db ->
+            db.query("SELECT widgetId FROM widgets").use { cursor ->
+                assertEquals(1, cursor.count)
+            }
+        }
+    }
+
+    private companion object {
+        const val DB_NAME = "migration-test"
+    }
+}
