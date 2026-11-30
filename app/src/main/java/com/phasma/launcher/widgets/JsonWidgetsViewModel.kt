@@ -9,6 +9,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
@@ -30,14 +31,29 @@ class JsonWidgetsViewModel @Inject constructor(
     /** User-facing error messages (each delivered once), shown as a Toast. */
     val errors: Flow<String> = _errors.receiveAsFlow()
 
-    /** Config read once off the main thread, combined with the polled data as it changes. */
+    /**
+     * Config read once off the main thread, combined with the polled data as it changes, and
+     * presented again at midnight so that yesterday's time gets its date.
+     */
     fun display(widget: WidgetEntity): Flow<JsonWidgetUi> =
         combine(
             flow { emit(repository.loadConfig(widget)) },
             repository.observeData(widget.widgetId),
-        ) { load, data ->
+            dayChanges(),
+        ) { load, data, _ ->
             JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault())
         }
+
+    /**
+     * Emits now, then at each midnight. `delay` does not count deep sleep, but the collection
+     * restarts with a fresh time each time the launcher comes back to the foreground.
+     */
+    private fun dayChanges(): Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            delay(JsonWidgetDisplay.millisUntilNextDay(System.currentTimeMillis(), ZoneId.systemDefault()))
+        }
+    }
 
     fun remove(widget: WidgetEntity) {
         viewModelScope.launch {

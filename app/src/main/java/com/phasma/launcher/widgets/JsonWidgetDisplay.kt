@@ -111,6 +111,12 @@ object JsonWidgetDisplay {
         return if (digits.length == 6) 0xFF000000L or value else value
     }
 
+    /** Milliseconds from [now] to the next midnight in [zone] (at least 1). */
+    fun millisUntilNextDay(now: Long, zone: ZoneId): Long {
+        val nextDay = Instant.ofEpochMilli(now).atZone(zone).toLocalDate().plusDays(1).atStartOfDay(zone)
+        return (nextDay.toInstant().toEpochMilli() - now).coerceAtLeast(1L)
+    }
+
     /** `HH:mm` when [epochMillis] is the same day as [now] in [zone], `dd/MM HH:mm` otherwise. */
     fun formatTime(epochMillis: Long, now: Long, zone: ZoneId): String {
         val time = Instant.ofEpochMilli(epochMillis).atZone(zone)

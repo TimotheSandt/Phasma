@@ -89,6 +89,14 @@ class JsonWidgetDisplayTest {
     }
 
     @Test
+    fun `next day starts at local midnight`() {
+        assertEquals(6 * 3_600_000L, JsonWidgetDisplay.millisUntilNextDay(millis(30, 18, 0), utc))
+        assertEquals(24 * 3_600_000L, JsonWidgetDisplay.millisUntilNextDay(millis(30, 0, 0), utc))
+        val paris = ZoneId.of("Europe/Paris") // 23:00 UTC on 30/11 is already 00:00 on 01/12 in Paris
+        assertEquals(24 * 3_600_000L, JsonWidgetDisplay.millisUntilNextDay(millis(30, 23, 0), paris))
+    }
+
+    @Test
     fun `status is waiting, updated or failed with the time of stale values`() {
         val load = JsonWidgetConfigLoad.Loaded(config(twoFields.format("")))
         val now = millis(30, 18, 0)
