@@ -13,7 +13,8 @@ Options : l'ajouter au `.gitignore` (proposé), le versionner, le supprimer. En 
 ## Q-03 — Tags `v0.1` et `v0.2` non poussés (2026-11-30, ouverte)
 Les tags existent en local mais pas sur GitHub. Timothe pose les tags : à pousser par lui s'il le souhaite (`git push origin v0.1 v0.2`).
 
-## Q-04 — Quel modèle MiDaS télécharger, et quand ? (2026-11-30, ouverte)
+## Q-04 — Quel modèle MiDaS télécharger, et quand ? (2026-11-30, tranchée)
 La spec (02, §4.1) annonce « MiDaS v2.1 Small (~30 MB) ». Le seul export TFLite officiel trouvé est `model_opt.tflite` de la release `v2_1` de isl-org/MiDaS (licence MIT) : **66 338 288 octets**, sans empreinte SHA-256 publiée. L'URL du code d'origine (`storage.googleapis.com/phasma-models/…`) n'existe pas.
 Choix provisoire (réversible) : télécharger depuis la release GitHub officielle, en vérifiant la taille. Options : (a) garder ce fichier et figer son SHA-256 après un premier téléchargement vérifié par Timothe ; (b) héberger soi-même un modèle plus léger (quantifié ~16–30 Mo) ; (c) autre source.
 Second point : le téléchargement (66 Mo) n'est lancé que par une action explicite (menu de l'appui long, taille affichée), jamais automatiquement. L'onboarding complet reste en v0.7 (T-63). Pas encore d'avertissement spécifique hors Wi-Fi.
+Décision (Timothe, 2026-11-30, dans le fil du projet) : « continue avec le model de 66Mo » — option (a). SHA-256 calculé le même jour sur l'asset de la release (taille 66 338 288 octets conforme) et vérifié à chaque téléchargement : `93d871071edff1218973ce25ee27ce95ccd20450c70a55e1b89efa3f5a772cdd`.
