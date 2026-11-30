@@ -25,8 +25,23 @@ android {
         }
     }
 
+    // Release signing only when the CI (or the developer) provides a keystore through the
+    // environment: nothing secret ever lives in the repository. See .github/workflows/release.yml.
+    val releaseKeystore = System.getenv("PHASMA_KEYSTORE_PATH")?.let(::file)?.takeIf { it.exists() }
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = releaseKeystore
+                storePassword = System.getenv("PHASMA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("PHASMA_KEY_ALIAS")
+                keyPassword = System.getenv("PHASMA_KEY_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
             isMinifyEnabled = true
             isShrinkResources = true
             proguardFiles(
