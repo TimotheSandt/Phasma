@@ -2,7 +2,7 @@ package com.phasma.launcher.wallpaper
 
 import android.graphics.Bitmap
 import android.util.Log
-import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
@@ -12,6 +12,7 @@ import org.tensorflow.lite.gpu.GpuDelegate
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
+import java.util.concurrent.Executors
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,7 +24,8 @@ import javax.inject.Singleton
  * Output: Float array of [MidasTensors.OUTPUT_SIZE]² values in [0, 1], **0 = nearest, 1 = farthest**
  *         (the convention LayerSplitter expects; MiDaS itself outputs inverse depth).
  *
- * Inference runs on Dispatchers.Default. GPU delegate when the device supports it, CPU otherwise.
+ * All TFLite work (creation, inference, close) runs on one dedicated thread: the GPU delegate binds
+ * its EGL context to the thread that created it. GPU delegate when supported, CPU otherwise.
  * The input size is read from the model; the output must be OUTPUT_SIZE² (checked).
  */
 @Singleton
@@ -36,6 +38,11 @@ class DepthEstimator @Inject constructor(
     }
 
     private val lock = Mutex()
+
+    /** Single thread shared by every TFLite call (see class doc). Lives as long as this singleton. */
+    private val tfliteThread = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "phasma-tflite").apply { isDaemon = true }
+    }.asCoroutineDispatcher()
     private var interpreter: Interpreter? = null
     private var gpuDelegate: GpuDelegate? = null
 
@@ -48,7 +55,7 @@ class DepthEstimator @Inject constructor(
         val modelPath = modelDownloadManager.getModelPath()
             ?: throw IllegalStateException("MiDaS model not available. Download it first.")
 
-        withContext(Dispatchers.IO) {
+        withContext(tfliteThread) {
             val modelFile = File(modelPath)
             interpreter = createGpuInterpreter(modelFile) ?: Interpreter(
                 modelFile,
@@ -57,20 +64,23 @@ class DepthEstimator @Inject constructor(
         }
     }
 
-    private fun createGpuInterpreter(modelFile: File): Interpreter? = try {
-        val compatibility = CompatibilityList()
-        if (!compatibility.isDelegateSupportedOnThisDevice) {
+    private fun createGpuInterpreter(modelFile: File): Interpreter? {
+        var delegate: GpuDelegate? = null
+        return try {
+            val options = CompatibilityList().use { compatibility ->
+                if (!compatibility.isDelegateSupportedOnThisDevice) return null
+                compatibility.bestOptionsForThisDevice
+            }
+            delegate = GpuDelegate(options)
+            Interpreter(modelFile, Interpreter.Options().addDelegate(delegate)).also {
+                gpuDelegate = delegate // owned only once the interpreter exists
+            }
+        } catch (e: Throwable) {
+            // Some GPUs/drivers reject the graph at init: release the delegate and fall back to CPU.
+            Log.w(TAG, "GPU delegate unavailable, using CPU", e)
+            delegate?.close()
             null
-        } else {
-            val delegate = GpuDelegate(compatibility.bestOptionsForThisDevice)
-            Interpreter(modelFile, Interpreter.Options().addDelegate(delegate)).also { gpuDelegate = delegate }
         }
-    } catch (e: Throwable) {
-        // Some GPUs/drivers reject the graph at init: fall back to CPU.
-        Log.w(TAG, "GPU delegate unavailable, using CPU", e)
-        gpuDelegate?.close()
-        gpuDelegate = null
-        null
     }
 
     /**
@@ -80,7 +90,7 @@ class DepthEstimator @Inject constructor(
     suspend fun estimateDepth(bitmap: Bitmap): FloatArray = lock.withLock {
         val tflite = checkNotNull(interpreter) { "DepthEstimator not initialized" }
 
-        withContext(Dispatchers.Default) {
+        withContext(tfliteThread) {
             val inputShape = tflite.getInputTensor(0).shape() // [1, H, W, 3]
             val inputHeight = inputShape[1]
             val inputWidth = inputShape[2]
@@ -110,10 +120,12 @@ class DepthEstimator @Inject constructor(
 
     /** Release the interpreter (and GPU delegate). It is recreated by the next [initialize]. */
     suspend fun close() = lock.withLock {
-        interpreter?.close()
-        interpreter = null
-        gpuDelegate?.close()
-        gpuDelegate = null
+        withContext(tfliteThread) {
+            interpreter?.close()
+            interpreter = null
+            gpuDelegate?.close()
+            gpuDelegate = null
+        }
     }
 }
 

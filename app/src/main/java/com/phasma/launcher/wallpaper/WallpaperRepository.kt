@@ -127,11 +127,10 @@ class WallpaperRepository @Inject constructor(
         val score = gpuBenchmark.getCachedScore() ?: gpuBenchmark.runBenchmark()
         inpaintingEngine.setLevel(gpuBenchmark.scoreToInpaintingLevel(score))
 
-        depthEstimator.initialize()
-
         // Decoding, splitting and file writes are heavy: keep them off the main thread.
         // Any failure keeps the original image (no parallax) and lets the next load retry.
         val (depthMapFile, layerPaths) = try {
+            depthEstimator.initialize() // a model that fails to load also falls back to the plain image
             val sourceBitmap = withContext(Dispatchers.IO) {
                 decodeBounded(wallpaper.originalImagePath)
             } ?: return wallpaper
