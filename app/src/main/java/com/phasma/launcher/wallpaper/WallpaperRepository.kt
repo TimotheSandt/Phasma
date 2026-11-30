@@ -115,8 +115,8 @@ class WallpaperRepository @Inject constructor(
 
         val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
         val depthMapFile = File(dir, "depth_${wallpaper.id}.bin")
-        depthMapFile.outputStream().use { output ->
-            depthMap.forEach { output.write(it.toRawBits()) }
+        depthMapFile.outputStream().buffered().use { output ->
+            DepthMapCodec.write(depthMap, output)
         }
 
         val layerPaths = layerBitmaps.mapIndexed { index, bitmap ->
