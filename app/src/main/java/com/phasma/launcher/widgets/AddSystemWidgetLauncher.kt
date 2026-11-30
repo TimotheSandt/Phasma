@@ -12,6 +12,7 @@ import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
@@ -45,6 +46,11 @@ fun rememberAddSystemWidgetLauncher(
     val page by rememberUpdatedState(currentPage)
     var pendingId by rememberSaveable { mutableIntStateOf(NO_ID) }
     var pendingPage by rememberSaveable { mutableIntStateOf(0) }
+
+    // Add / remove failures reported by the ViewModel (single collector: this launcher).
+    LaunchedEffect(viewModel) {
+        viewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
 
     fun reset() {
         pendingId = NO_ID
