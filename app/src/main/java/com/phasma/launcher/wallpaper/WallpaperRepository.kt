@@ -141,8 +141,9 @@ class WallpaperRepository @Inject constructor(
             return wallpaper
         }
 
-        val score = gpuBenchmark.getCachedScore() ?: gpuBenchmark.runBenchmark()
-        inpaintingEngine.setLevel(gpuBenchmark.scoreToInpaintingLevel(score))
+        // No score before the first inference: start with the fast fill (Q-05).
+        val score = gpuBenchmark.getCachedScore()
+        inpaintingEngine.setLevel(score?.let(gpuBenchmark::scoreToInpaintingLevel) ?: InpaintingLevel.EDGE_BLUR)
 
         // Decoding, splitting and file writes are heavy: keep them off the main thread.
         // Any failure keeps the original image (no parallax) and lets the next load retry.
@@ -152,6 +153,8 @@ class WallpaperRepository @Inject constructor(
                 decodeBounded(wallpaper.originalImagePath)
             } ?: return wallpaper
             val depthMap = depthEstimator.estimateDepth(sourceBitmap)
+            // Measured inside DepthEstimator, around the TFLite call only (no lock wait).
+            if (score == null) depthEstimator.lastInferenceDurationMs?.let { gpuBenchmark.recordInferenceDuration(it) }
             val layerBitmaps = withContext(Dispatchers.Default) {
                 layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
             }

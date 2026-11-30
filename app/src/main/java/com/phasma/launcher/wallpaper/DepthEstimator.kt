@@ -1,6 +1,7 @@
 package com.phasma.launcher.wallpaper
 
 import android.graphics.Bitmap
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
@@ -45,6 +46,11 @@ class DepthEstimator @Inject constructor(
     }.asCoroutineDispatcher()
     private var interpreter: Interpreter? = null
     private var gpuDelegate: GpuDelegate? = null
+
+    /** Duration of the last inference itself (lock wait excluded), in ms; null before the first one. */
+    @Volatile
+    var lastInferenceDurationMs: Long? = null
+        private set
 
     /**
      * Initialize the TFLite interpreter with the MiDaS model.
@@ -110,7 +116,9 @@ class DepthEstimator @Inject constructor(
             input.asFloatBuffer().put(MidasTensors.toNormalizedRgb(pixels))
             val output = ByteBuffer.allocateDirect(outputSize * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
 
+            val start = SystemClock.elapsedRealtime()
             tflite.run(input, output)
+            lastInferenceDurationMs = SystemClock.elapsedRealtime() - start
 
             output.rewind()
             val raw = FloatArray(outputSize).also { output.asFloatBuffer().get(it) }
