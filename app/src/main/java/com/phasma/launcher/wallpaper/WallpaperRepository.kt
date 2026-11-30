@@ -85,14 +85,29 @@ class WallpaperRepository @Inject constructor(
      * Copy image from URI into internal storage and register it in Room.
      * @return The newly created entity (with its auto-generated id).
      */
-    suspend fun importFromUri(uri: Uri): WallpaperEntity {
+    suspend fun importFromUri(uri: Uri): WallpaperEntity? {
         val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
         val file = File(dir, "wallpaper_${System.currentTimeMillis()}.jpg")
 
-        withContext(Dispatchers.IO) {
-            context.contentResolver.openInputStream(uri)?.use { input ->
-                file.outputStream().use { output -> input.copyTo(output) }
+        val copied = try {
+            withContext(Dispatchers.IO) {
+                context.contentResolver.openInputStream(uri)?.use { input ->
+                    file.outputStream().use { output -> input.copyTo(output) }
+                    true
+                } ?: false
             }
+        } catch (e: CancellationException) {
+            withContext(NonCancellable + Dispatchers.IO) { file.delete() } // superseded by a newer pick
+            throw e
+        } catch (e: IOException) {
+            Log.w(TAG, "Cannot import wallpaper $uri", e)
+            withContext(Dispatchers.IO) { file.delete() }
+            false
+        }
+        // Unreadable or empty source: no entity for an image that does not exist.
+        if (!copied || file.length() == 0L) {
+            withContext(Dispatchers.IO) { file.delete() }
+            return null
         }
 
         val entity = WallpaperEntity(originalImagePath = file.absolutePath)

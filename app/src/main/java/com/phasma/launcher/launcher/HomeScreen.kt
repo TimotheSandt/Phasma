@@ -40,6 +40,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.foundation.layout.Column
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import com.phasma.launcher.wallpaper.DownloadState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
@@ -74,6 +78,7 @@ fun HomeScreen(
     val pageCount by viewModel.pageCount.collectAsStateWithLifecycle()
     val activeWallpaper by viewModel.activeWallpaper.collectAsStateWithLifecycle()
     val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
+    val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var showWallpaperMenu by remember { mutableStateOf(false) }
@@ -184,6 +189,14 @@ fun HomeScreen(
                 .padding(bottom = 80.dp)
         )
 
+        // ── Depth model download status (T-22) ──────────────────────────────
+        DepthModelStatus(
+            state = depthModelState,
+            modifier = Modifier
+                .align(Alignment.TopCenter)
+                .padding(top = 48.dp, start = 16.dp, end = 16.dp)
+        )
+
         // ── Wallpaper picker context menu (triggered by long-press) ─────────
         DropdownMenu(
             expanded = showWallpaperMenu,
@@ -196,6 +209,22 @@ fun HomeScreen(
                     showWallpaperMenu = false
                 }
             )
+            // T-22: opt-in download of the depth model. Never started without this action.
+            when (val state = depthModelState) {
+                is DownloadState.NotStarted, is DownloadState.Error -> DropdownMenuItem(
+                    text = {
+                        Text(
+                            if (state is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
+                            else "Activer la profondeur 3D (télécharge ~66 Mo)"
+                        )
+                    },
+                    onClick = {
+                        viewModel.onDownloadDepthModel()
+                        showWallpaperMenu = false
+                    }
+                )
+                else -> Unit
+            }
         }
 
         // ── AppDrawer overlay ───────────────────────────────────────────────
@@ -395,6 +424,36 @@ fun PageIndicator(
                         shape = CircleShape,
                     )
             )
+        }
+    }
+}
+
+/**
+ * Small status card for the MiDaS model download: progress while downloading, the error
+ * otherwise. Hidden when idle or done (the launcher then works with or without parallax).
+ */
+@Composable
+private fun DepthModelStatus(state: DownloadState, modifier: Modifier = Modifier) {
+    val message = when (state) {
+        is DownloadState.Downloading -> "Téléchargement du modèle de profondeur… ${(state.progress * 100).toInt()} %"
+        is DownloadState.Error -> "Profondeur 3D indisponible : ${state.message}"
+        else -> return
+    }
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        color = Color.Black.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(message, color = Color.White, style = MaterialTheme.typography.bodySmall)
+            if (state is DownloadState.Downloading) {
+                LinearProgressIndicator(
+                    progress = { state.progress },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 8.dp),
+                )
+            }
         }
     }
 }

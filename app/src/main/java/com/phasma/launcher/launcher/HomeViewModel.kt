@@ -6,11 +6,16 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.wallpaper.DownloadState
+import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -30,8 +35,12 @@ class HomeViewModel @Inject constructor(
     private val appRepository: AppRepository,
     private val lockScreenManager: LockScreenManager,
     private val wallpaperRepository: WallpaperRepository,
+    private val modelDownloadManager: ModelDownloadManager,
     val parallaxController: ParallaxController,
 ) : ViewModel() {
+
+    /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
+    val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -71,14 +80,19 @@ class HomeViewModel @Inject constructor(
         // can never overwrite the current one.
         viewModelScope.launch {
             var shownId: Int? = null
-            wallpaperRepository.activeWallpaper.collectLatest { wallpaper ->
-                if (wallpaper?.id != shownId) {
-                    _activeWallpaperLayers.value = emptyList() // show the new static image meanwhile
-                    shownId = wallpaper?.id
+            // Re-run when the model becomes available, so the current wallpaper gets its layers.
+            val modelReady = modelDownloadManager.downloadState
+                .map { it is DownloadState.Completed }
+                .distinctUntilChanged()
+            combine(wallpaperRepository.activeWallpaper, modelReady) { wallpaper, _ -> wallpaper }
+                .collectLatest { wallpaper ->
+                    if (wallpaper?.id != shownId) {
+                        _activeWallpaperLayers.value = emptyList() // show the new static image meanwhile
+                        shownId = wallpaper?.id
+                    }
+                    val resolved = wallpaper?.let { wallpaperRepository.ensureDepthLayers(it.id) ?: it }
+                    _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolved)
                 }
-                val resolved = wallpaper?.let { wallpaperRepository.ensureDepthLayers(it.id) ?: it }
-                _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolved)
-            }
         }
     }
 
@@ -86,10 +100,22 @@ class HomeViewModel @Inject constructor(
      * Import a wallpaper from the gallery URI and set it as active.
      * Called by the ActivityResultLauncher in HomeScreen.
      */
+    private var wallpaperImport: Job? = null
+
     fun onWallpaperPicked(uri: Uri) {
-        viewModelScope.launch {
-            val entity = wallpaperRepository.importFromUri(uri)
+        // Latest choice wins: an older, slower import must not activate its image afterwards.
+        wallpaperImport?.cancel()
+        wallpaperImport = viewModelScope.launch {
+            val entity = wallpaperRepository.importFromUri(uri) ?: return@launch
             wallpaperRepository.setActive(entity.id) // layers follow through activeWallpaper
         }
+    }
+
+    /**
+     * Download the MiDaS model (~66 MB) — only on an explicit user action, never automatically.
+     * Progress and errors are reported through [depthModelState]; calling it again retries.
+     */
+    fun onDownloadDepthModel() {
+        viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
     }
 }
