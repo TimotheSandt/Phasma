@@ -11,6 +11,7 @@ import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -99,9 +100,13 @@ class HomeViewModel @Inject constructor(
      * Import a wallpaper from the gallery URI and set it as active.
      * Called by the ActivityResultLauncher in HomeScreen.
      */
+    private var wallpaperImport: Job? = null
+
     fun onWallpaperPicked(uri: Uri) {
-        viewModelScope.launch {
-            val entity = wallpaperRepository.importFromUri(uri)
+        // Latest choice wins: an older, slower import must not activate its image afterwards.
+        wallpaperImport?.cancel()
+        wallpaperImport = viewModelScope.launch {
+            val entity = wallpaperRepository.importFromUri(uri) ?: return@launch
             wallpaperRepository.setActive(entity.id) // layers follow through activeWallpaper
         }
     }

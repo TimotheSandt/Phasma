@@ -33,7 +33,7 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 | T-16 | Transitions entre pages (fondu / slide configurable) | Absent | — — Ni transition de page configurable ni préférence. |
 | T-17 | DatabaseModule : Room AppDatabase v1 + exportSchema | À prouver | `core/data/AppDatabase.kt:15-23` v1 `exportSchema = true`, `app/schemas/.../1.json` — Aucun test de migration (pas encore de v2). |
 | T-18 | DataStore Preferences (thème, config de base) | Partiel | `core/di/CoreModule.kt:14` `preferencesDataStore` — Pas de préférence de thème ; `SettingsScreen.kt:40` en TODO et jamais lancé. |
-| T-19 | WallpaperRepository (CRUD Room + fichiers locaux) | Partiel | `wallpaper/WallpaperRepository.kt:62` `importFromUri`, `setActive`, `update`, `delete` — Pas d'UI de liste/suppression ; `importFromUri` crée une entité même si le flux est nul. |
+| T-19 | WallpaperRepository (CRUD Room + fichiers locaux) | Partiel | `wallpaper/WallpaperRepository.kt:62` `importFromUri`, `setActive`, `update`, `delete` — Pas d'UI de liste/suppression. (`importFromUri` ne crée plus d'entité pour une source illisible, #14.) |
 | T-20 | Lock screen : fond d'écran partagé ou distinct | Partiel | `WallpaperRepository.kt:54` `isLockScreenWallpaperShared` (jamais lu) ; `LockScreenOverlayService.kt:101` — Toujours partagé, pas de fond distinct ni de réglage. |
 
 ## v0.3 — Profondeur IA & parallax (US-04, US-05, US-06)
