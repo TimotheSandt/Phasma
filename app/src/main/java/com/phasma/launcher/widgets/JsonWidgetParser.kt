@@ -1,6 +1,7 @@
 package com.phasma.launcher.widgets
 
 import com.google.gson.Gson
+import com.google.gson.JsonParseException
 import com.google.gson.annotations.SerializedName
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -58,6 +59,10 @@ data class LayoutConfig(
 /**
  * Parser and validator for .json widget configuration files.
  * Validates the schema v1 structure and extracts ApiWidgetConfig.
+ *
+ * Gson builds objects without calling Kotlin constructors, so non-null fields can end up null
+ * and default values are skipped. The file is therefore read into nullable [Raw] mirrors first,
+ * then converted with explicit defaults and checks.
  */
 @Singleton
 class JsonWidgetParser @Inject constructor() {
@@ -69,9 +74,12 @@ class JsonWidgetParser @Inject constructor() {
      * @throws IllegalArgumentException if the JSON is invalid or missing required fields.
      */
     fun parse(json: String): ApiWidgetConfig {
-        val config = gson.fromJson(json, ApiWidgetConfig::class.java)
-        validate(config)
-        return config
+        val raw = try {
+            gson.fromJson(json, Raw.Widget::class.java)
+        } catch (e: JsonParseException) {
+            throw IllegalArgumentException("Invalid widget JSON: ${e.message}", e)
+        } ?: throw IllegalArgumentException("Widget JSON is empty")
+        return raw.toConfig().also(::validate)
     }
 
     private fun validate(config: ApiWidgetConfig) {
@@ -86,5 +94,81 @@ class JsonWidgetParser @Inject constructor() {
                 "Unsupported operator: ${trigger.condition.operator}"
             }
         }
+    }
+
+    private fun Raw.Widget.toConfig(): ApiWidgetConfig {
+        val rawApi = requireNotNull(api) { "API block is required" }
+        val defaultApi = ApiConfig(url = "")
+        return ApiWidgetConfig(
+            id = id.orEmpty(),
+            label = label.orEmpty(),
+            api = ApiConfig(
+                url = rawApi.url.orEmpty(),
+                method = rawApi.method ?: defaultApi.method,
+                headers = rawApi.headers.orEmpty(),
+                pollingIntervalSec = rawApi.pollingIntervalSec ?: defaultApi.pollingIntervalSec,
+                eventIntervalSec = rawApi.eventIntervalSec ?: defaultApi.eventIntervalSec,
+                webSocketUrl = rawApi.webSocketUrl,
+            ),
+            fields = fields.orEmpty().filterNotNull().map { field ->
+                FieldConfig(
+                    id = field.id.orEmpty(),
+                    jsonPath = field.jsonPath.orEmpty(),
+                    label = field.label.orEmpty(),
+                    style = field.style,
+                )
+            },
+            screenStateTrigger = screenStateTrigger?.let { trigger ->
+                val condition = requireNotNull(trigger.condition) { "Trigger condition is required" }
+                ScreenStateTrigger(
+                    stateId = trigger.stateId.orEmpty(),
+                    condition = TriggerCondition(
+                        field = condition.field.orEmpty(),
+                        operator = condition.operator.orEmpty(),
+                        value = condition.value.orEmpty(),
+                    ),
+                )
+            },
+            layouts = layouts,
+        )
+    }
+
+    /** Nullable mirrors of the schema, safe to fill with Gson. */
+    private object Raw {
+        class Widget(
+            val id: String? = null,
+            val label: String? = null,
+            val api: Api? = null,
+            val fields: List<Field?>? = null,
+            val screenStateTrigger: Trigger? = null,
+            val layouts: LayoutConfig? = null,
+        )
+
+        class Api(
+            val url: String? = null,
+            val method: String? = null,
+            val headers: Map<String, String>? = null,
+            val pollingIntervalSec: Int? = null,
+            val eventIntervalSec: Int? = null,
+            val webSocketUrl: String? = null,
+        )
+
+        class Field(
+            val id: String? = null,
+            val jsonPath: String? = null,
+            val label: String? = null,
+            val style: FieldStyle? = null,
+        )
+
+        class Trigger(
+            val stateId: String? = null,
+            val condition: Condition? = null,
+        )
+
+        class Condition(
+            val field: String? = null,
+            val operator: String? = null,
+            val value: String? = null,
+        )
     }
 }

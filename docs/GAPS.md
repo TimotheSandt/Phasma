@@ -5,7 +5,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Outillage et qualité
 - **Aucun test** JVM ni instrumenté (`app/src/test` et `app/src/androidTest` vides).
 - **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré) ; `connectedAndroidTest` non vérifié.
-- `assembleRelease` (minification R8) non vérifié.
+- `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
 - 4 avertissements Kotlin de dépréciation : `MasterKeys` et `EncryptedSharedPreferences.create` dans `core/di/SecurityModule.kt` (`security-crypto` 1.1.0-alpha06, bibliothèque dépréciée par Google).
 - 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.
 - Pas de formateur ni d'analyse statique Kotlin (ktlint / detekt) configurés.
