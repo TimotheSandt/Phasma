@@ -11,6 +11,7 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -281,7 +282,13 @@ fun HomePage(
 
     LazyVerticalGrid(
         columns = GridCells.Fixed(4),
-        modifier = modifier.padding(horizontal = 8.dp, vertical = 8.dp),
+        modifier = modifier
+            .padding(horizontal = 8.dp, vertical = 8.dp)
+            // Long-press outside an icon (gaps, bottom margin above the dock) opens the wallpaper menu.
+            // Tap detection does not consume drags: grid scrolling and pager swipes still work.
+            .pointerInput(onLongPress) {
+                detectTapGestures(onLongPress = { onLongPress() })
+            },
         contentPadding = PaddingValues(bottom = 120.dp),
     ) {
         items(apps, key = { it.packageName }) { app ->
