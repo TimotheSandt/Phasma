@@ -40,6 +40,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -87,9 +88,10 @@ fun HomeScreen(
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
 
-    DisposableEffect(viewModel.parallaxController) {
+    // Sensor only while the launcher is visible (ON_START..ON_STOP), not just while composed.
+    LifecycleStartEffect(viewModel.parallaxController) {
         viewModel.parallaxController.start()
-        onDispose { viewModel.parallaxController.stop() }
+        onStopOrDispose { viewModel.parallaxController.stop() }
     }
 
     Box(modifier = modifier) {

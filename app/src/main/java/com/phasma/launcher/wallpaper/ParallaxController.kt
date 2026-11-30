@@ -33,6 +33,15 @@ class ParallaxController @Inject constructor(
 ) : SensorEventListener {
 
     companion object {
+        /**
+         * Share of the device tilt applied to a depth layer: the front layer (index 0) moves fully,
+         * the deepest one about half. Safe for an empty or single-layer list.
+         */
+        fun layerFactor(layerIndex: Int, totalLayers: Int): Float {
+            if (totalLayers <= 0) return 1f
+            return 1f - (layerIndex.toFloat() / totalLayers) * 0.5f
+        }
+
         private const val LOW_PASS_ALPHA = 0.15f
         private const val MAX_OFFSET_DP = 20f
     }
@@ -62,7 +71,7 @@ class ParallaxController @Inject constructor(
      * Deeper layers (higher index) move less.
      */
     fun getOffsetForLayer(layerIndex: Int, totalLayers: Int): ParallaxOffset {
-        val factor = 1f - (layerIndex.toFloat() / totalLayers) * 0.5f
+        val factor = layerFactor(layerIndex, totalLayers)
         val current = _offset.value
         return ParallaxOffset(
             x = current.x * factor,

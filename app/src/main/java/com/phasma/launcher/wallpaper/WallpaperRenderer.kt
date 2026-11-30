@@ -4,10 +4,13 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import android.graphics.Bitmap
 
 /**
@@ -25,9 +28,12 @@ fun WallpaperRenderer(
     layers: List<Bitmap>,
     modifier: Modifier = Modifier
 ) {
+    // Read only inside graphicsLayer{}: sensor updates redraw the layers without recomposing them.
+    val offset by parallaxController.offset.collectAsStateWithLifecycle()
+
     Box(modifier = modifier.fillMaxSize()) {
         layers.forEachIndexed { index, layer ->
-            val layerOffset = parallaxController.getOffsetForLayer(index, layers.size)
+            val factor = ParallaxController.layerFactor(index, layers.size)
 
             Image(
                 bitmap = layer.asImageBitmap(),
@@ -36,8 +42,9 @@ fun WallpaperRenderer(
                 modifier = Modifier
                     .fillMaxSize()
                     .graphicsLayer {
-                        translationX = layerOffset.x
-                        translationY = layerOffset.y
+                        // ParallaxOffset is expressed in dp.
+                        translationX = (offset.x * factor).dp.toPx()
+                        translationY = (offset.y * factor).dp.toPx()
                     }
             )
         }
