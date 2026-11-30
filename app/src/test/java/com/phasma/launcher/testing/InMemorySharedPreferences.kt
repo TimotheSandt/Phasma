@@ -21,23 +21,22 @@ class InMemorySharedPreferences(initial: Map<String, String> = emptyMap()) : Sha
     override fun registerOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = Unit
     override fun unregisterOnSharedPreferenceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) = Unit
 
+    /** Like Android: the last call per key wins, a null value or remove() deletes the key, clear() runs first. */
     private inner class Editor : SharedPreferences.Editor {
         private val pending = mutableMapOf<String, Any?>()
-        private val removed = mutableSetOf<String>()
         private var clear = false
 
         override fun putString(key: String, value: String?) = apply { pending[key] = value }
-        override fun putStringSet(key: String, values: Set<String>?) = apply { pending[key] = values }
+        override fun putStringSet(key: String, values: Set<String>?) = apply { pending[key] = values?.toSet() }
         override fun putInt(key: String, value: Int) = apply { pending[key] = value }
         override fun putLong(key: String, value: Long) = apply { pending[key] = value }
         override fun putFloat(key: String, value: Float) = apply { pending[key] = value }
         override fun putBoolean(key: String, value: Boolean) = apply { pending[key] = value }
-        override fun remove(key: String) = apply { removed += key }
+        override fun remove(key: String) = apply { pending[key] = null }
         override fun clear() = apply { clear = true }
         override fun commit(): Boolean {
             if (clear) values.clear()
-            removed.forEach(values::remove)
-            values.putAll(pending)
+            pending.forEach { (key, value) -> if (value == null) values.remove(key) else values[key] = value }
             return true
         }
         override fun apply() {
