@@ -24,6 +24,7 @@ class JsonWidgetRepositoryTest {
     private val widgets = mutableListOf<WidgetEntity>()
     private val dataRows = mutableMapOf<String, WidgetDataEntity>()
     private var failDelete = false
+    private var failDataDelete = false
 
     private val widgetDao = object : WidgetDao by unused() {
         override suspend fun delete(widget: WidgetEntity) {
@@ -33,6 +34,7 @@ class JsonWidgetRepositoryTest {
     }
     private val dataDao = object : WidgetDataDao by unused() {
         override suspend fun delete(widgetId: String) {
+            if (failDataDelete) throw IllegalStateException("db down")
             dataRows.remove(widgetId)
         }
     }
@@ -72,6 +74,21 @@ class JsonWidgetRepositoryTest {
         assertThrows(IllegalStateException::class.java) { runBlocking { repository().remove(widget, dir) } }
         assertTrue(file.exists())
         assertEquals(1, widgets.size)
+    }
+
+    @Test
+    fun `failing data delete keeps the entity, its data and its file`() {
+        val dir = tmp.newFolder("widgets")
+        val file = File(dir, "json-w.json").apply { writeText(validJson) }
+        val widget = WidgetEntity("json-w", type = WidgetType.JSON, jsonConfigPath = file.absolutePath)
+        widgets += widget
+        dataRows["json-w"] = WidgetDataEntity("json-w")
+        failDataDelete = true
+
+        assertThrows(IllegalStateException::class.java) { runBlocking { repository().remove(widget, dir) } }
+        assertEquals(1, widgets.size)
+        assertEquals(setOf("json-w"), dataRows.keys)
+        assertTrue(file.exists())
     }
 
     @Test
