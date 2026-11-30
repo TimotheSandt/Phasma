@@ -3,12 +3,16 @@ package com.phasma.launcher.widgets
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
@@ -78,6 +82,8 @@ private const val REMOVE_LABEL = "Retirer le widget"
 /**
  * Android system widgets of one home page (T-32, T-33 minimal): stacked at the top of the page,
  * full grid width share and provider default height. Long-press on a widget offers removal.
+ * The stack takes at most half of the page and scrolls beyond, so the app grid always keeps
+ * room and every widget stays reachable (and removable).
  * Drag & drop and the magnetic grid are not done (see GAPS.md).
  */
 @Composable
@@ -89,10 +95,20 @@ fun SystemWidgetCanvas(
     val flow = remember(viewModel, pageIndex) { viewModel.widgetsForPage(pageIndex) }
     val widgets by flow.collectAsStateWithLifecycle(initialValue = emptyList())
     if (widgets.isEmpty()) return
-    Column(modifier = modifier.padding(horizontal = 8.dp, vertical = 4.dp)) {
-        widgets.forEach { widget ->
-            key(widget.widgetId) {
-                SystemWidgetItem(widget = widget, viewModel = viewModel)
+    // As the first child of the page Column, the constraints give the full page height.
+    BoxWithConstraints(modifier = modifier) {
+        val maxStackHeight = SystemWidgetPlacement.maxStackHeightDp(maxHeight.value).dp
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(max = maxStackHeight)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 8.dp, vertical = 4.dp)
+        ) {
+            widgets.forEach { widget ->
+                key(widget.widgetId) {
+                    SystemWidgetItem(widget = widget, viewModel = viewModel)
+                }
             }
         }
     }

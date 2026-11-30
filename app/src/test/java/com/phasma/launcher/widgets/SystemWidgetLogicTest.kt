@@ -103,6 +103,12 @@ class SystemWidgetPlacementTest {
     }
 
     @Test
+    fun `widget stack never takes more than half of the page`() {
+        assertEquals(400f, SystemWidgetPlacement.maxStackHeightDp(800f))
+        assertEquals(0f, SystemWidgetPlacement.maxStackHeightDp(-10f))
+    }
+
+    @Test
     fun `display order keeps system widgets sorted top to bottom`() {
         val widgets = listOf(
             WidgetEntity(widgetId = "low", y = 3f),

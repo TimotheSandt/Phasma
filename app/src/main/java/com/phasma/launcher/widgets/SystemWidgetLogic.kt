@@ -65,6 +65,13 @@ object SystemWidgetPlacement {
     const val GRID_COLUMNS = 4
     private const val MAX_ROWS = 4
 
+    /** Share of the page height the widget stack may take; the rest stays for the app grid. */
+    const val MAX_STACK_FRACTION = 0.5f
+
+    /** Maximum height of the widget stack (scrollable beyond it), in dp. */
+    fun maxStackHeightDp(pageHeightDp: Float): Float =
+        (pageHeightDp * MAX_STACK_FRACTION).coerceAtLeast(0f)
+
     /** Stable id of a home page until pages get their own identity (see QUESTIONS.md Q-05). */
     fun pageIdFor(pageIndex: Int): String = "home:$pageIndex"
 
