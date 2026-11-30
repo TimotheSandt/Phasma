@@ -83,7 +83,11 @@ class JsonWidgetImporter @Inject constructor(
             widgetDao.insert(entity)
         } catch (e: Throwable) {
             // Also on cancellation: NonCancellable lets the cleanup run before rethrowing.
-            withContext(NonCancellable + Dispatchers.IO) { file.delete() }
+            // Keep the copy when the row was committed just before the cancellation.
+            withContext(NonCancellable + Dispatchers.IO) {
+                val committed = runCatching { widgetDao.getById(widgetId) != null }.getOrDefault(false)
+                if (!committed) file.delete()
+            }
             throw e
         }
         return entity

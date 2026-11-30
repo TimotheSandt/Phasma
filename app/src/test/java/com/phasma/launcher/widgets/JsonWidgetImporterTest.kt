@@ -31,6 +31,7 @@ class JsonWidgetImporterTest {
     private class FakeWidgetDao(
         private val failInsert: Boolean = false,
         private val hangInsert: Boolean = false,
+        private val cancelAfterCommit: Boolean = false,
     ) : WidgetDao {
         val inserted = mutableListOf<WidgetEntity>()
         val insertStarted = CompletableDeferred<Unit>()
@@ -44,6 +45,8 @@ class JsonWidgetImporterTest {
                 awaitCancellation()
             }
             inserted += widget
+            // Room commits, then the caller's cancellation surfaces when resuming.
+            if (cancelAfterCommit) throw kotlinx.coroutines.CancellationException("cancelled after commit")
         }
         override suspend fun update(widget: WidgetEntity) = Unit
         override suspend fun delete(widget: WidgetEntity) = Unit
@@ -140,6 +143,16 @@ class JsonWidgetImporterTest {
         assertEquals(1, widgetsDir().listFiles()!!.size)
         job.cancelAndJoin()
         assertEquals(0, widgetsDir().listFiles()!!.size)
+    }
+
+    @Test
+    fun `cancellation after a committed insert keeps the copied file`() {
+        val committingDao = FakeWidgetDao(cancelAfterCommit = true)
+        val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, committingDao)
+        val ready = importer.check(noToken) as JsonWidgetCheck.Ready
+        runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home-0") } }
+        assertEquals(1, committingDao.inserted.size)
+        assertEquals(1, widgetsDir().listFiles()!!.size) // the row points to an existing file
     }
 
     @Test
