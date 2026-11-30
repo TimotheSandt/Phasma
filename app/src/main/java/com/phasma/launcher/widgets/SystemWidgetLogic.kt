@@ -52,6 +52,14 @@ object AddWidgetFlow {
     fun afterConfigure(resultOk: Boolean): AddWidgetNext =
         if (resultOk) AddWidgetNext.COMMIT else AddWidgetNext.CANCEL
 
+    /**
+     * The configuration activity could not be started (not found, or not exported). The widget
+     * is kept only if its provider declares configuration as optional; otherwise it would stay
+     * unconfigured and broken, so the flow is cancelled.
+     */
+    fun afterConfigureLaunchFailed(configurationOptional: Boolean): AddWidgetNext =
+        if (configurationOptional) AddWidgetNext.COMMIT else AddWidgetNext.CANCEL
+
     private fun configureOrCommit(needsConfigure: () -> Boolean) =
         if (needsConfigure()) AddWidgetNext.CONFIGURE else AddWidgetNext.COMMIT
 }

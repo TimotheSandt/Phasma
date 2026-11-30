@@ -66,6 +66,12 @@ class AddWidgetFlowTest {
         assertEquals(AddWidgetNext.COMMIT, AddWidgetFlow.afterConfigure(true))
         assertEquals(AddWidgetNext.CANCEL, AddWidgetFlow.afterConfigure(false))
     }
+
+    @Test
+    fun `configuration that cannot start keeps the widget only if configuration is optional`() {
+        assertEquals(AddWidgetNext.COMMIT, AddWidgetFlow.afterConfigureLaunchFailed(true))
+        assertEquals(AddWidgetNext.CANCEL, AddWidgetFlow.afterConfigureLaunchFailed(false))
+    }
 }
 
 class SystemWidgetPlacementTest {

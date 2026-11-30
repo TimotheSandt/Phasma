@@ -6,6 +6,7 @@ import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
 import android.content.ComponentName
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
@@ -85,6 +86,16 @@ fun rememberAddSystemWidgetLauncher(
         }
     }
 
+    fun configureLaunchFailed(id: Int, info: AppWidgetProviderInfo?) {
+        when (AddWidgetFlow.afterConfigureLaunchFailed(isConfigurationOptional(info))) {
+            AddWidgetNext.COMMIT -> commit(id)
+            else -> {
+                cancel(id)
+                Toast.makeText(context, "Ce widget ne peut pas être configuré par PHASMA", Toast.LENGTH_LONG).show()
+            }
+        }
+    }
+
     fun launchConfigure(id: Int) {
         val info: AppWidgetProviderInfo? = viewModel.widgetInfo(id)
         val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
@@ -93,12 +104,12 @@ fun rememberAddSystemWidgetLauncher(
         try {
             configureLauncher.launch(intent)
         } catch (e: ActivityNotFoundException) {
-            Log.w(TAG, "Configuration activity not found, adding widget unconfigured", e)
-            commit(id)
+            Log.w(TAG, "Configuration activity not found", e)
+            configureLaunchFailed(id, info)
         } catch (e: SecurityException) {
             // Non-exported configure activity (only startable by AppWidgetHost's IntentSender).
-            Log.w(TAG, "Configuration activity not startable, adding widget unconfigured", e)
-            commit(id)
+            Log.w(TAG, "Configuration activity not startable", e)
+            configureLaunchFailed(id, info)
         }
     }
 
@@ -167,3 +178,12 @@ fun rememberAddSystemWidgetLauncher(
         }
     }
 }
+
+/**
+ * True when the provider says its configuration step may be skipped. `widgetFeatures` exists
+ * since API 28, but WIDGET_FEATURE_CONFIGURATION_OPTIONAL is only defined (and honoured) since
+ * API 31, so older devices always answer false.
+ */
+private fun isConfigurationOptional(info: AppWidgetProviderInfo?): Boolean =
+    info != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+        (info.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_CONFIGURATION_OPTIONAL) != 0
