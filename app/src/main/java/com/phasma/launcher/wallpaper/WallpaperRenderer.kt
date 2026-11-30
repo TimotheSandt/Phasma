@@ -50,8 +50,10 @@ fun WallpaperRenderer(
                         // Overscan so a fully shifted layer never uncovers the screen edge.
                         val margin = 2 * ParallaxController.MAX_OFFSET_DP.dp.toPx()
                         if (size.width > 0f && size.height > 0f) {
-                            scaleX = 1f + margin / size.width
-                            scaleY = 1f + margin / size.height
+                            // Same zoom on both axes to keep ContentScale.Crop's proportions.
+                            val zoom = 1f + margin / minOf(size.width, size.height)
+                            scaleX = zoom
+                            scaleY = zoom
                         }
                     }
             )
