@@ -45,6 +45,12 @@ fun WallpaperRenderer(
                         // ParallaxOffset is expressed in dp.
                         translationX = (offset.x * factor).dp.toPx()
                         translationY = (offset.y * factor).dp.toPx()
+                        // Overscan so a fully shifted layer never uncovers the screen edge.
+                        val margin = 2 * ParallaxController.MAX_OFFSET_DP.dp.toPx()
+                        if (size.width > 0f && size.height > 0f) {
+                            scaleX = 1f + margin / size.width
+                            scaleY = 1f + margin / size.height
+                        }
                     }
             )
         }

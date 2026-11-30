@@ -43,7 +43,8 @@ class ParallaxController @Inject constructor(
         }
 
         private const val LOW_PASS_ALPHA = 0.15f
-        private const val MAX_OFFSET_DP = 20f
+        /** Maximum tilt-driven translation of the front layer, in dp (spec 02 §4.2). */
+        const val MAX_OFFSET_DP = 20f
     }
 
     private val sensorManager = context.getSystemService(Context.SENSOR_SERVICE) as SensorManager

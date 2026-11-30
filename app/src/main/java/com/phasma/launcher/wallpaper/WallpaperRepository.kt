@@ -15,6 +15,7 @@ import com.phasma.launcher.core.data.entity.WallpaperEntity
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
@@ -140,6 +141,8 @@ class WallpaperRepository @Inject constructor(
                 writeDepthOutputs(wallpaper.id, depthMap, layerBitmaps)
             }
         } catch (e: CancellationException) {
+            // Outputs written but never recorded in Room would be orphaned: remove them first.
+            withContext(NonCancellable + Dispatchers.IO) { deleteDepthOutputs(wallpaper.id) }
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Depth layer generation failed for wallpaper ${wallpaper.id}", e)
