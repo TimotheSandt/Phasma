@@ -42,7 +42,8 @@ import javax.inject.Inject
 sealed interface JsonWidgetImportState {
     data object Idle : JsonWidgetImportState
     data object Working : JsonWidgetImportState
-    data class AskTokens(val ready: JsonWidgetCheck.Ready) : JsonWidgetImportState
+    /** Waiting for token values; [pageId] is the page captured when the file was picked. */
+    data class AskTokens(val ready: JsonWidgetCheck.Ready, val pageId: String) : JsonWidgetImportState
     /** End of an import, success or failure: [message] is shown once, then [dismiss][JsonWidgetImportViewModel.dismiss]. */
     data class Finished(val message: String) : JsonWidgetImportState
 }
@@ -56,16 +57,20 @@ class JsonWidgetImportViewModel @Inject constructor(
     private val _state = MutableStateFlow<JsonWidgetImportState>(JsonWidgetImportState.Idle)
     val state: StateFlow<JsonWidgetImportState> = _state.asStateFlow()
 
-    /** Home page the widget goes to, captured when the picker is opened. */
-    private var targetPageId = JsonWidgetImporter.homePageId(0)
+    /**
+     * Page visible when the picker was opened. Read only once, at the start of [onFilePicked]:
+     * each import then carries its own page id.
+     */
+    private var pickerPageId = JsonWidgetImporter.homePageId(0)
 
     fun prepare(pageIndex: Int) {
-        targetPageId = JsonWidgetImporter.homePageId(pageIndex)
+        pickerPageId = JsonWidgetImporter.homePageId(pageIndex)
     }
 
     /** Called with the document picked by the user (null if the picker was cancelled). */
     fun onFilePicked(uri: Uri?) {
         if (uri == null) return
+        val pageId = pickerPageId
         _state.value = JsonWidgetImportState.Working
         viewModelScope.launch {
             val text = try {
@@ -91,15 +96,15 @@ class JsonWidgetImportViewModel @Inject constructor(
             when (check) {
                 is JsonWidgetCheck.Invalid -> _state.value = JsonWidgetImportState.Finished(check.message)
                 is JsonWidgetCheck.Ready ->
-                    if (check.missingTokens.isEmpty()) commit(check, emptyMap())
-                    else _state.value = JsonWidgetImportState.AskTokens(check)
+                    if (check.missingTokens.isEmpty()) commit(check, emptyMap(), pageId)
+                    else _state.value = JsonWidgetImportState.AskTokens(check, pageId)
             }
         }
     }
 
-    fun onTokensEntered(ready: JsonWidgetCheck.Ready, tokens: Map<String, String>) {
+    fun onTokensEntered(request: JsonWidgetImportState.AskTokens, tokens: Map<String, String>) {
         _state.value = JsonWidgetImportState.Working
-        viewModelScope.launch { commit(ready, tokens) }
+        viewModelScope.launch { commit(request.ready, tokens, request.pageId) }
     }
 
     /** Token dialog cancelled: nothing is stored. */
@@ -111,9 +116,9 @@ class JsonWidgetImportViewModel @Inject constructor(
         _state.value = JsonWidgetImportState.Idle
     }
 
-    private suspend fun commit(ready: JsonWidgetCheck.Ready, tokens: Map<String, String>) {
+    private suspend fun commit(ready: JsonWidgetCheck.Ready, tokens: Map<String, String>, pageId: String) {
         _state.value = try {
-            importer.commit(ready, tokens, File(context.filesDir, "widgets"), targetPageId)
+            importer.commit(ready, tokens, File(context.filesDir, "widgets"), pageId)
             JsonWidgetImportState.Finished("Widget « ${ready.config.label} » importé")
         } catch (e: CancellationException) {
             throw e
@@ -140,7 +145,7 @@ fun rememberJsonWidgetImport(
     when (val current = state) {
         is JsonWidgetImportState.AskTokens -> TokenDialog(
             ready = current.ready,
-            onConfirm = { viewModel.onTokensEntered(current.ready, it) },
+            onConfirm = { viewModel.onTokensEntered(current, it) },
             onDismiss = viewModel::cancel,
         )
         is JsonWidgetImportState.Finished -> LaunchedEffect(current) {
