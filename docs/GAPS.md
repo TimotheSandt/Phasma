@@ -22,7 +22,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 
 ## Polling des widgets JSON (v0.4, `feat/t38-polling-widgets`)
 - Mode événement (coroutines + WakeLock partiel, 1–60 s pendant un Screen State actif) et WebSocket **absents** : prévus en v0.6. `ApiPollingManager` ne fait que le mode veille (15 min) ; les anciennes méthodes `startEventPolling` (boucle vide) ont été retirées.
-- Le travail périodique est planifié à chaque démarrage de l'app (`PhasmaApp.onCreate`, politique KEEP), même sans aucun widget JSON : il se termine alors immédiatement. `ApiConfig.pollingIntervalSec` est ignoré (minimum Android de 15 min pour tous les widgets).
+- Le travail périodique est planifié à chaque démarrage de l'app (`AppStartupTask` fourni par `widgets/di/WidgetsModule.kt`, exécuté dans `PhasmaApp.onCreate`, politique KEEP), même sans aucun widget JSON : il se termine alors immédiatement. `ApiConfig.pollingIntervalSec` est ignoré (minimum Android de 15 min pour tous les widgets).
 - Seule la méthode `GET` est prise en charge ; réponse limitée à 1 Mio. Erreurs (réseau, HTTP, JSON, token manquant, fichier absent) stockées dans `widget_data.lastError`, en anglais, sans valeur de token.
 - Les données (`WidgetDataDao.observe`) ne sont **affichées nulle part** : affichage sur l'accueil / pages suspendues hors périmètre de T-38.
 - Pas de nettoyage de `widget_data` à la suppression d'un widget (pas de clé étrangère) : appeler `WidgetDataDao.delete` depuis le futur code de suppression.
