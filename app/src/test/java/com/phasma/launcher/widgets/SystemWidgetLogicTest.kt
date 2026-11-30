@@ -126,4 +126,18 @@ class SystemWidgetPlacementTest {
             SystemWidgetPlacement.displayOrder(widgets).map { it.widgetId },
         )
     }
+
+    @Test
+    fun `home stack mixes system and json widgets top to bottom, without sdk ones`() {
+        val widgets = listOf(
+            WidgetEntity(widgetId = "low", y = 3f),
+            WidgetEntity(widgetId = "json", type = WidgetType.JSON, y = 2f),
+            WidgetEntity(widgetId = "sdk", type = WidgetType.SDK, y = 1f),
+            WidgetEntity(widgetId = "top", y = 0f),
+        )
+        assertEquals(
+            listOf("top", "json", "low"),
+            SystemWidgetPlacement.stackOrder(widgets).map { it.widgetId },
+        )
+    }
 }

@@ -31,7 +31,8 @@ class SystemWidgetsViewModel @Inject constructor(
     /** User-facing error messages (each delivered once), shown as a Toast by the home screen. */
     val errors: Flow<String> = _errors.receiveAsFlow()
 
-    fun widgetsForPage(pageIndex: Int): Flow<List<WidgetEntity>> = repository.observePage(pageIndex)
+    /** System and JSON widgets of a page, in stack order. */
+    fun stackForPage(pageIndex: Int): Flow<List<WidgetEntity>> = repository.observeStack(pageIndex)
 
     fun allocateWidgetId(): Int = hostManager.allocateWidgetId()
 
