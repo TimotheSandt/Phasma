@@ -21,7 +21,7 @@ class LayerSplitter @Inject constructor(
      * Split an image into depth layers.
      *
      * @param original The original full-resolution image
-     * @param depthMap Normalized depth values (256x256)
+     * @param depthMap Normalized depth values (256x256), 0 = nearest, 1 = farthest
      * @param layerCount Number of layers to generate (2–5)
      * @return List of Bitmaps with alpha masks, ordered front to back
      */

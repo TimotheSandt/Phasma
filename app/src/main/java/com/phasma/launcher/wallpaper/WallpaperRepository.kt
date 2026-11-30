@@ -114,9 +114,11 @@ class WallpaperRepository @Inject constructor(
 
     suspend fun ensureDepthLayers(wallpaperId: Int, layerCount: Int = 3): WallpaperEntity? {
         val wallpaper = wallpaperDao.getById(wallpaperId) ?: return null
-        if (decodeLayerPaths(wallpaper.layerPathsJson).size == wallpaper.layerCount && wallpaper.layerCount > 1) {
-            return wallpaper
-        }
+        val cachedLayers = decodeLayerPaths(wallpaper.layerPathsJson)
+        val cacheIsUsable = wallpaper.layerCount > 1 &&
+            cachedLayers.size == wallpaper.layerCount &&
+            withContext(Dispatchers.IO) { cachedLayers.all(::isDecodableImage) }
+        if (cacheIsUsable) return wallpaper
 
         if (!modelDownloadManager.isModelAvailable()) {
             return wallpaper
@@ -193,6 +195,13 @@ class WallpaperRepository @Inject constructor(
         File(dir, "depth_$wallpaperId.bin").delete()
         dir.listFiles { file -> file.name.startsWith("wallpaper_${wallpaperId}_layer_") }
             ?.forEach(File::delete)
+    }
+
+    /** Cheap check (header only) that a cached layer file still exists and is a readable image. */
+    private fun isDecodableImage(path: String): Boolean {
+        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        BitmapFactory.decodeFile(path, bounds)
+        return bounds.outWidth > 0 && bounds.outHeight > 0
     }
 
     /** Decode an image no larger than [MAX_DECODE_DIMENSION] on its longest side. */

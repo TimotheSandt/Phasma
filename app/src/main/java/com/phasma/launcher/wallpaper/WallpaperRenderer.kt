@@ -32,7 +32,9 @@ fun WallpaperRenderer(
     val offset by parallaxController.offset.collectAsStateWithLifecycle()
 
     Box(modifier = modifier.fillMaxSize()) {
-        layers.forEachIndexed { index, layer ->
+        // Layers are ordered front (index 0) to back: draw the deepest first so the front stays on top.
+        layers.indices.reversed().forEach { index ->
+            val layer = layers[index]
             val factor = ParallaxController.layerFactor(index, layers.size)
 
             Image(
