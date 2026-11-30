@@ -59,9 +59,9 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 | T-32 | AndroidView Compose pour AppWidgetHostView | Non audité | |
 | T-33 | WidgetCanvas : drag & drop + grille magnétique | Non audité | |
 | T-34 | SecurityModule : EncryptedSharedPreferences (Keystore) | Non audité | |
-| T-35 | TokenRepository : get/set tokens Bearer | Non audité | |
-| T-36 | JsonWidgetParser : parseur + validateur schéma v1 | Non audité | |
-| T-37 | Import d'un fichier .json depuis l'interface | Non audité | |
+| T-35 | TokenRepository : get/set tokens Bearer | À prouver | `widgets/TokenRepository.kt` `resolveTokens` → `widgets/TokenPlaceholders.kt` `TokenPlaceholders.resolve` (clé `\w+`, inconnue conservée, toutes les occurrences, valeur insérée littéralement) — Test `TokenPlaceholdersTest` (faux SharedPreferences en mémoire). Chiffrement réel (EncryptedSharedPreferences) non testé sur appareil : recette R-13. |
+| T-36 | JsonWidgetParser : parseur + validateur schéma v1 | Fait | `widgets/JsonWidgetParser.kt` `parse` — Test `JsonWidgetParserTest` ; tokens requis : `widgets/TokenPlaceholders.kt` `ApiWidgetConfig.requiredTokenKeys` (url, webSocketUrl, noms et valeurs des headers), test `TokenPlaceholdersTest`. |
+| T-37 | Import d'un fichier .json depuis l'interface | À prouver | Appui long > « Importer un widget JSON » (`launcher/HomeScreen.kt`) → `widgets/JsonWidgetImportUi.kt` `rememberJsonWidgetImport` (OpenDocument, dialogue de tokens masqués, Toast) → `JsonWidgetImportViewModel` (lecture hors thread principal, 256 Ko max) → `widgets/JsonWidgetImporter.kt` `check` / `commit` (copie dans `filesDir/widgets/`, `WidgetEntity(type = JSON)`) — Test `JsonWidgetImporterTest`. Recette R-13. Le widget importé n'est pas encore affiché (voir GAPS). |
 | T-38 | ApiPollingManager : WorkManager mode veille (15 min) | Non audité | |
 | T-39 | WidgetSdkBridge : bindService APK externe + vérification de signature | Non audité | |
 | T-40 | Migrations Room manuelles versionnées (MigrationTestHelper) | Non audité | |

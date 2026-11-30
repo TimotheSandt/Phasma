@@ -20,6 +20,12 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Réseau
 - Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
 
+## Widgets JSON (v0.4, T-35 à T-37)
+- Un widget JSON importé est seulement enregistré (`WidgetEntity` type JSON + copie dans `filesDir/widgets/`) : ni affichage sur l'accueil, ni appel d'API, ni polling (autres tâches du jalon). Pas de suppression depuis l'interface : la copie et les tokens restent tant que l'entité n'est pas supprimée par une future fonction.
+- `pageId` des widgets importés : `home-<index de page>` (`JsonWidgetImporter.homePageId`), convention provisoire (Q-07).
+- Pas de modification d'un token déjà enregistré : un token présent n'est plus redemandé, même s'il est faux.
+- Import non vérifié sur appareil (recette R-13), notamment le sélecteur de fichiers et le chiffrement réel des tokens.
+
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
