@@ -5,7 +5,6 @@ import android.graphics.BitmapFactory
 import android.content.Context
 import android.util.Log
 import android.net.Uri
-import android.os.SystemClock
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
@@ -153,9 +152,9 @@ class WallpaperRepository @Inject constructor(
             val sourceBitmap = withContext(Dispatchers.IO) {
                 decodeBounded(wallpaper.originalImagePath)
             } ?: return wallpaper
-            val inferenceStart = SystemClock.elapsedRealtime()
             val depthMap = depthEstimator.estimateDepth(sourceBitmap)
-            if (score == null) gpuBenchmark.recordInferenceDuration(SystemClock.elapsedRealtime() - inferenceStart)
+            // Measured inside DepthEstimator, around the TFLite call only (no lock wait).
+            if (score == null) depthEstimator.lastInferenceDurationMs?.let { gpuBenchmark.recordInferenceDuration(it) }
             val layerBitmaps = withContext(Dispatchers.Default) {
                 layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
             }
