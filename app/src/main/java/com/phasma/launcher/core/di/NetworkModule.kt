@@ -1,5 +1,6 @@
 package com.phasma.launcher.core.di
 
+import com.phasma.launcher.BuildConfig
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -29,8 +30,13 @@ object NetworkModule {
     fun loggingInterceptor(
         logger: HttpLoggingInterceptor.Logger = HttpLoggingInterceptor.Logger.DEFAULT,
     ): HttpLoggingInterceptor = HttpLoggingInterceptor(logger).apply {
-        level = HttpLoggingInterceptor.Level.BODY
+        // Request lines only, and only in debug builds: bodies can be large (model download)
+        // and widget headers carry user tokens.
+        level = if (BuildConfig.DEBUG) HttpLoggingInterceptor.Level.BASIC else HttpLoggingInterceptor.Level.NONE
+        SENSITIVE_HEADERS.forEach(::redactHeader)
     }
+
+    private val SENSITIVE_HEADERS = listOf("Authorization", "Proxy-Authorization", "Cookie", "Set-Cookie", "X-Api-Key")
 
     @Provides
     @Singleton
