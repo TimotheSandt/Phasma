@@ -20,7 +20,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Inpainting (T-26) : seul le remplissage rapide sans modèle existe (`EdgeFill`) ; les niveaux LaMa retombent dessus (Q-05). Le score `GpuBenchmark` est encore une valeur fixe (500 ms) : il n'a donc aucun effet réel aujourd'hui.
 
 ## Réseau
-- Téléchargement du modèle MiDaS : `ModelDownloader` testé, mais rien ne déclenche `ModelDownloadManager.ensureModelDownloaded()` (onboarding T-22 absent). Source et empreinte à confirmer (`QUESTIONS.md` Q-04).
+- Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
 
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
