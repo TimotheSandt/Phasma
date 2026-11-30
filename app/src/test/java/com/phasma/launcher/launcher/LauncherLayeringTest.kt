@@ -8,7 +8,7 @@ import java.io.File
 /** `launcher` is the top layer (docs/ARCHITECTURE.md, "Layering rule"): no other package may import it. */
 class LauncherLayeringTest {
 
-    private val forbidden = Regex("^import com\\.phasma\\.launcher\\.launcher\\b")
+    private val forbidden = Regex("^import\\s+com\\.phasma\\.launcher\\.launcher\\b")
 
     @Test
     fun `no package imports launcher`() {
