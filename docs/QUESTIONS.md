@@ -19,6 +19,12 @@ Choix provisoire (réversible) : télécharger depuis la release GitHub officiel
 Second point : le téléchargement (66 Mo) n'est lancé que par une action explicite (menu de l'appui long, taille affichée), jamais automatiquement. L'onboarding complet reste en v0.7 (T-63). Pas encore d'avertissement spécifique hors Wi-Fi.
 Décision (Timothe, 2026-11-30, dans le fil du projet) : « continue avec le model de 66Mo » — option (a). SHA-256 calculé le même jour sur l'asset de la release (taille 66 338 288 octets conforme) et vérifié à chaque téléchargement : `93d871071edff1218973ce25ee27ce95ccd20450c70a55e1b89efa3f5a772cdd`.
 
+## Q-05 — Benchmark GPU et inpainting LaMa (2026-11-30, ouverte)
+La spec prévoit un benchmark GPU « rendu 256×256 » (T-23) qui choisit entre LaMa pleine résolution, LaMa basse résolution et un flou de bords (T-26). Deux points ne sont pas définis :
+1. **Que mesurer ?** Proposition : la durée réelle de la première inférence MiDaS 256×256 (même pile TFLite/GPU que LaMa), enregistrée comme score, au lieu d'un rendu synthétique.
+2. **Quel modèle LaMa ?** Il n'existe pas d'export TFLite officiel ; les conversions communautaires font ~50–200 Mo, à télécharger en plus de MiDaS.
+En attendant : remplissage rapide sans modèle (`EdgeFill`, plus proche couleur + flou) pour tous les niveaux. Le rendu est correct pour de petits décalages (±20 dp) ; LaMa ne vaudrait le coût que si la recette R-10 montre des artefacts gênants.
+
 ## Q-06 — Identifiant de page pour les widgets (2026-11-30, ouverte)
 `WidgetEntity.pageId` est une chaîne, mais les pages de l'accueil n'ont pas encore d'identité (seulement un index de `HorizontalPager`, 3 pages fixes). Choix provisoire (réversible, sans changer le schéma) : `pageId = "home:<index>"` (`SystemWidgetPlacement.pageIdFor`). Quand les pages des Default States auront un id (v0.5, `NavigationEngine`), il faudra migrer ces valeurs. Par ailleurs l'entité n'a pas de champ « ordre » : l'empilement utilise `y` (en lignes de grille).
 

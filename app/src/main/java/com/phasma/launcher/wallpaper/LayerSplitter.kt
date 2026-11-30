@@ -10,6 +10,10 @@ import javax.inject.Singleton
  * Splits the original image into N depth layers (2-5) using the depth map.
  * Each layer is a Bitmap with an alpha mask based on depth thresholds.
  *
+ * Each layer is then inpainted *only where nearer layers hide it*, so that when the front
+ * layers move with the parallax, what appears behind them is plausible instead of a hole.
+ * Areas farther than the layer stay transparent (they belong to the layers behind it).
+ *
  * The result is cached locally so the processing happens only once per wallpaper.
  */
 @Singleton
@@ -29,58 +33,51 @@ class LayerSplitter @Inject constructor(
         original: Bitmap,
         depthMap: FloatArray,
         layerCount: Int = 3
-    ): List<Bitmap> = withContext(Dispatchers.IO) {
+    ): List<Bitmap> = withContext(Dispatchers.Default) {
         require(layerCount in 2..5) { "Layer count must be between 2 and 5" }
         val source = original.copy(Bitmap.Config.ARGB_8888, false)
-        val sourcePixels = IntArray(source.width * source.height)
-        source.getPixels(sourcePixels, 0, source.width, 0, 0, source.width, source.height)
+        val width = source.width
+        val height = source.height
+        val sourcePixels = IntArray(width * height)
+        source.getPixels(sourcePixels, 0, width, 0, 0, width, height)
 
-        val depthWidth = 256
-        val depthHeight = 256
-        val layerBitmaps = mutableListOf<Bitmap>()
+        val layerOf = DepthLayers.assign(width, height, depthMap, MidasTensors.OUTPUT_SIZE, layerCount)
 
-        repeat(layerCount) { index ->
-            val minDepth = index.toFloat() / layerCount
-            val maxDepth = (index + 1).toFloat() / layerCount
-            val pixels = IntArray(sourcePixels.size)
-
-            for (y in 0 until source.height) {
-                val depthY = (y * (depthHeight - 1) / (source.height - 1).coerceAtLeast(1))
-                for (x in 0 until source.width) {
-                    val depthX = (x * (depthWidth - 1) / (source.width - 1).coerceAtLeast(1))
-                    val depthValue = depthMap[depthY * depthWidth + depthX]
-                    val sourceIndex = y * source.width + x
-
-                    if (depthValue >= minDepth && (depthValue < maxDepth || index == layerCount - 1)) {
-                        pixels[sourceIndex] = sourcePixels[sourceIndex]
-                    } else {
-                        pixels[sourceIndex] = 0
-                    }
-                }
+        List(layerCount) { index ->
+            val pixels = IntArray(sourcePixels.size) { i -> if (layerOf[i] == index) sourcePixels[i] else 0 }
+            val hiddenByNearerLayers = BooleanArray(sourcePixels.size) { i -> layerOf[i] < index }
+            // The front layer (and any layer nothing hides) has nothing to fill: skip the work.
+            val filled = if (hiddenByNearerLayers.any { it }) {
+                inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers)
+            } else {
+                pixels
             }
-
-            val layerBitmap = Bitmap.createBitmap(source.width, source.height, Bitmap.Config.ARGB_8888)
-            layerBitmap.setPixels(pixels, 0, source.width, 0, 0, source.width, source.height)
-
-            val maskBitmap = buildTransparentMask(layerBitmap)
-            val inpainted = inpaintingEngine.inpaint(layerBitmap, maskBitmap)
-            layerBitmaps += inpainted
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                setPixels(filled, 0, width, 0, 0, width, height)
+            }
         }
-
-        layerBitmaps
     }
+}
 
-    private fun buildTransparentMask(layer: Bitmap): Bitmap {
-        val mask = Bitmap.createBitmap(layer.width, layer.height, Bitmap.Config.ARGB_8888)
-        val pixels = IntArray(layer.width * layer.height)
-        layer.getPixels(pixels, 0, layer.width, 0, 0, layer.width, layer.height)
+/** Pure mapping from the depth map to a layer index per image pixel (JVM-tested). */
+object DepthLayers {
 
-        for (index in pixels.indices) {
-            val alpha = (pixels[index] ushr 24) and 0xFF
-            pixels[index] = if (alpha == 0) 0xFFFFFFFF.toInt() else 0x00000000
+    /**
+     * @param depthSize side of the square depth map ([depthMap] has depthSize² values)
+     * @return for each image pixel (row-major), the index of its layer: 0 = nearest band
+     *         `[0, 1/n)`, …, `n-1` = farthest band `[(n-1)/n, 1]`
+     */
+    fun assign(width: Int, height: Int, depthMap: FloatArray, depthSize: Int, layerCount: Int): IntArray {
+        require(depthMap.size == depthSize * depthSize) { "Depth map must be $depthSize×$depthSize" }
+        val layerOf = IntArray(width * height)
+        for (y in 0 until height) {
+            val depthY = y * (depthSize - 1) / (height - 1).coerceAtLeast(1)
+            for (x in 0 until width) {
+                val depthX = x * (depthSize - 1) / (width - 1).coerceAtLeast(1)
+                val depth = depthMap[depthY * depthSize + depthX].coerceIn(0f, 1f)
+                layerOf[y * width + x] = (depth * layerCount).toInt().coerceAtMost(layerCount - 1)
+            }
         }
-
-        mask.setPixels(pixels, 0, layer.width, 0, 0, layer.width, layer.height)
-        return mask
+        return layerOf
     }
 }

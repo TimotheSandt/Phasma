@@ -4,19 +4,17 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.longPreferencesKey
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * One-time GPU benchmark run at first launch.
- * Renders a 256x256 test image and measures time to determine
- * the appropriate inpainting quality level.
+ * Device performance score used to pick the inpainting quality (T-23).
  *
- * Results are persisted in DataStore.
+ * The score is the measured duration of the first real MiDaS inference (256×256, same TFLite/GPU
+ * stack as LaMa would use) rather than a synthetic render: no extra work at first launch, and it
+ * reflects what the device actually does (docs/QUESTIONS.md Q-05). Persisted in DataStore.
  *
  * Thresholds:
  *  - < 200ms  → InpaintingLevel.HIGH
@@ -29,32 +27,25 @@ class GpuBenchmark @Inject constructor(
 ) {
 
     companion object {
-        private val KEY_BENCHMARK_SCORE = longPreferencesKey("gpu_benchmark_score_ms")
+        // New key: the former "gpu_benchmark_score_ms" could hold the old fixed 500 ms placeholder,
+        // which must never be read as a measurement.
+        private val KEY_BENCHMARK_SCORE = longPreferencesKey("gpu_inference_score_ms")
+        private val LEGACY_PLACEHOLDER_KEY = longPreferencesKey("gpu_benchmark_score_ms")
     }
 
     /**
-     * Get the cached benchmark score, or null if not yet run.
+     * Get the recorded score, or null before the first depth inference.
      */
     suspend fun getCachedScore(): Long? {
         return dataStore.data.map { it[KEY_BENCHMARK_SCORE] }.first()
     }
 
-    /**
-     * Run the benchmark and persist the result.
-     * Returns the score in milliseconds.
-     */
-    suspend fun runBenchmark(): Long = withContext(Dispatchers.IO) {
-        // TODO: Implement actual GPU render benchmark
-        //  1. Create a 256x256 test texture
-        //  2. Run a representative GPU operation
-        //  3. Measure elapsed time
-        val score = 500L // Placeholder: mid-range
-
+    /** Record the duration of the first depth inference; later calls keep the first value. */
+    suspend fun recordInferenceDuration(durationMs: Long) {
         dataStore.edit { prefs ->
-            prefs[KEY_BENCHMARK_SCORE] = score
+            prefs.remove(LEGACY_PLACEHOLDER_KEY)
+            if (prefs[KEY_BENCHMARK_SCORE] == null) prefs[KEY_BENCHMARK_SCORE] = durationMs
         }
-
-        score
     }
 
     /**

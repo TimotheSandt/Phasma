@@ -42,6 +42,11 @@ class MidasTensorsTest {
     }
 
     @Test
+    fun `flat map keeps non finite values in the background`() {
+        assertArrayEquals(floatArrayOf(0f, 1f, 0f), MidasTensors.inverseDepthToNormalizedDepth(floatArrayOf(7f, Float.NaN, 7f)), 0f)
+    }
+
+    @Test
     fun `non finite values are pushed to the background`() {
         val depth = MidasTensors.inverseDepthToNormalizedDepth(floatArrayOf(0f, Float.NaN, 2f, Float.POSITIVE_INFINITY))
         assertArrayEquals(floatArrayOf(1f, 1f, 0f, 1f), depth, 1e-6f)
