@@ -47,6 +47,17 @@ core (DI, DB, Theme)
                        └── screenstates  ← central engine
 ```
 
+### Layering rule (decided 2026-11-30, docs/QUESTIONS.md Q-09)
+
+The tree above describes features, not the import direction. The enforced rule is:
+
+- `core` is the bottom layer: it imports no feature package (`CoreLayeringTest`).
+- `launcher` is the top layer (HOME activity, composition root): it may import every feature package
+  (`wallpaper`, `widgets`, `screenstates`, `lockscreen`, `aod`, `settings`) to assemble the home screen.
+- No feature package imports `launcher` (`LauncherLayeringTest`).
+- Between feature packages, follow the tree (e.g. `widgets` may use `wallpaper` for `depthLayerIndex`,
+  `screenstates` may use `widgets`), never the reverse.
+
 ### Core (`core/`)
 - `PhasmaApp` — `@HiltAndroidApp` entry point; all singletons are wired by Hilt modules.
 - `DatabaseModule` — provides `AppDatabase` (Room) and all DAOs; migrations must be manually versioned and tested with `MigrationTestHelper`.

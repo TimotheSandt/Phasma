@@ -85,3 +85,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - `widgets/WidgetSdkBridge.kt:28` : Verify APK signature before binding
 - `widgets/WidgetSdkBridge.kt:45` : Establish communication with the SDK widget
 - `widgets/WidgetSdkBridge.kt:49` : Handle disconnection
+
+## Remarques de revue reportées (v0.4)
+- `JsonWidgetImporter` : si l'écriture de la copie `.json` échoue à mi-chemin, le fichier partiel n'est pas supprimé (remarque CodeRabbit #18). Sans effet sur la base (aucune entité créée).
+- R-12b : l'observation d'une exécution du worker ne prouve pas la période de 15 min (remarque CodeRabbit #20) ; il faudrait deux exécutions espacées.

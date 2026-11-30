@@ -50,7 +50,7 @@ reviews:
         Vérifier les conventions de docs/ARCHITECTURE.md : singletons @Singleton + @Inject constructor fournis par Hilt,
         état exposé en StateFlow/Flow et collecté avec collectAsStateWithLifecycle(), animations pilotées par capteur ou flow
         via Modifier.graphicsLayer{} et non Modifier.offset{}, aucun travail lourd (bitmaps, TFLite, E/S) sur le thread principal,
-        respect des couches core ← launcher/lockscreen/wallpaper ← aod ← widgets ← screenstates. Signaler tout stub présenté comme fonctionnel.
+        respect de la règle des couches de docs/ARCHITECTURE.md (« Layering rule ») : core n'importe aucune fonctionnalité ; launcher est la couche du dessus et peut importer toutes les fonctionnalités ; aucune fonctionnalité n'importe launcher. Signaler tout stub présenté comme fonctionnel.
     - path: "app/src/main/java/**/core/data/**"
       instructions: >-
         Tout changement de schéma Room exige une Migration écrite à la main, l'incrément de version, le schéma exporté
