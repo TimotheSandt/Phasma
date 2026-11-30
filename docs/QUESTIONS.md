@@ -22,5 +22,8 @@ Décision (Timothe, 2026-11-30, dans le fil du projet) : « continue avec le mod
 ## Q-06 — Identifiant de page pour les widgets (2026-11-30, ouverte)
 `WidgetEntity.pageId` est une chaîne, mais les pages de l'accueil n'ont pas encore d'identité (seulement un index de `HorizontalPager`, 3 pages fixes). Choix provisoire (réversible, sans changer le schéma) : `pageId = "home:<index>"` (`SystemWidgetPlacement.pageIdFor`). Quand les pages des Default States auront un id (v0.5, `NavigationEngine`), il faudra migrer ces valeurs. Par ailleurs l'entité n'a pas de champ « ordre » : l'empilement utilise `y` (en lignes de grille).
 
+## Q-07 — Identifiant de page des widgets importés (2026-11-30, fusionnée dans Q-06)
+L'import JSON utilise la même convention que les widgets Android (`SystemWidgetPlacement.pageIdFor`, `home:<index>`).
+
 ## Q-08 — Où vivent les fichiers `.json` des widgets ? (2026-11-30, ouverte)
 `WidgetEntity.jsonConfigPath` n'a pas de convention : l'import (T-37) n'existe pas encore. Choix provisoire (réversible) du polling (T-38) : chemin absolu lu tel quel, chemin relatif résolu depuis `context.filesDir` (`widgets/WidgetConfigReader.kt` `FileWidgetConfigReader`). Proposé pour T-37 : copier le fichier importé dans `filesDir/widgets/<id>.json` et stocker le chemin relatif `widgets/<id>.json`.

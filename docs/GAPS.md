@@ -37,6 +37,12 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - **Démo manuelle à faire sur téléphone** : R-12a (le job est planifié, `dumpsys jobscheduler`) puis R-12b (le worker a tourné : log `WidgetPolling`, ou ligne dans `widget_data` une fois T-37 fait). L'exécution n'a pas d'heure garantie : WorkManager et Doze peuvent la repousser bien au-delà de 15 min.
 - Migrations Room : vérifiées sur la JVM (`MigrationsTest`, SQLite JDBC) ; la validation de Room à l'ouverture (`MigrationInstrumentedTest`, `MigrationTestHelper`) n'a jamais été exécutée (appareil ou émulateur requis, voir « Outillage »).
 
+## Widgets JSON (v0.4, T-35 à T-37)
+- Un widget JSON importé est seulement enregistré (`WidgetEntity` type JSON + copie dans `filesDir/widgets/`) : ni affichage sur l'accueil, ni appel d'API, ni polling (autres tâches du jalon). Pas de suppression depuis l'interface : la copie et les tokens restent tant que l'entité n'est pas supprimée par une future fonction.
+- `pageId` des widgets importés : `home:<index de page>`, même convention provisoire que les widgets Android (Q-06).
+- Pas de modification d'un token déjà enregistré : un token présent n'est plus redemandé, même s'il est faux.
+- Import non vérifié sur appareil (recette R-13), notamment le sélecteur de fichiers et le chiffrement réel des tokens.
+
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 

@@ -32,13 +32,7 @@ class TokenRepository @Inject constructor(
 
     /**
      * Resolve token placeholders in a string.
-     * Replaces {{TOKEN_NAME}} patterns with actual token values.
+     * Replaces {{TOKEN_NAME}} patterns with actual token values; unknown tokens are kept.
      */
-    fun resolveTokens(input: String): String {
-        val pattern = Regex("\\{\\{(\\w+)\\}\\}")
-        return pattern.replace(input) { matchResult ->
-            val tokenKey = matchResult.groupValues[1]
-            getToken(tokenKey) ?: matchResult.value
-        }
-    }
+    fun resolveTokens(input: String): String = TokenPlaceholders.resolve(input, ::getToken)
 }

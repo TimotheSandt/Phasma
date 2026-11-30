@@ -58,6 +58,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperRenderer
+import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.SystemWidgetCanvas
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import java.io.File
@@ -97,6 +98,7 @@ fun HomeScreen(
     ) { uri: Uri? ->
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
+    val importJsonWidget = rememberJsonWidgetImport() // T-37: picker + token dialog
 
     val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = { pagerState.currentPage })
 
@@ -220,6 +222,13 @@ fun HomeScreen(
                 text = { Text("Ajouter un widget") },
                 onClick = {
                     addSystemWidget.launch()
+                    showWallpaperMenu = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Importer un widget JSON") },
+                onClick = {
+                    importJsonWidget(pagerState.currentPage)
                     showWallpaperMenu = false
                 }
             )
