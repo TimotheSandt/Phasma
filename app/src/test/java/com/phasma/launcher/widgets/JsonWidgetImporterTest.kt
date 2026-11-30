@@ -65,6 +65,15 @@ class JsonWidgetImporterTest {
     }
 
     @Test
+    fun `null header value is invalid instead of crashing`() {
+        val nullValue = withToken.replace("\"Bearer {{API_KEY}}\"", "null")
+        val check = importer.check(nullValue)
+        assertTrue(check.toString(), check is JsonWidgetCheck.Invalid)
+        val nullHeaders = withToken.replace("{ \"Authorization\": \"Bearer {{API_KEY}}\" }", "null")
+        assertTrue(importer.check(nullHeaders) is JsonWidgetCheck.Ready)
+    }
+
+    @Test
     fun `missing tokens are listed, stored ones are not`() {
         val first = importer.check(withToken) as JsonWidgetCheck.Ready
         assertEquals(listOf("API_KEY"), first.missingTokens)
