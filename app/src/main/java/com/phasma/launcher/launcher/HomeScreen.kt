@@ -41,6 +41,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -288,6 +290,13 @@ fun HomePage(
             // Tap detection does not consume drags: grid scrolling and pager swipes still work.
             .pointerInput(onLongPress) {
                 detectTapGestures(onLongPress = { onLongPress() })
+            }
+            // Same action for TalkBack, which cannot perform the raw long-press gesture.
+            .semantics {
+                onLongClick(label = "Choisir un fond d'écran") {
+                    onLongPress()
+                    true
+                }
             },
         contentPadding = PaddingValues(bottom = 120.dp),
     ) {
