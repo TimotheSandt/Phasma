@@ -7,6 +7,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.OkHttpClient
 import java.io.File
@@ -58,6 +60,9 @@ class ModelDownloadManager @Inject constructor(
         okHttpClient.newBuilder().apply { interceptors().clear() }.build()
     )
 
+    /** One download at a time: concurrent callers would share the same `.part` file. */
+    private val downloadMutex = Mutex()
+
     private val _downloadState = MutableStateFlow<DownloadState>(DownloadState.NotStarted)
     val downloadState: Flow<DownloadState> = _downloadState.asStateFlow()
 
@@ -67,7 +72,8 @@ class ModelDownloadManager @Inject constructor(
     /**
      * Check if the model is already cached locally.
      */
-    fun isModelAvailable(): Boolean = modelFile.exists() && modelFile.length() > 0
+    fun isModelAvailable(): Boolean =
+        modelFile.exists() && (MODEL.expectedSizeBytes?.let { modelFile.length() == it } ?: (modelFile.length() > 0))
 
     /**
      * Get the path to the cached model file.
@@ -77,10 +83,11 @@ class ModelDownloadManager @Inject constructor(
     /**
      * Download the model if not already available.
      */
-    suspend fun ensureModelDownloaded() {
+    suspend fun ensureModelDownloaded() = downloadMutex.withLock {
+        // Checked under the lock: a second caller reuses the model the first one published.
         if (isModelAvailable()) {
             _downloadState.value = DownloadState.Completed
-            return
+            return@withLock
         }
 
         _downloadState.value = DownloadState.Downloading(0f)

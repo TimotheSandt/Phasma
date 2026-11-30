@@ -1,6 +1,11 @@
 package com.phasma.launcher.wallpaper
 
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
@@ -18,6 +23,7 @@ import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
 import java.security.MessageDigest
+import java.util.concurrent.TimeUnit
 
 class ModelDownloaderTest {
 
@@ -86,5 +92,22 @@ class ModelDownloaderTest {
             runBlocking { downloader.download(spec(), target) }
         }
         assertEquals("previous", target.readText())
+    }
+
+    @Test
+    fun `cancelling stops a stalled transfer and keeps the previous model`() = runBlocking {
+        target.writeText("previous")
+        // 1 KB per second (~5 min in all): without call.cancel() this would outlast the timeout below.
+        server.enqueue(
+            MockResponse().setBody(Buffer().write(payload)).throttleBody(1024, 1, TimeUnit.SECONDS)
+        )
+        val download = async(Dispatchers.IO) { downloader.download(spec(), target) }
+        delay(300)
+        download.cancel()
+        val outcome = withTimeout(5_000) { runCatching { download.await() } }
+
+        assertTrue(outcome.exceptionOrNull() is CancellationException)
+        assertEquals("previous", target.readText())
+        assertFalse(File(tmp.root, "model.tflite.part").exists())
     }
 }
