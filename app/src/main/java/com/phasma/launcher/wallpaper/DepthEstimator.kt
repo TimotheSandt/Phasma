@@ -45,6 +45,7 @@ class DepthEstimator @Inject constructor(
         Thread(runnable, "phasma-tflite").apply { isDaemon = true }
     }.asCoroutineDispatcher()
     private var interpreter: Interpreter? = null
+    private var modelFile: File? = null
     private var gpuDelegate: GpuDelegate? = null
 
     /** Duration of the last inference itself (lock wait excluded), in ms; null before the first one. */
@@ -62,13 +63,16 @@ class DepthEstimator @Inject constructor(
             ?: throw IllegalStateException("MiDaS model not available. Download it first.")
 
         withContext(tfliteThread) {
-            val modelFile = File(modelPath)
-            interpreter = createGpuInterpreter(modelFile) ?: Interpreter(
-                modelFile,
-                Interpreter.Options().setNumThreads(Runtime.getRuntime().availableProcessors().coerceAtMost(4)),
-            )
+            val file = File(modelPath)
+            modelFile = file
+            interpreter = createGpuInterpreter(file) ?: createCpuInterpreter(file)
         }
     }
+
+    private fun createCpuInterpreter(file: File) = Interpreter(
+        file,
+        Interpreter.Options().setNumThreads(Runtime.getRuntime().availableProcessors().coerceAtMost(4)),
+    )
 
     private fun createGpuInterpreter(modelFile: File): Interpreter? {
         var delegate: GpuDelegate? = null
@@ -94,7 +98,7 @@ class DepthEstimator @Inject constructor(
      * Returns a square float array (side = model output size) with normalized depth, 0 = nearest.
      */
     suspend fun estimateDepth(bitmap: Bitmap): FloatArray = lock.withLock {
-        val tflite = checkNotNull(interpreter) { "DepthEstimator not initialized" }
+        var tflite = checkNotNull(interpreter) { "DepthEstimator not initialized" }
 
         withContext(tfliteThread) {
             val inputShape = tflite.getInputTensor(0).shape() // [1, H, W, 3]
@@ -117,7 +121,23 @@ class DepthEstimator @Inject constructor(
             val output = ByteBuffer.allocateDirect(outputSize * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
 
             val start = SystemClock.elapsedRealtime()
-            tflite.run(input, output)
+            try {
+                tflite.run(input, output)
+            } catch (e: Exception) {
+                // A GPU interpreter that initialised fine can still fail at run time (driver):
+                // switch to CPU for good and retry once. A CPU failure is not retried.
+                if (gpuDelegate == null) throw e
+                Log.w(TAG, "GPU inference failed, falling back to CPU", e)
+                interpreter = null // if the CPU interpreter cannot be built, initialize() rebuilds later
+                tflite.close()
+                gpuDelegate?.close()
+                gpuDelegate = null
+                tflite = createCpuInterpreter(checkNotNull(modelFile))
+                interpreter = tflite
+                input.rewind()
+                output.clear()
+                tflite.run(input, output)
+            }
             lastInferenceDurationMs = SystemClock.elapsedRealtime() - start
 
             output.rewind()
@@ -173,7 +193,9 @@ object MidasTensors {
             if (v > max) max = v
         }
         val range = max - min
-        if (!range.isFinite() || range <= 0f) return FloatArray(raw.size)
+        if (!range.isFinite() || range <= 0f) {
+            return FloatArray(raw.size) { i -> if (raw[i].isFinite()) 0f else 1f }
+        }
         return FloatArray(raw.size) { i ->
             val v = raw[i]
             if (v.isFinite()) 1f - (v - min) / range else 1f
