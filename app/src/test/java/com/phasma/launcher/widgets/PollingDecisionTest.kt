@@ -37,17 +37,28 @@ class PollingDecisionTest {
     }
 
     @Test
-    fun `event target falls back from websocket to the coroutine loop`() {
+    fun `websocket target keeps the coroutine loop as its fallback`() {
         val api = ApiConfig(url = "https://a/x", eventIntervalSec = 10, webSocketUrl = "wss://a/live")
-        assertEquals(EventPollingTarget("w", 10), PollingDecision.eventTarget("w", stateActive = true, api = api))
+        assertEquals(
+            WebSocketTarget("w", fallback = EventPollingTarget("w", 10)),
+            PollingDecision.eventTarget("w", stateActive = true, api = api),
+        )
+    }
+
+    @Test
+    fun `websocket target without a valid interval falls back to standby`() {
+        val api = ApiConfig(url = "https://a/x", webSocketUrl = "wss://a/live")
+        assertEquals(WebSocketTarget("w", fallback = null), PollingDecision.eventTarget("w", true, api))
+        assertEquals(WebSocketTarget("w", fallback = null), PollingDecision.eventTarget("w", true, api.copy(eventIntervalSec = 0)))
+        assertNull(PollingDecision.eventTarget("w", stateActive = false, api = api))
     }
 
     @Test
     fun `no event target when inactive or without a valid interval`() {
         val api = ApiConfig(url = "https://a/x", eventIntervalSec = 5)
+        assertEquals(EventPollingTarget("w", 5), PollingDecision.eventTarget("w", true, api))
         assertNull(PollingDecision.eventTarget("w", stateActive = false, api = api))
         assertNull(PollingDecision.eventTarget("w", true, api.copy(eventIntervalSec = 0)))
-        assertNull(PollingDecision.eventTarget("w", true, api.copy(eventIntervalSec = 0, webSocketUrl = "wss://a")))
     }
 
     @Test

@@ -74,20 +74,9 @@ class WidgetDataRefresher @Inject constructor(
             if (onlyDue && !PollingDecision.isStandbyDue(previous.lastAttemptAt, config.api.pollingIntervalSec, now)) {
                 return Outcome.SKIPPED
             }
-            when (val result = fetcher.fetch(config)) {
-                is WidgetDataFetcher.FetchResult.Success -> {
-                    widgetDao.upsertDataIfPresent(
-                        previous.copy(
-                            valuesJson = WidgetValuesCodec.encode(result.values),
-                            fetchedAt = now,
-                            lastAttemptAt = now,
-                            lastError = result.warnings.takeIf { it.isNotEmpty() }?.joinToString("; "),
-                        ),
-                    )
-                    return Outcome.UPDATED
-                }
-                is WidgetDataFetcher.FetchResult.Failure -> result.message
-            }
+            val result = fetcher.fetch(config)
+            store(previous, result, now)
+            return if (result is WidgetDataFetcher.FetchResult.Success) Outcome.UPDATED else Outcome.FAILED
         } catch (e: CancellationException) {
             throw e
         } catch (e: NoConfigFile) {
@@ -98,6 +87,33 @@ class WidgetDataRefresher @Inject constructor(
         widgetDao.upsertDataIfPresent(previous.copy(lastAttemptAt = now, lastError = error))
         return Outcome.FAILED
     }
+
+    /**
+     * Writes one WebSocket message of [widgetId] (T-54, T-55) through the same path as a polling
+     * round: values read by [WebSocketMessageValues.of] with the `jsonPath` of [config], `fetchedAt`
+     * and `lastAttemptAt` set to [now], warnings or error in `lastError` (previous values kept on
+     * error), same lock, nothing written if the widget was removed.
+     * @return false if the widget no longer exists.
+     */
+    suspend fun applyMessage(widgetId: String, config: ApiWidgetConfig, message: String, now: Long): Boolean =
+        mutex.withLock {
+            val previous = widgetDataDao.get(widgetId) ?: WidgetDataEntity(widgetId = widgetId)
+            store(previous, WebSocketMessageValues.of(message, config), now)
+        }
+
+    /** One `widget_data` write for [result]; false if the widget is gone. */
+    private suspend fun store(previous: WidgetDataEntity, result: WidgetDataFetcher.FetchResult, now: Long): Boolean =
+        widgetDao.upsertDataIfPresent(
+            when (result) {
+                is WidgetDataFetcher.FetchResult.Success -> previous.copy(
+                    valuesJson = WidgetValuesCodec.encode(result.values),
+                    fetchedAt = now,
+                    lastAttemptAt = now,
+                    lastError = result.warnings.takeIf { it.isNotEmpty() }?.joinToString("; "),
+                )
+                is WidgetDataFetcher.FetchResult.Failure -> previous.copy(lastAttemptAt = now, lastError = result.message)
+            },
+        )
 
     /** @throws Exception (stored as the widget's error) if the file is missing or invalid. */
     private fun readConfig(widget: WidgetEntity): ApiWidgetConfig {

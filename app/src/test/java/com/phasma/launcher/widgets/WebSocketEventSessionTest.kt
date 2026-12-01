@@ -1,0 +1,184 @@
+package com.phasma.launcher.widgets
+
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.flow.consumeAsFlow
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.onCompletion
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/** WebSocket event mode with a fake client (T-54, T-55): messages written, fallback, stop (T-56). */
+@OptIn(ExperimentalCoroutinesApi::class)
+class WebSocketEventSessionTest {
+
+    private val config = ApiWidgetConfig(
+        id = "score",
+        label = "Score",
+        api = ApiConfig(url = "https://a/x", webSocketUrl = "wss://a/live"),
+        fields = listOf(FieldConfig("home", "$.home", "Home")),
+    )
+    private val wakeLocks = CountingWakeLocks()
+    private val stored = mutableListOf<String>()
+    private val heldWhileStoring = mutableListOf<Boolean>()
+    private val opened = mutableListOf<String>()
+    private val notices = mutableListOf<String>()
+
+    private fun session(
+        opening: WidgetWebSocketClient.Opening,
+        present: Boolean = true,
+        loadConfig: ApiWidgetConfig? = config,
+    ) = WebSocketEventSession(
+        wakeLocks = wakeLocks,
+        loadConfig = { loadConfig },
+        open = { opened += it.id; opening },
+        store = { _, _, message ->
+            heldWhileStoring += wakeLocks.anyHeld
+            stored += message
+            present
+        },
+    ).apply {
+        warn = { _, _ -> }
+        debug = {}
+    }
+
+    private fun loop(session: WebSocketEventSession, refreshed: MutableList<String>) =
+        EventPollingLoop(wakeLocks, refresh = { refreshed += it }, webSocket = session::run).apply {
+            warn = { _, _ -> }
+            debug = {}
+            notice = { notices += it }
+        }
+
+    @Test
+    fun `each message is stored under a short wake lock, none held while waiting`() = runTest {
+        val messages = Channel<String>(Channel.UNLIMITED)
+        val session = session(WidgetWebSocketClient.Opening.Ready(messages.consumeAsFlow()))
+        val job = launch { session.run("score") }
+        runCurrent()
+        assertFalse(wakeLocks.anyHeld)
+
+        messages.send("""{ "home": 1 }""")
+        messages.send("""{ "home": 2 }""")
+        runCurrent()
+        assertEquals(listOf("""{ "home": 1 }""", """{ "home": 2 }"""), stored)
+        assertEquals(listOf(true, true), heldWhileStoring)
+        assertFalse(wakeLocks.anyHeld)
+        assertEquals(WebSocketEventSession.WRITE_TIMEOUT_MILLIS, wakeLocks.created.single().lastTimeout)
+        job.cancel()
+    }
+
+    @Test
+    fun `a refusal ends the session at once with its reason`() = runTest {
+        val end = session(WidgetWebSocketClient.Opening.Refused("Missing token: KEY")).run("score")
+        assertEquals(WebSocketEnd("refused: Missing token: KEY"), end)
+        assertTrue(stored.isEmpty())
+        assertTrue(wakeLocks.created.isEmpty())
+    }
+
+    @Test
+    fun `a removed widget stops the socket without fallback`() = runTest {
+        var closed = false
+        val messages = flow {
+            emit("""{ "home": 1 }""")
+            awaitCancellation()
+        }.onCompletion { closed = true }
+        val end = session(WidgetWebSocketClient.Opening.Ready(messages), present = false).run("score")
+        assertEquals(WebSocketEnd("widget removed", fallback = false), end)
+        assertTrue(closed)
+    }
+
+    @Test
+    fun `an ended message flow and a missing configuration give a fallback`() = runTest {
+        assertEquals(
+            WebSocketEnd("message stream ended"),
+            session(WidgetWebSocketClient.Opening.Ready(flowOf("""{ "home": 3 }"""))).run("score"),
+        )
+        assertEquals(listOf("""{ "home": 3 }"""), stored)
+        assertEquals(
+            WebSocketEnd("configuration unavailable"),
+            session(WidgetWebSocketClient.Opening.Refused("unused"), loadConfig = null).run("score"),
+        )
+        assertEquals(listOf("score"), opened)
+    }
+
+    @Test
+    fun `the loop uses the socket and polls nothing while it runs`() = runTest {
+        val refreshed = mutableListOf<String>()
+        val messages = Channel<String>(Channel.UNLIMITED)
+        val session = session(WidgetWebSocketClient.Opening.Ready(messages.consumeAsFlow()))
+        val job = launch { loop(session, refreshed).run(listOf(WebSocketTarget("score", EventPollingTarget("score", 5)))) }
+        messages.send("""{ "home": 1 }""")
+        advanceTimeBy(60_000)
+        assertEquals(1, stored.size)
+        assertTrue(refreshed.isEmpty())
+        assertFalse(wakeLocks.anyHeld)
+        job.cancel()
+    }
+
+    @Test
+    fun `a refused socket falls back to the coroutine loop`() = runTest {
+        val refreshed = mutableListOf<String>()
+        val session = session(WidgetWebSocketClient.Opening.Refused("WebSocket url must start with wss://"))
+        val job = launch { loop(session, refreshed).run(listOf(WebSocketTarget("score", EventPollingTarget("score", 5)))) }
+        runCurrent()
+        advanceTimeBy(10_001)
+        assertEquals(listOf("score", "score", "score"), refreshed)
+        assertEquals(
+            listOf("WebSocket of score ended (refused: WebSocket url must start with wss://), event polling every 5 s instead"),
+            notices,
+        )
+        job.cancel()
+        runCurrent()
+        assertFalse(wakeLocks.anyHeld)
+    }
+
+    @Test
+    fun `without event interval a refused socket leaves the widget to standby`() = runTest {
+        val refreshed = mutableListOf<String>()
+        val session = session(WidgetWebSocketClient.Opening.Refused("Missing token: KEY"))
+        loop(session, refreshed).run(listOf(WebSocketTarget("score", fallback = null)))
+        assertTrue(refreshed.isEmpty())
+        assertEquals(listOf("WebSocket of score ended (refused: Missing token: KEY), standby polling only"), notices)
+    }
+
+    @Test
+    fun `a failing message flow falls back, logging only the exception class`() = runTest {
+        val refreshed = mutableListOf<String>()
+        val failing = flow<String> { throw IllegalStateException("wss://a/live?key=secret") }
+        val job = launch {
+            loop(session(WidgetWebSocketClient.Opening.Ready(failing)), refreshed)
+                .run(listOf(WebSocketTarget("score", EventPollingTarget("score", 5))))
+        }
+        runCurrent()
+        assertEquals(listOf("score"), refreshed)
+        assertEquals(listOf("WebSocket of score ended (error IllegalStateException), event polling every 5 s instead"), notices)
+        assertFalse(notices.single().contains("secret"))
+        job.cancel()
+    }
+
+    @Test
+    fun `cancelling the loop closes the socket`() = runTest {
+        var closed = false
+        val messages = flow<String> { awaitCancellation() }.onCompletion { closed = true }
+        val refreshed = mutableListOf<String>()
+        val job = launch {
+            loop(session(WidgetWebSocketClient.Opening.Ready(messages)), refreshed)
+                .run(listOf(WebSocketTarget("score", EventPollingTarget("score", 5))))
+        }
+        runCurrent()
+        assertFalse(closed)
+        job.cancel()
+        runCurrent()
+        assertTrue(closed)
+        assertTrue(refreshed.isEmpty())
+        assertTrue(notices.isEmpty())
+    }
+}

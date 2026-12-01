@@ -38,6 +38,13 @@ class AndroidPollingWakeLockFactory(private val context: Context) : PollingWakeL
 }
 
 /**
+ * How a WebSocket session of [EventPollingLoop] ended. [reason] never holds a token value (refusal
+ * messages of [WidgetWebSocketClient] and exception class names only). [fallback] is false when the
+ * coroutine loop would gain nothing (widget removed).
+ */
+data class WebSocketEnd(val reason: String, val fallback: Boolean = true)
+
+/**
  * Event mode of JSON widget polling (T-53): one coroutine per [EventPollingTarget], which refreshes
  * the widget, then waits `intervalSec`, until the caller cancels [run] (state no longer active, T-56).
  *
@@ -49,9 +56,16 @@ class AndroidPollingWakeLockFactory(private val context: Context) : PollingWakeL
  *
  * [refresh] writes through the same path as standby polling (`widget_data`); its errors are logged,
  * never stop the loop.
+ *
+ * A [WebSocketTarget] runs [webSocket] instead (T-54, T-55), which returns only when the socket is
+ * refused or its message flow ends for good; the widget then falls back to its
+ * [WebSocketTarget.fallback] loop, or to standby polling when there is none (Q-28). The loop holds no
+ * WakeLock for a socket: a received message wakes the process, and [webSocket] holds a short one
+ * while it writes ([WebSocketEventSession]). Cancelling [run] cancels the session, which closes the socket.
  */
 class EventPollingLoop(
     private val wakeLocks: PollingWakeLockFactory,
+    private val webSocket: suspend (widgetId: String) -> WebSocketEnd = { WebSocketEnd("no WebSocket session") },
     private val refresh: suspend (widgetId: String) -> Unit,
 ) {
     /** Warning log (android.util.Log by default; JVM tests replace it). */
@@ -60,9 +74,39 @@ class EventPollingLoop(
     /** Debug log of each round (R-31 reads it in logcat). */
     internal var debug: (String) -> Unit = { message -> Log.d(TAG, message) }
 
+    /** Why a WebSocket gave way to a fallback (android.util.Log by default; JVM tests replace it). */
+    internal var notice: (String) -> Unit = { message -> Log.w(TAG, message) }
+
     /** Runs until cancelled; returns at once when [targets] is empty. */
-    suspend fun run(targets: List<EventPollingTarget>) = coroutineScope {
-        targets.distinctBy { it.widgetId }.forEach { target -> launch { loop(target) } }
+    suspend fun run(targets: List<EventTarget>) = coroutineScope {
+        targets.distinctBy { it.widgetId }.forEach { target ->
+            launch {
+                when (target) {
+                    is EventPollingTarget -> loop(target)
+                    is WebSocketTarget -> socket(target)
+                }
+            }
+        }
+    }
+
+    private suspend fun socket(target: WebSocketTarget) {
+        debug("WebSocket started for ${target.widgetId}")
+        val end = try {
+            webSocket(target.widgetId)
+        } catch (e: CancellationException) {
+            debug("WebSocket stopped for ${target.widgetId}")
+            throw e
+        } catch (e: Exception) {
+            // Class name only: an exception message could quote a resolved url or header.
+            WebSocketEnd("error ${e.javaClass.simpleName}")
+        }
+        val fallback = target.fallback?.takeIf { end.fallback }
+        if (fallback == null) {
+            notice("WebSocket of ${target.widgetId} ended (${end.reason}), standby polling only")
+            return
+        }
+        notice("WebSocket of ${target.widgetId} ended (${end.reason}), event polling every ${fallback.intervalSec} s instead")
+        loop(fallback)
     }
 
     private suspend fun loop(target: EventPollingTarget) {

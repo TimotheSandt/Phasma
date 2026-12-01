@@ -6,11 +6,14 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.widgets.AndroidPollingWakeLockFactory
 import com.phasma.launcher.widgets.EventPollingLoop
-import com.phasma.launcher.widgets.EventPollingTarget
+import com.phasma.launcher.widgets.EventTarget
 import com.phasma.launcher.widgets.JsonWidgetConfigLoad
 import com.phasma.launcher.widgets.JsonWidgetRepository
 import com.phasma.launcher.widgets.PollingDecision
+import com.phasma.launcher.widgets.TokenOriginMigration
+import com.phasma.launcher.widgets.WebSocketEventSession
 import com.phasma.launcher.widgets.WidgetDataRefresher
+import com.phasma.launcher.widgets.WidgetWebSocketClient
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -33,7 +36,7 @@ import javax.inject.Singleton
  */
 class EventPollingFollower(
     private val activeState: Flow<ScreenState?>,
-    private val resolveTargets: suspend (ScreenState) -> List<EventPollingTarget>,
+    private val resolveTargets: suspend (ScreenState) -> List<EventTarget>,
     private val loop: EventPollingLoop,
 ) {
     /** Warning log (android.util.Log by default; JVM tests replace it). */
@@ -65,9 +68,10 @@ class EventPollingFollower(
 
 /**
  * Event polling of the active Screen State's JSON widgets (T-53, spec 02 §5.4), started with the app.
- * Widgets are the state's `widgetIds`; each one follows [PollingDecision.eventTarget] (WebSocket falls
- * back to the coroutine loop until T-55 is wired). Refreshes go through [WidgetDataRefresher], so the
- * values land in `widget_data` like standby polling and the trigger evaluator sees them.
+ * Widgets are the state's `widgetIds`; each one follows [PollingDecision.eventTarget]: coroutine loop,
+ * or WebSocket ([WebSocketEventSession] over [WidgetWebSocketClient], falling back as Q-28 says).
+ * Refreshes and messages go through [WidgetDataRefresher], so the values land in `widget_data` like
+ * standby polling and the trigger evaluator sees them.
  */
 @Singleton
 class EventPollingManager @Inject constructor(
@@ -76,11 +80,33 @@ class EventPollingManager @Inject constructor(
     private val widgetDao: WidgetDao,
     private val jsonWidgets: JsonWidgetRepository,
     private val refresher: WidgetDataRefresher,
+    webSocketClient: WidgetWebSocketClient,
+    originMigration: TokenOriginMigration,
 ) {
-    private val loop = EventPollingLoop(AndroidPollingWakeLockFactory(context)) { widgetId ->
-        // Re-read each round: a widget removed while the state is active is skipped.
-        widgetDao.getById(widgetId)?.let { refresher.refresh(it, System.currentTimeMillis()) }
-    }
+    private val wakeLocks = AndroidPollingWakeLockFactory(context)
+
+    private val webSocket = WebSocketEventSession(
+        wakeLocks = wakeLocks,
+        loadConfig = { widgetId ->
+            originMigration.ensureMigrated() // tokens saved before origin binding (Q-15), as a polling round does
+            val widget = widgetDao.getById(widgetId)
+            when (val load = widget?.let { jsonWidgets.loadConfig(it) }) {
+                is JsonWidgetConfigLoad.Loaded -> load.config
+                is JsonWidgetConfigLoad.Failed, null -> null
+            }
+        },
+        open = webSocketClient::open,
+        store = { widgetId, config, message -> refresher.applyMessage(widgetId, config, message, System.currentTimeMillis()) },
+    )
+
+    private val loop = EventPollingLoop(
+        wakeLocks,
+        refresh = { widgetId ->
+            // Re-read each round: a widget removed while the state is active is skipped.
+            widgetDao.getById(widgetId)?.let { refresher.refresh(it, System.currentTimeMillis()) }
+        },
+        webSocket = webSocket::run,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
@@ -92,7 +118,7 @@ class EventPollingManager @Inject constructor(
         job = scope.launch { EventPollingFollower(manager.activeState, ::targetsOf, loop).follow() }
     }
 
-    private suspend fun targetsOf(state: ScreenState): List<EventPollingTarget> =
+    private suspend fun targetsOf(state: ScreenState): List<EventTarget> =
         state.widgetIds.mapNotNull { id ->
             val widget = widgetDao.getById(id)?.takeIf { it.type == WidgetType.JSON } ?: return@mapNotNull null
             when (val load = jsonWidgets.loadConfig(widget)) {

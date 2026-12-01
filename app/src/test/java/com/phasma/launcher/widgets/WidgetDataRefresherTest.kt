@@ -209,6 +209,46 @@ class WidgetDataRefresherTest {
         assertEquals(mapOf("status" to "fine"), WidgetValuesCodec.decode(dataDao.rows.getValue("ok").valuesJson))
     }
 
+    private val socketConfig = ApiWidgetConfig(
+        id = "w1",
+        label = "L",
+        api = ApiConfig(url = "https://a/x", webSocketUrl = "wss://a/live"),
+        fields = listOf(FieldConfig("status", "$.status", "S"), FieldConfig("score", "$.score[", "Score")),
+    )
+
+    @Test
+    fun `a websocket message is stored like a polling round`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
+
+        assertEquals(true, refresher.applyMessage("w1", socketConfig, """{ "status": "live" }""", now = 7_000L))
+
+        val stored = dataDao.rows.getValue("w1")
+        assertEquals(mapOf("status" to "live"), WidgetValuesCodec.decode(stored.valuesJson).filterValues { it != null })
+        assertEquals(7_000L, stored.fetchedAt)
+        assertEquals(7_000L, stored.lastAttemptAt)
+        assertEquals(true, stored.lastError?.startsWith("Field score:")) // same warnings as polling
+    }
+
+    @Test
+    fun `an invalid websocket message keeps the previous values with its error`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
+        refresher.applyMessage("w1", socketConfig, """{ "status": "live" }""", now = 1L)
+
+        assertEquals(true, refresher.applyMessage("w1", socketConfig, "not json", now = 2L))
+
+        val stored = dataDao.rows.getValue("w1")
+        assertEquals("live", WidgetValuesCodec.decode(stored.valuesJson)["status"])
+        assertEquals(1L, stored.fetchedAt)
+        assertEquals(2L, stored.lastAttemptAt)
+        assertEquals("Message is not valid JSON", stored.lastError)
+    }
+
+    @Test
+    fun `a websocket message of a removed widget writes nothing`() = runBlocking {
+        assertEquals(false, refresher.applyMessage("gone", socketConfig, """{ "status": "late" }""", now = 1L))
+        assertEquals(emptySet<String>(), dataDao.rows.keys)
+    }
+
     @Test
     fun `absolute config paths are read as is`() {
         val file = File(tmp.newFolder("elsewhere"), "w.json").apply { writeText("abc") }
