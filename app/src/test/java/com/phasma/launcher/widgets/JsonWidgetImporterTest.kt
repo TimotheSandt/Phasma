@@ -330,6 +330,24 @@ class JsonWidgetImporterTest {
     }
 
     @Test
+    fun `card height counts the fields really shown, all of them when the layout matches none`() = runBlocking {
+        val threeFields = noToken.replace(
+            """{ "id": "t", "jsonPath": "$.t", "label": "T" } ]""",
+            """{ "id": "t", "jsonPath": "$.t", "label": "T" }, { "id": "u", "jsonPath": "$.u", "label": "U" },
+               { "id": "v", "jsonPath": "$.v", "label": "V" } ], "layouts": { "full": ["inconnu"] }""",
+        )
+        val ready = importer.check(threeFields) as JsonWidgetCheck.Ready
+        assertEquals(listOf("inconnu"), ready.config.layouts?.full)
+
+        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid)
+
+        assertEquals(WidgetGrid.jsonWidgetHeight(3, grid), entity.height)
+        val oneShown = threeFields.replace("""["inconnu"]""", """["inconnu", "u"]""")
+        val small = importer.commit(importer.check(oneShown) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir(), "home:1", grid)
+        assertEquals(WidgetGrid.jsonWidgetHeight(1, grid), small.height)
+    }
+
+    @Test
     fun `import on a full page is refused before anything is written`() {
         dao.inserted += WidgetEntity("system:1", pageId = "home:0", width = 4, height = 4)
         val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
