@@ -54,8 +54,8 @@ class JsonWidgetImporter @Inject constructor(
 
     /**
      * Stores [tokens] (every missing token must have a non-blank value), copies the file to
-     * [widgetsDir] and inserts the entity on page [pageId], full width, in the first free area of
-     * [grid] high enough for its fields. The copy is removed if the insert fails or is cancelled.
+     * [widgetsDir] and inserts the entity on page [pageId], in the first free area of [grid] high
+     * enough for its fields: full width if possible, otherwise narrower ([WidgetGrid.findJsonSpot]). The copy is removed if the insert fails or is cancelled.
      * The free area is looked up and taken under [WidgetPlacementLock], shared with the other
      * placement paths, so a concurrent add cannot take it in between.
      * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
@@ -84,7 +84,7 @@ class JsonWidgetImporter @Inject constructor(
             SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(pageId).first()),
             grid,
         ).placed.values
-        val spot = WidgetGrid.findFreeSpot(grid.columns, WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)
+        val spot = WidgetGrid.findJsonSpot(WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)
             ?: throw NoRoomForWidgetException()
 
         val widgetId = "json-${safeFileStem(ready.config.id)}-${UUID.randomUUID().toString().take(8)}"

@@ -92,6 +92,15 @@ class WidgetGridTest {
     }
 
     @Test
+    fun `json spot prefers full width, then narrower down to two columns`() {
+        assertEquals(GridRect(0, 0, 4, 3), WidgetGrid.findJsonSpot(3, emptyList(), grid))
+        val left = listOf(GridRect(0, 0, 2, 2))
+        val four = GridSize(4, 4)
+        assertEquals(GridRect(2, 0, 2, 3), WidgetGrid.findJsonSpot(3, left, four))
+        assertNull(WidgetGrid.findJsonSpot(3, listOf(GridRect(0, 0, 3, 2)), four)) // 1 column is too narrow
+    }
+
+    @Test
     fun `valid sizes keep the top-left cell and fit`() {
         val rect = GridRect(2, 3, 1, 1)
         val sizes = WidgetGrid.validSizes(rect, listOf(GridRect(0, 4, 4, 1)), grid)

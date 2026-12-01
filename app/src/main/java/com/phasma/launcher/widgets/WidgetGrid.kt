@@ -100,6 +100,18 @@ object WidgetGrid {
         return null
     }
 
+    /** Narrowest width tried for a new JSON widget before the import is refused. */
+    const val MIN_JSON_WIDTH = 2
+
+    /**
+     * Area of a new JSON widget [height] cells high: full width if possible, otherwise the
+     * widest free area down to [MIN_JSON_WIDTH] columns (its height is what its content needs).
+     */
+    fun findJsonSpot(height: Int, occupied: Collection<GridRect>, grid: GridSize): GridRect? =
+        (grid.columns downTo minOf(MIN_JSON_WIDTH, grid.columns)).firstNotNullOfOrNull { width ->
+            findFreeSpot(width, height, occupied, grid)
+        }
+
     /** Sizes [rect] can take without moving its top-left cell, smallest first (includes its own size). */
     fun validSizes(rect: GridRect, others: Collection<GridRect>, grid: GridSize): List<GridRect> =
         (1..grid.rows).flatMap { h -> (1..grid.columns).map { w -> rect.copy(width = w, height = h) } }
