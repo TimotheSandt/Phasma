@@ -127,3 +127,12 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 ## Remarques de revue reportées (#37)
 - Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
 - R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).
+
+## Accueil après la recette v0.4 (`fix/v04-pages-edition`, Q-21)
+- Jamais exécuté sur appareil (recette R-26) : mode édition, barre d'icônes, « Supprimer la page », page « + », dialogue « Réglages de l'accueil », glissement vers le haut depuis le dock et la zone basse, nom des apps masqué.
+- Suppression d'une page : les apps (une transaction `HomeAppDao.rewrite`), puis les widgets des pages suivantes (une transaction `WidgetDao.updateAll`), puis le nombre de pages (DataStore) sont écrits l'un après l'autre. Si l'écriture des widgets échoue après celle des apps, les widgets des pages suivantes restent sur leur ancien numéro (décalés d'une page) ; il faudrait une seule transaction Room (`withTransaction`) pour les deux tables. Si seul le nombre de pages échoue, une page vide reste à la fin (message affiché).
+- Une page qui contient des widgets ne peut pas être supprimée : les widgets ne sont pas déplacés (même règle que la réduction du nombre de pages, T-69).
+- « Screen States » n'est pas dans la barre du mode édition : aucune entrée n'existe encore (`HomeScreen.kt`, `onScreenStates = null`). `onBottomZoneSwipeUp` n'est fourni par personne (T-47, v0.5).
+- « Masquer le nom des apps » ne change rien au dock aujourd'hui : le dock n'affiche pas de noms. Un dock qui en afficherait doit lire `LocalHideAppLabels`.
+- Pas d'animation d'entrée en mode édition (pas de tremblement des icônes), pas de réordonnancement des pages par glisser.
+- `HomeAppGrid.kt` parle encore de la page « Toutes les apps » dans ses commentaires (fichier d'un autre lot, non modifié ici).
