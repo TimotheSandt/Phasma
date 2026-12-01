@@ -68,6 +68,15 @@ class WidgetHostManager @Inject constructor(
 
     fun isBound(appWidgetId: Int): Boolean = getWidgetInfo(appWidgetId) != null
 
+    /**
+     * True if PHASMA's host holds at least one bound widget, i.e. the user allowed PHASMA to bind
+     * one at least once (onboarding, T-63). Binder calls: not on the main thread.
+     */
+    fun hasBoundWidget(): Boolean =
+        runCatching { appWidgetHost.appWidgetIds.any(::isBound) }
+            .onFailure { Log.w(TAG, "Widget ids not readable", it) }
+            .getOrDefault(false)
+
     /** Binds silently if the user already allowed PHASMA to bind widgets; false otherwise. */
     fun bindIfAllowed(appWidgetId: Int, provider: ComponentName): Boolean =
         runCatching { appWidgetManager.bindAppWidgetIdIfAllowed(appWidgetId, provider) }

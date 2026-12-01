@@ -193,3 +193,11 @@ Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lo
 | Revue #56 (point Trivial) : le repli relit l'`eventIntervalSec` courant du widget à la fin du socket (`EventPollingLoop` `fallbackOf`, `PollingDecision.fallbackTarget`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 649 tests, 0 échec (2 rouges d'abord, commit 4d14e07) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
 
 Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (recette R-32). Choix de repli en Q-28.
+
+## 2026-12-01 — onboarding et écran de verrouillage (T-62, T-63, `feat/t63-onboarding`)
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Onboarding : ordre accueil par défaut → overlay → widgets → modèle MiDaS (sans Device Admin, Q-32), « Plus tard », étape accordée ailleurs sautée, reprise après arrêt, « pas encore accordé » au retour, résumé, relance ; progression en DataStore réel. Lock screen : mode activité par défaut, rien pendant un appel, déverrouillage par le keyguard système quand il est verrouillé, fermeture sur `USER_PRESENT` après un keyguard sécurisé seulement | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 670 tests, 0 échec, dont `OnboardingFlowTest` 13, `OnboardingSettingsTest` 3, `LockScreenPolicyTest` 5 ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+| Revue #61 : l'écran de verrouillage ne rallume plus l'écran (`turnScreenOn` retiré du manifeste et de `LockScreenActivity`, `showWhenLocked` gardé) ; état « keyguard sécurisé verrouillé » relu à chaque `onStart` (`KeyguardWatch`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 674 tests, 0 échec (rouges d'abord, commit 8a72871 : `LockScreenScreenOnTest` échoue, `KeyguardWatchTest` ne compile pas) ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : appareil (recettes R-38 et R-39), en particulier le lancement de `LockScreenActivity` depuis l'arrière-plan (GAPS). Choix en Q-32.
