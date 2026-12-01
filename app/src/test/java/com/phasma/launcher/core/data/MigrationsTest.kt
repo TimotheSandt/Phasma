@@ -78,6 +78,32 @@ class MigrationsTest {
         }
     }
 
+    @Test
+    fun `migration 2 to 3 keeps widgets and adds an empty home_apps table with one app per cell`() {
+        val db = createFromSchema(2)
+        db.createStatement().use {
+            it.execute(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('w1', 'SYSTEM', 7, NULL, 0, 'home:0', 0.0, 0.0, 2, 2)",
+            )
+            it.execute("INSERT INTO widget_data (widgetId, valuesJson, fetchedAt, lastAttemptAt, lastError) VALUES ('w1', '{}', NULL, 0, NULL)")
+        }
+
+        db.run(Migrations.MIGRATION_2_3)
+
+        db.createStatement().use { st ->
+            st.executeQuery("SELECT COUNT(*) FROM widgets").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) }
+            st.executeQuery("SELECT COUNT(*) FROM widget_data").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) }
+            st.executeQuery("SELECT COUNT(*) FROM home_apps").use { rs -> rs.next(); assertEquals(0, rs.getInt(1)) }
+            st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'a', 'a.Main', 1, 2)")
+            st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (1, 'a', 'a.Main', 1, 2)")
+            val duplicate = runCatching {
+                st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'b', 'b.Main', 1, 2)")
+            }
+            assertTrue("two apps in one cell must be refused", duplicate.isFailure)
+        }
+    }
+
     private fun schema(version: Int): JsonObject =
         JsonParser.parseString(File(schemaDir, "$version.json").readText()).asJsonObject.getAsJsonObject("database")
 
