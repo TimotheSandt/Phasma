@@ -60,16 +60,24 @@ class ScreenStateManager @Inject constructor(
      */
     suspend fun resume(stateId: String): TransitionResult {
         val state = repository.get(stateId) ?: return TransitionResult.Rejected(RejectionReason.UNKNOWN_STATE)
-        return command(EngineCommand.Resume(stateId, endsWithEvent = state.trigger.isAutomatic))
+        return apply(EngineCommand.Resume(stateId, endsWithEvent = state.trigger.isAutomatic), knownConfig = state)
     }
 
     /** "Deactivate permanently" from a left page. */
     suspend fun dismissSuspended(stateId: String): TransitionResult = command(EngineCommand.DismissSuspended(stateId))
 
     /** Used by [ScreenStateTriggerEvaluator]; also usable by any caller with a command. */
-    suspend fun command(command: EngineCommand, requireState: String? = null): TransitionResult = mutex.withLock {
+    suspend fun command(command: EngineCommand, requireState: String? = null): TransitionResult =
+        apply(command, requireState = requireState)
+
+    private suspend fun apply(
+        command: EngineCommand,
+        requireState: String? = null,
+        knownConfig: ScreenState? = null,
+    ): TransitionResult = mutex.withLock {
         ensureLoaded()
-        val config = requireState?.let { repository.get(it) ?: return@withLock TransitionResult.Rejected(RejectionReason.UNKNOWN_STATE) }
+        val config = knownConfig
+            ?: requireState?.let { repository.get(it) ?: return@withLock TransitionResult.Rejected(RejectionReason.UNKNOWN_STATE) }
         val before = _engineState.value
         val result = ScreenStateMachine.reduce(before, command, clock.millis())
         if (result is TransitionResult.Applied) publish(before, result.state, config)
@@ -91,12 +99,19 @@ class ScreenStateManager @Inject constructor(
         loaded = true
     }
 
+    /**
+     * Reads everything first, then saves the stack, then publishes: once the stack is in Room nothing
+     * can fail before the flows match it.
+     */
     private suspend fun publish(before: EngineState, after: EngineState, config: ScreenState?) {
-        if (after.suspended != before.suspended) repository.saveSuspendedStack(after.suspended)
         val activeId = after.active?.stateId
-        if (activeId != before.active?.stateId) {
-            _activeState.value = activeId?.let { config?.takeIf { c -> c.id == it } ?: repository.get(it) }
+        val activeConfig = if (activeId == before.active?.stateId) {
+            _activeState.value
+        } else {
+            activeId?.let { config?.takeIf { c -> c.id == it } ?: repository.get(it) }
         }
+        if (after.suspended != before.suspended) repository.saveSuspendedStack(after.suspended)
+        _activeState.value = activeConfig
         _engineState.value = after
         // Navigation lot: StateTransitionEngine animates and notifies lock screen / AOD (docs/GAPS.md).
     }
