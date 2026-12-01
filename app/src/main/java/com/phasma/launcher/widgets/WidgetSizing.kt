@@ -56,19 +56,27 @@ object WidgetSizing {
 
     /** Smallest spans of a widget described by [spec] on cells of [cellWidthDp] × [cellHeightDp]. */
     fun minSpans(spec: WidgetSizeSpec, cellWidthDp: Float, cellHeightDp: Float): SpanLimits = SpanLimits(
-        minWidth = spanFor(acceptedMinDp(spec.minWidthDp, spec.minResizeWidthDp, spec.resizeHorizontal), cellWidthDp),
-        minHeight = spanFor(acceptedMinDp(spec.minHeightDp, spec.minResizeHeightDp, spec.resizeVertical), cellHeightDp),
+        minWidth = spanFor(acceptedMinDp(spec.minWidthDp, spec.minResizeWidthDp, spec.resizeHorizontal) + spec.paddingWidthDp, cellWidthDp),
+        minHeight = spanFor(acceptedMinDp(spec.minHeightDp, spec.minResizeHeightDp, spec.resizeVertical) + spec.paddingHeightDp, cellHeightDp),
     )
 
     /**
      * Largest size laid out as is on one axis: the declared max of a resizable axis (none if not
      * declared), otherwise the area the widget gets when added ([SystemWidgetPlacement.cellsFor]).
+     * [paddingDp] (host view padding) is added to the provider's bounds.
      */
-    fun nativeMaxDp(minDp: Float, minResizeDp: Float, maxResizeDp: Float, resizable: Boolean, cellDp: Float): Float {
-        val accepted = acceptedMinDp(minDp, minResizeDp, resizable)
-        if (resizable) return if (maxResizeDp > 0f) max(maxResizeDp, accepted) else Float.POSITIVE_INFINITY
+    fun nativeMaxDp(
+        minDp: Float,
+        minResizeDp: Float,
+        maxResizeDp: Float,
+        resizable: Boolean,
+        cellDp: Float,
+        paddingDp: Float = 0f,
+    ): Float {
+        val accepted = acceptedMinDp(minDp, minResizeDp, resizable) + paddingDp
+        if (resizable) return if (maxResizeDp > 0f) max(maxResizeDp + paddingDp, accepted) else Float.POSITIVE_INFINITY
         val defaultCells = SystemWidgetPlacement.cellsFor(minDp, Int.MAX_VALUE) ?: 1
-        return max(defaultCells * cellDp - ITEM_PADDING_DP, minDp)
+        return max(defaultCells * cellDp - ITEM_PADDING_DP, minDp + paddingDp)
     }
 
     /**
@@ -107,14 +115,18 @@ object WidgetSizing {
         return WidgetRender(width, height, max(1f, min(areaWidthDp / width, areaHeightDp / height)))
     }
 
-    /** [render] for a widget described by [spec] in [rect], on cells of [cellWidthDp] × [cellHeightDp]. */
+    /**
+     * [render] for a widget described by [spec] in [rect], on cells of [cellWidthDp] × [cellHeightDp].
+     * Sizes are those of the whole host view: the provider's bounds plus the host view padding
+     * (`AppWidgetHostView.updateAppWidgetSize` takes that padding off again for the provider).
+     */
     fun renderFor(spec: WidgetSizeSpec, rect: GridRect, cellWidthDp: Float, cellHeightDp: Float): WidgetRender = render(
         areaWidthDp = rect.width * cellWidthDp - ITEM_PADDING_DP,
         areaHeightDp = rect.height * cellHeightDp - ITEM_PADDING_DP,
-        minWidthDp = acceptedMinDp(spec.minWidthDp, spec.minResizeWidthDp, spec.resizeHorizontal),
-        minHeightDp = acceptedMinDp(spec.minHeightDp, spec.minResizeHeightDp, spec.resizeVertical),
-        maxWidthDp = nativeMaxDp(spec.minWidthDp, spec.minResizeWidthDp, spec.maxResizeWidthDp, spec.resizeHorizontal, cellWidthDp),
-        maxHeightDp = nativeMaxDp(spec.minHeightDp, spec.minResizeHeightDp, spec.maxResizeHeightDp, spec.resizeVertical, cellHeightDp),
+        minWidthDp = acceptedMinDp(spec.minWidthDp, spec.minResizeWidthDp, spec.resizeHorizontal) + spec.paddingWidthDp,
+        minHeightDp = acceptedMinDp(spec.minHeightDp, spec.minResizeHeightDp, spec.resizeVertical) + spec.paddingHeightDp,
+        maxWidthDp = nativeMaxDp(spec.minWidthDp, spec.minResizeWidthDp, spec.maxResizeWidthDp, spec.resizeHorizontal, cellWidthDp, spec.paddingWidthDp),
+        maxHeightDp = nativeMaxDp(spec.minHeightDp, spec.minResizeHeightDp, spec.maxResizeHeightDp, spec.resizeVertical, cellHeightDp, spec.paddingHeightDp),
     )
 
     /**

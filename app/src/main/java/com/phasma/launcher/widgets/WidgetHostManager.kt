@@ -79,13 +79,17 @@ class WidgetHostManager @Inject constructor(
         appWidgetHost.createView(viewContext, appWidgetId, getWidgetInfo(appWidgetId))
 
     /**
-     * Sizes the provider of [appWidgetId] accepts, in dp ([WidgetSizing]); null when it is not
+     * Sizes the provider of [appWidgetId] accepts, in dp ([WidgetSizing]), with the padding of
+     * its host view; null when it is not
      * bound. `maxResizeWidth` / `maxResizeHeight` exist from Android 12 only (0 before: no maximum).
      */
     fun sizeSpec(appWidgetId: Int): WidgetSizeSpec? {
         val info = getWidgetInfo(appWidgetId) ?: return null
         val density = context.resources.displayMetrics.density
         val hasMax = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        // The padding AppWidgetHostView puts around the provider's content: counted in the cells
+        // and in the measured size, and taken off again by updateAppWidgetSize (reportSize).
+        val padding = AppWidgetHostView.getDefaultPaddingForWidget(context, info.provider, null)
         return WidgetSizeSpec(
             minWidthDp = info.minWidth / density,
             minHeightDp = info.minHeight / density,
@@ -95,6 +99,8 @@ class WidgetHostManager @Inject constructor(
             maxResizeHeightDp = if (hasMax) info.maxResizeHeight / density else 0f,
             resizeHorizontal = info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0,
             resizeVertical = info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0,
+            paddingWidthDp = (padding.left + padding.right) / density,
+            paddingHeightDp = (padding.top + padding.bottom) / density,
         )
     }
 
