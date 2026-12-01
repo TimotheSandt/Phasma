@@ -104,6 +104,12 @@ class WidgetPickerCatalogTest {
     }
 
     @Test
+    fun `layout is not shown while the image is still loading`() {
+        assertEquals(PreviewSource.ICON, WidgetPickerCatalog.previewSource(hasImage = false, hasLayout = true, imagePending = true))
+        assertEquals(PreviewSource.IMAGE, WidgetPickerCatalog.previewSource(hasImage = true, hasLayout = true, imagePending = false))
+    }
+
+    @Test
     fun `only the Android widgets tab is shown for now`() {
         assertEquals(listOf(WidgetPickerTab.SYSTEM), WidgetPickerTab.visible)
     }

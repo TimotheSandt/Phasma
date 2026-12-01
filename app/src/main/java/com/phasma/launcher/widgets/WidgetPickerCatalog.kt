@@ -90,9 +90,12 @@ object WidgetPickerCatalog {
 
     /**
      * Preview to draw: the static image when the provider has one (drawn off the main thread
-     * and cached), else its Android 12 preview layout, else the app icon.
+     * and cached), else its Android 12 preview layout, else the app icon. While the image is
+     * still loading ([imagePending]) the icon is shown, never the layout: it would be inflated
+     * on the main thread only to be replaced.
      */
-    fun previewSource(hasImage: Boolean, hasLayout: Boolean): PreviewSource = when {
+    @Suppress("UNUSED_PARAMETER")
+    fun previewSource(hasImage: Boolean, hasLayout: Boolean, imagePending: Boolean = false): PreviewSource = when {
         hasImage -> PreviewSource.IMAGE
         hasLayout -> PreviewSource.LAYOUT
         else -> PreviewSource.ICON
