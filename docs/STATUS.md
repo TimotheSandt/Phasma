@@ -232,3 +232,9 @@ Non vérifié : tout sur appareil (recettes R-36 et R-37), flou réel `BlurEffec
 | Stabilité Compose (une exécution, bloc `composeCompiler` retiré ensuite) | `./gradlew :app:compileDebugKotlin --rerun-tasks` avec `reportsDestination` / `metricsDestination` | *strong skipping* actif ; 425 fonctions redémarrables, aucune composable nommée non « skippable » ; 167 classes inférées instables (GAPS) |
 
 Non vérifié : les 15 tests instrumentés n'ont jamais tourné (aucun appareil ni émulateur ; recette R-40, CI en Q-33) ; aucun gain mesuré sur appareil ; compatibilité OEM seulement documentée (`docs/OEM.md`).
+
+## 2026-12-01 — Widget DSL v1 (T-76, `feat/widget-dsl`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Lexer, parser, évaluation, limites, arbre intermédiaire, exemples | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 763 tests, 0 échec, dont `DslLexerTest` (9), `DslParserTest` (9), `DslEvaluatorTest` (9), `DslWidgetTest` (14, dont les deux exemples de `docs/exemples/`), plus les tests DSL ajoutés à `JsonWidgetParserTest`, `JsonWidgetDisplayTest`, `WidgetDraftsTest` et `JsonWidgetImporterTest` ; 0 erreur lint, aucun avertissement Kotlin. Rendu Compose non vérifié sur appareil (recette R-43). |
