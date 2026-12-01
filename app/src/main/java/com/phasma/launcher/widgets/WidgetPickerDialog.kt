@@ -9,6 +9,23 @@ import android.appwidget.AppWidgetProviderInfo
 import android.os.Build
 import android.util.Log
 import android.widget.RemoteViews
+import android.widget.Toast
+import androidx.compose.foundation.layout.Row
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.platform.LocalContext
+import com.phasma.launcher.core.data.entity.FavoriteWidgetEntity
+import com.phasma.launcher.widgets.favorites.AddToFavoritesDialog
+import com.phasma.launcher.widgets.favorites.FavoriteGroups
+import com.phasma.launcher.widgets.favorites.FavoriteKind
+import com.phasma.launcher.widgets.favorites.FavoriteTemplate
+import com.phasma.launcher.widgets.favorites.FavoriteTemplates
+import com.phasma.launcher.widgets.favorites.FavoritesTab
+import com.phasma.launcher.widgets.favorites.FavoritesTabActions
+import com.phasma.launcher.widgets.favorites.JsonWidgetChoice
+import com.phasma.launcher.widgets.favorites.WidgetFavoritesViewModel
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -27,7 +44,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -71,24 +87,47 @@ import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
 import java.util.concurrent.Executor
 
+/** What the picker can do besides adding an Android widget (each null when the caller offers none). */
+data class WidgetPickerActions(
+    /** T-75: a widget of one's own, made from an API, without writing JSON. */
+    val onCreateWidget: (() -> Unit)? = null,
+    /** T-74: an official PHASMA widget, placed at once. */
+    val onChooseOfficial: ((OfficialWidgetKind) -> Unit)? = null,
+    /** T-37: import a `.json` file. */
+    val onImportJson: (() -> Unit)? = null,
+    /** T-72: a copy of an imported JSON widget (template of kind JSON). */
+    val onChooseJson: ((FavoriteTemplate) -> Unit)? = null,
+    /** T-73: "Créer une page avec ce groupe". */
+    val onCreatePageFromGroup: ((groupId: Long) -> Unit)? = null,
+)
+
 /**
- * PHASMA's own widget picker (T-31, Q-23), in place of the system `ACTION_APPWIDGET_PICK`:
- * a full-screen window lists the apps that offer widgets, two per row in square rounded tiles
- * (rounded by the launcher theme, T-71: `LocalLauncherTheme`); a tap on an app lists its widgets with their preview, name and size;
- * a tap on a widget calls [onChoose]. Back (or "Retour") goes from an app's widgets to the apps.
- *
- * Tabs ([WidgetPickerTab]) are only shown, with a swipe between them, once more than one exists.
+ * PHASMA's own widget picker (T-31, Q-23; tabs T-72): a full-screen window with three tabs,
+ * reached by a tap on the tab row or a swipe left / right ([WidgetPickerTab.visible]):
+ * - « PHASMA »: the official widgets (T-74) and the imported JSON widgets, with the import and
+ *   "Créer un widget" (T-75) actions;
+ * - « Apps »: the apps that offer widgets, two per row in square tiles rounded by the launcher
+ *   theme (T-71: `LocalLauncherTheme`); a tap on an app lists its widgets with their preview,
+ *   name and size; a tap on a widget calls [onChoose]. Back (or "Retour") goes back to the apps;
+ * - « Favoris »: the favorite groups (T-73, [FavoritesTab]).
+ * The star of a widget adds it to a favorite group ([AddToFavoritesDialog]).
  */
 @Composable
 fun WidgetPickerDialog(
     onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
-    onCreateWidget: (() -> Unit)? = null,
-    onChooseOfficial: ((OfficialWidgetKind) -> Unit)? = null,
+    actions: WidgetPickerActions = WidgetPickerActions(),
     viewModel: WidgetPickerViewModel = hiltViewModel(),
+    favoritesViewModel: WidgetFavoritesViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(viewModel) { viewModel.refresh() }
     val catalog by viewModel.catalog.collectAsStateWithLifecycle()
+    val groups by favoritesViewModel.groups.collectAsStateWithLifecycle()
+    val jsonWidgets by favoritesViewModel.jsonWidgets.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    // Its messages are shown by rememberAddSystemWidgetLauncher, which outlives this window.
+    var favoriteCandidate by remember { mutableStateOf<FavoriteTemplate?>(null) }
+    val onFavorite: (FavoriteTemplate) -> Unit = { favoriteCandidate = it }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -96,106 +135,228 @@ fun WidgetPickerDialog(
     ) {
         Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
             val tabs = WidgetPickerTab.visible
-            if (tabs.size > 1) {
-                val pagerState = rememberPagerState(pageCount = { tabs.size })
-                val scope = rememberCoroutineScope()
-                Column(Modifier.fillMaxSize()) {
-                    TabRow(selectedTabIndex = pagerState.currentPage) {
-                        tabs.forEachIndexed { index, tab ->
-                            Tab(
-                                selected = pagerState.currentPage == index,
-                                onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                                text = { Text(tab.title) },
-                            )
-                        }
-                    }
-                    HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
-                        PickerTab(tabs[page], catalog, viewModel, onDismiss, onChoose, onCreateWidget, onChooseOfficial)
+            val pagerState = rememberPagerState(pageCount = { tabs.size })
+            val scope = rememberCoroutineScope()
+            Column(Modifier.fillMaxSize()) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Ajouter un widget",
+                        style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                    )
+                    TextButton(onClick = onDismiss) { Text("Fermer") }
+                }
+                TabRow(selectedTabIndex = pagerState.currentPage) {
+                    tabs.forEachIndexed { index, tab ->
+                        Tab(
+                            selected = pagerState.currentPage == index,
+                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                            text = { Text(tab.title) },
+                        )
                     }
                 }
+                HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
+                    when (tabs[page]) {
+                        WidgetPickerTab.PHASMA -> PhasmaWidgetsTab(jsonWidgets, actions, onFavorite)
+                        WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onChoose, onFavorite)
+                        WidgetPickerTab.FAVORITES -> FavoritesTab(
+                            groups = groups,
+                            actions = FavoritesTabActions(
+                                onAdd = { entry ->
+                                    chooseFavorite(entry, catalog, onChoose, actions) {
+                                        Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                                    }
+                                },
+                                onCreateGroup = favoritesViewModel::createGroup,
+                                onRename = favoritesViewModel::rename,
+                                onDelete = favoritesViewModel::deleteGroup,
+                                onMove = favoritesViewModel::moveWidget,
+                                onRemove = favoritesViewModel::removeWidget,
+                                onCreatePage = actions.onCreatePageFromGroup,
+                            ),
+                        )
+                        // Not in WidgetPickerTab.visible (docs/GAPS.md): never composed.
+                        WidgetPickerTab.EXTRA -> Unit
+                    }
+                }
+            }
+        }
+        favoriteCandidate?.let { template ->
+            AddToFavoritesDialog(
+                label = template.label,
+                groups = groups,
+                onDismiss = { favoriteCandidate = null },
+                onChoose = { groupId, newName ->
+                    favoriteCandidate = null
+                    favoritesViewModel.addToGroup(groupId, newName, template)
+                },
+            )
+        }
+    }
+}
+
+/** A tap on a favorite: the same path as a tap in the tab it comes from; [unavailable] says why not. */
+private fun chooseFavorite(
+    entry: FavoriteWidgetEntity,
+    catalog: WidgetPickerCatalogData?,
+    onChoose: (AppWidgetProviderInfo) -> Unit,
+    actions: WidgetPickerActions,
+    unavailable: (String) -> Unit,
+) {
+    when (FavoriteGroups.kindOf(entry)) {
+        FavoriteKind.OFFICIAL -> {
+            val kind = FavoriteGroups.officialKindOf(entry)
+            val choose = actions.onChooseOfficial
+            if (kind != null && choose != null) choose(kind) else unavailable("Widget inconnu de cette version")
+        }
+        FavoriteKind.SYSTEM -> {
+            val info = catalog?.providers?.get(entry.ref)
+            if (info != null) onChoose(info) else unavailable("Widget indisponible : l'app est-elle encore installée ?")
+        }
+        FavoriteKind.JSON -> {
+            val text = entry.jsonText
+            val choose = actions.onChooseJson
+            if (text != null && choose != null) {
+                choose(FavoriteTemplates.json(entry.ref, entry.label, text, entry.width, entry.height))
             } else {
-                PickerTab(tabs.single(), catalog, viewModel, onDismiss, onChoose, onCreateWidget, onChooseOfficial)
+                unavailable("Widget JSON indisponible")
+            }
+        }
+        null -> unavailable("Widget inconnu de cette version")
+    }
+}
+
+/**
+ * « PHASMA » tab (T-72): the official widgets (T-74), then the JSON widgets: import a file,
+ * create one (T-75), or a copy of an imported one ([jsonWidgets], null while read).
+ */
+@Composable
+private fun PhasmaWidgetsTab(
+    jsonWidgets: List<JsonWidgetChoice>?,
+    actions: WidgetPickerActions,
+    onFavorite: (FavoriteTemplate) -> Unit,
+) {
+    LazyColumn(
+        contentPadding = PaddingValues(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        val chooseOfficial = actions.onChooseOfficial
+        if (chooseOfficial != null) {
+            item(key = "title-official") { SectionTitle("Widgets officiels") }
+            items(OfficialWidgetKind.entries, key = { "official-${it.id}" }) { kind ->
+                PickerRow(
+                    title = kind.label,
+                    lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
+                    onClick = { chooseOfficial(kind) },
+                    onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
+                )
+            }
+        }
+        item(key = "title-json") { SectionTitle("Widgets JSON") }
+        item(key = "json-actions") {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                actions.onImportJson?.let { TextButton(onClick = it) { Text("Importer un fichier .json") } }
+                actions.onCreateWidget?.let { TextButton(onClick = it) { Text("Créer un widget") } }
+            }
+        }
+        when {
+            jsonWidgets == null -> item(key = "json-loading") {
+                Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            }
+            jsonWidgets.isEmpty() -> item(key = "json-empty") {
+                Text("Aucun widget JSON importé.", style = MaterialTheme.typography.bodyMedium)
+            }
+            else -> items(jsonWidgets, key = { "json-${it.widgetId}" }) { choice ->
+                val choose = actions.onChooseJson
+                PickerRow(
+                    title = choice.label,
+                    lines = listOfNotNull(
+                        choice.pageIndex?.let { "Déjà sur la page ${it + 1} : en ajouter un autre" },
+                        "${choice.template.width} × ${choice.template.height}",
+                    ),
+                    onClick = choose?.let { { it(choice.template) } },
+                    onFavorite = { onFavorite(choice.template) },
+                )
             }
         }
     }
 }
 
+/** A full-width tile of the picker: a tap adds the widget ([onClick]), the star adds it to a favorite group. */
 @Composable
-private fun PickerTab(
-    tab: WidgetPickerTab,
-    catalog: WidgetPickerCatalogData?,
-    viewModel: WidgetPickerViewModel,
-    onDismiss: () -> Unit,
-    onChoose: (AppWidgetProviderInfo) -> Unit,
-    onCreateWidget: (() -> Unit)?,
-    onChooseOfficial: ((OfficialWidgetKind) -> Unit)?,
-) {
-    when (tab) {
-        WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onDismiss, onChoose, onCreateWidget, onChooseOfficial)
-        // Not in WidgetPickerTab.visible yet (docs/GAPS.md): never composed.
-        WidgetPickerTab.PHASMA, WidgetPickerTab.EXTRA -> Unit
+private fun PickerRow(title: String, lines: List<String>, onClick: (() -> Unit)?, onFavorite: () -> Unit) {
+    val colors = MaterialTheme.colorScheme
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier
+            .fillMaxWidth()
+            .pickerTile(LocalLauncherTheme.current, colors)
+            .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = "Ajouter ce widget", onClick = onClick) else Modifier)
+            .padding(start = 16.dp, top = 12.dp, bottom = 12.dp),
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.titleSmall, color = colors.onSurfaceVariant)
+            lines.forEach { Text(it, style = MaterialTheme.typography.bodySmall, color = colors.onSurfaceVariant) }
+        }
+        FavoriteStar(title, onFavorite)
     }
 }
 
 @Composable
+private fun FavoriteStar(label: String, onFavorite: () -> Unit) {
+    IconButton(onClick = onFavorite) {
+        Icon(Icons.Filled.Star, contentDescription = "Ajouter $label aux favoris", tint = MaterialTheme.colorScheme.onSurfaceVariant)
+    }
+}
+
+/** « Apps » tab (T-72): the apps that offer widgets, then the widgets of the app chosen. */
+@Composable
 private fun SystemWidgetsTab(
     catalog: WidgetPickerCatalogData?,
     viewModel: WidgetPickerViewModel,
-    onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
-    onCreateWidget: (() -> Unit)?,
-    onChooseOfficial: ((OfficialWidgetKind) -> Unit)?,
+    onFavorite: (FavoriteTemplate) -> Unit,
 ) {
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = catalog?.apps?.firstOrNull { it.group.packageName == selectedPackage }
     BackHandler(enabled = selected != null) { selectedPackage = null }
 
     Column(Modifier.fillMaxSize()) {
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (selected != null) {
+        if (selected != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
                 TextButton(onClick = { selectedPackage = null }) { Text("Retour") }
+                Text(
+                    text = selected.group.appLabel,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
             }
-            Text(
-                text = selected?.group?.appLabel ?: "Ajouter un widget",
-                style = MaterialTheme.typography.titleLarge,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-            )
-            if (selected == null && onCreateWidget != null) {
-                // T-75: a widget of one's own, made from an API, without writing JSON.
-                TextButton(onClick = onCreateWidget) { Text("Créer un widget") }
-            }
-            TextButton(onClick = onDismiss) { Text("Fermer") }
         }
         when {
             catalog == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
-            selected == null && onChooseOfficial != null ->
-                AppTiles(catalog.apps, onChooseOfficial) { selectedPackage = it.group.packageName }
             catalog.apps.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Aucune app installée ne propose de widget.", textAlign = TextAlign.Center)
             }
-            selected == null -> AppTiles(catalog.apps, null) { selectedPackage = it.group.packageName }
-            else -> WidgetList(selected, catalog.providers, viewModel, onChoose)
+            selected == null -> AppTiles(catalog.apps) { selectedPackage = it.group.packageName }
+            else -> WidgetList(selected, catalog.providers, viewModel, onChoose, onFavorite)
         }
     }
 }
 
-/**
- * Apps offering widgets, two per row. With [onChooseOfficial], the official PHASMA widgets (T-74)
- * come first, in a section of their own, then the Android widgets.
- */
+/** Apps offering widgets, two per row in square tiles rounded by the launcher theme. */
 @Composable
-private fun AppTiles(
-    apps: List<WidgetPickerApp>,
-    onChooseOfficial: ((OfficialWidgetKind) -> Unit)?,
-    onOpen: (WidgetPickerApp) -> Unit,
-) {
+private fun AppTiles(apps: List<WidgetPickerApp>, onOpen: (WidgetPickerApp) -> Unit) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         contentPadding = PaddingValues(12.dp),
@@ -203,15 +364,6 @@ private fun AppTiles(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        if (onChooseOfficial != null) {
-            item(key = "title-official", span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Widgets PHASMA") }
-            items(OfficialWidgetKind.entries, key = { "official-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { kind ->
-                OfficialTile(kind) { onChooseOfficial(kind) }
-            }
-            item(key = "title-android", span = { GridItemSpan(maxLineSpan) }) {
-                SectionTitle(if (apps.isEmpty()) "Aucune app installée ne propose de widget." else "Widgets Android")
-            }
-        }
         items(apps, key = { it.group.packageName }) { app ->
             Column(
                 modifier = Modifier
@@ -248,29 +400,13 @@ private fun SectionTitle(text: String) {
     Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
 }
 
-/** One official PHASMA widget: name, what it shows, and the size it takes when it fits. */
-@Composable
-private fun OfficialTile(kind: OfficialWidgetKind, onClick: () -> Unit) {
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .pickerTile(LocalLauncherTheme.current, MaterialTheme.colorScheme)
-            .clickable(role = Role.Button, onClickLabel = "Ajouter ce widget", onClick = onClick)
-            .padding(16.dp),
-    ) {
-        Text(kind.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Text(kind.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        val (w, h) = kind.sizes.first()
-        Text("$w × $h", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-    }
-}
-
 @Composable
 private fun WidgetList(
     app: WidgetPickerApp,
     providers: Map<String, AppWidgetProviderInfo>,
     viewModel: WidgetPickerViewModel,
     onChoose: (AppWidgetProviderInfo) -> Unit,
+    onFavorite: (FavoriteTemplate) -> Unit,
 ) {
     LazyColumn(
         contentPadding = PaddingValues(12.dp),
@@ -297,11 +433,16 @@ private fun WidgetList(
                     textAlign = TextAlign.Center,
                     modifier = Modifier.padding(top = 8.dp),
                 )
-                Text(
-                    WidgetPickerCatalog.sizeLabel(widget),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        WidgetPickerCatalog.sizeLabel(widget),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FavoriteStar(widget.label) {
+                        onFavorite(FavoriteTemplates.system(widget.provider, app.group.appLabel, widget.label, WidgetPickerCatalog.cells(widget)))
+                    }
+                }
             }
         }
     }
@@ -368,7 +509,7 @@ private fun AppIcon(icon: ImageBitmap?, modifier: Modifier) {
  * Tile of the picker in the launcher theme (T-71): its rounding, and for the glass style a
  * lighter fill with a thin border (the picker window itself stays opaque).
  */
-private fun Modifier.pickerTile(theme: LauncherThemeValues, colors: ColorScheme): Modifier =
+internal fun Modifier.pickerTile(theme: LauncherThemeValues, colors: ColorScheme): Modifier =
     when (theme.style) {
         LauncherStyle.OPAQUE -> clip(theme.tileShape).background(colors.surfaceVariant)
         LauncherStyle.GLASSY -> clip(theme.tileShape)

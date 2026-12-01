@@ -15,6 +15,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -76,7 +77,8 @@ fun F1Widget(
     Surface(
         modifier = modifier.fillMaxSize(),
         color = Color.Black.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(12.dp),
+        // Rounded like the other launcher tiles (theme, T-71).
+        shape = LocalLauncherTheme.current.tileShape,
     ) {
         when (val current = state) {
             F1UiState.Loading -> Message("F1 · chargement…")

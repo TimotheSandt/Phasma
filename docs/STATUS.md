@@ -241,3 +241,12 @@ Non vérifié : les 15 tests instrumentés n'ont jamais tourné (aucun appareil 
 
 Non vérifié : affichage sur appareil, arrêt du réseau widget caché, coût batterie (recette R-33, aucun appareil branché) ; direct OpenF1 (payant, jamais appelé).
 | Revue CodeRabbit de la PR #57 : trou entre deux échantillons, voiture muette gardée 5 s, drapeaux de portée Driver/Sector, redirections refusées, appel HTTP annulé avec la coroutine, flux produit sur `Dispatchers.IO`, type de widget inconnu lu comme `UNKNOWN` (`WidgetTypeConverter`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 675 tests, 0 échec (6 rouges d'abord, commit séparé) ; aucun avertissement Kotlin ; schéma Room exporté inchangé ; lint 0 erreur, 76 avertissements |
+
+## 2026-12-01 — jalon Widgets+ : widget F1 intégré, sélecteur en onglets, groupes favoris (T-74, T-72, T-73, `feat/t72-selecteur-widgets`, Q-34)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Fusion de `milestone/f1-live` (T-74) dans le jalon (base v0.7) : conflits `WidgetDao` (`observeJsonWidgets` + `getOfficialWidgets`), faux DAO des tests, docs ; tuile F1 du sélecteur passée au thème (`pickerTile`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, 772 tests, 0 échec, aucun avertissement Kotlin |
+| Onglets « PHASMA » / « Apps » / « Favoris », groupes favoris (Room v7), placement automatique, migration 6 → 7, `insertAt`, `commit(at = …)` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL, 799 tests, 0 échec (`FavoriteGroupsTest`, `FavoritePagePlannerTest`, `FavoriteGroupsRepositoryTest`, `MigrationsTest` 6 → 7 et chaîne 1 → 7, `SystemWidgetRepositoryTest.insertAt …`, `JsonWidgetImporterTest` `a favorite page gives the area itself…`, `WidgetPickerCatalogTest`) ; lint 0 erreur ; aucun avertissement Kotlin ; tests instrumentés compilés (`migrate6To7`, `LATEST = 7`) |
+
+Non vérifié : tout l'affichage sur appareil (recettes R-41 et R-42, aucun appareil branché) ; tests instrumentés jamais lancés (R-40) ; liaison silencieuse des widgets Android sur une page de groupe.
