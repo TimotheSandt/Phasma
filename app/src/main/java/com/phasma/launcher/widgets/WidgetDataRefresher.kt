@@ -92,28 +92,34 @@ class WidgetDataRefresher @Inject constructor(
      * Writes one WebSocket message of [widgetId] (T-54, T-55) through the same path as a polling
      * round: values read by [WebSocketMessageValues.of] with the `jsonPath` of [config], `fetchedAt`
      * and `lastAttemptAt` set to [now], warnings or error in `lastError` (previous values kept on
-     * error), same lock, nothing written if the widget was removed.
-     * @return false if the widget no longer exists.
+     * error), same lock. Nothing is written if the widget was removed, or if its configuration file
+     * is no longer [SessionConfig.path] (replaced by the editor while the socket was open).
      */
     suspend fun applyMessage(widgetId: String, session: SessionConfig, message: String, now: Long): MessageWrite =
         mutex.withLock {
             val previous = widgetDataDao.get(widgetId) ?: WidgetDataEntity(widgetId = widgetId)
-            if (store(previous, WebSocketMessageValues.of(message, session.config), now)) MessageWrite.STORED else MessageWrite.WIDGET_GONE
+            val row = rowFor(previous, WebSocketMessageValues.of(message, session.config), now)
+            when {
+                widgetDao.upsertDataIfConfig(row, session.path) -> MessageWrite.STORED
+                widgetDao.getById(widgetId) == null -> MessageWrite.WIDGET_GONE
+                else -> MessageWrite.CONFIG_CHANGED
+            }
         }
 
     /** One `widget_data` write for [result]; false if the widget is gone. */
     private suspend fun store(previous: WidgetDataEntity, result: WidgetDataFetcher.FetchResult, now: Long): Boolean =
-        widgetDao.upsertDataIfPresent(
-            when (result) {
-                is WidgetDataFetcher.FetchResult.Success -> previous.copy(
-                    valuesJson = WidgetValuesCodec.encode(result.values),
-                    fetchedAt = now,
-                    lastAttemptAt = now,
-                    lastError = result.warnings.takeIf { it.isNotEmpty() }?.joinToString("; "),
-                )
-                is WidgetDataFetcher.FetchResult.Failure -> previous.copy(lastAttemptAt = now, lastError = result.message)
-            },
-        )
+        widgetDao.upsertDataIfPresent(rowFor(previous, result, now))
+
+    private fun rowFor(previous: WidgetDataEntity, result: WidgetDataFetcher.FetchResult, now: Long): WidgetDataEntity =
+        when (result) {
+            is WidgetDataFetcher.FetchResult.Success -> previous.copy(
+                valuesJson = WidgetValuesCodec.encode(result.values),
+                fetchedAt = now,
+                lastAttemptAt = now,
+                lastError = result.warnings.takeIf { it.isNotEmpty() }?.joinToString("; "),
+            )
+            is WidgetDataFetcher.FetchResult.Failure -> previous.copy(lastAttemptAt = now, lastError = result.message)
+        }
 
     /** @throws Exception (stored as the widget's error) if the file is missing or invalid. */
     private fun readConfig(widget: WidgetEntity): ApiWidgetConfig {

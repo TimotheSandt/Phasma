@@ -188,16 +188,19 @@ class WebSocketEventSessionTest {
         job.cancel()
     }
 
-    /** Session whose configuration file is [current]; each opening gets its own channel, closings counted. */
+    /**
+     * Session reading the widget row [widget] like Room does (its path gives the configuration),
+     * each opening with its own channel, closings counted.
+     */
     private inner class Replaceable {
-        var current = SessionConfig("v1.json", config)
+        private val configs = mutableMapOf("v1.json" to config)
         val channels = mutableListOf<Channel<String>>()
         var closed = 0
         var writes: (SessionConfig) -> MessageWrite = { MessageWrite.STORED }
         val written = mutableListOf<Pair<String?, String>>()
         val session = WebSocketEventSession(
             wakeLocks = wakeLocks,
-            loadConfig = { current },
+            loadConfig = { widget.value?.jsonConfigPath?.let { path -> SessionConfig(path, configs.getValue(path)) } },
             watchWidget = { widget },
             open = { c ->
                 opened += c.id
@@ -211,7 +214,7 @@ class WebSocketEventSessionTest {
         }
 
         fun replace(path: String, id: String) {
-            current = SessionConfig(path, config.copy(id = id))
+            configs[path] = config.copy(id = id)
             widget.value = WidgetEntity("score", type = WidgetType.JSON, jsonConfigPath = path)
         }
     }
@@ -237,10 +240,12 @@ class WebSocketEventSessionTest {
     @Test
     fun `a write refused for a stale configuration reopens the socket`() = runTest {
         val r = Replaceable()
-        r.writes = { s -> if (s.path == "v1.json") MessageWrite.CONFIG_CHANGED else MessageWrite.STORED }
+        // The editor's update lands between the message and its write: the watcher has not seen it yet.
+        r.writes = { s ->
+            if (s.path == "v1.json") MessageWrite.CONFIG_CHANGED.also { r.replace("v2.json", "score-v2") } else MessageWrite.STORED
+        }
         val job = launch { r.session.run("score") }
         runCurrent()
-        r.current = SessionConfig("v2.json", config.copy(id = "score-v2")) // row updated, not yet seen by the watcher
         r.channels.last().send("""{ "home": 1 }""")
         runCurrent()
         assertEquals(listOf("score", "score-v2"), opened)

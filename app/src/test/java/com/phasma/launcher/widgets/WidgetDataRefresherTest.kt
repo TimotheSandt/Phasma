@@ -45,6 +45,11 @@ class WidgetDataRefresherTest {
             upsertData(data)
             return true
         }
+        override suspend fun upsertDataIfConfig(data: WidgetDataEntity, configPath: String?): Boolean {
+            if (getById(data.widgetId)?.jsonConfigPath != configPath) return false
+            upsertData(data)
+            return true
+        }
     }
 
     private lateinit var refresher: WidgetDataRefresher
