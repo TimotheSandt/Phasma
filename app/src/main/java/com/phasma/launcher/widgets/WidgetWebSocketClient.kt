@@ -28,9 +28,9 @@ import kotlin.random.Random
 import javax.inject.Singleton
 
 /**
- * WebSocket client for JSON widgets that declare an `api.webSocketUrl` (T-55). Not wired yet: the
- * polling decision tree (`ApiPollingManager`, T-54) will call [open] while a Screen State is
- * active (integration lot, see GAPS).
+ * WebSocket client for JSON widgets that declare an `api.webSocketUrl` (T-55). [WebSocketEventSession]
+ * calls [open] while a Screen State showing the widget is active (decision tree of T-54,
+ * `screenstates/EventPolling.kt`).
  *
  * Same protections as [WidgetDataFetcher] (Q-15, Q-27):
  *  - `wss://` only (`ws://` is refused, see Q-27); no userinfo; no placeholder in the scheme, host
