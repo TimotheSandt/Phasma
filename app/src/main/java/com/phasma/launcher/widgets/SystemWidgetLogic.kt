@@ -142,7 +142,7 @@ object SystemWidgetPlacement {
         )
     }
 
-    /** Widgets drawn on the home grid (system and JSON, T-37); SDK widgets are not drawn yet. */
+    /** Widgets drawn on the home grid (system, JSON T-37, official T-74); SDK widgets are not drawn yet. */
     fun drawable(widgets: List<WidgetEntity>): List<WidgetEntity> =
-        widgets.filter { it.type == WidgetType.SYSTEM || it.type == WidgetType.JSON }
+        widgets.filter { it.type == WidgetType.SYSTEM || it.type == WidgetType.JSON || it.type == WidgetType.OFFICIAL }
 }

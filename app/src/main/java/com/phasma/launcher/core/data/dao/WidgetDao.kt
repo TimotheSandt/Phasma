@@ -25,6 +25,10 @@ interface WidgetDao {
     @Query("SELECT * FROM widgets WHERE type = 'JSON'")
     fun observeJsonWidgets(): Flow<List<WidgetEntity>>
 
+    /** Official PHASMA widgets (T-74), offered to Screen States. */
+    @Query("SELECT * FROM widgets WHERE type = 'OFFICIAL'")
+    suspend fun getOfficialWidgets(): List<WidgetEntity>
+
     @Query("SELECT * FROM widgets WHERE widgetId = :id")
     suspend fun getById(id: String): WidgetEntity?
 

@@ -110,8 +110,9 @@ class WidgetPickerCatalogTest {
     }
 
     @Test
-    fun `only the Android widgets tab is shown for now`() {
-        assertEquals(listOf(WidgetPickerTab.SYSTEM), WidgetPickerTab.visible)
+    fun `picker shows PHASMA, Apps then Favoris, without the unfinished extensions tab`() {
+        assertEquals(listOf(WidgetPickerTab.PHASMA, WidgetPickerTab.SYSTEM, WidgetPickerTab.FAVORITES), WidgetPickerTab.visible)
+        assertEquals(listOf("PHASMA", "Apps", "Favoris"), WidgetPickerTab.visible.map { it.title })
     }
 
     @Test

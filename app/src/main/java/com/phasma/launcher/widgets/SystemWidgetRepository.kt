@@ -47,6 +47,38 @@ class SystemWidgetRepository @Inject constructor(
         widgetDao.insert(widget)
     }
 
+    /**
+     * Adds an official PHASMA widget of [kind] on page [pageIndex] (T-74), at its largest size that fits
+     * (from [preferred], a favorite's stored size, when given: [OfficialWidgets.sizes]).
+     * @throws WidgetPageGoneException if page [pageIndex] no longer exists ([WidgetPageBounds]).
+     * @throws NoRoomForWidgetException if no free area of the page holds it.
+     */
+    suspend fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize, preferred: Pair<Int, Int>? = null) = placementLock.withLock {
+        if (pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
+        val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
+        val widget = OfficialWidgets.newWidget(kind, pageIndex, existing, grid, pageApps.appsOn(pageIndex), preferred = preferred)
+            ?: throw NoRoomForWidgetException()
+        widgetDao.insert(widget)
+    }
+
+    /**
+     * Stores [widget] at the area it already holds (favorite group page, T-73), if that area is
+     * still free on its page (widgets and pinned apps, one grid, Q-10) and inside [grid].
+     * @return false, with nothing written, if the page is gone or the area is taken meanwhile.
+     */
+    suspend fun insertAt(widget: WidgetEntity, grid: GridSize): Boolean = placementLock.withLock {
+        val pageIndex = SystemWidgetPlacement.pageIndexOf(widget.pageId) ?: return@withLock false
+        if (pageIndex !in 0 until pageBounds.homePageCount()) return@withLock false
+        val occupied = WidgetGrid.resolveHome(
+            SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first()),
+            pageApps.appsOn(pageIndex),
+            grid,
+        ).placed.values
+        if (!WidgetGrid.canPlace(WidgetGrid.rectOf(widget), occupied, grid)) return@withLock false
+        widgetDao.insert(widget)
+        true
+    }
+
     /** True when the row of system widget [appWidgetId] is stored (its [add] went through). */
     suspend fun isStored(appWidgetId: Int): Boolean =
         widgetDao.getById(SystemWidgetPlacement.widgetIdFor(appWidgetId)) != null

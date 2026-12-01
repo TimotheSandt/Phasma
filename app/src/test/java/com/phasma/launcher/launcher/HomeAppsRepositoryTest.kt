@@ -269,8 +269,9 @@ class HomeAppsRepositoryTest {
 
     @Test
     fun `adding a page stops at the maximum`() = runBlocking {
-        assertEquals(AddPageResult.Added, repository.addPage())
+        assertEquals(AddPageResult.Added(3), repository.addPage())
         assertEquals(4, repository.pageCount.first())
+        assertEquals(AddPageResult.Added(4), repository.addPage())
         repository.setPageCount(HomeAppGrid.MAX_PAGES)
         assertEquals(AddPageResult.LimitReached, repository.addPage())
         assertEquals(HomeAppGrid.MAX_PAGES, repository.pageCount.first())
@@ -440,6 +441,8 @@ class HomeAppsRepositoryTest {
         }
         override suspend fun getJsonWidgets() = error("unused")
         override fun observeJsonWidgets(): Flow<List<WidgetEntity>> = error("unused")
+
+        override suspend fun getOfficialWidgets() = error("unused")
         override suspend fun getById(id: String) = error("unused")
         override fun observeById(id: String): Flow<WidgetEntity?> = error("unused")
         override suspend fun insert(widget: WidgetEntity) { rows += widget }
