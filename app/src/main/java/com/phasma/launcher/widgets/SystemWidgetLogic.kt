@@ -4,7 +4,7 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import kotlin.math.ceil
 
-/** Next step of the "add a system widget" flow (pick → bind → configure → commit). */
+/** Next step of the "add a system widget" flow (choose → bind → configure → commit). */
 enum class AddWidgetNext {
     /** Ask the user to allow PHASMA to bind this provider (ACTION_APPWIDGET_BIND). */
     BIND,
@@ -43,6 +43,20 @@ object AddWidgetFlow {
         bindIfAllowed() -> configureOrCommit(needsConfigure)
         else -> AddWidgetNext.BIND
     }
+
+    /**
+     * After a widget is chosen in PHASMA's own picker ([WidgetPickerDialog], Q-23): the new id is
+     * not bound yet and the provider is known, so it is the case of a successful pick without a
+     * system bind: bound silently if allowed, otherwise the user is asked.
+     */
+    fun afterChoose(bindIfAllowed: () -> Boolean, needsConfigure: () -> Boolean): AddWidgetNext =
+        afterPick(
+            resultOk = true,
+            isBound = { false },
+            hasProvider = { true },
+            bindIfAllowed = bindIfAllowed,
+            needsConfigure = needsConfigure,
+        )
 
     /** After ACTION_APPWIDGET_BIND (the user's permission dialog). */
     fun afterBind(resultOk: Boolean, needsConfigure: () -> Boolean): AddWidgetNext =
