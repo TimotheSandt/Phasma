@@ -56,7 +56,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Pas d'affichage : `SdkRenderResult` (`RemoteViews` ou champs) n'est rendu nulle part ; `WidgetEntity` n'a pas de colonne pour le paquet SDK (migration Room à prévoir) ; `requestRender` n'est jamais appelé (ni à la connexion, ni au changement de Screen State ou de thème).
 - Le protocole v1 (action, numéros de messages, clés) est un choix de T-39 non validé (Q-11). Pas de négociation de version : le SDK reçoit `protocolVersion` et doit refuser lui-même une version inconnue.
 - Pas de permission de signature sur le service SDK ni de vérification de l'appelant côté SDK : c'est au SDK de vérifier que l'appelant est PHASMA (`Binder.getCallingUid` + signature), à documenter avec l'APK d'exemple.
-- Une désinstallation ou une mise à jour de l'APK pendant une connexion ouverte n'est pas surveillée : la signature n'est revérifiée qu'au prochain bind (après `onBindingDied`, que la mise à jour provoque normalement).
+- Une mise à jour de l'APK pendant une connexion ouverte n'est pas surveillée par un récepteur de paquets : la signature est revérifiée quand Android coupe le canal (`onServiceDisconnected` ou `onBindingDied`, ce que la mise à jour provoque normalement), jamais avant. Une réinstallation avec une autre clé passe par une désinstallation, qui coupe le canal.
 
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).

@@ -61,13 +61,73 @@ class SdkBindingMachineTest {
     }
 
     @Test
-    fun `service disconnected waits for Android to reconnect`() {
+    fun `first connection opens the channel`() {
+        machine.on(SdkEvent.ConnectRequested)
+        machine.on(SdkEvent.Checked(allowed, ref))
+        machine.on(SdkEvent.BindReturned(true))
+        assertFalse(machine.acceptsReplies)
+        assertEquals(listOf(SdkAction.Activate), machine.on(SdkEvent.ServiceConnected(0)))
+        assertTrue(machine.acceptsReplies)
+    }
+
+    @Test
+    fun `reconnection by Android is re-checked before the channel opens`() {
         connect()
-        assertEquals(emptyList<SdkAction>(), machine.on(SdkEvent.ServiceDisconnected))
+        assertEquals(listOf(SdkAction.Deactivate), machine.on(SdkEvent.ServiceDisconnected))
         assertEquals(SdkConnectionState.Connecting(0), machine.state)
         assertTrue(machine.bound)
-        machine.on(SdkEvent.ServiceConnected(5))
+        assertFalse(machine.acceptsReplies)
+        assertEquals(listOf(SdkAction.CheckAndResolve), machine.on(SdkEvent.ServiceConnected(5)))
+        assertEquals(listOf(SdkAction.Activate), machine.on(SdkEvent.Checked(allowed, ref)))
         assertEquals(SdkConnectionState.Connected, machine.state)
+    }
+
+    @Test
+    fun `a check started before a disconnection cannot open the next binder`() {
+        connect()
+        machine.on(SdkEvent.RecheckRequested)
+        assertEquals(listOf(SdkAction.Deactivate, SdkAction.CancelCheck), machine.on(SdkEvent.ServiceDisconnected))
+        // Stale result of the cancelled check: ignored.
+        assertEquals(emptyList<SdkAction>(), machine.on(SdkEvent.Checked(allowed, ref)))
+        assertEquals(listOf(SdkAction.CheckAndResolve), machine.on(SdkEvent.ServiceConnected(5)))
+        assertFalse(machine.acceptsReplies)
+    }
+
+    @Test
+    fun `allowlist change re-checks an open channel and a revocation unbinds`() {
+        connect()
+        assertEquals(listOf(SdkAction.Deactivate, SdkAction.CheckAndResolve), machine.on(SdkEvent.RecheckRequested))
+        assertFalse(machine.acceptsReplies)
+        assertEquals(
+            listOf(SdkAction.Unbind),
+            machine.on(SdkEvent.Checked(SignatureDecision.Refused(RefusalReason.NOT_ALLOWLISTED), null)),
+        )
+        assertEquals(SdkConnectionState.Refused(RefusalReason.NOT_ALLOWLISTED), machine.state)
+        assertFalse(machine.acceptsReplies)
+    }
+
+    @Test
+    fun `allowlist change that keeps the key reopens the channel`() {
+        connect()
+        machine.on(SdkEvent.RecheckRequested)
+        assertEquals(listOf(SdkAction.Activate), machine.on(SdkEvent.Checked(allowed, ref)))
+        assertEquals(SdkConnectionState.Connected, machine.state)
+    }
+
+    @Test
+    fun `recheck is ignored when nothing is bound`() {
+        assertEquals(emptyList<SdkAction>(), machine.on(SdkEvent.RecheckRequested))
+        assertEquals(SdkConnectionState.Disconnected, machine.state)
+    }
+
+    @Test
+    fun `replies are refused after disconnect, refusal or exhaustion`() {
+        connect()
+        machine.on(SdkEvent.DisconnectRequested)
+        assertFalse(machine.acceptsReplies)
+        connect()
+        machine.on(SdkEvent.NullBinding)
+        assertFalse(machine.acceptsReplies)
     }
 
     @Test
@@ -161,5 +221,22 @@ class SdkBindingMachineTest {
         assertEquals(listOf(500L, 1_000L, 2_000L), (1..3).map { policy.delayFor(it) })
         assertNull(policy.delayFor(4))
         assertNull(policy.delayFor(0))
+    }
+
+    @Test
+    fun `reconnection by Android after a revocation never restores the channel`() {
+        connect()
+        // The fingerprint is revoked, then the SDK process dies and Android rebinds by itself.
+        machine.on(SdkEvent.ServiceDisconnected)
+        val actions = machine.on(SdkEvent.ServiceConnected(10))
+        assertEquals(SdkConnectionState.Connecting(0), machine.state)
+        assertTrue(SdkAction.CheckAndResolve in actions)
+        assertFalse(machine.acceptsReplies)
+        assertEquals(
+            listOf(SdkAction.Unbind),
+            machine.on(SdkEvent.Checked(SignatureDecision.Refused(RefusalReason.NOT_ALLOWLISTED), null)),
+        )
+        assertEquals(SdkConnectionState.Refused(RefusalReason.NOT_ALLOWLISTED), machine.state)
+        assertFalse(machine.bound)
     }
 }

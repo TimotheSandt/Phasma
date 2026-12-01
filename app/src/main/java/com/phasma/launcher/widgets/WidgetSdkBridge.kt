@@ -37,6 +37,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -58,7 +60,9 @@ data class SdkRenderResult(
  * Before every bind (first one and each reconnection) the package must be installed and signed by
  * a key of [SdkAllowlistRepository] ([SdkSignaturePolicy]). The service is bound with an explicit
  * intent (package + [SdkWidgetContract.ACTION_BIND_WIDGET]) and spoken to through a `Messenger`.
- * Replies are only accepted from the uid of the verified package.
+ * The channel is only used after a fresh allowed check: when Android rebinds by itself after the
+ * SDK process died, or when the allowlist changes, the signature is checked again first and a
+ * refusal unbinds. Replies are only accepted from the verified uid while the channel is open.
  *
  * State changes run on the main thread (binder callbacks arrive there too); PackageManager and
  * DataStore reads run on IO. The transitions live in the pure [SdkBindingMachine].
@@ -71,6 +75,17 @@ class WidgetSdkBridge @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private val bindings = ConcurrentHashMap<String, Binding>()
+
+    init {
+        // A fingerprint added or revoked: every open channel is verified again (a revoked package
+        // is unbound). The first value is the current list: nothing is bound yet, so it is a no-op.
+        scope.launch {
+            allowlist.allowlist
+                .distinctUntilChanged()
+                .catch { Log.w(TAG, "Allowlist unreadable", it) }
+                .collect { bindings.values.forEach { it.dispatch(SdkEvent.RecheckRequested) } }
+        }
+    }
 
     /** Connection state of [packageName] (Disconnected until [connect] is called). */
     fun state(packageName: String): StateFlow<SdkConnectionState> = binding(packageName).state
@@ -130,6 +145,8 @@ class WidgetSdkBridge @Inject constructor(
             private set
         @Volatile private var expectedUid: Int = -1
         private var connection: ServiceConnection? = null
+        /** Binder of the last `onServiceConnected`; exposed as [service] only on [SdkAction.Activate]. */
+        private var binder: IBinder? = null
         private var checkJob: Job? = null
         private var retryJob: Job? = null
 
@@ -144,9 +161,15 @@ class WidgetSdkBridge @Inject constructor(
 
         private fun perform(action: SdkAction) {
             when (action) {
-                SdkAction.CheckAndResolve -> checkJob = scope.launch { check() }
+                SdkAction.CheckAndResolve -> {
+                    checkJob?.cancel()
+                    checkJob = scope.launch { check() }
+                }
+                SdkAction.CancelCheck -> checkJob?.cancel()
                 is SdkAction.Bind -> bind(action.service)
                 SdkAction.Unbind -> unbind()
+                SdkAction.Activate -> service = binder?.let(::Messenger)
+                SdkAction.Deactivate -> service = null
                 is SdkAction.ScheduleRetry -> retryJob = scope.launch {
                     delay(action.delayMs)
                     dispatch(SdkEvent.RetryDue)
@@ -195,6 +218,7 @@ class WidgetSdkBridge @Inject constructor(
             val conn = connection ?: return
             connection = null
             service = null
+            binder = null
             try {
                 context.unbindService(conn)
             } catch (_: IllegalArgumentException) {
@@ -207,19 +231,19 @@ class WidgetSdkBridge @Inject constructor(
 
             override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
                 if (!isCurrent() || binder == null) return
-                service = Messenger(binder)
+                this@Binding.binder = binder
                 dispatch(SdkEvent.ServiceConnected(SystemClock.elapsedRealtime()))
             }
 
             override fun onServiceDisconnected(name: ComponentName?) {
                 if (!isCurrent()) return
-                service = null
+                binder = null
                 dispatch(SdkEvent.ServiceDisconnected)
             }
 
             override fun onBindingDied(name: ComponentName?) {
                 if (!isCurrent()) return
-                service = null
+                binder = null
                 dispatch(SdkEvent.BindingDied(SystemClock.elapsedRealtime()))
             }
 
@@ -230,8 +254,10 @@ class WidgetSdkBridge @Inject constructor(
         }
 
         private fun onReply(msg: Message): Boolean {
-            if (msg.sendingUid != expectedUid) {
-                Log.w(TAG, "Ignored reply from uid ${msg.sendingUid} (expected $packageName)")
+            // The SDK may keep our replyTo Messenger after an unbind or a refusal: only a verified,
+            // open channel is listened to.
+            if (!machine.acceptsReplies || msg.sendingUid != expectedUid) {
+                Log.w(TAG, "Ignored reply from uid ${msg.sendingUid} for $packageName")
                 return true
             }
             val data = msg.peekData() ?: return true

@@ -39,14 +39,17 @@ Constantes : `widgets/sdk/SdkWidgetContract.kt`.
 | `3` MSG_ERROR | SDK → `replyTo` | `widgetId`, `errorMessage` (String) |
 
 Règles côté hôte :
-- Une réponse n'est acceptée que si `Message.sendingUid` est l'uid du paquet vérifié ; sinon elle est ignorée.
+- Une réponse n'est acceptée que si `Message.sendingUid` est l'uid du paquet vérifié **et** que la connexion est `Connected` (voir §4) ; sinon elle est ignorée.
 - Réponse sans `widgetId`, `what` inconnu, ou parcel mal formé : ignorée (journalisée), jamais de plantage.
 - `fields` : 32 champs au plus (premiers par ordre de clé), clés tronquées à 64 caractères, valeurs à 256 ; `errorMessage` tronqué à 256.
 - Le dernier résultat par `widgetId` est exposé par `WidgetSdkBridge.renders(paquet)` (`StateFlow`).
 
 ## 4. Cycle de vie de la connexion
 `WidgetSdkBridge.connect(paquet)` → `StateFlow<SdkConnectionState>` : `Disconnected`, `Connecting(tentative)`, `Connected`, `Refused(raison)`. Transitions dans la machine pure `SdkBindingMachine` :
-- `onServiceDisconnected` (processus SDK mort) : retour à `Connecting`, Android relie tout seul.
+- Le canal (`Messenger` du service exposé, réponses acceptées) n'est ouvert qu'en `Connected`, c'est-à-dire avec un binder reçu d'Android **et** une vérification autorisée faite depuis la dernière perte du canal.
+- `onServiceDisconnected` (processus SDK mort) : le canal est fermé aussitôt et `Connecting`. Android relie tout seul, mais le nouveau binder n'est utilisé qu'après une **nouvelle vérification de signature** ; un refus (empreinte retirée, paquet réinstallé avec une autre clé) délie (`unbindService`) et passe en `Refused`. Une vérification en cours au moment de la perte est annulée et ne peut pas ouvrir le binder suivant.
+- Modification de la liste d'autorisation (ajout ou retrait) : chaque canal ouvert est fermé puis revérifié ; un paquet retiré est délié.
+- Une réponse reçue hors de `Connected` (après `disconnect`, un refus ou l'abandon des tentatives) est ignorée, même si elle vient du bon uid.
 - `onBindingDied` : `unbindService`, puis nouvelle tentative après 1 s, 2 s, 4 s (signature revérifiée à chaque fois) ; au-delà de 3 → `Refused(RECONNECT_EXHAUSTED)`. Une connexion restée ouverte 30 s remet le compteur à zéro.
 - `bindService` qui renvoie `false` ou lève `SecurityException` → `Refused(BIND_FAILED)` (avec `unbindService`).
 - `disconnect(paquet)` annule les tentatives et délie.
