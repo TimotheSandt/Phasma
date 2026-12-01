@@ -105,6 +105,21 @@ class ScreenStateManagerTest {
     }
 
     @Test
+    fun `a failed read leaves the persisted stack equal to the published one`() = runBlocking {
+        seed()
+        val manager = newManager()
+        manager.activate("f1")
+        manager.suspendActive()
+        manager.activate("bourse")
+        // Resume f1 while bourse is active: the new active configuration must be read before the stack is saved.
+        dao.failReadNumber = 1
+        val failure = runCatching { manager.command(EngineCommand.Resume("f1", endsWithEvent = true)) }
+        assertTrue(failure.isFailure)
+        assertEquals(manager.engineState.value.suspended, repository.loadSuspendedStack())
+        assertEquals("bourse", manager.activeState.value?.id)
+    }
+
+    @Test
     fun `deleting a state removes its left page in the database`() = runBlocking {
         seed()
         val manager = newManager()

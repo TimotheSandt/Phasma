@@ -23,13 +23,26 @@ class FakeScreenStateDao : ScreenStateDao {
     var replaceCalls = 0
     var failWrites = false
 
+    /** When set, the Nth next call to [getScreenStateById] (1 = the next one) throws. */
+    var failReadNumber: Int? = null
+    private var reads = 0
+
     private fun sortedSuspended() = suspended.value.values
         .sortedWith(compareBy<SuspendedStateEntity>({ it.position }, { it.suspendedAt }, { it.screenStateId }))
 
     override fun getAllScreenStates(): Flow<List<ScreenStateEntity>> =
         states.map { m -> m.values.sortedWith(compareByDescending<ScreenStateEntity> { it.priority }.thenBy { it.id }) }
 
-    override suspend fun getScreenStateById(id: String) = states.value[id]
+    override suspend fun getScreenStateById(id: String): ScreenStateEntity? {
+        failReadNumber?.let { n ->
+            if (++reads == n) {
+                failReadNumber = null
+                reads = 0
+                throw IllegalStateException("read failed")
+            }
+        }
+        return states.value[id]
+    }
     override suspend fun insertScreenState(state: ScreenStateEntity) = states.update { it + (state.id to state) }
     override suspend fun updateScreenState(state: ScreenStateEntity) = insertScreenState(state)
     override suspend fun deleteScreenState(state: ScreenStateEntity) = deleteScreenStateById(state.id)
