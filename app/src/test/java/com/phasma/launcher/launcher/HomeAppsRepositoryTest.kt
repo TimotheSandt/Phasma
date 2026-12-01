@@ -298,6 +298,20 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `deleting a page keeps the stored cell of an app drawn elsewhere on a later page`() = runBlocking {
+        // Page 2: an app stored under a widget, drawn at (1, 0) instead.
+        widgets.rows += WidgetEntity("w", type = WidgetType.JSON, pageId = "home:2", x = 0f, y = 0f, width = 1, height = 1)
+        val old = dao.insert(HomeAppEntity(page = 2, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
+        val check = repository.pageDeleteCheck(1) as PageDeleteCheck.Empty
+
+        assertTrue(repository.deletePage(1, keepApps = true, check.snapshot) is PageDeletePlan.Apply)
+
+        // Only its page changes: it is still stored at (0, 0), and still drawn next to the widget.
+        assertEquals(listOf(1, 0, 0, 1), dao.rows.single { it.id == old }.let { listOf(it.page, it.cellX, it.cellY, it.spanX) })
+        assertEquals("home:1", widgets.rows.single().pageId)
+    }
+
+    @Test
     fun `a failure on the widgets leaves the apps where they were`() = runBlocking {
         val app = repository.add(maps, 1)!!
         widgets.rows += WidgetEntity("w", pageId = "home:1")
