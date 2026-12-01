@@ -160,6 +160,27 @@ object HomeAppGrid {
         return PageCountPlan.Apply(count, moved)
     }
 
+    /**
+     * [planPageCount] for the apps of several Default States ([groups], one list each, T-50):
+     * each group is planned on its own grid; the first refusal is returned, otherwise one
+     * [PageCountPlan.Apply] with every move.
+     */
+    fun planPageCountForAll(
+        groups: Collection<Collection<HomeAppEntity>>,
+        newCount: Int,
+        pagesWithWidgets: Set<Int>,
+        grid: GridSize = GRID,
+    ): PageCountPlan {
+        val moved = mutableListOf<HomeAppEntity>()
+        for (apps in groups.ifEmpty { listOf(emptyList()) }) {
+            when (val plan = planPageCount(apps, newCount, pagesWithWidgets, grid)) {
+                is PageCountPlan.Apply -> moved += plan.moved
+                else -> return plan
+            }
+        }
+        return PageCountPlan.Apply(clampPageCount(newCount), moved)
+    }
+
     /** Decision for one pointer event of a press on a home app (see [PressStep]). */
     fun pressStep(pressed: Boolean, consumed: Boolean, movedBeyondSlop: Boolean): PressStep = when {
         // A consumed release is how Compose cancels a gesture: it must not launch the app.

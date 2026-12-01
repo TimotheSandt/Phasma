@@ -69,6 +69,24 @@ class MigrationInstrumentedTest {
         }
     }
 
+    @Test
+    fun migrate4To5() {
+        helper.createDatabase(DB_NAME, 4).use { db ->
+            db.execSQL("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'maps', 'maps.Main', 0, 0)")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 5, true, Migrations.MIGRATION_4_5).use { db ->
+            db.query("SELECT defaultStateId FROM home_apps").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(Migrations.PRINCIPAL_DEFAULT_STATE_ID, cursor.getString(0))
+            }
+            db.query("SELECT name FROM default_states WHERE isActive = 1").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("Principal", cursor.getString(0))
+            }
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test"
     }

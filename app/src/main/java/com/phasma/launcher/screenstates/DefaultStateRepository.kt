@@ -28,7 +28,7 @@ class DefaultStateRepository @Inject constructor(
     suspend fun getActive(): DefaultStateEntity? = dao.getActiveOnce()
 
     /** Returns the active Default State, creating and activating [initialName] if there is none. */
-    suspend fun ensureActive(initialName: String = "Default"): DefaultStateEntity = mutex.withLock {
+    suspend fun ensureActive(initialName: String = PRINCIPAL_NAME): DefaultStateEntity = mutex.withLock {
         dao.getActiveOnce()?.let { return@withLock it }
         val state = newState(initialName)
         dao.insertAsOnlyActive(state)
@@ -36,6 +36,18 @@ class DefaultStateRepository @Inject constructor(
     }
 
     suspend fun create(name: String): String = mutex.withLock { insertNew(name) }
+
+    /**
+     * Creates [name] (inactive, at the end) and, in the same transaction, copies the apps pinned on
+     * page [page] of Default State [sourceId] to the same cells of its page [page] (T-50).
+     * Null (nothing created) if [sourceId] does not exist.
+     */
+    suspend fun createWithAppsOfPage(name: String, sourceId: String, page: Int): String? = mutex.withLock {
+        if (dao.getById(sourceId) == null) return@withLock null
+        val state = newState(name)
+        dao.insertWithApps(state, sourceId to page)
+        state.id
+    }
 
     /** Makes [id] the only active one. False (nothing changed) if it does not exist. */
     suspend fun setActive(id: String): Boolean = mutex.withLock {
@@ -45,7 +57,7 @@ class DefaultStateRepository @Inject constructor(
     }
 
     /**
-     * Deletes [id]. Refused (false) for the only remaining Default State. If it was active, the first
+     * Deletes [id] and its pinned apps. Refused (false) for the only remaining Default State. If it was active, the first
      * remaining one (by `orderIndex`) becomes active.
      */
     suspend fun delete(id: String): Boolean = mutex.withLock {
@@ -67,4 +79,9 @@ class DefaultStateRepository @Inject constructor(
 
     private suspend fun newState(name: String) =
         DefaultStateEntity(id = UUID.randomUUID().toString(), name = name, isActive = false, orderIndex = dao.nextOrderIndex())
+
+    companion object {
+        /** Name of the first Default State, which also receives the apps pinned before schema v5 (Q-20). */
+        const val PRINCIPAL_NAME = "Principal"
+    }
 }

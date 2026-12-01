@@ -38,22 +38,35 @@ class DefaultStateManager @Inject constructor(
      * If none exists, create a default one.
      */
     suspend fun initialize() = mutex.withLock {
-        _activeDefaultState.value = repository.ensureActive("Default")
+        _activeDefaultState.value = repository.ensureActive(DefaultStateRepository.PRINCIPAL_NAME)
     }
 
     /**
-     * Switch to a different Default State. Unknown id: nothing changes.
-     * Active Screen States and suspended stack are preserved.
+     * Switch to a different Default State. Unknown id: nothing changes (false).
+     * The right pages change with it: the home apps are read for the active Default State
+     * (`HomeAppsRepository.pinnedApps`, schema v5). Active Screen States and the suspended stack
+     * are preserved: this class never touches [ScreenStateManager].
      */
-    suspend fun switchTo(stateId: String) = mutex.withLock {
-        if (repository.setActive(stateId)) _activeDefaultState.value = repository.get(stateId)
+    suspend fun switchTo(stateId: String): Boolean = mutex.withLock {
+        val switched = repository.setActive(stateId)
+        if (switched) _activeDefaultState.value = repository.get(stateId)
         // Navigation lot: NavigationEngine.applyDefaultState(stateId) and GlobalPageRegistry.update(stateId) (docs/GAPS.md).
+        switched
     }
 
     /**
      * Create a new Default State.
      */
     suspend fun createDefaultState(name: String): String = repository.create(name)
+
+    /**
+     * Create a new Default State whose page [page] starts with a copy of the apps of page [page]
+     * of the active Default State (T-50). Null if there is no active Default State.
+     */
+    suspend fun createDefaultStateCopyingPage(name: String, page: Int): String? = mutex.withLock {
+        val active = repository.getActive() ?: return@withLock null
+        repository.createWithAppsOfPage(name, active.id, page)
+    }
 
     /**
      * Delete a Default State. Unknown id: nothing happens.

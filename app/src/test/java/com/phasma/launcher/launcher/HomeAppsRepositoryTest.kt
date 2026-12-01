@@ -3,10 +3,11 @@ package com.phasma.launcher.launcher
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.screenstates.DefaultStateRepository
+import com.phasma.launcher.screenstates.FakeDefaultStateDao
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.SystemWidgetRepository
@@ -48,7 +49,8 @@ class HomeAppsRepositoryTest {
     private val dao = FakeHomeAppDao()
     private val widgets = FakeWidgetDao()
     private val placementLock = WidgetPlacementLock()
-    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock) }
+    private val defaultStates = DefaultStateRepository(FakeDefaultStateDao(dao))
+    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock, defaultStates) }
 
     @After
     fun tearDown() = scope.cancel()
@@ -118,7 +120,7 @@ class HomeAppsRepositoryTest {
                 return real.updateData(transform)
             }
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, defaultStates)
         val a = repo.add(maps, 2)!!
 
         val result = runCatching { repo.setPageCount(2) }
@@ -182,31 +184,6 @@ class HomeAppsRepositoryTest {
         // mail is disabled: no longer launchable, but PackageManager still knows it.
         assertEquals(0, repository.removeUninstalled(setOf(maps)) { it == mail })
         assertEquals(setOf("maps", "mail"), dao.rows.map { it.packageName }.toSet())
-    }
-
-    /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
-    private class FakeHomeAppDao : HomeAppDao {
-        val rows = mutableListOf<HomeAppEntity>()
-        private val flow = MutableStateFlow<List<HomeAppEntity>>(emptyList())
-        private var nextId = 1L
-
-        override fun observeAll(): Flow<List<HomeAppEntity>> = flow
-        override suspend fun getAll(): List<HomeAppEntity> = synchronized(rows) { rows.toList() }.also { yield() }
-        override suspend fun insert(app: HomeAppEntity): Long = synchronized(rows) {
-            check(rows.none { it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
-            val id = nextId++
-            rows += app.copy(id = id)
-            publish()
-            id
-        }
-        override suspend fun update(app: HomeAppEntity) = synchronized(rows) {
-            check(rows.none { it.id != app.id && it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
-            rows.replaceAll { if (it.id == app.id) app else it }
-            publish()
-        }
-        override suspend fun deleteById(id: Long) = synchronized(rows) { rows.removeAll { it.id == id }; publish() }
-        override suspend fun deleteByIds(ids: List<Long>) = synchronized(rows) { rows.removeAll { it.id in ids }; publish() }
-        private fun publish() { flow.value = rows.toList() }
     }
 
     private class FakeWidgetDao : WidgetDao {
