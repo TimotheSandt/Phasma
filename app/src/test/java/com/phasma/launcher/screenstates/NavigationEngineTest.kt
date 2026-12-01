@@ -78,4 +78,22 @@ class NavigationEngineTest {
         assertEquals(emptySet<String>(), engine.badges.value)
         assertEquals(-1, engine.currentPageIndex.value)
     }
+
+    @Test
+    fun `the home request after a reactivation comes with the new left stack`() = runBlocking {
+        seeded()
+        engine.onEngineState(manager.engineState.value)
+        manager.activate("f1")
+        engine.suspendActive()
+        engine.onEngineState(manager.engineState.value)
+        assertEquals(listOf("f1"), engine.suspendedPages.value.map { it.stateId })
+
+        val request = launch(start = CoroutineStart.UNDISPATCHED) {
+            withTimeout(1_000) { engine.scrollRequests.first() }
+            // The pager converts the target with this stack: it must already be the one after the reactivation.
+            assertEquals(emptyList<String>(), engine.suspendedPages.value.map { it.stateId })
+        }
+        engine.reactivate("f1")
+        request.join()
+    }
 }
