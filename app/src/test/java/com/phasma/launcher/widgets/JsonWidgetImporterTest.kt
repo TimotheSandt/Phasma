@@ -327,6 +327,22 @@ class JsonWidgetImporterTest {
     }
 
     @Test
+    fun `a favorite page gives the area itself, kept only while it is free (T-73)`() = runBlocking {
+        dao.inserted += WidgetEntity("system:1", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
+        val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
+
+        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid, at = GridRect(2, 0, 2, 2))
+        assertEquals(GridRect(2, 0, 2, 2), WidgetGrid.rectOf(entity))
+
+        val before = dao.inserted.toList()
+        assertThrows(NoRoomForWidgetException::class.java) {
+            runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid, at = GridRect(1, 1, 2, 2)) }
+        }
+        assertEquals(before, dao.inserted)
+        assertEquals(1, widgetsDir().listFiles()!!.size)
+    }
+
+    @Test
     fun `json widget too wide for the free rows takes a narrower free area (R-16, 4 rows)`() = runBlocking {
         // Recipe R-16 on a 640 dp screen: 4 rows, an Android 2 × 2 widget, then a 3-field card (3 rows).
         val threeFields = noToken.replace(

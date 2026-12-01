@@ -200,6 +200,24 @@ class SystemWidgetRepositoryTest {
     private val repository = SystemWidgetRepository(dao, WidgetPlacementLock(), WidgetPageBounds { 9 }, PageApps { page -> apps.filter { it.page == page } })
 
     @Test
+    fun `insertAt stores a widget at its own free area (favorite page, T-73)`() = runBlocking {
+        val widget = WidgetEntity("official-f1-x", type = WidgetType.OFFICIAL, pageId = "home:0", x = 0f, y = 2f, width = 4, height = 2)
+        assertTrue(repository.insertAt(widget, grid))
+        assertEquals(widget, dao.rows.last())
+    }
+
+    @Test
+    fun `insertAt refuses a taken area, an area out of the grid or a page that is gone`() = runBlocking {
+        val before = dao.rows.toList()
+        assertFalse(repository.insertAt(WidgetEntity("x", pageId = "home:0", x = 1f, y = 1f, width = 2, height = 2), grid))
+        assertFalse(repository.insertAt(WidgetEntity("y", pageId = "home:0", x = 3f, y = 3f, width = 2, height = 2), grid))
+        assertFalse(repository.insertAt(WidgetEntity("z", pageId = "home:12", x = 0f, y = 0f, width = 1, height = 1), grid))
+        apps += HomeAppEntity(id = 1, page = 0, packageName = "p", className = "p.Main", cellX = 0, cellY = 2, defaultStateId = "d")
+        assertFalse(repository.insertAt(WidgetEntity("w", pageId = "home:0", x = 0f, y = 2f, width = 1, height = 1), grid))
+        assertEquals(before, dao.rows)
+    }
+
+    @Test
     fun `a system widget is stored only once its add went through`() = runBlocking {
         assertFalse(repository.isStored(42))
         repository.add(42, 1, 110f, 40f, grid)

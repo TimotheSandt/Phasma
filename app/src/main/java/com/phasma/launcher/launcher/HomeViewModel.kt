@@ -30,6 +30,10 @@ import com.phasma.launcher.wallpaper.ParallaxPreferences
 import com.phasma.launcher.wallpaper.ParallaxSettings
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.favorites.FavoritePageFiller
+import com.phasma.launcher.widgets.favorites.FavoritePageMessages
+import kotlinx.coroutines.CancellationException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -67,6 +71,7 @@ class HomeViewModel @Inject constructor(
     private val screenStateManager: ScreenStateManager,
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
+    private val favoritePages: FavoritePageFiller,
     val parallaxController: ParallaxController,
     parallaxSettings: ParallaxSettings,
     bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
@@ -391,6 +396,38 @@ class HomeViewModel @Inject constructor(
                 AddPageResult.Added -> Unit
                 AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
                 AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
+            }
+        }
+    }
+
+    /**
+     * "Créer une page avec ce groupe" (T-73): one more home page at the end, holding a new copy of
+     * every widget of favorite group [groupId], placed automatically ([FavoritePageFiller]); then
+     * the pager goes to it. Says how many were placed, and which were left out and why.
+     */
+    fun createPageWithFavorites(groupId: Long, grid: GridSize) {
+        viewModelScope.launch {
+            try {
+                when (homeAppsRepository.addPage()) {
+                    AddPageResult.Added -> Unit
+                    AddPageResult.LimitReached -> {
+                        _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES}) : page non créée")
+                        return@launch
+                    }
+                    AddPageResult.SaveFailed -> {
+                        _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
+                        return@launch
+                    }
+                }
+                val page = homeAppsRepository.pageCount.first() - 1
+                val fill = favoritePages.fill(groupId, page, grid)
+                navigationEngine.scrollTo(page)
+                _messages.tryEmit(FavoritePageMessages.summary(page, fill))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Favorite page not filled", e)
+                _messages.tryEmit("Page créée, widgets non placés : ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
