@@ -68,6 +68,26 @@ class AppCategoryRepositoryTest {
     }
 
     @Test
+    fun `a deleted default category typed again gets its rules back`() = runTest {
+        val repo = repository(dispatcher = StandardTestDispatcher(testScheduler))
+        repo.ensureDefaults()
+        val games = repo.categories.first().first { it.builtInKey == BuiltInCategory.GAMES.key }
+        assertEquals(CategoryEdit.Done, repo.deleteCategory(games.id))
+
+        // Same name, other case and accents: it is the default "Jeux" again, with its rules.
+        assertEquals(CategoryEdit.Done, repo.addCategory("jeux"))
+        val again = repo.categories.first().single { AppCategoryRules.fold(it.name) == "jeux" }
+        assertEquals(BuiltInCategory.GAMES.key, again.builtInKey)
+        assertEquals("Jeux", again.name)
+        val chess = CategorizableApp("com.chess.app", "Chess", 0)
+        assertEquals(again.id, AppCategorizer.baseCategoryId(chess, repo.categories.first()))
+
+        // A new name stays a user category.
+        repo.addCategory("Travail")
+        assertNull(repo.categories.first().single { it.name == "Travail" }.builtInKey)
+    }
+
+    @Test
     fun `deleting a category forgets the corrections to it`() = runTest {
         val repo = repository(dispatcher = StandardTestDispatcher(testScheduler))
         repo.ensureDefaults()
