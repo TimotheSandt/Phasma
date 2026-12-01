@@ -43,8 +43,9 @@ class AndroidPollingWakeLockFactory(private val context: Context) : PollingWakeL
  *
  * Each widget holds a partial WakeLock, re-acquired before every round with a timeout of the interval
  * plus [REFRESH_MARGIN_MILLIS] (so it expires by itself if the loop is stuck or the process frozen), and
- * always released when the loop ends (cancellation included). Under Doze the system ignores it and
- * cuts the network: the loop then only progresses in maintenance windows (docs/GAPS.md, T-57).
+ * always released when the loop ends (cancellation included). If the WakeLock cannot be created,
+ * acquired or released, the error is logged and the loop goes on without it (revue #54).
+ * Under Doze the system ignores it and cuts the network: the loop then only progresses in maintenance windows (docs/GAPS.md, T-57).
  *
  * [refresh] writes through the same path as standby polling (`widget_data`); its errors are logged,
  * never stop the loop.
@@ -66,10 +67,11 @@ class EventPollingLoop(
 
     private suspend fun loop(target: EventPollingTarget) {
         val intervalMillis = target.intervalSec * 1000L
-        val wakeLock = wakeLocks.create("event-poll-${target.widgetId}")
+        // A WakeLock failure (system service) never stops this loop nor the others: it runs without lock.
+        val wakeLock = guarded(target, "create") { wakeLocks.create("event-poll-${target.widgetId}") }
         try {
             while (true) {
-                wakeLock.acquire(intervalMillis + REFRESH_MARGIN_MILLIS)
+                wakeLock?.let { lock -> guarded(target, "acquire") { lock.acquire(intervalMillis + REFRESH_MARGIN_MILLIS) } }
                 try {
                     refresh(target.widgetId)
                     debug("Event refresh ${target.widgetId} (every ${target.intervalSec} s)")
@@ -81,9 +83,17 @@ class EventPollingLoop(
                 delay(intervalMillis)
             }
         } finally {
-            wakeLock.release()
+            wakeLock?.let { lock -> guarded(target, "release") { lock.release() } }
             debug("Event polling stopped for ${target.widgetId}")
         }
+    }
+
+    /** Runs a WakeLock call; an exception is logged and gives null. */
+    private inline fun <T> guarded(target: EventPollingTarget, action: String, block: () -> T): T? = try {
+        block()
+    } catch (e: RuntimeException) {
+        warn("WakeLock $action failed for ${target.widgetId}, polling without it", e)
+        null
     }
 
     companion object {
