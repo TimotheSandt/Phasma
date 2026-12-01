@@ -83,14 +83,17 @@
             android:exported="false"
             android:foregroundServiceType="specialUse" />
 
-        <!-- Lock Screen Activity (Device Admin mode) -->
+        <!-- Lock Screen Activity (default activity mode, T-62): over the keyguard, never instead of it.
+             Own task (singleInstance), so closing it shows the app that was in front. -->
         <activity
             android:name=".lockscreen.LockScreenActivity"
             android:exported="false"
+            android:launchMode="singleInstance"
             android:showWhenLocked="true"
             android:turnScreenOn="true"
             android:screenOrientation="portrait"
-            android:excludeFromRecents="true" />
+            android:excludeFromRecents="true"
+            tools:targetApi="27" />
 
         <!-- Device Admin Receiver -->
         <receiver

@@ -31,12 +31,12 @@ import javax.inject.Inject
  * Foreground service that displays the custom lock screen as a
  * TYPE_APPLICATION_OVERLAY window (requires SYSTEM_ALERT_WINDOW permission).
  *
- * Overlay mode limitations on Android 12+:
- *  - FLAG_DISMISS_KEYGUARD is deprecated; the system keyguard remains behind.
- *  - Full replacement requires Device Admin mode (LockScreenActivity + v0.7).
+ * Overlay mode (not the default since T-62, [LockScreenMode]): Android hides app overlay windows
+ * while the keyguard is shown, FLAG_SHOW_WHEN_LOCKED only applies to activities. The swipe removes
+ * the overlay only; the system keyguard stays behind it.
  *
  * Lifecycle:
- *  - Service starts when lock screen is enabled (LockScreenManager.enable).
+ *  - Service starts when lock screen is enabled in overlay mode (LockScreenManager.enable).
  *  - Overlay is added/removed on SCREEN_ON / USER_PRESENT via ScreenEventReceiver.
  *  - Service is START_STICKY; it restarts automatically if killed.
  */
@@ -122,10 +122,10 @@ class LockScreenOverlayService : Service() {
         }
         overlayView = view
 
+        // No FLAG_DISMISS_KEYGUARD (T-62): PHASMA never dismisses the keyguard itself.
         @Suppress("DEPRECATION")
         val overlayFlags =
             WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-                    WindowManager.LayoutParams.FLAG_DISMISS_KEYGUARD or
                     WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON or
                     WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
                     WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS

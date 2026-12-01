@@ -1,6 +1,14 @@
 package com.phasma.launcher.lockscreen
 
+import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.Build
 import android.os.Bundle
+import android.util.Log
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,15 +22,21 @@ import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
 /**
- * Lock screen Activity for Device Admin mode.
- * Uses showWhenLocked="true" (declared in manifest) to display
- * over the system lock screen.
+ * PHASMA lock screen in activity mode (T-62, default [LockScreenMode.ACTIVITY]), started at screen
+ * off by [LockScreenManager.onScreenOff].
  *
- * In Device Admin mode, LockScreenActivity is the single entry point;
- * LockScreenOverlayService is NOT running at the same time.
+ * Shown over the system keyguard (`setShowWhenLocked`, `setTurnScreenOn`; window flags on API 26),
+ * never instead of it: the swipe up asks the system to dismiss the keyguard
+ * (`KeyguardManager.requestDismissKeyguard`, which shows its code / fingerprint prompt) and the
+ * activity closes only once the keyguard is gone ([LockScreenPolicy.onUnlock]). FLAG_DISMISS_KEYGUARD
+ * is never used. Needs no Device Admin.
  */
 @AndroidEntryPoint
 class LockScreenActivity : ComponentActivity() {
+
+    private companion object {
+        const val TAG = "LockScreenActivity"
+    }
 
     @Inject
     lateinit var wallpaperRepository: WallpaperRepository
@@ -30,20 +44,80 @@ class LockScreenActivity : ComponentActivity() {
     @Inject
     lateinit var lockScreenManager: LockScreenManager
 
+    private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
+
+    /** Shown while a secure keyguard (code, pattern…) was locked: see [LockScreenPolicy.closeOnUserPresent]. */
+    private var shownOverSecureKeyguard = false
+
+    private val userPresentReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (LockScreenPolicy.closeOnUserPresent(shownOverSecureKeyguard)) finish()
+        }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        showOverKeyguard()
+        rememberKeyguard()
+        registerReceiver(userPresentReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
 
         setContent {
             val activeWallpaper by wallpaperRepository.activeWallpaper.collectAsState(initial = null)
             val screenState by lockScreenManager.screenState.collectAsStateWithLifecycle()
             PhasmaTheme {
                 LockScreenUI(
-                    onUnlock = { finish() },
+                    onUnlock = ::unlock,
                     wallpaperPath = activeWallpaper?.originalImagePath,
                     screenState = screenState,
                     modifier = Modifier.fillMaxSize(),
                 )
             }
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        // Started again at a new screen off (singleInstance): the keyguard may have changed.
+        rememberKeyguard()
+    }
+
+    override fun onDestroy() {
+        unregisterReceiver(userPresentReceiver)
+        super.onDestroy()
+    }
+
+    private fun rememberKeyguard() {
+        shownOverSecureKeyguard = keyguardManager.isKeyguardLocked && keyguardManager.isKeyguardSecure
+    }
+
+    private fun showOverKeyguard() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+        }
+    }
+
+    private fun unlock() {
+        when (LockScreenPolicy.onUnlock(keyguardManager.isKeyguardLocked)) {
+            UnlockAction.FINISH -> finish()
+            UnlockAction.REQUEST_DISMISS_KEYGUARD -> keyguardManager.requestDismissKeyguard(
+                this,
+                object : KeyguardManager.KeyguardDismissCallback() {
+                    override fun onDismissSucceeded() = finish()
+
+                    // Cancelled (back on the prompt) or impossible: stay, over the keyguard.
+                    override fun onDismissCancelled() {
+                        Log.d(TAG, "Keyguard dismiss cancelled")
+                    }
+
+                    override fun onDismissError() {
+                        Log.w(TAG, "Keyguard dismiss failed")
+                    }
+                },
+            )
         }
     }
 }
