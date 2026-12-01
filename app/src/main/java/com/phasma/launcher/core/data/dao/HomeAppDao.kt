@@ -31,6 +31,18 @@ interface HomeAppDao {
         apps.forEach { update(it) }
     }
 
+    /**
+     * Page deletion (R-26): removes [removedIds], then writes [rewritten] with their own ids, in
+     * one transaction. Delete-then-insert avoids passing through a taken cell while the pages are
+     * renumbered (the unique cell index is checked row by row).
+     */
+    @Transaction
+    suspend fun rewrite(removedIds: List<Long>, rewritten: List<HomeAppEntity>) {
+        val ids = removedIds + rewritten.map { it.id }
+        if (ids.isNotEmpty()) deleteByIds(ids)
+        rewritten.forEach { insert(it) }
+    }
+
     @Query("DELETE FROM home_apps WHERE id = :id")
     suspend fun deleteById(id: Long)
 
