@@ -222,4 +222,21 @@ class HomeAppGridTest {
         )
         assertEquals(PageCountPlan.RefusedNoRoom(appsToMove = 1, freeCells = 0), noRoom)
     }
+
+    @Test
+    fun `reducing pages shrinks the moved apps to 1 x 1 when keeping their size leaves no room`() {
+        // Page 0 empty; page 1 full with one 2 × 2 app and sixteen 1 × 1; page 2 with one 1 × 1.
+        val big = app(1, 1, 0, 0).copy(spanX = 2, spanY = 2)
+        val cells = (0 until 5).flatMap { y -> (0 until 4).map { x -> x to y } }.filter { (x, y) -> !(x < 2 && y < 2) }
+        val page1 = cells.mapIndexed { i, (x, y) -> app(10L + i, 1, x, y) }
+        val last = app(99, 2, 0, 0)
+        val plan = HomeAppGrid.planPageCount(listOf(big) + page1 + last, 1, emptySet(), grid)
+        plan as PageCountPlan.Apply
+        assertEquals(18, plan.moved.size)
+        assertTrue(plan.moved.all { it.page == 0 && it.spanX == 1 && it.spanY == 1 })
+        assertEquals(18, plan.moved.map { it.cellX to it.cellY }.toSet().size)
+        // When every size fits, sizes are kept.
+        val kept = HomeAppGrid.planPageCount(listOf(big, last), 1, emptySet(), grid) as PageCountPlan.Apply
+        assertEquals(2, kept.moved.single { it.id == 1L }.spanX)
+    }
 }

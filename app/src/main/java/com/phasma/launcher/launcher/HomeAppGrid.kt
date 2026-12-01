@@ -180,7 +180,7 @@ object HomeAppGrid {
      * Change of the number of home pages to [newCount] (clamped to [MIN_PAGES]..[MAX_PAGES]).
      * Apps on the removed pages (any page ≥ new count) move to the free areas of the remaining
      * pages (around their widgets, [blocked]), from the last remaining page backwards, keeping
-     * their size if possible, otherwise as 1 × 1, so that no app is lost; refused when they do
+     * their size if possible, otherwise as 1 × 1 (all of them as 1 × 1 if keeping sizes leaves an app without room), so that no app is lost; refused when they do
      * not all fit, or when a removed page (among [pagesWithWidgets]) still holds widgets.
      */
     fun planPageCount(
@@ -194,27 +194,44 @@ object HomeAppGrid {
         val widgetPages = pagesWithWidgets.filter { it >= count }.sorted()
         if (widgetPages.isNotEmpty()) return PageCountPlan.RefusedWidgets(widgetPages)
         val toMove = apps.filter { it.page >= count }.sortedWith(compareBy({ it.page }, { it.cellY }, { it.cellX }))
-        val kept = apps.filter { it.page < count }.toMutableList()
+        val remaining = apps.filter { it.page < count }
+        // First keeping each app's size where possible; if some app is then left without room,
+        // once more with every moved app as 1 × 1 (large squares must not cost another app its place).
+        val moved = relocate(toMove, remaining, count, grid, blocked, keepSize = true)
+            ?: relocate(toMove, remaining, count, grid, blocked, keepSize = false)
+        if (moved == null) {
+            val free = (0 until count).sumOf { page ->
+                grid.columns * grid.rows - occupied(remaining, page, blocked = blocked).sumOf { it.width * it.height }
+            }
+            return PageCountPlan.RefusedNoRoom(toMove.size, free.coerceAtLeast(0))
+        }
+        return PageCountPlan.Apply(count, moved)
+    }
+
+    /** [toMove] placed on pages 0 until [count], from the last one backwards; null if one has no room. */
+    private fun relocate(
+        toMove: List<HomeAppEntity>,
+        remaining: List<HomeAppEntity>,
+        count: Int,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect>,
+        keepSize: Boolean,
+    ): List<HomeAppEntity>? {
+        val kept = remaining.toMutableList()
         val moved = mutableListOf<HomeAppEntity>()
         for (app in toMove) {
-            val relocated = listOf(app.spanX, 1).distinct().firstNotNullOfOrNull { size ->
+            val sizes = if (keepSize) listOf(app.spanX, 1).distinct() else listOf(1)
+            val relocated = sizes.firstNotNullOfOrNull { size ->
                 (count - 1 downTo 0).firstNotNullOfOrNull { page ->
                     firstFreeCell(kept, page, grid, blocked, size)?.let {
                         app.copy(page = page, cellX = it.x, cellY = it.y, spanX = size, spanY = size)
                     }
                 }
-            }
-            if (relocated == null) {
-                val remaining = apps.filter { it.page < count }
-                val free = (0 until count).sumOf { page ->
-                    grid.columns * grid.rows - occupied(remaining, page, blocked = blocked).sumOf { it.width * it.height }
-                }
-                return PageCountPlan.RefusedNoRoom(toMove.size, free.coerceAtLeast(0))
-            }
+            } ?: return null
             kept += relocated
             moved += relocated
         }
-        return PageCountPlan.Apply(count, moved)
+        return moved
     }
 
     /** Decision for one pointer event of a press on a home app (see [PressStep]). */
