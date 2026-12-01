@@ -64,6 +64,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -73,6 +74,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Popup
@@ -84,6 +86,7 @@ import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.widgets.GROW_LABEL
 import com.phasma.launcher.widgets.GridIcons
 import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.GridResize
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeWidgetLayer
 import com.phasma.launcher.widgets.ResizeHandle
@@ -341,6 +344,8 @@ private fun PinnedAppCell(
     val currentOnSelect by rememberUpdatedState(onSelect)
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
+    // The grid is mirrored in RTL, the finger movement is not (GridResize.alongLayout).
+    val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val iconBitmap = app.icon
     // Other apps and the widgets, as drawn.
     val obstacles: (Int) -> Collection<GridRect> = { others }
@@ -396,7 +401,7 @@ private fun PinnedAppCell(
                 onDrag = { delta -> drag += delta },
                 onDragEnd = {
                     dragging = false
-                    val target = HomeAppGrid.drop(current, drag.x, drag.y, cellWidthPx, cellHeightPx, noApps, currentGrid) { currentOthers }
+                    val target = HomeAppGrid.drop(current, GridResize.alongLayout(drag.x, rtl), drag.y, cellWidthPx, cellHeightPx, noApps, currentGrid) { currentOthers }
                     if (target != HomeAppGrid.rectOf(current)) {
                         currentOnPlace(target)
                         drag = Offset.Zero

@@ -21,6 +21,13 @@ data class SpanLimits(val minWidth: Int = 1, val minHeight: Int = 1, val square:
  */
 object GridResize {
 
+    /**
+     * Horizontal finger movement [dxPx] (screen pixels) in grid direction: the grid is laid out
+     * from the start edge, so in a right-to-left layout a move to the left goes towards higher
+     * columns. Used for every drop and resize computed from a drag.
+     */
+    fun alongLayout(dxPx: Float, rtl: Boolean): Float = if (rtl) -dxPx else dxPx
+
     /** Span after dragging the edge of a [startSpan]-cell item by [dragPx], rounded to the nearest cell. */
     fun spanAt(startSpan: Int, dragPx: Float, cellPx: Float): Int =
         if (cellPx <= 0f) startSpan else ((startSpan * cellPx + dragPx) / cellPx).roundToInt()

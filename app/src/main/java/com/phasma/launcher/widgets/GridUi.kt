@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
@@ -38,6 +39,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import kotlin.math.roundToInt
@@ -123,7 +125,10 @@ fun BoxScope.ResizeHandle(
     // Unkeyed: the gesture coroutine below writes this same state for the handle's lifetime.
     var drag by remember { mutableStateOf<Offset?>(null) }
     val current by rememberUpdatedState(ResizeContext(rect, others, grid, resize, onResize))
-    val dragOffset = drag
+    // offset {} below is mirrored in RTL, the finger is not: grid-direction x (GridResize.alongLayout).
+    val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    val currentRtl by rememberUpdatedState(rtl)
+    val dragOffset = drag?.let { Offset(GridResize.alongLayout(it.x, rtl), it.y) }
     val preview = dragOffset?.let { resize(it.x, it.y) }
     if (preview != null) {
         val fits = WidgetGrid.canPlace(preview, others, grid)
@@ -164,7 +169,8 @@ fun BoxScope.ResizeHandle(
                         val end = drag
                         drag = null
                         if (end != null) {
-                            val target = GridResize.drop(ctx.rect, ctx.resize(end.x, end.y), ctx.others, ctx.grid)
+                            val dx = GridResize.alongLayout(end.x, currentRtl)
+                            val target = GridResize.drop(ctx.rect, ctx.resize(dx, end.y), ctx.others, ctx.grid)
                             if (target != ctx.rect) ctx.onResize(target)
                         }
                     },

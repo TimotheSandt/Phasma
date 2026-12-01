@@ -30,6 +30,18 @@ class GridResizeTest {
     }
 
     @Test
+    fun `in a right-to-left layout a move to the left grows towards higher columns`() {
+        val rect = GridRect(1, 1, 1, 1)
+        val leftwards = -150f
+        assertEquals(150f, GridResize.alongLayout(leftwards, rtl = true))
+        assertEquals(-150f, GridResize.alongLayout(leftwards, rtl = false))
+        assertEquals(
+            GridRect(1, 1, 3, 1),
+            GridResize.resize(rect, GridResize.alongLayout(leftwards, rtl = true), 0f, 100f, 100f, SpanLimits(), grid),
+        )
+    }
+
+    @Test
     fun `square items take the larger span`() {
         val rect = GridRect(0, 0, 1, 1)
         assertEquals(GridRect(0, 0, 3, 3), GridResize.resize(rect, 210f, 40f, 100f, 100f, SpanLimits.APP, grid))

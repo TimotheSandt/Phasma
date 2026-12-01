@@ -43,6 +43,7 @@ import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
@@ -50,6 +51,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -248,6 +250,7 @@ private fun GridWidget(
     val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace))
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
+    val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val moves = listOf(
         Triple("Déplacer le widget vers la gauche", -1, 0),
         Triple("Déplacer le widget vers la droite", 1, 0),
@@ -288,7 +291,7 @@ private fun GridWidget(
                 onDrag = { delta -> drag += delta },
                 onDragEnd = {
                     val ctx = current
-                    val target = WidgetGrid.drop(ctx.rect, drag.x, drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
+                    val target = WidgetGrid.drop(ctx.rect, GridResize.alongLayout(drag.x, rtl), drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
                     if (target != ctx.rect) {
                         ctx.onPlace(target)
                         drag = Offset.Zero
