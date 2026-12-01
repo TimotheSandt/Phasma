@@ -168,6 +168,6 @@ Non vérifié : tout l'écran sur appareil (recette R-30), aucun appareil branch
 | Vérification | Commande | Résultat |
 |---|---|---|
 | Arbre de décision, règle « dû » (15 min minimum), boucle événement (temps virtuel, WakeLock compté), arrêt à la sortie de l'état, tour périodique qui saute les widgets non dus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 602 tests, 0 échec, dont `PollingDecisionTest` 11, `EventPollingLoopTest` 5, `EventPollingFollowerTest` 6, `WidgetDataRefresherTest` 9 (+2) ; aucun avertissement Kotlin ; lint 0 erreur |
+| Revue #54 (WakeLock en échec isolé) et mode événement explicite (Q-26.1) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 604 tests, 0 échec (tests rouges d'abord : `EventPollingLoopTest` WakeLock, `PollingDecisionTest` widget sans `eventIntervalSec`) ; aucun avertissement Kotlin ; lint 0 erreur |
 
 Non vérifié : WakeLock réel, comportement en Doze, recette R-31 (aucun appareil branché).
-| Revue #54 (WakeLock en échec isolé) et mode événement explicite (Q-26.1) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 604 tests, 0 échec (tests rouges d'abord : `EventPollingLoopTest` WakeLock, `PollingDecisionTest` widget sans `eventIntervalSec`) ; aucun avertissement Kotlin ; lint 0 erreur |
