@@ -13,6 +13,7 @@ import android.view.WindowManager
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.R
 import com.phasma.launcher.core.ComposeViewLifecycleOwner
 import com.phasma.launcher.core.theme.PhasmaTheme
@@ -109,7 +110,7 @@ class LockScreenOverlayService : Service() {
                 // Observe wallpaper inside the Compose tree so it updates live
                 val activeWallpaper by wallpaperRepository.activeWallpaper
                     .collectAsState(initial = null)
-                val screenState by lockScreenManager.screenState.collectAsState()
+                val screenState by lockScreenManager.screenState.collectAsStateWithLifecycle()
                 PhasmaTheme {
                     LockScreenUI(
                         onUnlock = ::removeOverlay,
