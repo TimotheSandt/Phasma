@@ -76,9 +76,10 @@ private fun DrawScope.drawAllAppsGlyph(center: Offset, sizePx: Float, color: Col
 
 /**
  * Applies [transition] to the page [page] of [pagerState] (T-16). The offset is read inside
- * `graphicsLayer {}`: a drag updates the layer without recomposing the page.
+ * `graphicsLayer {}`: a drag updates the layer without recomposing the page. [isRtl]: the pager
+ * mirrors page placement in RTL, so the compensating translation flips sign.
  */
-fun Modifier.pageTransition(pagerState: PagerState, page: Int, transition: PageTransition): Modifier =
+fun Modifier.pageTransition(pagerState: PagerState, page: Int, transition: PageTransition, isRtl: Boolean): Modifier =
     if (transition == PageTransition.SLIDE) this
     else graphicsLayer {
         val offset = (pagerState.currentPage - page) + pagerState.currentPageOffsetFraction
@@ -86,7 +87,7 @@ fun Modifier.pageTransition(pagerState: PagerState, page: Int, transition: PageT
         alpha = t.alpha
         scaleX = t.scale
         scaleY = t.scale
-        translationX = t.translationXFraction * size.width
+        translationX = t.translationXPx(size.width, isRtl)
     }
 
 /** "Transition des pages" (T-16): one of [PageTransition]. */

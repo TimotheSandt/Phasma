@@ -29,6 +29,16 @@ class PageTransitionTest {
     }
 
     @Test
+    fun `fade cancels the pager slide in both layout directions`() {
+        val width = 1000f
+        // LTR: the next page (offset -0.7) is laid out at +0.7 width, so it moves back by -0.7 width.
+        assertEquals(-700f, PageTransition.FADE.transform(-0.7f).translationXPx(width, isRtl = false), eps)
+        // RTL: the pager mirrors placement (next page at -0.7 width), the compensation must flip too.
+        assertEquals(700f, PageTransition.FADE.transform(-0.7f).translationXPx(width, isRtl = true), eps)
+        assertEquals(-300f, PageTransition.FADE.transform(0.3f).translationXPx(width, isRtl = true), eps)
+    }
+
+    @Test
     fun `depth shrinks and dims slightly away from the centre`() {
         assertEquals(PageLayerTransform(1f, 1f, 0f), PageTransition.DEPTH.transform(0f))
         val half = PageTransition.DEPTH.transform(-0.5f)

@@ -52,6 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -84,6 +86,7 @@ fun HomeScreen(
     val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
     val pageTransition by viewModel.pageTransition.collectAsStateWithLifecycle()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var showWallpaperMenu by remember { mutableStateOf(false) }
@@ -200,11 +203,11 @@ fun HomeScreen(
                     onAddToHome = { app -> viewModel.addToHome(app, pagerState.currentPage) },
                     modifier = Modifier
                         .fillMaxSize()
-                        .pageTransition(pagerState, page, pageTransition) // T-16
+                        .pageTransition(pagerState, page, pageTransition, isRtl) // T-16
                         .padding(top = 32.dp, bottom = 96.dp),
                 )
             } else {
-                Column(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition)) { // T-16
+                Column(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) { // T-16
                     HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth()) // widgets on top, icons below (Q-10)
                     val pagePinned = remember(pinnedApps, appsByKey, page) {
                         // Apps not (or no longer) installed are hidden; HomeViewModel removes them.

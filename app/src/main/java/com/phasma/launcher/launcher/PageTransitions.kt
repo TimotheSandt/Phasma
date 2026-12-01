@@ -53,6 +53,9 @@ enum class PageTransition(val label: String) {
 
 /** What `graphicsLayer` applies to a page. [translationXFraction] is multiplied by the page width. */
 data class PageLayerTransform(val alpha: Float, val scale: Float, val translationXFraction: Float) {
+    /** `graphicsLayer.translationX` in px for a page [width] px wide. */
+    fun translationXPx(width: Float, isRtl: Boolean): Float = translationXFraction * width
+
     companion object {
         val IDENTITY = PageLayerTransform(alpha = 1f, scale = 1f, translationXFraction = 0f)
     }
