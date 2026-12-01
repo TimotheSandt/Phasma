@@ -51,7 +51,11 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
+            // Same package as the release build, so an APK from the CI (dev, PR) installs as an
+            // update of the installed PHASMA instead of a second app. Signed with the release key
+            // when the CI provides it; local builds without the key keep the local debug key
+            // (they then need an uninstall first, see CLAUDE.md).
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 

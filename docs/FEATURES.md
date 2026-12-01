@@ -115,4 +115,7 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
 | T-70 | Tri intelligent des apps par catégorie (catégorie Android + modèle local), corrigeable par l'utilisateur, qui apprend de ses corrections (demande de Timothe, 2026-12-01) | Absent | Jalon ultérieur, voir `MILESTONES.md` et `QUESTIONS.md` Q-14 |
+| T-71 | Thème du launcher : style (verre dépoli « glassy », opaque…), rayon des coins des tuiles et boutons, couleurs ; appliqué aux boutons d'édition, au sélecteur de widgets, au dock (retour de Timothe, 2026-12-01) | Absent | Jalon v0.7 (réglages), constante `LauncherShapes` préparée en v0.4 |
+| T-72 | Widgets officiels PHASMA et widgets supplémentaires installés, en onglets du sélecteur (glisser gauche / droite) (retour de Timothe, 2026-12-01) | Absent | Jalon Widgets+ |
+| T-73 | Groupes de widgets favoris, chaque groupe ayant sa propre page (retour de Timothe, 2026-12-01) | Absent | Jalon Widgets+ |
 | LNX-01 | Version Linux (cible à préciser, voir `QUESTIONS.md` Q-01) | Absent | |
