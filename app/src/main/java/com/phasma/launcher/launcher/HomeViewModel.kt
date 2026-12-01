@@ -7,7 +7,12 @@ import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.screenstates.NavigationEngine
+import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
+import com.phasma.launcher.screenstates.TransitionResult
+import com.phasma.launcher.screenstates.ui.ScreenStateMenu
+import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
@@ -34,7 +39,7 @@ import javax.inject.Inject
 /**
  * ViewModel for the home screen.
  * Coordinates with LockScreenManager (auto-enable on first launch),
- * WallpaperRepository (active wallpaper, picker), and NavigationEngine (v0.5+).
+ * WallpaperRepository (active wallpaper, picker), and NavigationEngine (T-43: axis, menu T-47).
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -45,6 +50,7 @@ class HomeViewModel @Inject constructor(
     private val homeAppsRepository: HomeAppsRepository,
     private val pageTransitionSettings: PageTransitionSettings,
     private val screenStateManager: ScreenStateManager,
+    private val navigationEngine: NavigationEngine,
     val parallaxController: ParallaxController,
 ) : ViewModel() {
 
@@ -82,6 +88,30 @@ class HomeViewModel @Inject constructor(
     /** Currently active wallpaper. Null = no wallpaper selected (solid background). */
     val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    // ── Screen States on the navigation axis (T-43 / T-47 / T-48) ─────────────
+
+    /** Active Screen State, null = the Default State is shown. */
+    val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
+
+    /** Suspended states, oldest first: the left pages of the axis ([com.phasma.launcher.screenstates.NavigationAxis]). */
+    val suspendedStateIds: StateFlow<List<String>> = navigationEngine.suspendedPages
+        .map { stack -> stack.map { it.stateId } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, navigationEngine.suspendedPages.value.map { it.stateId })
+
+    /** Axis index to scroll to after a transition (home after "Suspendre", "Réactiver"…). */
+    val scrollRequests: SharedFlow<Int> = navigationEngine.scrollRequests
+
+    /** A badge just appeared on a left page: vibrate once (T-48). */
+    val badgeRaised: SharedFlow<String> = navigationEngine.badgeRaised
+
+    private val screenStateMenuOpen = MutableStateFlow(false)
+
+    /** Entries of the bottom-zone menu (T-47); empty = closed. Closes itself when the state ends. */
+    val screenStateMenu: StateFlow<List<ScreenStateMenuAction>> =
+        combine(screenStateMenuOpen, screenStateManager.activeState) { open, active ->
+            if (open) ScreenStateMenu.actionsFor(active) else emptyList()
+        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _activeWallpaperLayers = MutableStateFlow<List<Bitmap>>(emptyList())
     val activeWallpaperLayers: StateFlow<List<Bitmap>> = _activeWallpaperLayers.asStateFlow()
@@ -158,13 +188,34 @@ class HomeViewModel @Inject constructor(
 
     /**
      * Swipe up started in the bottom 20 % of the home page (T-15, [GestureZoneHandler]).
-     * Does nothing while no Screen State is active. With one active it should open the
-     * Screen State menu, which comes with T-47: until then it does nothing either
-     * (docs/GAPS.md), rather than show a placeholder.
+     * Opens the Screen State menu (T-47) while a state is active; does nothing otherwise.
      */
     fun onBottomZoneSwipeUp() {
-        if (screenStateManager.activeState.value == null) return
-        // T-47: open the Screen State menu here.
+        if (ScreenStateMenu.actionsFor(screenStateManager.activeState.value).isEmpty()) return
+        screenStateMenuOpen.value = true
+    }
+
+    fun dismissScreenStateMenu() {
+        screenStateMenuOpen.value = false
+    }
+
+    fun onScreenStateMenuAction(action: ScreenStateMenuAction) {
+        screenStateMenuOpen.value = false
+        viewModelScope.launch {
+            val result = when (action) {
+                ScreenStateMenuAction.SUSPEND -> navigationEngine.suspendActive()
+                ScreenStateMenuAction.QUIT -> navigationEngine.quitActive()
+                ScreenStateMenuAction.GO_HOME -> { navigationEngine.goHome(); null }
+            }
+            if (result is TransitionResult.Rejected) {
+                _messages.tryEmit("« ${action.label} » refusé (${result.reason})")
+            }
+        }
+    }
+
+    /** The pager settled on axis index [axisIndex]; [suspendedStateId] if it is a left page (badge seen, T-48). */
+    fun onPageShown(axisIndex: Int, suspendedStateId: String?) {
+        navigationEngine.onPageShown(axisIndex, suspendedStateId)
     }
 
     // ── Home pages (T-69) ───────────────────────────────────────────────────

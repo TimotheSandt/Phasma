@@ -29,18 +29,24 @@ import androidx.compose.ui.unit.dp
 /**
  * Page indicator (T-13): dots that grow and brighten as the pager moves, following
  * `currentPageOffsetFraction` during the drag. The pager is read in the draw phase only, so a
- * drag redraws the indicator without recomposing it. The "Toutes les apps" page (index
- * [homePageCount]) is a small 2 × 2 grid instead of a dot.
+ * drag redraws the indicator without recomposing it. The "Toutes les apps" page (after the
+ * [homePageCount] home pages) is a small 2 × 2 grid instead of a dot. The [leftPageCount] left pages
+ * of the suspended Screen States (T-43) come first, as dots.
  */
 @Composable
 fun PageIndicator(
     pagerState: PagerState,
     homePageCount: Int,
     modifier: Modifier = Modifier,
+    leftPageCount: Int = 0,
 ) {
     val dotCount = pagerState.pageCount
-    val description = if (pagerState.currentPage >= homePageCount) "Toutes les apps"
-    else "Page ${pagerState.currentPage + 1} sur $homePageCount"
+    val homeIndex = pagerState.currentPage - leftPageCount
+    val description = when {
+        homeIndex < 0 -> "Screen State suspendu ${-homeIndex} sur $leftPageCount"
+        homeIndex >= homePageCount -> "Toutes les apps"
+        else -> "Page ${homeIndex + 1} sur $homePageCount"
+    }
     Canvas(
         modifier = modifier
             .size(PageIndicatorMath.widthDp(dotCount).dp, PageIndicatorMath.SELECTED_DOT_SIZE_DP.dp)
@@ -52,7 +58,7 @@ fun PageIndicator(
             val sizePx = PageIndicatorMath.dotSizeDp(selection).dp.toPx()
             val color = Color(PageIndicatorMath.dotColor(selection))
             val center = Offset(PageIndicatorMath.centerXDp(index).dp.toPx(), size.height / 2f)
-            if (index >= homePageCount) drawAllAppsGlyph(center, sizePx, color)
+            if (index >= leftPageCount + homePageCount) drawAllAppsGlyph(center, sizePx, color)
             else drawCircle(color = color, radius = sizePx / 2f, center = center)
         }
     }
