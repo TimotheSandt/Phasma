@@ -4,7 +4,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 
 ## Outillage et qualité
 - Peu de tests JVM (évaluateur de triggers, seuils GPU). Tests instrumentés écrits (migrations, Screen States, navigation : T-66), jamais exécutés.
-- **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré, Q-33) ; `connectedDebugAndroidTest` non vérifié (R-40). La CI ne compile pas non plus `app/src/androidTest`.
+- **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré, Q-33) ; `connectedDebugAndroidTest` non vérifié (R-40). La CI les compile (`assembleDebugAndroidTest`) sans les lancer.
 - `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
 - La dépendance `security-crypto` 1.1.0-alpha06 (dépréciée) reste au build, uniquement pour `core/security/LegacyTokenMigration.kt` qui relit l'ancien fichier de tokens (`@Suppress("DEPRECATION")` ciblé, plus d'avertissement Kotlin). Quand la retirer : Q-12.
 - 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.

@@ -56,6 +56,11 @@ jobs:
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain
 
+      - name: Instrumented tests (compile only)
+        # Compiles app/src/androidTest so a broken instrumented test shows up; running them needs
+        # an emulator (Q-33, point 2, not enabled).
+        run: ./gradlew :app:assembleDebugAndroidTest --console=plain
+
       - name: Release build (R8)
         # Catches minification errors before a release tag does.
         run: ./gradlew :app:assembleRelease --console=plain
