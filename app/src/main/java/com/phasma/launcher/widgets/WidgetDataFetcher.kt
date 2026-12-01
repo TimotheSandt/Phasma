@@ -65,8 +65,12 @@ class WidgetDataFetcher @Inject constructor(
         }
 
         // Error messages below never echo the resolved URL or headers: they may carry tokens.
-        val url = tokenRepository.resolveTokensFor(rawUrl, origin).toHttpUrlOrNull()
-            ?: return FetchResult.Failure("Invalid API url")
+        val resolvedUrl = tokenRepository.resolveTokensFor(rawUrl, origin)
+        val url = resolvedUrl.toHttpUrlOrNull() ?: return FetchResult.Failure("Invalid API url")
+        // Root check (CWE-346): the url really sent must still be at the origin the tokens are bound to.
+        if (TokenOrigins.ofResolved(resolvedUrl) != origin) {
+            return FetchResult.Failure("Resolved API url is not at ${TokenOrigins.display(origin)}")
+        }
         val headers = try {
             Headers.Builder().apply {
                 rawHeaders.forEach { (name, value) ->

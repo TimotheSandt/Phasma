@@ -167,9 +167,12 @@ class WidgetDataFetcherTest {
             // Resolved: http://<evil>/v1@<trusted>/data, i.e. a request to the evil host.
             val template = "http://${evil.hostName}:${evil.port}{{PATH}}@${good.host}:${good.port}/data"
 
-            val result = fetcher.fetch(config().let { it.copy(api = it.api.copy(url = template)) })
-
-            assertTrue(result.toString(), result is FetchResult.Failure)
+            // The same with values that end the authority in other ways, or hide the at sign.
+            for (value in listOf("/v1", "#", "?", "\\", "%40", "/%40")) {
+                tokens.setToken("PATH", value)
+                val result = fetcher.fetch(config().let { it.copy(api = it.api.copy(url = template)) })
+                assertTrue("$value: $result", result is FetchResult.Failure)
+            }
             assertEquals(0, evil.requestCount)
             assertEquals(0, server.requestCount)
         } finally {

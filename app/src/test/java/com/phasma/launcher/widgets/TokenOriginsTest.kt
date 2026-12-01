@@ -30,9 +30,6 @@ class TokenOriginsTest {
     fun `a url with userinfo has no origin, whatever hides the at sign`() {
         for (url in listOf(
             "https://evil.example{{PATH}}@trusted.example/data",
-            "https://evil.example#{{X}}@trusted.example/data",
-            "https://evil.example?{{X}}@trusted.example/data",
-            "https://evil.example\\{{X}}@trusted.example/data",
             "https://{{USER}}@trusted.example/data",
             "https://user:pass@trusted.example/data",
             "https://@trusted.example/data",
@@ -43,6 +40,11 @@ class TokenOriginsTest {
         }
         // An at sign after the host (path, query) is not userinfo.
         assertEquals("https://trusted.example:443", TokenOrigins.of("https://trusted.example/a@b?c={{X}}@d"))
+        // A written #, ? or \ ends the authority: the origin is the host really contacted.
+        for (separator in listOf("#", "?", "\\")) {
+            val url = "https://evil.example$separator{{X}}@trusted.example/data"
+            assertEquals(url, "https://evil.example:443", TokenOrigins.of(url))
+        }
     }
 
     @Test
