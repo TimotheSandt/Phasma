@@ -7,6 +7,8 @@ import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.theme.PhasmaThemeSettings
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.ScreenStateRepository
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
@@ -45,6 +47,8 @@ class SettingsViewModel @Inject constructor(
     private val apiPollingManager: ApiPollingManager,
     private val tokenRepository: TokenRepository,
     private val storedTokens: StoredTokensReader,
+    private val lockScreenManager: LockScreenManager,
+    private val onboardingRestarter: OnboardingRestarter,
     screenStateRepository: ScreenStateRepository,
     wallpaperRepository: WallpaperRepository,
 ) : ViewModel() {
@@ -75,6 +79,10 @@ class SettingsViewModel @Inject constructor(
     val screenStateCount: StateFlow<Int?> = screenStateRepository.observeAll().map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /** Drawing mode of the PHASMA lock screen (T-62, Q-32); Device Admin is not offered. */
+    val lockScreenMode: StateFlow<LockScreenMode?> = lockScreenManager.mode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     private val _tokens = MutableStateFlow<List<StoredToken>?>(null)
 
     /** Stored widget tokens, sorted by name; null until read. */
@@ -104,6 +112,29 @@ class SettingsViewModel @Inject constructor(
     fun setParallaxEnabled(enabled: Boolean) = save { parallaxSettings.setEnabled(enabled) }
 
     fun setParallaxAmplitude(dp: Int) = save { parallaxSettings.setAmplitude(dp) }
+
+    /** Saves [mode] and turns the PHASMA lock screen on (the overlay service follows the mode). */
+    fun setLockScreenMode(mode: LockScreenMode) {
+        viewModelScope.launch {
+            try {
+                lockScreenManager.setMode(mode)
+                lockScreenManager.enable()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Lock screen mode not saved", e)
+                _messages.tryEmit("Réglage non enregistré (erreur de stockage) : réessayez")
+            }
+        }
+    }
+
+    /** Resets the onboarding; [onDone] runs once it is saved (the screen then goes back home). */
+    fun restartOnboarding(onDone: () -> Unit) {
+        viewModelScope.launch {
+            if (onboardingRestarter.restart()) onDone()
+            else _messages.tryEmit("Réglage non enregistré (erreur de stockage) : réessayez")
+        }
+    }
 
     /** Opt-in download of the depth model (~66 MB), kept going after the screen is left. */
     fun downloadDepthModel() = modelDownloadManager.startDownload()

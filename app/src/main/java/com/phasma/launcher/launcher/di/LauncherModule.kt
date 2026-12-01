@@ -3,7 +3,9 @@ package com.phasma.launcher.launcher.di
 import com.phasma.launcher.launcher.HomeAppsRepository
 import com.phasma.launcher.launcher.HomePageSettings
 import com.phasma.launcher.launcher.LauncherHomePreferences
+import com.phasma.launcher.launcher.onboarding.LauncherOnboardingRestarter
 import com.phasma.launcher.settings.HomePreferences
+import com.phasma.launcher.settings.OnboardingRestarter
 import com.phasma.launcher.widgets.PageApps
 import com.phasma.launcher.widgets.WidgetPageBounds
 import dagger.Binds
@@ -27,4 +29,8 @@ abstract class LauncherModule {
     /** The settings screen (T-64) changes the home settings, which live in the launcher. */
     @Binds
     abstract fun homePreferences(preferences: LauncherHomePreferences): HomePreferences
+
+    /** The settings relaunch the onboarding (T-63), which lives in the launcher. */
+    @Binds
+    abstract fun onboardingRestarter(restarter: LauncherOnboardingRestarter): OnboardingRestarter
 }

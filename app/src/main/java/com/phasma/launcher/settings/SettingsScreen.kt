@@ -41,6 +41,7 @@ import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.BuildConfig
 import com.phasma.launcher.R
+import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ParallaxPreferences
@@ -90,8 +91,8 @@ fun SettingsScreen(
             WallpaperSection(viewModel)
             WidgetsSection(viewModel)
             ScreenStatesSection(viewModel)
-            LockAndAodSection(context)
-            AboutSection(context)
+            LockAndAodSection(context, viewModel)
+            AboutSection(context, viewModel)
         }
     }
 }
@@ -256,7 +257,8 @@ private fun ScreenStatesSection(viewModel: SettingsViewModel) {
 }
 
 @Composable
-private fun LockAndAodSection(context: Context) {
+private fun LockAndAodSection(context: Context, viewModel: SettingsViewModel) {
+    val mode by viewModel.lockScreenMode.collectAsStateWithLifecycle()
     // Re-read when coming back from the system screen.
     var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
     LifecycleResumeEffect(context) {
@@ -265,10 +267,33 @@ private fun LockAndAodSection(context: Context) {
     }
 
     SectionHeader("Écran de verrouillage et AOD")
+    Text(
+        "Écran de verrouillage PHASMA",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = LockScreenMode.entries,
+        selected = mode,
+        label = {
+            when (it) {
+                LockScreenMode.ACTIVITY -> "Écran plein (recommandé)"
+                LockScreenMode.OVERLAY -> "Superposition"
+            }
+        },
+        summary = {
+            when (it) {
+                LockScreenMode.ACTIVITY -> "Affiché à l'extinction, par-dessus l'écran de verrouillage d'Android"
+                LockScreenMode.OVERLAY ->
+                    if (canDrawOverlays) "Une fenêtre par-dessus les apps ; Android peut la masquer sur l'écran verrouillé"
+                    else "Demande l'autorisation ci-dessous ; sans elle, rien ne s'affiche"
+            }
+        },
+        onSelect = viewModel::setLockScreenMode,
+    )
     ActionRow(
         title = "Affichage par-dessus les autres apps",
-        summary = if (canDrawOverlays) "Autorisé : l'écran de verrouillage PHASMA peut s'afficher"
-        else "Non autorisé : nécessaire à l'écran de verrouillage PHASMA. Toucher pour l'autoriser",
+        summary = if (canDrawOverlays) "Autorisé" else "Non autorisé : nécessaire au mode Superposition. Toucher pour l'autoriser",
     ) {
         openSystemScreen(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
     }
@@ -281,8 +306,14 @@ private fun LockAndAodSection(context: Context) {
 }
 
 @Composable
-private fun AboutSection(context: Context) {
+private fun AboutSection(context: Context, viewModel: SettingsViewModel) {
     SectionHeader("À propos")
+    ActionRow("Relancer l'accueil de PHASMA", "Revoir les étapes du premier lancement (accueil par défaut, autorisations, profondeur 3D)") {
+        viewModel.restartOnboarding {
+            // Back to the home, where the onboarding shows (also when opened from Android's app info).
+            openSystemScreen(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(context.packageName))
+        }
+    }
     InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})${if (BuildConfig.DEBUG) ", debug" else ""}")
     ActionRow("Infos de l'app et autorisations", "Réglages Android de PHASMA") {
         openSystemScreen(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))

@@ -60,8 +60,8 @@ class HomeEditAction(val icon: ImageVector, val description: String, val onClick
  * Actions of the edit bar, in order; "Terminé" is always the last one ([HomeEditBar] keeps it
  * visible). [onDepth] is null when the depth model needs no action (downloading or ready);
  * [onScreenStates] opens the Screen States editor (v0.5), none when null; [onCreateWidget] opens
- * the widget editor (T-75). [onOnboarding] relaunches the onboarding (T-63): temporary entry until
- * "Réglages > Relancer l'onboarding" (docs/GAPS.md).
+ * the widget editor (T-75). [onOnboarding] relaunches the onboarding (T-63), also offered in the
+ * settings ("Relancer l'accueil de PHASMA").
  */
 fun homeEditActions(
     onWallpaper: () -> Unit,

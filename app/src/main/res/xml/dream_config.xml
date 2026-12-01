@@ -1,3 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- No settingsActivity: SettingsActivity is not exported and has no AOD section yet (docs/GAPS.md). -->
-<dream xmlns:android="http://schemas.android.com/apk/res/android" />
+<!-- Gear of Android's screen saver settings: PHASMA's settings (exported, T-64). -->
+<dream xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="com.phasma.launcher/.settings.SettingsActivity" />
