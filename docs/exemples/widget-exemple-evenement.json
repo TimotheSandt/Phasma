@@ -6,7 +6,7 @@
     "method": "GET",
     "headers": {},
     "pollingIntervalSec": 900,
-    "eventIntervalSec": 5
+    "eventIntervalSec": 30
   },
   "fields": [
     { "id": "temperature", "jsonPath": "$.current.temperature_2m", "label": "Température (°C)", "style": { "fontSize": 28, "bold": true } },
