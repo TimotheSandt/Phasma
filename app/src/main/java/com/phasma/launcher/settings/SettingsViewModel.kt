@@ -31,9 +31,6 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
-/** A stored widget token (T-64): its name and the origins it may be sent to; never its value. */
-data class StoredToken(val key: String, val origins: Set<String>)
-
 /**
  * Settings screen (T-64). Every value comes from where the app reads it (DataStore, model file,
  * SecretStore); every change is written there, and a failed write is reported in [messages].
@@ -47,6 +44,7 @@ class SettingsViewModel @Inject constructor(
     private val modelDownloadManager: ModelDownloadManager,
     private val apiPollingManager: ApiPollingManager,
     private val tokenRepository: TokenRepository,
+    private val storedTokens: StoredTokensReader,
     screenStateRepository: ScreenStateRepository,
     wallpaperRepository: WallpaperRepository,
 ) : ViewModel() {
@@ -134,10 +132,7 @@ class SettingsViewModel @Inject constructor(
     private fun reloadTokens() {
         viewModelScope.launch {
             _tokens.value = try {
-                withContext(Dispatchers.IO) {
-                    tokenRepository.getAllTokenKeys().sorted()
-                        .map { StoredToken(it, tokenRepository.allowedOrigins(it).orEmpty()) }
-                }
+                storedTokens.read()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
