@@ -220,14 +220,14 @@ class HomeAppsRepository @Inject constructor(
     suspend fun setHideAppLabels(hide: Boolean) = settings.setHideAppLabels(hide)
 
     /**
-     * Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]; false
-     * when already at the maximum. The count is read and raised under [WidgetPlacementLock]: two
+     * Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]
+     * ([AddPageResult.LimitReached] when already at the maximum). The count is read and raised under [WidgetPlacementLock]: two
      * calls at once add two pages.
      */
-    suspend fun addPage(): Boolean = placementLock.withLock {
+    suspend fun addPage(): AddPageResult = placementLock.withLock {
         val count = settings.pageCount.first()
-        if (count >= HomeAppGrid.MAX_PAGES) return@withLock false
-        setPageCountLocked(count + 1) is PageCountPlan.Apply
+        if (count >= HomeAppGrid.MAX_PAGES) return@withLock AddPageResult.LimitReached
+        if (setPageCountLocked(count + 1) is PageCountPlan.Apply) AddPageResult.Added else AddPageResult.LimitReached
     }
 
     /** What "Supprimer la page" must ask for [page] ([HomePages.deleteCheck]). Read only. */
@@ -284,4 +284,15 @@ class HomeAppsRepository @Inject constructor(
     private suspend fun widgetPages(pages: IntRange): Set<Int> = pages.filter { page ->
         widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()
     }.toSet()
+}
+
+/** Outcome of [HomeAppsRepository.addPage]. */
+enum class AddPageResult {
+    Added,
+
+    /** Already [HomeAppGrid.MAX_PAGES] pages: nothing changed. */
+    LimitReached,
+
+    /** The count could not be read or saved (storage error): nothing changed, a retry may work. */
+    SaveFailed,
 }

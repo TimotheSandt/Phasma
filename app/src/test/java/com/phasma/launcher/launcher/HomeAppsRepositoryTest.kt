@@ -265,11 +265,34 @@ class HomeAppsRepositoryTest {
 
     @Test
     fun `adding a page stops at the maximum`() = runBlocking {
-        assertTrue(repository.addPage())
+        assertEquals(AddPageResult.Added, repository.addPage())
         assertEquals(4, repository.pageCount.first())
         repository.setPageCount(HomeAppGrid.MAX_PAGES)
-        assertFalse(repository.addPage())
+        assertEquals(AddPageResult.LimitReached, repository.addPage())
         assertEquals(HomeAppGrid.MAX_PAGES, repository.pageCount.first())
+    }
+
+    @Test
+    fun `a page that cannot be saved is a storage failure, not the page limit`() = runBlocking {
+        val real = PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("failing.preferences_pb") }
+        val failing = object : DataStore<Preferences> by real {
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("disk full")
+        }
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize)
+        assertEquals(AddPageResult.SaveFailed, repo.addPage())
+        assertEquals(HomeAppGrid.DEFAULT_PAGES, repo.pageCount.first())
+    }
+
+    @Test
+    fun `a page count that cannot be read is a storage failure`() = runBlocking {
+        val unreadable = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow { throw IOException("disque illisible") }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("disque illisible")
+        }
+        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable), widgets, placementLock, gridSize)
+        assertEquals(AddPageResult.SaveFailed, runCatching { repo.addPage() }.getOrNull())
     }
 
     @Test

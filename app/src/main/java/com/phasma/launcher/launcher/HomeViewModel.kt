@@ -282,7 +282,7 @@ class HomeViewModel @Inject constructor(
     /** Page "+": one more empty page at the end. */
     fun addPage() {
         viewModelScope.launch {
-            if (!homeAppsRepository.addPage()) _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
+            if (homeAppsRepository.addPage() != AddPageResult.Added) _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
         }
     }
 
