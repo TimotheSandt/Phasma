@@ -54,7 +54,7 @@ class NaiveBayesTest {
         val app = listOf("w:music", "w:quiz")
         val before = NaiveBayes.train(toy)
         assertEquals("music", before.predict(app, 0.5)?.label)
-        // The user puts a "quiz" app in games: weight 3, like AppCategorizer.CORRECTION_WEIGHT.
+        // The user puts a "quiz" app in games, weighted like a correction (AppCategorizer.CORRECTION_WEIGHT).
         val after = NaiveBayes.train(toy + ex("games", "w:quiz", "w:trivia", weight = AppCategorizer.CORRECTION_WEIGHT))
         assertEquals("games", after.predict(app, 0.5)?.label)
     }

@@ -17,12 +17,18 @@ object AppFeatures {
         "mobile", "free", "pro", "lite", "the",
     )
 
+    /**
+     * Names of makers and platforms ([AppCategorizer.GENERIC_PREFIXES]: google, samsung…): shared
+     * by apps of every kind, they would carry a correction across natures (review of #70).
+     */
+    private val GENERIC_BRANDS: Set<String> = AppCategorizer.GENERIC_PREFIXES.mapTo(HashSet()) { it.substringAfter('.') }
+
     fun of(label: String, packageName: String, androidCategory: Int): List<String> = buildList {
         WORD_SPLIT.split(AppCategoryRules.fold(label))
-            .filter { it.length >= 2 && !it.all(Char::isDigit) }
+            .filter { it.length >= 2 && !it.all(Char::isDigit) && it !in GENERIC_BRANDS }
             .forEach { add("w:$it") }
         AppCategoryRules.packageSegments(packageName)
-            .filter { it.length >= 2 && it !in PACKAGE_STOPWORDS && !it.all(Char::isDigit) }
+            .filter { it.length >= 2 && it !in PACKAGE_STOPWORDS && it !in GENERIC_BRANDS && !it.all(Char::isDigit) }
             .forEach { add("p:$it") }
         if (androidCategory != AppCategoryRules.ANDROID_UNDEFINED) add("c:$androidCategory")
     }.distinct()

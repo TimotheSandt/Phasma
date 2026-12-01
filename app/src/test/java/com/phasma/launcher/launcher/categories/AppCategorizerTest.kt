@@ -27,6 +27,8 @@ class AppCategorizerTest {
     // Neither name nor package says anything to the rules ("notes" or "chat" would).
     private val acmeNotes = CategorizableApp("com.acme.carnet", "Acme Carnet")
     private val acmeChat = CategorizableApp("com.acme.memo", "Acme Memo")
+    /** Another developer, same words as "Acme Carnet": only the model links them. */
+    private val acmeLike = CategorizableApp("net.tiers.carnet", "Acme Carnet Plus")
     private val unknown = CategorizableApp("com.example.thing", "Truc")
 
     private fun run(
@@ -63,7 +65,12 @@ class AppCategorizerTest {
         val corrections = listOf(CategoryCorrection(acmeNotes.packageName, id(BuiltInCategory.SOCIAL), acmeNotes.label))
         val result = run(known + acmeNotes + acmeChat, corrections)
         assertEquals(CategoryAssignment(id(BuiltInCategory.SOCIAL), AssignmentSource.CORRECTION), result[acmeNotes.packageName])
-        assertEquals(CategoryAssignment(id(BuiltInCategory.SOCIAL), AssignmentSource.LEARNED), result[acmeChat.packageName])
+        assertEquals(CategoryAssignment(id(BuiltInCategory.SOCIAL), AssignmentSource.NEIGHBOR), result[acmeChat.packageName])
+        // Another developer with the same words is learned by the model.
+        assertEquals(
+            CategoryAssignment(id(BuiltInCategory.SOCIAL), AssignmentSource.LEARNED),
+            run(known + acmeNotes + acmeLike, corrections)[acmeLike.packageName],
+        )
         // An unrelated app still goes to "Autres".
         assertEquals(other, run(known + acmeNotes + unknown, corrections)[unknown.packageName]?.categoryId)
     }
@@ -77,24 +84,24 @@ class AppCategorizerTest {
     @Test
     fun `learned guess under the threshold goes to Autres`() {
         val corrections = listOf(CategoryCorrection(acmeNotes.packageName, id(BuiltInCategory.SOCIAL), acmeNotes.label))
-        val apps = known + acmeNotes + acmeChat
+        val apps = known + acmeNotes + acmeLike
         val model = NaiveBayes.train(AppCategorizer.trainingExamples(apps, defaults, corrections))
         val strict = AppCategorizer.assign(apps, defaults, corrections, model, threshold = 0.999)
-        assertEquals(CategoryAssignment(other, AssignmentSource.FALLBACK), strict[acmeChat.packageName])
+        assertEquals(CategoryAssignment(other, AssignmentSource.FALLBACK), strict[acmeLike.packageName])
         // No model yet (first start): same.
         val none = AppCategorizer.assign(apps, defaults, corrections, model = null)
-        assertEquals(CategoryAssignment(other, AssignmentSource.FALLBACK), none[acmeChat.packageName])
+        assertEquals(CategoryAssignment(other, AssignmentSource.FALLBACK), none[acmeLike.packageName])
     }
 
     @Test
-    fun `training set - corrections weigh 3, rules 1, model guesses and corrected apps not twice`() {
+    fun `training set - corrections weigh 5, rules 1, model guesses and corrected apps not twice`() {
         val corrections = listOf(
             CategoryCorrection("com.chess.app", id(BuiltInCategory.SOCIAL), "Chess", 0),
             CategoryCorrection("gone.app", 999L, "Gone"), // category deleted: ignored
         )
         val examples = AppCategorizer.trainingExamples(known + unknown, defaults, corrections)
         val chess = examples.filter { "p:chess" in it.features }
-        assertEquals(listOf(TrainingExample(listOf("w:chess", "p:chess", "c:0"), id(BuiltInCategory.SOCIAL).toString(), 3.0)), chess)
+        assertEquals(listOf(TrainingExample(listOf("w:chess", "p:chess", "c:0"), id(BuiltInCategory.SOCIAL).toString(), AppCategorizer.CORRECTION_WEIGHT)), chess)
         assertTrue(examples.none { "w:truc" in it.features }) // unknown app: not a training example
         assertTrue(examples.none { "w:gone" in it.features })
         assertEquals(known.size, examples.size)

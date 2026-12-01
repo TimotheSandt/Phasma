@@ -76,5 +76,8 @@ class AppCategoryRulesTest {
         )
         assertEquals(listOf("w:notes", "p:acme", "p:notes"), AppFeatures.of("Notes", "com.acme.notes", -1))
         assertEquals(emptyList<String>(), AppFeatures.of("", "com.android", -1))
+        // Maker names say nothing about the app (review of #70).
+        assertEquals(listOf("w:notes", "p:notes"), AppFeatures.of("Samsung Notes", "com.samsung.android.app.notes", 7).dropLast(1))
+        assertEquals(listOf("w:traduction", "p:translate"), AppFeatures.of("Google Traduction", "com.google.android.apps.translate", -1))
     }
 }
