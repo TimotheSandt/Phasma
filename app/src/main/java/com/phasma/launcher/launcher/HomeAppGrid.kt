@@ -144,8 +144,10 @@ object HomeAppGrid {
 
     /** Decision for one pointer event of a press on a home app (see [PressStep]). */
     fun pressStep(pressed: Boolean, consumed: Boolean, movedBeyondSlop: Boolean): PressStep = when {
+        // A consumed release is how Compose cancels a gesture: it must not launch the app.
+        consumed -> PressStep.Cancel
         !pressed -> PressStep.Tap
-        consumed || movedBeyondSlop -> PressStep.Cancel
+        movedBeyondSlop -> PressStep.Cancel
         else -> PressStep.Continue
     }
 
