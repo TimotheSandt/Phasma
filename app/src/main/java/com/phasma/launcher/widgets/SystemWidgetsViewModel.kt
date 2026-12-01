@@ -90,11 +90,14 @@ class SystemWidgetsViewModel @Inject constructor(
         }
     }
 
-    /** Adds an official PHASMA widget (T-74) on [pageIndex], off the main thread; a Toast if it does not fit. */
-    fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize) {
+    /**
+     * Adds an official PHASMA widget (T-74) on [pageIndex], off the main thread; a Toast if it does
+     * not fit. [preferred]: a favorite's stored size, tried first (T-73).
+     */
+    fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize, preferred: Pair<Int, Int>? = null) {
         viewModelScope.launch {
             try {
-                repository.addOfficial(kind, pageIndex, grid)
+                repository.addOfficial(kind, pageIndex, grid, preferred)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: NoRoomForWidgetException) {

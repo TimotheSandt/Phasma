@@ -393,7 +393,7 @@ class HomeViewModel @Inject constructor(
     fun addPage() {
         viewModelScope.launch {
             when (homeAppsRepository.addPage()) {
-                AddPageResult.Added -> Unit
+                is AddPageResult.Added -> Unit
                 AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
                 AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
             }
@@ -408,8 +408,9 @@ class HomeViewModel @Inject constructor(
     fun createPageWithFavorites(groupId: Long, grid: GridSize) {
         viewModelScope.launch {
             try {
-                when (homeAppsRepository.addPage()) {
-                    AddPageResult.Added -> Unit
+                // The index comes from addPage itself, under the placement lock (revue #66).
+                val page = when (val added = homeAppsRepository.addPage()) {
+                    is AddPageResult.Added -> added.index
                     AddPageResult.LimitReached -> {
                         _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES}) : page non créée")
                         return@launch
@@ -419,7 +420,6 @@ class HomeViewModel @Inject constructor(
                         return@launch
                     }
                 }
-                val page = homeAppsRepository.pageCount.first() - 1
                 val fill = favoritePages.fill(groupId, page, grid)
                 navigationEngine.scrollTo(page)
                 _messages.tryEmit(FavoritePageMessages.summary(page, fill))

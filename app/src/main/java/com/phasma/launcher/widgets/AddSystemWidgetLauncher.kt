@@ -177,9 +177,9 @@ fun rememberAddSystemWidgetLauncher(
                     }
                 },
                 // T-74: official PHASMA widgets need no bind nor configuration: placed at once.
-                onChooseOfficial = { kind ->
+                onChooseOfficial = { kind, preferred ->
                     showPicker = false
-                    viewModel.addOfficial(kind, pickerPage, homeGridSize(context))
+                    viewModel.addOfficial(kind, pickerPage, homeGridSize(context), preferred)
                 },
                 onImportJson = onImportJson?.let { import ->
                     {

@@ -5,6 +5,7 @@ import com.phasma.launcher.core.data.entity.FavoriteWidgetEntity
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.OfficialWidgetKind
+import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetGrid
 
 /** What a favorite widget is a copy of (T-73); stored as its name in `favorite_widgets.kind`. */
@@ -102,10 +103,10 @@ object FavoritePagePlanner {
 
     /** Sizes tried for [entry] (columns × rows), clamped to [grid]: its own, then the smaller official sizes. */
     fun sizes(entry: FavoriteWidgetEntity, grid: GridSize): List<Pair<Int, Int>> {
-        val own = entry.width.coerceIn(1, grid.columns) to entry.height.coerceIn(1, grid.rows)
-        val official = FavoriteGroups.officialKindOf(entry)?.sizes.orEmpty()
-            .filter { (w, h) -> w <= grid.columns && h <= grid.rows && w * h < own.first * own.second }
-        return (listOf(own) + official).distinct()
+        val preferred = entry.width to entry.height
+        val official = FavoriteGroups.officialKindOf(entry)
+            ?: return listOf(entry.width.coerceIn(1, grid.columns) to entry.height.coerceIn(1, grid.rows))
+        return OfficialWidgets.sizes(official, preferred, grid)
     }
 
     fun plan(entries: List<FavoriteWidgetEntity>, grid: GridSize, occupied: Collection<GridRect> = emptyList()): FavoritePagePlan {

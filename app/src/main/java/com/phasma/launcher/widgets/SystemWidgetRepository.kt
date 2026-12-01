@@ -48,14 +48,15 @@ class SystemWidgetRepository @Inject constructor(
     }
 
     /**
-     * Adds an official PHASMA widget of [kind] on page [pageIndex] (T-74), at its largest size that fits.
+     * Adds an official PHASMA widget of [kind] on page [pageIndex] (T-74), at its largest size that fits
+     * (from [preferred], a favorite's stored size, when given: [OfficialWidgets.sizes]).
      * @throws WidgetPageGoneException if page [pageIndex] no longer exists ([WidgetPageBounds]).
      * @throws NoRoomForWidgetException if no free area of the page holds it.
      */
-    suspend fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize) = placementLock.withLock {
+    suspend fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize, preferred: Pair<Int, Int>? = null) = placementLock.withLock {
         if (pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
         val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
-        val widget = OfficialWidgets.newWidget(kind, pageIndex, existing, grid, pageApps.appsOn(pageIndex))
+        val widget = OfficialWidgets.newWidget(kind, pageIndex, existing, grid, pageApps.appsOn(pageIndex), preferred = preferred)
             ?: throw NoRoomForWidgetException()
         widgetDao.insert(widget)
     }

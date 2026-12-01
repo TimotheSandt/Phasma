@@ -272,7 +272,7 @@ class HomeAppsRepository @Inject constructor(
             val count = settings.pageCount.first()
             if (count >= HomeAppGrid.MAX_PAGES) return@withLock AddPageResult.LimitReached
             // A new last page moves no app and holds no widget: anything but Apply is a storage failure.
-            if (setPageCountLocked(count + 1) is PageCountPlan.Apply) AddPageResult.Added else AddPageResult.SaveFailed
+            if (setPageCountLocked(count + 1) is PageCountPlan.Apply) AddPageResult.Added(count) else AddPageResult.SaveFailed
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -372,12 +372,13 @@ class HomeAppsRepository @Inject constructor(
 }
 
 /** Outcome of [HomeAppsRepository.addPage]. */
-enum class AddPageResult {
-    Added,
+sealed interface AddPageResult {
+    /** Page [index] (0-based, the new last one) was added, read under the placement lock. */
+    data class Added(val index: Int) : AddPageResult
 
     /** Already [HomeAppGrid.MAX_PAGES] pages: nothing changed. */
-    LimitReached,
+    data object LimitReached : AddPageResult
 
     /** The count could not be read or saved (storage error): nothing changed, a retry may work. */
-    SaveFailed,
+    data object SaveFailed : AddPageResult
 }

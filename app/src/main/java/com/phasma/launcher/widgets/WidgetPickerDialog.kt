@@ -91,8 +91,8 @@ import java.util.concurrent.Executor
 data class WidgetPickerActions(
     /** T-75: a widget of one's own, made from an API, without writing JSON. */
     val onCreateWidget: (() -> Unit)? = null,
-    /** T-74: an official PHASMA widget, placed at once. */
-    val onChooseOfficial: ((OfficialWidgetKind) -> Unit)? = null,
+    /** T-74: an official PHASMA widget, placed at once; the size is a favorite's stored one (T-73), else null. */
+    val onChooseOfficial: ((OfficialWidgetKind, preferred: Pair<Int, Int>?) -> Unit)? = null,
     /** T-37: import a `.json` file. */
     val onImportJson: (() -> Unit)? = null,
     /** T-72: a copy of an imported JSON widget (template of kind JSON). */
@@ -210,7 +210,8 @@ private fun chooseFavorite(
         FavoriteKind.OFFICIAL -> {
             val kind = FavoriteGroups.officialKindOf(entry)
             val choose = actions.onChooseOfficial
-            if (kind != null && choose != null) choose(kind) else unavailable("Widget inconnu de cette version")
+            // At the size shown in the group (and used by its page), then smaller (revue #66).
+            if (kind != null && choose != null) choose(kind, entry.width to entry.height) else unavailable("Widget inconnu de cette version")
         }
         FavoriteKind.SYSTEM -> {
             val info = catalog?.providers?.get(entry.ref)
@@ -251,7 +252,7 @@ private fun PhasmaWidgetsTab(
                 PickerRow(
                     title = kind.label,
                     lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
-                    onClick = { chooseOfficial(kind) },
+                    onClick = { chooseOfficial(kind, null) },
                     onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
                 )
             }

@@ -10,6 +10,7 @@ import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.JsonWidgetCheck
 import com.phasma.launcher.widgets.JsonWidgetImporter
+import com.phasma.launcher.widgets.NoRoomForWidgetException
 import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.SystemWidgetPlacement
 import com.phasma.launcher.widgets.SystemWidgetRepository
@@ -17,6 +18,7 @@ import com.phasma.launcher.widgets.WidgetHostManager
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.withContext
 import java.io.File
 import javax.inject.Inject
@@ -92,7 +94,8 @@ class FavoritePageFiller @Inject constructor(
             kept = systemWidgets.insertAt(widget, grid)
             return if (kept) null else "pas de place"
         } finally {
-            if (!kept) withContext(Dispatchers.IO) { hostManager.deleteWidget(id) }
+            // Also when cancelled: the id must not stay bound without a row (revue #66).
+            if (!kept) withContext(NonCancellable + Dispatchers.IO) { hostManager.deleteWidget(id) }
         }
     }
 
@@ -102,8 +105,13 @@ class FavoritePageFiller @Inject constructor(
             is JsonWidgetCheck.Invalid -> "fichier invalide"
             is JsonWidgetCheck.Ready -> {
                 if (check.missingTokens.isNotEmpty() || check.tokensToConfirm.isNotEmpty()) return "tokens à saisir : importez le fichier"
-                jsonImporter.commit(check, emptyMap(), File(context.filesDir, "widgets"), pageId, grid, at = rect)
-                null
+                try {
+                    jsonImporter.commit(check, emptyMap(), File(context.filesDir, "widgets"), pageId, grid, at = rect)
+                    null
+                } catch (e: NoRoomForWidgetException) {
+                    // Area taken since the plan, or page gone: same reason as the other kinds (revue #66).
+                    "pas de place"
+                }
             }
         }
     }
