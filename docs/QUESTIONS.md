@@ -88,3 +88,5 @@ Retours de Timothe sur la v0.4 (`fix/v04-selecteur-widgets-dock`). Choix faits (
 6. **Onglets futurs** : `WidgetPickerTab` prévoit « Widgets PHASMA » et « Widgets supplémentaires » ; la barre d'onglets et le glissement n'apparaissent que lorsque `WidgetPickerTab.visible` en contient plus d'un (aujourd'hui seul « Widgets Android »). Voir GAPS.
 À trancher : 5 ou 6 apps ; garder le menu d'appui long du dock hors mode édition ; contenu exact des deux onglets futurs.
 
+## Q-24 — Quand faire l'éditeur simple de widgets (T-75) ? (2026-12-01, tranchée)
+Proposé à Timothe : un éditeur visuel simple juste après v0.5 (choisir une API, cliquer les champs, les placer), le Widget DSL complet restant en Widgets+. Décision (Timothe, 2026-12-01) : oui, juste après v0.5.
