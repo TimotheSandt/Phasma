@@ -51,10 +51,14 @@ class ScreenStateEditorTest {
 
     private val meteo = WidgetChoice("w1", "Météo", listOf(FieldChoice("temp", "Température")))
     private var catalogGate = CompletableDeferred<Unit>().also { it.complete(Unit) }
-    private val editor = ScreenStateEditor(scope, repository, manager) {
-        catalogGate.await()
-        WidgetCatalog(listOf(meteo), emptyList())
-    }
+    private val editor = ScreenStateEditor(
+        scope, repository, manager,
+        catalog = {
+            catalogGate.await()
+            WidgetCatalog(listOf(meteo), emptyList())
+        },
+        warn = { _, _ -> },
+    )
     private val messages = Collections.synchronizedList(mutableListOf<String>())
 
     init {

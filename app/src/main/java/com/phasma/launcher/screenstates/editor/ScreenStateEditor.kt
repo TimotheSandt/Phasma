@@ -86,6 +86,8 @@ class ScreenStateEditor(
     private val repository: ScreenStateRepository,
     private val manager: ScreenStateManager,
     private val catalog: WidgetCatalogSource,
+    /** Warning log (android.util.Log by default; JVM tests pass their own). */
+    private val warn: (String, Throwable) -> Unit = { message, e -> Log.w(TAG, message, e) },
 ) {
 
     val states: StateFlow<List<ScreenState>> = repository.observeAll()
@@ -134,7 +136,7 @@ class ScreenStateEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "JSON widgets not read", e)
+                warn("JSON widgets not read", e)
                 _messages.tryEmit("Widgets JSON illisibles : ${e.message}")
                 loadedWidgets.value = null
                 loadFailed.value = true
@@ -197,7 +199,7 @@ class ScreenStateEditor(
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
-                    Log.w(TAG, "Screen State not saved", e)
+                    warn("Screen State not saved", e)
                     _messages.tryEmit("Enregistrement impossible : ${e.message}")
                 } finally {
                     _saving.value = false
@@ -216,7 +218,7 @@ class ScreenStateEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Screen State not deleted", e)
+                warn("Screen State not deleted", e)
                 _messages.tryEmit("Suppression impossible : ${e.message}")
             }
         }
@@ -233,7 +235,7 @@ class ScreenStateEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Screen State not activated", e)
+                warn("Screen State not activated", e)
                 "Activation impossible : ${e.message}"
             }
             _messages.tryEmit(message)
@@ -247,7 +249,7 @@ class ScreenStateEditor(
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.w(TAG, "Screen State not deactivated", e)
+                warn("Screen State not deactivated", e)
                 _messages.tryEmit("Désactivation impossible : ${e.message}")
             }
         }
