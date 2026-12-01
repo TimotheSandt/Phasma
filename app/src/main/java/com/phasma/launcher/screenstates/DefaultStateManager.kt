@@ -5,6 +5,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -23,6 +25,9 @@ class DefaultStateManager @Inject constructor(
     private val repository: DefaultStateRepository,
 ) {
 
+    /** Each operation (write, read, publication) runs whole: the published state matches the database. */
+    private val mutex = Mutex()
+
     private val _activeDefaultState = MutableStateFlow<DefaultStateEntity?>(null)
     val activeDefaultState: StateFlow<DefaultStateEntity?> = _activeDefaultState.asStateFlow()
 
@@ -32,7 +37,7 @@ class DefaultStateManager @Inject constructor(
      * Initialize: load the active Default State from Room.
      * If none exists, create a default one.
      */
-    suspend fun initialize() {
+    suspend fun initialize() = mutex.withLock {
         _activeDefaultState.value = repository.ensureActive("Default")
     }
 
@@ -40,7 +45,7 @@ class DefaultStateManager @Inject constructor(
      * Switch to a different Default State. Unknown id: nothing changes.
      * Active Screen States and suspended stack are preserved.
      */
-    suspend fun switchTo(stateId: String) {
+    suspend fun switchTo(stateId: String) = mutex.withLock {
         if (repository.setActive(stateId)) _activeDefaultState.value = repository.get(stateId)
         // Navigation lot: NavigationEngine.applyDefaultState(stateId) and GlobalPageRegistry.update(stateId) (docs/GAPS.md).
     }
@@ -54,8 +59,8 @@ class DefaultStateManager @Inject constructor(
      * Delete a Default State. Unknown id: nothing happens.
      * Cannot delete if it's the only one remaining. If it was active, the first remaining one becomes active.
      */
-    suspend fun deleteDefaultState(stateId: String) {
-        if (repository.get(stateId) == null) return
+    suspend fun deleteDefaultState(stateId: String) = mutex.withLock {
+        if (repository.get(stateId) == null) return@withLock
         require(repository.delete(stateId)) { "Cannot delete the only remaining Default State" }
         _activeDefaultState.value = repository.getActive()
     }
