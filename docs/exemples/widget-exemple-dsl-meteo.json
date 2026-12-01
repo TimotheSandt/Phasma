@@ -1,0 +1,83 @@
+{
+  "id": "meteo-paris-dsl",
+  "label": "Météo Paris (DSL)",
+  "api": {
+    "url": "https://api.open-meteo.com/v1/forecast?latitude=48.8566&longitude=2.3522&current=temperature_2m,wind_speed_10m,weather_code,is_day&hourly=temperature_2m&forecast_days=1&timezone=Europe%2FParis",
+    "method": "GET",
+    "headers": {},
+    "pollingIntervalSec": 900
+  },
+  "fields": [
+    {
+      "id": "temperature",
+      "jsonPath": "$.current.temperature_2m",
+      "label": "Température (°C)",
+      "style": {
+        "fontSize": 28,
+        "bold": true
+      }
+    },
+    {
+      "id": "vent",
+      "jsonPath": "$.current.wind_speed_10m",
+      "label": "Vent (km/h)"
+    },
+    {
+      "id": "code",
+      "jsonPath": "$.current.weather_code",
+      "label": "Code météo (WMO)"
+    },
+    {
+      "id": "jour",
+      "jsonPath": "$.current.is_day",
+      "label": "Jour (1) ou nuit (0)"
+    },
+    {
+      "id": "heures",
+      "jsonPath": "$.hourly.temperature_2m",
+      "label": "Températures heure par heure"
+    }
+  ],
+  "layouts": {
+    "compact": [
+      "temperature"
+    ],
+    "full": [
+      "temperature",
+      "vent"
+    ]
+  },
+  "dsl": [
+    "widget MeteoParis {",
+    "  config {",
+    "    id: \"meteo-paris-dsl\"",
+    "    name: \"Météo Paris (DSL)\"",
+    "  }",
+    "  view {",
+    "    VStack(spacing: 6) {",
+    "      HStack(spacing: 12) {",
+    "        Image(name: data.code < 1 ? (data.jour == 0 ? \"moon\" : \"sun\") : data.code < 50 ? \"cloud\" : data.code >= 95 ? \"storm\" : data.code >= 71 && data.code <= 86 ? \"snow\" : \"rain\") {",
+    "          size: 44",
+    "          color: data.code < 1 ? Color.yellow : Color.white",
+    "        }",
+    "        VStack(alignment: leading, spacing: 2) {",
+    "          Text(\"\\(format(data.temperature, 1))°\") { font: system(30, weight: bold) }",
+    "          Text(\"Vent \\(data.vent) km/h\") { fontSize: 13 color: Color.white.opacity(0.8) }",
+    "        }",
+    "        Spacer()",
+    "      }",
+    "      if !compact {",
+    "        Text(\"Aujourd'hui, heure par heure\") { fontSize: 11 color: Color.white.opacity(0.6) }",
+    "        Canvas {",
+    "          line(0, 1, 1, 1) { color: Color.white.opacity(0.2) width: 1 }",
+    "          path(values: data.heures) { color: Color.orange width: 2 }",
+    "          text(\"min \\(min(data.heures))°\", x: 0, y: 1, size: 10, anchor: bottomLeading, color: Color.white.opacity(0.7))",
+    "          text(\"max \\(max(data.heures))°\", x: 1, y: 0, size: 10, anchor: topTrailing, color: Color.white.opacity(0.7))",
+    "        }",
+    "      }",
+    "    }",
+    "    .padding(4)",
+    "  }",
+    "}"
+  ]
+}

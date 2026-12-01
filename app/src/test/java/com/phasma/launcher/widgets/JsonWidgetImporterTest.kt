@@ -464,6 +464,17 @@ class JsonWidgetImporterTest {
         assertEquals(emptyList<String>(), (ready as JsonWidgetCheck.Ready).missingTokens)
     }
 
+    @Test
+    fun `dsl example widgets from docs import without token (T-76)`() {
+        for (name in listOf("widget-exemple-dsl-meteo.json", "widget-exemple-dsl-trace.json")) {
+            val file = File("../docs/exemples/$name").takeIf { it.exists() } ?: File("docs/exemples/$name")
+            val ready = importer.checkNow(file.readText())
+            assertTrue("$name: $ready", ready is JsonWidgetCheck.Ready)
+            assertEquals(emptyList<String>(), (ready as JsonWidgetCheck.Ready).missingTokens)
+            assertTrue(name, ready.config.dsl!!.startsWith("widget "))
+        }
+    }
+
     // ── replace: the widget editor modifies a saved widget (T-75) ────────────
 
     @Test

@@ -246,4 +246,15 @@ class WidgetDraftsTest {
             assertTrue(scheme, WidgetDrafts.build(meteo.copy(headers = listOf(secret.copy(value = scheme))), parser) is DraftBuild.Valid)
         }
     }
+
+    @Test
+    fun `the dsl of an opened file is kept when it is saved again (T-76)`() {
+        val example = File("../docs/exemples/widget-exemple-dsl-trace.json").takeIf { it.exists() }
+            ?: File("docs/exemples/widget-exemple-dsl-trace.json")
+        val config = parser.parse(example.readText())
+        val saved = valid(WidgetDrafts.fromConfig(config))
+        assertEquals(config.dsl, saved.config.dsl)
+        assertNull(valid(meteo).config.dsl)
+        assertFalse(WidgetDrafts.toJson(meteo).contains("\"dsl\""))
+    }
 }
