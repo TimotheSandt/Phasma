@@ -181,3 +181,12 @@ Non vérifié : WakeLock réel, comportement en Doze, recette R-31 (aucun appare
 Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lot d'intégration, GAPS). Choix en Q-27.
 
 | Revue CodeRabbit de la PR #55 : ping (réseau perdu sans signal), pas d'annulation d'une fermeture déjà engagée, test de révocation sans course, jitter du backoff | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 595 tests, 0 échec (2 nouveaux, rouges avant correction : connexion muette détectée par ping puis rouverte, jitter) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+## 2026-12-01 — widget « F1 en direct » (T-74, `feat/t74-widget-f1`, Q-29)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| API OpenF1 : sessions, pilotes, positions, tours, race control, `location` (filtres `date>=` encodés), 404 « No results found », 422 « too much data », limites et direct payant (documentation) | `curl "https://api.openf1.org/v1/sessions?session_key=latest"` et suivants | Réponses réelles enregistrées en fixtures réduites (`app/src/test/resources/openf1/`, GP du Qatar 2026, session 11428) ; constats dans Q-29 |
+| Parseur, tracé (Douglas-Peucker, proportions, axe y inversé) et cache disque, choix direct / relecture, horloge de relecture, interpolation, classement, drapeaux, cadence, client (MockWebServer : sans token, encodage des filtres, 404, 429, taille, serveur injoignable), budget de requêtes, chargement et lecture en temps virtuel, placement des widgets officiels | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 668 tests, 0 échec, dont `OpenF1ParserTest` 6, `OpenF1ClientTest` 8, `CircuitTracksTest` 8, `F1ReplayTest` 12, `F1RepositoryTest` 9, `OfficialWidgetsTest` 4 ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : affichage sur appareil, arrêt du réseau widget caché, coût batterie (recette R-33, aucun appareil branché) ; direct OpenF1 (payant, jamais appelé).
