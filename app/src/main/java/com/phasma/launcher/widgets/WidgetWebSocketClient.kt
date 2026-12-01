@@ -23,6 +23,7 @@ import okio.ByteString
 import okio.utf8Size
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
+import kotlin.random.Random
 import javax.inject.Singleton
 
 /**
@@ -63,6 +64,7 @@ class WidgetWebSocketClient internal constructor(
         val initialBackoffMs: Long = 1_000L,
         val maxBackoffMs: Long = 60_000L,
         val maxMessageBytes: Long = MAX_MESSAGE_BYTES,
+        val pingIntervalMs: Long = 30_000L,
     )
 
     /** Result of [open]: a refusal with a message that contains no token value, or the messages. */
@@ -218,6 +220,8 @@ class WidgetWebSocketClient internal constructor(
         }
 
         /** Delay before reconnection number [failures] (0-based): [initialMs] doubled each time, at most [maxMs]. */
+        fun withJitter(delayMs: Long, random: Random): Long = delayMs
+
         fun backoffMs(failures: Int, initialMs: Long, maxMs: Long): Long {
             val shift = failures.coerceIn(0, 30)
             return minOf(maxMs, initialMs shl shift)

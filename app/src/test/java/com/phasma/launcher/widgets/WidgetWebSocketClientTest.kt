@@ -18,6 +18,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okio.ByteString.Companion.encodeUtf8
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -25,9 +26,16 @@ import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
+import java.io.IOException
+import java.net.InetAddress
+import java.net.ServerSocket
+import java.net.Socket
 import java.util.Collections
 import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
+import kotlin.random.Random
 
 class WidgetWebSocketClientTest {
 
@@ -164,17 +172,67 @@ class WidgetWebSocketClientTest {
 
     @Test
     fun `stops when the token is unbound before a reconnection`() = runBlocking {
-        server.enqueue(upgrade("""{"lap":1}""", closeAfter = true))
+        val unbound = CountDownLatch(1)
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""{"lap":1}""")
+                // Close only once the token is unbound: no reconnection can start before.
+                thread {
+                    unbound.await(5, TimeUnit.SECONDS)
+                    webSocket.close(1000, "bye")
+                }
+            }
+        }))
         val messages = ready(socketClient()).messages
 
         // The flow ends by itself only through the refusal checked before reconnecting.
         val received = withTimeout(5_000) {
-            messages.onEach { tokens.setAllowedOrigins("WS_TOKEN", emptySet()) }.toList()
+            messages.onEach {
+                tokens.setAllowedOrigins("WS_TOKEN", emptySet())
+                unbound.countDown()
+            }.toList()
         }
 
         assertEquals(listOf("""{"lap":1}"""), received)
         assertEquals(1, server.requestCount)
         assertTrue(logs.toString(), logs.any { it.contains("stopped: Token not allowed") })
+    }
+
+    @Test
+    fun `a silent connection is detected by ping and reconnected`() = runBlocking {
+        // Raw server: completes the handshake, then never answers (no pong, no close), like a lost network.
+        val silent = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
+        val sockets = Collections.synchronizedList(mutableListOf<Socket>())
+        val accepted = CountDownLatch(2)
+        thread(isDaemon = true) {
+            while (!silent.isClosed) {
+                val socket = try { silent.accept() } catch (e: IOException) { break }
+                sockets.add(socket)
+                val reader = socket.getInputStream().bufferedReader()
+                val key = generateSequence { reader.readLine() }.takeWhile { it.isNotEmpty() }
+                    .first { it.startsWith("Sec-WebSocket-Key:", ignoreCase = true) }.substringAfter(':').trim()
+                val accept = (key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encodeUtf8().sha1().base64()
+                socket.getOutputStream().write(
+                    ("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n" +
+                        "Sec-WebSocket-Accept: $accept\r\n\r\n").toByteArray(),
+                )
+                accepted.countDown()
+            }
+        }
+        try {
+            tokens.setAllowedOrigins("WS_TOKEN", setOf("http://${silent.inetAddress.hostAddress}:${silent.localPort}"))
+            val socket = socketClient(Policy(allowCleartext = true, initialBackoffMs = 10, maxBackoffMs = 50, pingIntervalMs = 200))
+            val url = "ws://${silent.inetAddress.hostAddress}:${silent.localPort}/live?key={{WS_TOKEN}}"
+
+            val received = withTimeoutOrNull(3_000) { ready(socket, config(webSocketUrl = url)).messages.first() }
+
+            assertNull(received)
+            assertTrue("no reconnection after a silent connection", accepted.await(0, TimeUnit.SECONDS))
+            assertTrue(logs.toString(), logs.any { it.contains("network error: SocketTimeoutException") })
+        } finally {
+            silent.close()
+            sockets.forEach { it.close() }
+        }
     }
 
     @Test
@@ -262,6 +320,16 @@ class WidgetWebSocketClientTest {
 
         assertEquals(listOf(1_000L, 2_000L, 4_000L, 8_000L, 16_000L, 32_000L, 60_000L, 60_000L, 60_000L), delays)
         assertEquals(60_000L, WidgetWebSocketClient.backoffMs(Int.MAX_VALUE, 1_000, 60_000))
+    }
+
+    @Test
+    fun `jitter keeps between half and all of the delay`() {
+        val random = Random(42)
+        val delays = (1..1_000).map { WidgetWebSocketClient.withJitter(8_000, random) }
+
+        assertTrue(delays.all { it in 4_000L..8_000L })
+        assertTrue("jitter spreads the delays", delays.toSet().size > 100)
+        assertEquals(0L, WidgetWebSocketClient.withJitter(0, random))
     }
 
     @Test
