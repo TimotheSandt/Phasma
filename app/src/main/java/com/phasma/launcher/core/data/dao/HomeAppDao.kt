@@ -27,6 +27,18 @@ interface HomeAppDao {
     @Insert
     suspend fun insert(app: HomeAppEntity): Long
 
+    @Query("SELECT COUNT(*) FROM default_states WHERE id = :defaultStateId")
+    suspend fun countDefaultState(defaultStateId: String): Int
+
+    /**
+     * Inserts [app] only if its Default State still exists, in one transaction: a concurrent
+     * `DefaultStateDao.deleteAndKeepOneActive` (also a transaction) cannot leave it orphaned.
+     * Returns the new id, or null (nothing written) if the Default State is gone.
+     */
+    @Transaction
+    suspend fun insertIfDefaultStateExists(app: HomeAppEntity): Long? =
+        if (countDefaultState(app.defaultStateId) == 0) null else insert(app)
+
     @Update
     suspend fun update(app: HomeAppEntity)
 

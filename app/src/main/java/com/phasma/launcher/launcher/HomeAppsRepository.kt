@@ -55,18 +55,23 @@ class HomeAppsRepository @Inject constructor(
 
     /** Pins [app] in the first free cell from [currentPage] on ([HomeAppGrid.placeNew]); null when every page is full. */
     suspend fun add(app: ComponentKey, currentPage: Int): HomeAppEntity? = mutex.withLock {
-        val stateId = activeId()
-        val apps = dao.getFor(stateId)
-        val spot = HomeAppGrid.placeNew(apps, currentPage, settings.pageCount.first()) ?: return@withLock null
-        val entity = HomeAppEntity(
-            page = spot.page,
-            packageName = app.packageName,
-            className = app.className,
-            cellX = spot.x,
-            cellY = spot.y,
-            defaultStateId = stateId,
-        )
-        entity.copy(id = dao.insert(entity))
+        // The active Default State may be deleted between its read and the insert: the insert
+        // checks it in its transaction, and the placement is redone for the new active one.
+        repeat(MAX_ADD_ATTEMPTS) {
+            val stateId = activeId()
+            val apps = dao.getFor(stateId)
+            val spot = HomeAppGrid.placeNew(apps, currentPage, settings.pageCount.first()) ?: return@withLock null
+            val entity = HomeAppEntity(
+                page = spot.page,
+                packageName = app.packageName,
+                className = app.className,
+                cellX = spot.x,
+                cellY = spot.y,
+                defaultStateId = stateId,
+            )
+            dao.insertIfDefaultStateExists(entity)?.let { return@withLock entity.copy(id = it) }
+        }
+        null
     }
 
     /** Moves pinned app [id] to [cell] of [page]; false (nothing saved) if the app is gone, the page does not exist or the cell is taken. */
@@ -138,4 +143,9 @@ class HomeAppsRepository @Inject constructor(
         }
         plan
     } }
+
+    private companion object {
+        /** Attempts of [add] when the active Default State keeps being deleted under it. */
+        const val MAX_ADD_ATTEMPTS = 3
+    }
 }

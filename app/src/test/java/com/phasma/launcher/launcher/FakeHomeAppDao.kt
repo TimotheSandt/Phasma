@@ -32,6 +32,17 @@ class FakeHomeAppDao : HomeAppDao {
         return insertNow(app)
     }
 
+    /** Whether a Default State exists (set by tests that also use a `FakeDefaultStateDao`). */
+    var stateExists: (String) -> Boolean = { true }
+
+    override suspend fun countDefaultState(defaultStateId: String): Int = if (stateExists(defaultStateId)) 1 else 0
+
+    /** One transaction in Room: here the hook runs first, then check and insert together. */
+    override suspend fun insertIfDefaultStateExists(app: HomeAppEntity): Long? {
+        beforeInsert()
+        return synchronized(rows) { if (stateExists(app.defaultStateId)) insertNow(app) else null }
+    }
+
     private fun insertNow(app: HomeAppEntity): Long = synchronized(rows) {
         check(rows.none { sameCell(it, app) }) { "UNIQUE constraint failed" }
         val id = nextId++

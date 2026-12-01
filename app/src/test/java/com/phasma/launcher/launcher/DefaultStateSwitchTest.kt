@@ -36,7 +36,7 @@ class DefaultStateSwitchTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val homeDao = FakeHomeAppDao()
-    private val defaultsDao = FakeDefaultStateDao(homeDao)
+    private val defaultsDao = FakeDefaultStateDao(homeDao).also { d -> homeDao.stateExists = { it in d.rows.value } }
     private val defaults = DefaultStateRepository(defaultsDao)
     private val defaultManager = DefaultStateManager(defaults)
     private val settings by lazy {
