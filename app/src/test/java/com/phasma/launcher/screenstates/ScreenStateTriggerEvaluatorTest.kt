@@ -1,6 +1,7 @@
 package com.phasma.launcher.screenstates
 
 import com.phasma.launcher.core.data.entity.WidgetDataEntity
+import com.phasma.launcher.screenstates.di.ElapsedRealtime
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
@@ -22,7 +23,8 @@ class ScreenStateTriggerEvaluatorTest {
     private val clock = MutableClock(Instant.parse("2026-11-30T20:00:00Z"))
     private val repository = ScreenStateRepository(dao)
     private val manager = ScreenStateManager(repository, clock)
-    private val evaluator = ScreenStateTriggerEvaluator(repository, widgetData, manager, clock).apply {
+    private var elapsedMillis = 0L
+    private val evaluator = ScreenStateTriggerEvaluator(repository, widgetData, manager, clock, ElapsedRealtime { elapsedMillis }).apply {
         debouncer = TriggerDebouncer(debounceMillis = 30_000)
         suspendedEndGraceMillis = 60_000
     }
@@ -37,6 +39,7 @@ class ScreenStateTriggerEvaluatorTest {
 
     private suspend fun round(states: List<ScreenState>, data: Map<String, Map<String, String?>>, advanceMillis: Long = 0) {
         clock.advance(advanceMillis)
+        elapsedMillis += advanceMillis
         evaluator.evaluate(states, data)
     }
 
@@ -54,6 +57,20 @@ class ScreenStateTriggerEvaluatorTest {
         assertEquals(f1, manager.activeState.value)
         round(states, values("finished"), advanceMillis = 30_000)
         assertNull(manager.activeState.value)
+    }
+
+    @Test
+    fun `changing the wall clock does not shorten the debounce delay`() = runBlocking {
+        repository.save(f1)
+        val states = listOf(f1)
+        round(states, values("active"))
+        // One real second later the user moves the clock one hour forward.
+        elapsedMillis += 1_000
+        clock.advance(3_600_000)
+        evaluator.evaluate(states, values("active"))
+        assertNull(manager.activeState.value)
+        round(states, values("active"), advanceMillis = 29_000)
+        assertEquals(f1, manager.activeState.value)
     }
 
     @Test

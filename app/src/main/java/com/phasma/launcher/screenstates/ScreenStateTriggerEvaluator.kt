@@ -2,6 +2,7 @@ package com.phasma.launcher.screenstates
 
 import android.util.Log
 import com.phasma.launcher.core.data.dao.WidgetDataDao
+import com.phasma.launcher.screenstates.di.ElapsedRealtime
 import com.phasma.launcher.screenstates.di.ScreenStatesClock
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import kotlinx.coroutines.CancellationException
@@ -44,6 +45,7 @@ class ScreenStateTriggerEvaluator @Inject constructor(
     private val widgetDataDao: WidgetDataDao,
     private val manager: ScreenStateManager,
     @ScreenStatesClock private val clock: Clock,
+    private val elapsed: ElapsedRealtime,
 ) {
     /** Changed by tests only. */
     internal var tickMillis: Long = TICK_MILLIS

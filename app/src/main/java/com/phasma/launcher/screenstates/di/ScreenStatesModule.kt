@@ -1,5 +1,6 @@
 package com.phasma.launcher.screenstates.di
 
+import android.os.SystemClock
 import com.phasma.launcher.core.AppStartupTask
 import com.phasma.launcher.screenstates.ScreenStateTriggerEvaluator
 import dagger.Module
@@ -17,6 +18,14 @@ import javax.inject.Qualifier
 @Retention(AnnotationRetention.BINARY)
 annotation class ScreenStatesClock
 
+/**
+ * Monotonic time in millis (`SystemClock.elapsedRealtime`, counts deep sleep, ignores clock changes):
+ * used to measure the debounce and grace delays. Replaced by a settable source in tests.
+ */
+fun interface ElapsedRealtime {
+    fun millis(): Long
+}
+
 @Module
 @InstallIn(SingletonComponent::class)
 object ScreenStatesModule {
@@ -24,6 +33,9 @@ object ScreenStatesModule {
     @Provides
     @ScreenStatesClock
     fun provideClock(): Clock = SystemZoneClock
+
+    @Provides
+    fun provideElapsedRealtime(): ElapsedRealtime = ElapsedRealtime { SystemClock.elapsedRealtime() }
 
     /** Starts the trigger evaluator (T-45) with the app; it returns at once and runs off the main thread. */
     @Provides
