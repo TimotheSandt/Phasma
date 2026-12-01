@@ -653,9 +653,10 @@ class DslEvaluator(
         return DslValues.equal(a, b)
     }
 
+    /** Items of [value], nested ones included (`equal` may compare or print them all). Depth is bounded by maxValueDepth. */
     private fun weight(value: DslValue): Int = when (value) {
-        is DslValue.Arr -> value.items.size
-        is DslValue.Obj -> value.entries.size
+        is DslValue.Arr -> value.items.sumOf { 1 + weight(it) }
+        is DslValue.Obj -> value.entries.values.sumOf { 1 + weight(it) }
         else -> 0
     }
 

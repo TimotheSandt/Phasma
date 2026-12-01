@@ -9,6 +9,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.ensureActive
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.io.File
@@ -42,18 +44,22 @@ class JsonWidgetsViewModel @Inject constructor(
      * `layouts.compact` (left page of a suspended Screen State, T-44). Presented off the main
      * thread: a widget DSL (T-76) is parsed and evaluated there.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun display(widget: WidgetEntity, compact: Boolean = false): Flow<JsonWidgetUi> =
         combine(
             flow { emit(repository.loadConfig(widget)) },
             repository.observeData(widget.widgetId),
             dayChanges(),
-        ) { load, data, _ ->
-            // A newer value or the end of the collection cancels this job: the DSL evaluation stops.
-            val job = currentCoroutineContext()[Job]
-            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact) {
-                job?.ensureActive()
+        ) { load, data, _ -> load to data }
+            .mapLatest { (load, data) ->
+                // mapLatest: a newer value (or the end of the collection) cancels this job, and the
+                // DSL evaluation stops at its next check.
+                val job = currentCoroutineContext()[Job]
+                JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact) {
+                    job?.ensureActive()
+                }
             }
-        }.flowOn(Dispatchers.Default)
+            .flowOn(Dispatchers.Default)
 
     /**
      * Emits now, then at each midnight. `delay` does not count deep sleep, but the collection
