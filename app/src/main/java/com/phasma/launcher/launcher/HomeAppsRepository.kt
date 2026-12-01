@@ -5,6 +5,7 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.SystemWidgetPlacement
+import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
@@ -24,6 +25,7 @@ class HomeAppsRepository @Inject constructor(
     private val dao: HomeAppDao,
     private val settings: HomePageSettings,
     private val widgetDao: WidgetDao,
+    private val widgetPlacementLock: WidgetPlacementLock,
 ) {
     private val mutex = Mutex()
 

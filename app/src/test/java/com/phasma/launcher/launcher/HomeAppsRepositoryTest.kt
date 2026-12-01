@@ -6,6 +6,10 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.WidgetPlacementLock
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +19,7 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.yield
 import org.junit.After
@@ -38,7 +42,8 @@ class HomeAppsRepositoryTest {
     }
     private val dao = FakeHomeAppDao()
     private val widgets = FakeWidgetDao()
-    private val repository by lazy { HomeAppsRepository(dao, settings, widgets) }
+    private val placementLock = WidgetPlacementLock()
+    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock) }
 
     @After
     fun tearDown() = scope.cancel()
@@ -108,6 +113,26 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `a widget added on a removed page during the reduction is never left hidden`() = runBlocking {
+        val checking = CompletableDeferred<Unit>()
+        widgets.onRead = { checking.complete(Unit); delay(100) } // reduction is reading the widgets
+        var countWhenWidgetAdded = -1
+        // A widget add, as SystemWidgetRepository.add does it: under WidgetPlacementLock.
+        val add = launch(Dispatchers.Default) {
+            checking.await()
+            placementLock.withLock {
+                widgets.rows += WidgetEntity("w", pageId = "home:1") // first removed page, read first
+                countWhenWidgetAdded = settings.pageCount.first()
+            }
+        }
+        val plan = repository.setPageCount(1)
+        add.join()
+        // Either the reduction saw the widget and refused, or the widget came after the new count
+        // was saved (the add then works with an up-to-date count): never "reduced over it".
+        if (plan is PageCountPlan.Apply) assertEquals(1, countWhenWidgetAdded)
+    }
+
+    @Test
     fun `uninstalled apps are removed, an empty app list is ignored`() = runBlocking {
         repository.add(maps, 0)
         repository.add(mail, 0)
@@ -143,8 +168,13 @@ class HomeAppsRepositoryTest {
     }
 
     private class FakeWidgetDao : WidgetDao {
-        val rows = mutableListOf<WidgetEntity>()
-        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> = flowOf(rows.filter { it.pageId == pageId })
+        val rows = java.util.Collections.synchronizedList(mutableListOf<WidgetEntity>())
+        var onRead: suspend () -> Unit = {}
+        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> = flow {
+            val snapshot = rows.filter { it.pageId == pageId }
+            onRead()
+            emit(snapshot)
+        }
         override suspend fun getJsonWidgets() = error("unused")
         override suspend fun getById(id: String) = error("unused")
         override suspend fun insert(widget: WidgetEntity) = error("unused")
