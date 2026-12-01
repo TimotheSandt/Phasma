@@ -45,8 +45,8 @@ class HomeAppsRepositoryTest {
     private val settings by lazy {
         HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
     }
-    private val dao = FakeHomeAppDao()
     private val widgets = FakeWidgetDao()
+    private val dao = FakeHomeAppDao(widgets)
     private val placementLock = WidgetPlacementLock()
     private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock) }
 
@@ -184,8 +184,100 @@ class HomeAppsRepositoryTest {
         assertEquals(setOf("maps", "mail"), dao.rows.map { it.packageName }.toSet())
     }
 
+    // ── Page "+" and "Supprimer la page" (R-26) ────────────────────────────
+
+    @Test
+    fun `adding a page stops at the maximum`() = runBlocking {
+        assertTrue(repository.addPage())
+        assertEquals(4, repository.pageCount.first())
+        repository.setPageCount(HomeAppGrid.MAX_PAGES)
+        assertFalse(repository.addPage())
+        assertEquals(HomeAppGrid.MAX_PAGES, repository.pageCount.first())
+    }
+
+    @Test
+    fun `deleting a middle page moves its apps and renumbers the next pages and their widgets`() = runBlocking {
+        val onDeleted = repository.add(maps, 1)!!
+        val after = repository.add(mail, 2)!!
+        widgets.rows += WidgetEntity("w", pageId = "home:2")
+        val check = repository.pageDeleteCheck(1) as PageDeleteCheck.HasApps
+        assertEquals(1, check.apps)
+        assertTrue(check.canMove)
+
+        val plan = repository.deletePage(1, keepApps = true, check.snapshot)
+
+        assertTrue(plan is PageDeletePlan.Apply)
+        assertEquals(2, repository.pageCount.first())
+        assertEquals(2, dao.rows.size) // nothing lost
+        assertEquals(1, dao.rows.single { it.id == after.id }.page) // page 3 became page 2
+        assertTrue(dao.rows.single { it.id == onDeleted.id }.page in 0..1)
+        assertEquals("home:1", widgets.rows.single().pageId)
+    }
+
+    @Test
+    fun `a failure on the widgets leaves the apps where they were`() = runBlocking {
+        val app = repository.add(maps, 1)!!
+        widgets.rows += WidgetEntity("w", pageId = "home:1")
+        dao.failWidgetWrites = true
+
+        val empty = repository.pageDeleteCheck(0) as PageDeleteCheck.Empty
+        assertTrue(runCatching { repository.deletePage(0, keepApps = true, empty.snapshot) }.isFailure)
+
+        assertEquals(1, dao.rows.single { it.id == app.id }.page) // app still with its widget
+        assertEquals("home:1", widgets.rows.single().pageId)
+        assertEquals(3, repository.pageCount.first())
+    }
+
+    @Test
+    fun `a confirmation never applies to another page that took the same index`() = runBlocking {
+        repository.addPage() // 4 pages
+        val confirmed = repository.add(maps, 2)!!
+        val other = repository.add(mail, 3)!!
+        val check = repository.pageDeleteCheck(2) as PageDeleteCheck.HasApps // dialog open for page 3 (maps)
+        // Meanwhile an empty page before it is deleted: mail's page now has index 2.
+        val empty = repository.pageDeleteCheck(0) as PageDeleteCheck.Empty
+        assertTrue(repository.deletePage(0, keepApps = true, empty.snapshot) is PageDeletePlan.Apply)
+
+        val result = repository.deletePage(2, keepApps = false, check.snapshot)
+
+        assertEquals(PageDeletePlan.Stale, result)
+        assertEquals(setOf(confirmed.id, other.id), dao.rows.map { it.id }.toSet()) // nothing removed
+        assertEquals(3, repository.pageCount.first())
+    }
+
+    @Test
+    fun `deleting a page can remove its apps from home instead`() = runBlocking {
+        val onDeleted = repository.add(maps, 0)!!
+        val other = repository.add(mail, 1)!!
+        val check = repository.pageDeleteCheck(0) as PageDeleteCheck.HasApps
+        val plan = repository.deletePage(0, keepApps = false, check.snapshot) as PageDeletePlan.Apply
+        assertEquals(listOf(onDeleted.id), plan.removedIds)
+        assertEquals(listOf(other.id), dao.rows.map { it.id })
+        assertEquals(0, dao.rows.single().page)
+        assertEquals(2, repository.pageCount.first())
+    }
+
+    @Test
+    fun `an empty page needs no confirmation, a page with widgets or the only page is refused`() = runBlocking {
+        val empty = repository.pageDeleteCheck(2) as PageDeleteCheck.Empty
+        widgets.rows += WidgetEntity("w", pageId = "home:2")
+        assertEquals(PageDeleteCheck.RefusedWidgets, repository.pageDeleteCheck(2))
+        assertEquals(PageDeletePlan.RefusedWidgets, repository.deletePage(2, keepApps = true, empty.snapshot))
+        assertEquals(3, repository.pageCount.first())
+        widgets.rows.clear()
+        repository.setPageCount(1)
+        assertEquals(PageDeleteCheck.RefusedLastPage, repository.pageDeleteCheck(0))
+    }
+
+    @Test
+    fun `hide app labels is off by default and saved`() = runBlocking {
+        assertFalse(repository.hideAppLabels.first())
+        repository.setHideAppLabels(true)
+        assertTrue(repository.hideAppLabels.first())
+    }
+
     /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
-    private class FakeHomeAppDao : HomeAppDao {
+    private class FakeHomeAppDao(private val widgets: FakeWidgetDao) : HomeAppDao {
         val rows = mutableListOf<HomeAppEntity>()
         private val flow = MutableStateFlow<List<HomeAppEntity>>(emptyList())
         private var nextId = 1L
@@ -194,7 +286,9 @@ class HomeAppsRepositoryTest {
         override suspend fun getAll(): List<HomeAppEntity> = synchronized(rows) { rows.toList() }.also { yield() }
         override suspend fun insert(app: HomeAppEntity): Long = synchronized(rows) {
             check(rows.none { it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
-            val id = nextId++
+            val id = if (app.id != 0L) app.id else nextId++ // Room keeps a given id
+            check(rows.none { it.id == id }) { "PRIMARY KEY constraint failed" }
+            nextId = maxOf(nextId, id + 1)
             rows += app.copy(id = id)
             publish()
             id
@@ -203,6 +297,24 @@ class HomeAppsRepositoryTest {
             check(rows.none { it.id != app.id && it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
             rows.replaceAll { if (it.id == app.id) app else it }
             publish()
+        }
+        var failWidgetWrites = false
+        override suspend fun setWidgetPage(widgetId: String, pageId: String) {
+            if (failWidgetWrites) throw IllegalStateException("disk I/O error")
+            synchronized(widgets.rows) { widgets.rows.replaceAll { if (it.widgetId == widgetId) it.copy(pageId = pageId) else it } }
+        }
+
+        /** Like Room's @Transaction: on failure, both tables go back to their state before the call. */
+        override suspend fun deletePage(removedIds: List<Long>, rewritten: List<HomeAppEntity>, widgetPages: Map<String, String>) {
+            val appsBefore = synchronized(rows) { rows.toList() }
+            val widgetsBefore = synchronized(widgets.rows) { widgets.rows.toList() }
+            try {
+                super.deletePage(removedIds, rewritten, widgetPages)
+            } catch (e: Exception) {
+                synchronized(rows) { rows.clear(); rows += appsBefore; publish() }
+                synchronized(widgets.rows) { widgets.rows.clear(); widgets.rows += widgetsBefore }
+                throw e
+            }
         }
         override suspend fun deleteById(id: Long) = synchronized(rows) { rows.removeAll { it.id == id }; publish() }
         override suspend fun deleteByIds(ids: List<Long>) = synchronized(rows) { rows.removeAll { it.id in ids }; publish() }
@@ -220,7 +332,9 @@ class HomeAppsRepositoryTest {
         override suspend fun getJsonWidgets() = error("unused")
         override suspend fun getById(id: String) = error("unused")
         override suspend fun insert(widget: WidgetEntity) { rows += widget }
-        override suspend fun update(widget: WidgetEntity) = error("unused")
+        override suspend fun update(widget: WidgetEntity) {
+            synchronized(rows) { rows.replaceAll { if (it.widgetId == widget.widgetId) widget else it } }
+        }
         override suspend fun delete(widget: WidgetEntity) = error("unused")
         override suspend fun deleteDataOf(widgetId: String) = error("unused")
         override suspend fun upsertData(data: com.phasma.launcher.core.data.entity.WidgetDataEntity) = error("unused")

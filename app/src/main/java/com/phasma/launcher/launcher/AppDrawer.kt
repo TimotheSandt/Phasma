@@ -42,9 +42,9 @@ import com.phasma.launcher.R
 
 /**
  * Full-screen app drawer with search, sorted by label.
- * Shown by the swipe up from the top 80% of the screen, and as the last page of the pager
- * ("Toutes les apps", T-69). With [onAddToHome] / [onAddToDock], a long press on an app (or
- * the TalkBack action) offers "Ajouter à l'accueil" / "Ajouter au dock" (T-05).
+ * Shown full screen by a swipe up from anywhere on the home screen, dock included (Q-21; it
+ * was also the last page of the pager until the v0.4 fixes). With [onAddToHome] / [onAddToDock],
+ * a long press on an app (or the TalkBack action) offers "Ajouter à l'accueil" / "Ajouter au dock" (T-05).
  */
 @Composable
 fun AppDrawer(

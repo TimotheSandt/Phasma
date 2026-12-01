@@ -67,8 +67,8 @@ class HomeViewModel @Inject constructor(
     }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
-     * Number of home pages (T-69, DataStore, 1 to 9, default 3). The pager shows one more page
-     * after them: "Toutes les apps".
+     * Number of home pages (T-69, DataStore, 1 to 9, default 3). Since the v0.4 fixes the pager
+     * shows only them (plus the "+" page in edit mode, [HomePages]); all apps are in the drawer.
      */
     val pageCount: StateFlow<Int> = homeAppsRepository.pageCount
         .stateIn(viewModelScope, SharingStarted.Eagerly, HomeAppGrid.DEFAULT_PAGES)
@@ -76,6 +76,15 @@ class HomeViewModel @Inject constructor(
     /** Apps pinned on the home pages (T-69), every page. */
     val pinnedApps: StateFlow<List<HomeAppEntity>> = homeAppsRepository.pinnedApps
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** "Masquer le nom des apps" (R-26): home pages and dock, not the drawer. */
+    val hideAppLabels: StateFlow<Boolean> = homeAppsRepository.hideAppLabels
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    private val _pageDeletePrompt = MutableStateFlow<PageDeletePrompt?>(null)
+
+    /** Confirmation shown before deleting a page that holds apps (R-26); null when none. */
+    val pageDeletePrompt: StateFlow<PageDeletePrompt?> = _pageDeletePrompt.asStateFlow()
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
@@ -264,7 +273,64 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
+
+    fun setHideAppLabels(hide: Boolean) {
+        viewModelScope.launch { homeAppsRepository.setHideAppLabels(hide) }
+    }
+
+    /** Page "+": one more empty page at the end. */
+    fun addPage() {
+        viewModelScope.launch {
+            if (!homeAppsRepository.addPage()) _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
+        }
+    }
+
+    /** "Supprimer la page": an empty page goes at once, a page with apps asks first ([pageDeletePrompt]). */
+    fun requestDeletePage(page: Int) {
+        viewModelScope.launch {
+            when (val check = homeAppsRepository.pageDeleteCheck(page)) {
+                is PageDeleteCheck.Empty -> applyDelete(page, keepApps = true, check.snapshot)
+                is PageDeleteCheck.HasApps -> _pageDeletePrompt.value = PageDeletePrompt(page, check.apps, check.canMove, check.snapshot)
+                PageDeleteCheck.RefusedWidgets ->
+                    _messages.tryEmit("Impossible : retirez d'abord les widgets de la page ${page + 1}")
+                PageDeleteCheck.RefusedLastPage -> _messages.tryEmit("Impossible de supprimer la seule page d'accueil")
+            }
+        }
+    }
+
+    fun dismissDeletePage() {
+        _pageDeletePrompt.value = null
+    }
+
+    /** Answer of the [pageDeletePrompt] dialog: applies to the page as it was checked ([PageSnapshot]). */
+    fun confirmDeletePage(prompt: PageDeletePrompt, keepApps: Boolean) {
+        _pageDeletePrompt.value = null
+        viewModelScope.launch { applyDelete(prompt.page, keepApps, prompt.snapshot) }
+    }
+
+    private suspend fun applyDelete(page: Int, keepApps: Boolean, expected: PageSnapshot) {
+        val message = when (val plan = homeAppsRepository.deletePage(page, keepApps, expected)) {
+            is PageDeletePlan.Apply -> when {
+                plan.removedIds.isNotEmpty() -> "Page ${page + 1} supprimée, ${plan.removedIds.size} app(s) retirée(s) de l'accueil"
+                else -> "Page ${page + 1} supprimée"
+            }
+            PageDeletePlan.RefusedWidgets -> "Impossible : retirez d'abord les widgets de la page ${page + 1}"
+            PageDeletePlan.RefusedLastPage -> "Impossible de supprimer la seule page d'accueil"
+            is PageDeletePlan.RefusedNoRoom ->
+                "Impossible : ${plan.appsToMove} app(s) à déplacer, seulement ${plan.freeCells} place(s) libre(s) ailleurs"
+            PageDeletePlan.Stale -> "Les pages ont changé entre-temps : rien n'est supprimé, recommencez"
+            is PageDeletePlan.SaveFailed ->
+                "Page supprimée, mais le nombre de pages n'a pas été enregistré (erreur de stockage) : " +
+                    "une page vide reste à la fin, supprimez-la pour finir"
+        }
+        _messages.tryEmit(message)
+    }
+
     private companion object {
         const val TAG = "HomeViewModel"
     }
 }
+
+/** Confirmation before deleting home page [page], which holds [apps] apps; "move" offered only when [canMove]. */
+data class PageDeletePrompt(val page: Int, val apps: Int, val canMove: Boolean, val snapshot: PageSnapshot)
