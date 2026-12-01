@@ -123,11 +123,14 @@ class LegacyTokenMigrationTest {
         val target = InMemorySecretStore()
 
         assertEquals(Outcome.Failed(Stage.DELETE_OLD, "not deleted"), migration(legacy, target).migrate())
-        assertEquals(oldTokens, target.content())
+        assertEquals(oldTokens + (LegacyTokenMigration.COPIED_MARKER to "1"), target.content())
 
         legacy.deleteResult = true
-        assertEquals(Outcome.Migrated(copied = 0, kept = 2), migration(legacy, target).migrate())
+        // The copy is already done (marker): the retry only deletes, without reading the old file.
+        assertEquals(Outcome.Migrated(copied = 0, kept = 0), migration(legacy, target).migrate())
+        assertEquals(1, legacy.reads)
         assertFalse(legacy.exists())
+        assertEquals(oldTokens, target.content())
     }
 
     @Test

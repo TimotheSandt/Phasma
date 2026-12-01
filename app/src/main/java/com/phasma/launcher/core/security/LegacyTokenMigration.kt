@@ -17,6 +17,9 @@ import javax.inject.Singleton
  *   copied; running again after a success finds no old file and does nothing;
  * - no token lost: the old file is deleted only once every old key reads back from the new store;
  *   on any failure the old file stays and the next process start tries again;
+ * - no token back: once every old key is in the new store, a durable marker ([COPIED_MARKER], in
+ *   the new store) says so; while the old file survives a failed delete, later runs only retry
+ *   the delete and never copy again, so a token removed meanwhile stays removed;
  * - no value ever reaches a log or an [Outcome] (only counts and the failed stage).
  */
 @Singleton
@@ -52,6 +55,7 @@ class LegacyTokenMigration internal constructor(
 
     fun migrate(): Outcome {
         if (!legacy.exists()) return Outcome.NothingToMigrate
+        if (target.contains(COPIED_MARKER)) return deleteOld(copied = 0, kept = 0)
         val old = try {
             legacy.readAll()
         } catch (e: Exception) {
@@ -70,13 +74,24 @@ class LegacyTokenMigration internal constructor(
         }
         val missing = old.keys.count { target.get(it) == null }
         if (missing > 0) return Outcome.Failed(Stage.VERIFY, "$missing missing")
+        try {
+            target.set(COPIED_MARKER, "1")
+        } catch (e: Exception) {
+            return Outcome.Failed(Stage.WRITE_NEW, e.javaClass.simpleName)
+        }
+        return deleteOld(copied = copied, kept = old.size - copied)
+    }
+
+    private fun deleteOld(copied: Int, kept: Int): Outcome {
         val deleted = try {
             legacy.delete()
         } catch (e: Exception) {
             return Outcome.Failed(Stage.DELETE_OLD, e.javaClass.simpleName)
         }
         if (!deleted) return Outcome.Failed(Stage.DELETE_OLD, "not deleted")
-        return Outcome.Migrated(copied = copied, kept = old.size - copied)
+        // The old file is gone: the marker has nothing left to protect (a leftover one is harmless).
+        runCatching { target.remove(COPIED_MARKER) }
+        return Outcome.Migrated(copied = copied, kept = kept)
     }
 
     /** The old store, behind an interface so the rules above are tested on the JVM. */
@@ -120,13 +135,19 @@ class LegacyTokenMigration internal constructor(
         }
     }
 
-    private companion object {
-        const val TAG = "LegacyTokenMigration"
-        const val FILE_NAME = "phasma_secure_tokens"
-        /** Alias used by `MasterKeys.getOrCreate(AES256_GCM_SPEC)`. */
-        const val MASTER_KEY_ALIAS = "_androidx_security_master_key_"
+    internal companion object {
+        /**
+         * Entry of the new store set once every old token is copied. `@` cannot appear in a token
+         * key (`\w+`), so it is never taken for a token (`TokenRepository.getAllTokenKeys`).
+         */
+        const val COPIED_MARKER = "@legacy_tokens_copied"
 
-        fun logOutcome(outcome: Outcome) {
+        private const val TAG = "LegacyTokenMigration"
+        private const val FILE_NAME = "phasma_secure_tokens"
+        /** Alias used by `MasterKeys.getOrCreate(AES256_GCM_SPEC)`. */
+        private const val MASTER_KEY_ALIAS = "_androidx_security_master_key_"
+
+        private fun logOutcome(outcome: Outcome) {
             when (outcome) {
                 is Outcome.Failed ->
                     Log.w(TAG, "Token migration failed at ${outcome.stage} (${outcome.errorType}); retried at next start")
