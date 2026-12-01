@@ -97,6 +97,7 @@ import com.phasma.launcher.widgets.JsonWidgetContent
 import com.phasma.launcher.widgets.JsonWidgetDisplay
 import com.phasma.launcher.widgets.JsonWidgetStatus
 import com.phasma.launcher.widgets.JsonWidgetUi
+import com.phasma.launcher.widgets.PollingDecision
 import com.phasma.launcher.widgets.TokenOrigins
 import java.io.File
 import java.time.ZoneId
@@ -722,8 +723,14 @@ private fun OptionsTab(ui: WidgetEditorUi, viewModel: WidgetEditorViewModel) {
             }
         }
         Text(
-            "Enregistré dans le widget. Aujourd'hui, les widgets JSON sont rafraîchis toutes les 15 min environ, " +
-                "quel que soit ce choix (le rythme par widget viendra avec la v0.6).",
+            "En veille, le widget est rafraîchi au rythme choisi, jamais plus d'une fois toutes les 15 min " +
+                "(minimum d'Android : 1 et 5 min valent 15 min). " +
+                if (PollingDecision.hasEventInterval(draft.eventIntervalSec)) {
+                    "Tant qu'un Screen State qui l'affiche est actif, il est rafraîchi toutes les ${draft.eventIntervalSec} s."
+                } else {
+                    "Il garde ce rythme même pendant un Screen State actif : le fichier ne déclare pas " +
+                        "d'eventIntervalSec de 1 à 60 s (à ajouter à la main dans le fichier, puis l'importer)."
+                },
             style = MaterialTheme.typography.bodySmall,
         )
         HorizontalDivider()

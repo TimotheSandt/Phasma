@@ -125,6 +125,38 @@ class WidgetDataRefresherTest {
     }
 
     @Test
+    fun `periodic round skips widgets refreshed less than 15 min ago and keeps a missing file error`() = runBlocking {
+        val minute = 60_000L
+        widgets += WidgetEntity("recent", type = WidgetType.JSON, jsonConfigPath = writeConfig("recent.json", "/a"))
+        widgets += WidgetEntity("old", type = WidgetType.JSON, jsonConfigPath = writeConfig("old.json", "/b"))
+        widgets += WidgetEntity("nofile", type = WidgetType.JSON)
+        dataDao.upsert(WidgetDataEntity("recent", lastAttemptAt = 100 * minute))
+        dataDao.upsert(WidgetDataEntity("old", lastAttemptAt = 80 * minute))
+        server.enqueue(MockResponse().setBody("""{ "status": "fresh" }"""))
+
+        val summary = refresher.refreshDue(now = 105 * minute)
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 1, skipped = 1), summary)
+        assertEquals(1, server.requestCount)
+        assertEquals("/b", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+        assertEquals(100 * minute, dataDao.rows.getValue("recent").lastAttemptAt)
+        assertEquals(105 * minute, dataDao.rows.getValue("old").fetchedAt)
+        assertEquals("No configuration file", dataDao.rows.getValue("nofile").lastError)
+    }
+
+    @Test
+    fun `immediate round refreshes every widget, due or not`() = runBlocking {
+        widgets += WidgetEntity("recent", type = WidgetType.JSON, jsonConfigPath = writeConfig("recent.json", "/a"))
+        dataDao.upsert(WidgetDataEntity("recent", lastAttemptAt = 1_000L))
+        server.enqueue(MockResponse().setBody("""{ "status": "fresh" }"""))
+
+        val summary = refresher.refreshAll(now = 2_000L)
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 0), summary)
+        assertEquals(2_000L, dataDao.rows.getValue("recent").fetchedAt)
+    }
+
+    @Test
     fun `failure keeps previous values and records the error`() = runBlocking {
         widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = writeConfig("w1.json", "/a"))
         server.enqueue(MockResponse().setBody("""{ "status": "active" }"""))

@@ -23,7 +23,8 @@ data class ApiConfig(
     val method: String = "GET",
     val headers: Map<String, String> = emptyMap(),
     val pollingIntervalSec: Int = 30,
-    val eventIntervalSec: Int = 5,
+    /** Event mode interval (1–60 s); null when the file declares none: the widget stays in standby (Q-26). */
+    val eventIntervalSec: Int? = null,
     val webSocketUrl: String? = null,
 )
 
@@ -109,7 +110,7 @@ class JsonWidgetParser @Inject constructor() {
                     requireNotNull(value) { "Header $name has no value" }
                 },
                 pollingIntervalSec = rawApi.pollingIntervalSec ?: defaultApi.pollingIntervalSec,
-                eventIntervalSec = rawApi.eventIntervalSec ?: defaultApi.eventIntervalSec,
+                eventIntervalSec = rawApi.eventIntervalSec,
                 webSocketUrl = rawApi.webSocketUrl,
             ),
             fields = fields.orEmpty().filterNotNull().map { field ->

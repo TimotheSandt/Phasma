@@ -57,7 +57,7 @@ data class WidgetDraft(
     val headers: List<HeaderDraft> = emptyList(),
     val fields: List<FieldDraft> = emptyList(),
     val pollingIntervalSec: Int = WidgetDrafts.DEFAULT_INTERVAL_SEC,
-    val eventIntervalSec: Int = ApiConfig(url = "").eventIntervalSec,
+    val eventIntervalSec: Int? = null,
     val webSocketUrl: String? = null,
     val trigger: TriggerDraft? = null,
 )
@@ -214,8 +214,10 @@ object WidgetDrafts {
                 "method" to config.api.method,
                 "headers" to config.api.headers,
                 "pollingIntervalSec" to config.api.pollingIntervalSec,
-                "eventIntervalSec" to config.api.eventIntervalSec,
-            ).apply { config.api.webSocketUrl?.let { put("webSocketUrl", it) } },
+            ).apply {
+                config.api.eventIntervalSec?.let { put("eventIntervalSec", it) }
+                config.api.webSocketUrl?.let { put("webSocketUrl", it) }
+            },
             "fields" to config.fields.map { field ->
                 linkedMapOf(
                     "id" to field.id,
