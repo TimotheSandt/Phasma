@@ -162,3 +162,11 @@ Non vérifié : tout l'écran sur appareil (recette R-30), aucun appareil branch
 | 11 remarques : limites de l'arbre avant parcours, tokens dans les noms d'en-têtes, valeur secrète jamais exportée, glisser sans retour arrière, statut « vérification… » d'un nouveau token, sessions, test invalidé par un changement de source, tokens et approbations liés à l'origine (éditeur et `fetchBody`), un fichier par export | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 576 tests, 0 échec (12 nouveaux : `FieldReorderTest`, `WidgetEditorStateTest`, 3 dans `WidgetDraftsTest`, 1 dans `WidgetDataFetcherTest`, rouges avant correction sauf un) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés). `JsonTree` : pas de test de coût (comportement inchangé, couvert par `JsonTreeTest`) |
 
 | Deuxième passage de la revue #52 : clé de source structurée (`SourceKey`), préfixe secret limité aux schémas connus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 578 tests, 0 échec (2 rouges avant correction) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements |
+
+## 2026-12-01 — polling temps réel (T-53, T-54, T-56, T-57, T-58, `feat/t53-polling-evenement`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Arbre de décision, règle « dû » (15 min minimum), boucle événement (temps virtuel, WakeLock compté), arrêt à la sortie de l'état, tour périodique qui saute les widgets non dus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 602 tests, 0 échec, dont `PollingDecisionTest` 11, `EventPollingLoopTest` 5, `EventPollingFollowerTest` 6, `WidgetDataRefresherTest` 9 (+2) ; aucun avertissement Kotlin ; lint 0 erreur |
+
+Non vérifié : WakeLock réel, comportement en Doze, recette R-31 (aucun appareil branché).
