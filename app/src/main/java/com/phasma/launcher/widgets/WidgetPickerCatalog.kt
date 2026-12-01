@@ -29,18 +29,20 @@ data class WidgetAppGroup(
 )
 
 /**
- * Tabs of the widget picker (Q-23). Only [SYSTEM] exists today; [PHASMA] (JSON and SDK widgets)
- * and [EXTRA] are planned and listed in docs/GAPS.md. The picker shows a tab row and swipes
- * between tabs only when [visible] has more than one entry, so nothing unfinished is shown.
+ * Tabs of the widget picker (Q-23, T-72), in the order shown and swiped: [PHASMA] (official and
+ * JSON widgets), [SYSTEM] (Android widgets of the installed apps) and [FAVORITES] (T-73).
+ * [EXTRA] (widgets of installed extensions) is planned and listed in docs/GAPS.md: it is not in
+ * [visible], so nothing unfinished is shown.
  */
 enum class WidgetPickerTab(val title: String) {
-    SYSTEM("Widgets Android"),
-    PHASMA("Widgets PHASMA"),
+    PHASMA("PHASMA"),
+    SYSTEM("Apps"),
+    FAVORITES("Favoris"),
     EXTRA("Widgets supplémentaires"),
     ;
 
     companion object {
-        val visible: List<WidgetPickerTab> = listOf(SYSTEM)
+        val visible: List<WidgetPickerTab> = listOf(PHASMA, SYSTEM, FAVORITES)
     }
 }
 

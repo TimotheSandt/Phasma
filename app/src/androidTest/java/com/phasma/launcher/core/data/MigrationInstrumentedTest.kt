@@ -121,6 +121,27 @@ class MigrationInstrumentedTest {
     }
 
     @Test
+    fun migrate6To7() {
+        helper.createDatabase(DB_NAME, 6).use { db ->
+            db.execSQL(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('official-f1-a', 'OFFICIAL', -1, NULL, 0, 'home:1', 0.0, 0.0, 4, 3)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 7, true, Migrations.MIGRATION_6_7).use { db ->
+            db.query("SELECT widgetId FROM widgets").use { cursor -> assertEquals(1, cursor.count) }
+            db.query("SELECT id FROM favorite_groups").use { cursor -> assertEquals(0, cursor.count) }
+            db.execSQL("INSERT INTO favorite_groups (name, position) VALUES ('Course', 0)")
+            db.execSQL(
+                "INSERT INTO favorite_widgets (groupId, position, kind, ref, label, width, height) " +
+                    "VALUES (1, 0, 'OFFICIAL', 'f1', 'F1 en direct', 4, 3)",
+            )
+            db.query("SELECT ref FROM favorite_widgets WHERE groupId = 1").use { cursor -> assertEquals(1, cursor.count) }
+        }
+    }
+
+    @Test
     fun migrate1To6() {
         helper.createDatabase(DB_NAME, 1).close()
 
@@ -172,6 +193,6 @@ class MigrationInstrumentedTest {
         const val DB_NAME = "migration-test"
 
         /** `AppDatabase.version` (checked by [roomOpensDatabaseMigratedFromVersion1]). */
-        const val LATEST = 6
+        const val LATEST = 7
     }
 }

@@ -65,6 +65,9 @@ import com.phasma.launcher.wallpaper.DepthAnchor
 import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WidgetDepth
 import com.phasma.launcher.wallpaper.wallpaperDepth
+import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.favorites.AddToFavoritesDialog
+import com.phasma.launcher.widgets.favorites.WidgetFavoritesViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -129,6 +132,9 @@ private const val DEPTH_LABEL = "Changer la profondeur du widget"
  * behind the nearest layers ("Profondeur" in the edit bar, or a TalkBack action); those layers
  * are then drawn again over it ([wallpaperDepth]) and it follows the tilt of its layer. Without
  * it, every widget stays in front of the wallpaper.
+ *
+ * Official widgets (T-74) are drawn natively; [fastWidgetIds] are those an active Screen State
+ * shows, which refresh at their fast cadence (the launcher gives them, widgets never read states).
  */
 @Composable
 fun BoxScope.HomeWidgetLayer(
@@ -141,8 +147,10 @@ fun BoxScope.HomeWidgetLayer(
     onSelect: (String?) -> Unit,
     depthScene: WallpaperDepthScene? = null,
     onEditJson: ((String) -> Unit)? = null,
+    fastWidgetIds: Set<String> = emptySet(),
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
+    favoritesViewModel: WidgetFavoritesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     LaunchedEffect(jsonViewModel) {
@@ -152,6 +160,7 @@ fun BoxScope.HomeWidgetLayer(
     val pending = remember { PendingPlacements(mutableStateMapOf()) }
     val currentOnSelect by rememberUpdatedState(onSelect)
     var depthMenuFor by remember { mutableStateOf<String?>(null) }
+    var favoriteFor by remember { mutableStateOf<WidgetEntity?>(null) }
     val depthChoices = WidgetDepth.choices(depthScene?.layerCount ?: 0)
     val canChangeDepth = depthChoices.size > 1
     LaunchedEffect(widgets) {
@@ -207,6 +216,7 @@ fun BoxScope.HomeWidgetLayer(
             ) {
                 when (widget.type) {
                     WidgetType.JSON -> JsonWidgetItem(widget = widget, rect = rect, grid = grid, viewModel = jsonViewModel)
+                    WidgetType.OFFICIAL -> OfficialWidgetItem(widget, fast = id in fastWidgetIds)
                     else -> SystemWidgetItem(
                         widget = widget,
                         spec = spec,
@@ -252,6 +262,10 @@ fun BoxScope.HomeWidgetLayer(
                 onSelect(null)
                 onEditJson(selectedJson.widgetId)
             }) else null,
+            onFavorite = {
+                depthMenuFor = null
+                favoriteFor = widgets.firstOrNull { it.widgetId == selectedId }
+            },
             onRemove = { widgets.firstOrNull { it.widgetId == selectedId }?.let(::remove) },
             onDone = {
                 depthMenuFor = null
@@ -260,6 +274,25 @@ fun BoxScope.HomeWidgetLayer(
             modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f),
         )
     }
+    // T-73: the selected widget goes to a favorite group (a template of it, not the placed widget).
+    favoriteFor?.let { widget ->
+        val groups by favoritesViewModel.groups.collectAsStateWithLifecycle()
+        AddToFavoritesDialog(
+            label = favoriteLabel(widget),
+            groups = groups,
+            onDismiss = { favoriteFor = null },
+            onChoose = { groupId, newName ->
+                favoriteFor = null
+                favoritesViewModel.addPlacedToGroup(groupId, newName, widget)
+            },
+        )
+    }
+}
+
+/** Name of a placed widget in the "add to favorites" dialog (the stored name is read when added). */
+private fun favoriteLabel(widget: WidgetEntity): String = when (widget.type) {
+    WidgetType.OFFICIAL -> OfficialWidgets.kindOf(widget)?.label ?: "ce widget"
+    else -> "ce widget"
 }
 
 /** One widget at its area, with the drag and the TalkBack actions. */
@@ -391,6 +424,7 @@ private class DragContext(
 private fun EditToolbar(
     onDepth: (() -> Unit)?,
     onEdit: (() -> Unit)?,
+    onFavorite: () -> Unit,
     onRemove: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
@@ -405,6 +439,7 @@ private fun EditToolbar(
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
             if (onEdit != null) TextButton(onClick = onEdit) { Text("Modifier", color = Color.White) }
             if (onDepth != null) TextButton(onClick = onDepth) { Text("Profondeur", color = Color.White) }
+            TextButton(onClick = onFavorite) { Text("Favori", color = Color.White) }
             TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
             TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
         }
@@ -461,6 +496,17 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
                     JsonWidgetContent(current)
                 }
             }
+        }
+    }
+}
+
+/** An official PHASMA widget (T-74); an unknown kind (newer version's row) says so instead of crashing. */
+@Composable
+fun OfficialWidgetItem(widget: WidgetEntity, fast: Boolean, modifier: Modifier = Modifier) {
+    when (OfficialWidgets.kindOf(widget)) {
+        OfficialWidgetKind.F1_LIVE -> F1Widget(fast = fast, modifier = modifier)
+        null -> Surface(modifier = modifier.fillMaxSize(), color = Color.Black.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp)) {
+            Text("Widget inconnu", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
         }
     }
 }

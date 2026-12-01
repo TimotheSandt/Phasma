@@ -111,6 +111,7 @@ class JsonWidgetImporter @Inject constructor(
      * placement paths, so a concurrent add cannot take it in between.
      * @throws IllegalArgumentException (before anything is written) if a token is missing or not approved.
      * @throws WidgetPageGoneException (before anything is written) if [pageId] is not a home page that exists.
+     * With [at] (a favorite group's page, T-73), the widget takes that area instead, if it is still free.
      * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
      */
     suspend fun commit(
@@ -120,6 +121,7 @@ class JsonWidgetImporter @Inject constructor(
         pageId: String,
         grid: GridSize,
         approvedTokens: Set<String> = emptySet(),
+        at: GridRect? = null,
     ): WidgetEntity {
         val origin = TokenOrigins.of(ready.config.api.url)
         requireNotNull(origin) { "Adresse de l'API invalide" }
@@ -131,7 +133,7 @@ class JsonWidgetImporter @Inject constructor(
             "Token(s) ${notApproved.joinToString()} non autorisé(s) vers ${TokenOrigins.display(origin)}"
         }
         return placementLock.withLock {
-            place(ready, origin, needs, tokens, widgetsDir, pageId, grid)
+            place(ready, origin, needs, tokens, widgetsDir, pageId, grid, at)
         }
     }
 
@@ -222,6 +224,7 @@ class JsonWidgetImporter @Inject constructor(
         widgetsDir: File,
         pageId: String,
         grid: GridSize,
+        at: GridRect?,
     ): WidgetEntity {
         val pageIndex = SystemWidgetPlacement.pageIndexOf(pageId)
         if (pageIndex == null || pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
@@ -232,8 +235,11 @@ class JsonWidgetImporter @Inject constructor(
             pageApps.appsOn(pageIndex),
             grid,
         ).placed.values
-        val spot = WidgetGrid.findJsonSpot(WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)
-            ?: throw NoRoomForWidgetException()
+        val spot = if (at != null) {
+            at.takeIf { WidgetGrid.canPlace(it, occupied, grid) }
+        } else {
+            WidgetGrid.findJsonSpot(WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)
+        } ?: throw NoRoomForWidgetException()
 
         val widgetId = "json-${safeFileStem(ready.config.id)}-${UUID.randomUUID().toString().take(8)}"
         val file = File(widgetsDir, "$widgetId.json")
