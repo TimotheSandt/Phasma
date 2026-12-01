@@ -273,7 +273,9 @@ private fun GridWidget(
                         add(CustomAccessibilityAction(SHRINK_LABEL) { onPlace(target); true })
                     }
                     moves.forEach { (label, dx, dy) ->
-                        WidgetGrid.moveBy(rect, dx, dy, others, grid)?.let { target ->
+                        // Left/right are on screen: the grid is mirrored in RTL, as for the drag.
+                        val column = GridResize.alongLayout(dx.toFloat(), rtl).toInt()
+                        WidgetGrid.moveBy(rect, column, dy, others, grid)?.let { target ->
                             add(CustomAccessibilityAction(label) { onPlace(target); true })
                         }
                     }
