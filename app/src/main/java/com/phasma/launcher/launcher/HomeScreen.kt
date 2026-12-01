@@ -55,7 +55,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
-import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import java.io.File
 
@@ -216,22 +215,29 @@ fun HomeScreen(
             if (HomePages.isAddPage(page, pageCount, editing)) {
                 AddPagePage(onAdd = viewModel::addPage)
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    if (editing) DeletePageButton(page = page, onClick = { viewModel.requestDeletePage(page) })
-                    HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth()) // widgets on top, icons below (Q-10)
-                    val pagePinned = remember(pinnedApps, appsByKey, page) {
-                        // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
-                        pinnedApps.filter { it.page == page }
-                            .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
-                    }
+                val pagePinned = remember(pinnedApps, appsByKey, page) {
+                    // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
+                    pinnedApps.filter { it.page == page }
+                        .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
+                }
+                Box(modifier = Modifier.fillMaxSize()) {
+                    // One grid for widgets and apps on the whole page except the dock (Q-10).
                     HomeAppsGrid(
                         page = page,
                         pageCount = pageCount,
                         pinned = pagePinned,
                         allPinned = pinnedApps,
                         actions = homeAppActions,
-                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        modifier = Modifier.fillMaxSize(),
                     )
+                    // Over the grid (its rows come from the screen height, not from what is left).
+                    if (editing) {
+                        DeletePageButton(
+                            page = page,
+                            onClick = { viewModel.requestDeletePage(page) },
+                            modifier = Modifier.align(Alignment.TopCenter),
+                        )
+                    }
                 }
             }
         }

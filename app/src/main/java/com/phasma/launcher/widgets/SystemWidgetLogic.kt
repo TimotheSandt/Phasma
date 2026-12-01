@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets
 
+import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import kotlin.math.ceil
@@ -105,8 +106,8 @@ object SystemWidgetPlacement {
 
     /**
      * New widget for [appWidgetId] in the first free area of page [pageIndex] that holds the
-     * provider's minimum size, or null if the page has no such area (or the grid is smaller
-     * than that minimum).
+     * provider's minimum size, around the page's widgets and pinned [apps] (one grid, Q-10), or
+     * null if the page has no such area (or the grid is smaller than that minimum).
      */
     fun newWidget(
         appWidgetId: Int,
@@ -115,9 +116,14 @@ object SystemWidgetPlacement {
         minWidthDp: Float,
         minHeightDp: Float,
         grid: GridSize,
+        apps: List<HomeAppEntity> = emptyList(),
     ): WidgetEntity? {
         val pageId = pageIdFor(pageIndex)
-        val occupied = WidgetGrid.resolve(drawable(existing.filter { it.pageId == pageId }), grid).placed.values
+        val occupied = WidgetGrid.resolveHome(
+            drawable(existing.filter { it.pageId == pageId }),
+            apps.filter { it.page == pageIndex },
+            grid,
+        ).placed.values
         val spot = WidgetGrid.findFreeSpot(
             cellsFor(minWidthDp, grid.columns) ?: return null,
             cellsFor(minHeightDp, grid.rows) ?: return null,

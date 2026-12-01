@@ -1,6 +1,7 @@
 package com.phasma.launcher.launcher
 
 import com.phasma.launcher.core.data.entity.HomeAppEntity
+import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.SystemWidgetPlacement
 
@@ -93,20 +94,23 @@ object HomePages {
         page: Int,
         pageCount: Int,
         pagesWithWidgets: Set<Int>,
-        grid: GridSize = HomeAppGrid.GRID,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = HomeAppGrid.NO_WIDGETS,
     ): PageDeleteCheck {
         if (pageCount <= HomeAppGrid.MIN_PAGES) return PageDeleteCheck.RefusedLastPage
         if (page in pagesWithWidgets) return PageDeleteCheck.RefusedWidgets
         val snapshot = snapshot(apps, page, pageCount)
         if (snapshot.appIds.isEmpty()) return PageDeleteCheck.Empty(snapshot)
-        val canMove = planDelete(apps, page, pageCount, pagesWithWidgets, keepApps = true, grid = grid) is PageDeletePlan.Apply
+        val canMove = planDelete(apps, page, pageCount, pagesWithWidgets, keepApps = true, grid = grid, blocked = blocked) is PageDeletePlan.Apply
         return PageDeleteCheck.HasApps(snapshot.appIds.size, canMove, snapshot)
     }
 
     /**
-     * Deletion of home page [page] among [pageCount]. Pages after it move back by one (apps and
-     * widgets). Its apps go to the free cells of the other pages when [keepApps] (lossless rule of
-     * [HomeAppGrid.planPageCount], from the last page backwards; refused if they do not fit),
+     * Deletion of home page [page] among [pageCount]. Pages after it move back by one (apps with
+     * their cells and sizes, and widgets). Its apps go to the free areas of the other pages when
+     * [keepApps] (lossless rule of [HomeAppGrid.planPageCount], from the last page backwards,
+     * around the widgets given by [blocked] with the page indices after deletion, keeping each
+     * app's size if possible, else as 1 × 1; refused if they do not fit),
      * otherwise they are removed from home (they stay in the drawer). Refused if the page holds
      * widgets or is the only one.
      */
@@ -116,7 +120,8 @@ object HomePages {
         pageCount: Int,
         pagesWithWidgets: Set<Int>,
         keepApps: Boolean,
-        grid: GridSize = HomeAppGrid.GRID,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = HomeAppGrid.NO_WIDGETS,
     ): PageDeletePlan {
         if (pageCount <= HomeAppGrid.MIN_PAGES || page !in 0 until pageCount) return PageDeletePlan.RefusedLastPage
         if (page in pagesWithWidgets) return PageDeletePlan.RefusedWidgets
@@ -125,7 +130,7 @@ object HomePages {
         val removedIds: List<Long>
         val finalApps: List<HomeAppEntity>
         if (keepApps) {
-            when (val plan = HomeAppGrid.planPageCount(renumbered, newCount, emptySet(), grid)) {
+            when (val plan = HomeAppGrid.planPageCount(renumbered, newCount, emptySet(), grid, blocked)) {
                 is PageCountPlan.Apply -> {
                     val moved = plan.moved.associateBy { it.id }
                     finalApps = renumbered.map { moved[it.id] ?: it }

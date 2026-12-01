@@ -6,7 +6,10 @@ import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ComponentName
 import android.content.Context
+import android.os.Build
+import android.os.Bundle
 import android.util.Log
+import android.util.SizeF
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -74,6 +77,43 @@ class WidgetHostManager @Inject constructor(
     /** Create a host view for a bound widget. */
     fun createHostView(viewContext: Context, appWidgetId: Int): AppWidgetHostView =
         appWidgetHost.createView(viewContext, appWidgetId, getWidgetInfo(appWidgetId))
+
+    /**
+     * Sizes the provider of [appWidgetId] accepts, in dp ([WidgetSizing]); null when it is not
+     * bound. `maxResizeWidth` / `maxResizeHeight` exist from Android 12 only (0 before: no maximum).
+     */
+    fun sizeSpec(appWidgetId: Int): WidgetSizeSpec? {
+        val info = getWidgetInfo(appWidgetId) ?: return null
+        val density = context.resources.displayMetrics.density
+        val hasMax = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+        return WidgetSizeSpec(
+            minWidthDp = info.minWidth / density,
+            minHeightDp = info.minHeight / density,
+            minResizeWidthDp = info.minResizeWidth / density,
+            minResizeHeightDp = info.minResizeHeight / density,
+            maxResizeWidthDp = if (hasMax) info.maxResizeWidth / density else 0f,
+            maxResizeHeightDp = if (hasMax) info.maxResizeHeight / density else 0f,
+            resizeHorizontal = info.resizeMode and AppWidgetProviderInfo.RESIZE_HORIZONTAL != 0,
+            resizeVertical = info.resizeMode and AppWidgetProviderInfo.RESIZE_VERTICAL != 0,
+        )
+    }
+
+    /**
+     * Tells the provider the size its widget is laid out at, in dp (options `appWidgetSizes` from
+     * Android 12, min / max width and height before). Failures are logged: the widget keeps working.
+     */
+    fun reportSize(hostView: AppWidgetHostView, widthDp: Float, heightDp: Float) {
+        runCatching {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                hostView.updateAppWidgetSize(Bundle(), listOf(SizeF(widthDp, heightDp)))
+            } else {
+                val w = widthDp.toInt()
+                val h = heightDp.toInt()
+                @Suppress("DEPRECATION")
+                hostView.updateAppWidgetSize(Bundle(), w, h, w, h)
+            }
+        }.onFailure { Log.w(TAG, "updateAppWidgetSize failed", it) }
+    }
 
     /** Get metadata for all available widget providers on the device. */
     fun getAvailableWidgets(): List<AppWidgetProviderInfo> = appWidgetManager.installedProviders

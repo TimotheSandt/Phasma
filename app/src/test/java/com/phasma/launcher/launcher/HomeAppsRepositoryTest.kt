@@ -7,8 +7,10 @@ import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.HomeGridSize
 import com.phasma.launcher.widgets.SystemWidgetRepository
 import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CompletableDeferred
@@ -48,7 +50,9 @@ class HomeAppsRepositoryTest {
     private val widgets = FakeWidgetDao()
     private val dao = FakeHomeAppDao(widgets)
     private val placementLock = WidgetPlacementLock()
-    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock) }
+    private val grid = GridSize(4, 5)
+    private val gridSize = HomeGridSize { grid }
+    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock, gridSize) }
 
     @After
     fun tearDown() = scope.cancel()
@@ -76,7 +80,7 @@ class HomeAppsRepositoryTest {
     @Test
     fun `add returns null when every page is full`() = runBlocking {
         repository.setPageCount(1)
-        repeat(HomeAppGrid.COLUMNS * HomeAppGrid.ROWS) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
+        repeat(grid.columns * grid.rows) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
         assertNull(repository.add(maps, 0))
     }
 
@@ -118,7 +122,7 @@ class HomeAppsRepositoryTest {
                 return real.updateData(transform)
             }
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize)
         val a = repo.add(maps, 2)!!
 
         val result = runCatching { repo.setPageCount(2) }
@@ -147,7 +151,7 @@ class HomeAppsRepositoryTest {
         val checking = CompletableDeferred<Unit>()
         widgets.onRead = { checking.complete(Unit); delay(100) } // reduction is reading the widgets
         // The real producer (SystemWidgetRepository.add), with its own final checks.
-        val producer = SystemWidgetRepository(widgets, placementLock, settings)
+        val producer = SystemWidgetRepository(widgets, placementLock, settings, repository)
         val add = async(Dispatchers.Default) {
             checking.await()
             widgets.onRead = {}
@@ -182,6 +186,79 @@ class HomeAppsRepositoryTest {
         // mail is disabled: no longer launchable, but PackageManager still knows it.
         assertEquals(0, repository.removeUninstalled(setOf(maps)) { it == mail })
         assertEquals(setOf("maps", "mail"), dao.rows.map { it.packageName }.toSet())
+    }
+
+    @Test
+    fun `apps go around the widgets of their page and never onto them`() = runBlocking {
+        widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 0f, width = 4, height = 2)
+        val first = repository.add(maps, 0)!!
+        assertEquals(listOf(0, 0, 2), listOf(first.page, first.cellX, first.cellY))
+        assertFalse(repository.move(first.id, 0, GridRect(1, 1, 1, 1)))
+        assertTrue(repository.move(first.id, 1, GridRect(1, 1, 1, 1))) // no widget on page 1
+        // A widget never drawn (SDK) does not block.
+        widgets.rows += WidgetEntity("sdk", type = WidgetType.SDK, pageId = "home:1", x = 0f, y = 0f, width = 4, height = 5)
+        assertTrue(repository.move(first.id, 1, GridRect(0, 0, 1, 1)))
+    }
+
+    @Test
+    fun `resizing an app stores a free square, refuses one over another item`() = runBlocking {
+        val a = repository.add(maps, 0)!!
+        val b = repository.add(mail, 0)!!
+        // b is at (1, 0): a 2 × 2 square from (0, 0) would cover it.
+        assertFalse(repository.move(a.id, 0, GridRect(0, 0, 2, 2)))
+        assertTrue(repository.move(b.id, 0, GridRect(2, 0, 2, 2)))
+        assertEquals(listOf(2, 0, 2, 2), dao.rows.single { it.id == b.id }.let { listOf(it.cellX, it.cellY, it.spanX, it.spanY) })
+        assertFalse(repository.move(a.id, 0, GridRect(0, 0, 2, 1))) // not a square
+        assertTrue(repository.move(a.id, 0, GridRect(0, 0, 2, 2)))
+        // The next app goes to the first cell neither square takes.
+        val c = repository.add(ComponentKey("c", "c.Main"), 0)!!
+        assertEquals(listOf(0, 2), listOf(c.cellX, c.cellY))
+    }
+
+    @Test
+    fun `an app drawn elsewhere keeps its stored cell from new apps`() = runBlocking {
+        // Stored under a widget (e.g. after an older layout): drawn in the first free cell instead.
+        widgets.rows += WidgetEntity("w", type = WidgetType.JSON, pageId = "home:0", x = 0f, y = 0f, width = 1, height = 1)
+        dao.insert(HomeAppEntity(page = 0, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
+        val added = repository.add(maps, 0)!!
+        // (1, 0) is where the old app is drawn; (0, 0) is its stored cell: neither is taken.
+        assertEquals(listOf(2, 0), listOf(added.cellX, added.cellY))
+    }
+
+    @Test
+    fun `a move is refused when, once stored, the page would be drawn differently`() = runBlocking {
+        // CodeRabbit #47: grid 4 × 6, B stored (0,0,3,3); A stored (1,0,2,2) over B, drawn at (0,3,2,2).
+        val tall = HomeAppsRepository(dao, settings, widgets, placementLock, HomeGridSize { GridSize(4, 6) })
+        widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 3f, y = 5f, width = 1, height = 1)
+        val bId = dao.insert(HomeAppEntity(page = 0, packageName = "b", className = "b.Main", cellX = 0, cellY = 0, spanX = 3, spanY = 3))
+        dao.insert(HomeAppEntity(page = 0, packageName = "a", className = "a.Main", cellX = 1, cellY = 0, spanX = 2, spanY = 2))
+        // Free as drawn, but once B leaves (0,0) A becomes valid at (1,0) and B would be drawn elsewhere.
+        assertFalse(tall.move(bId, 0, GridRect(0, 1, 2, 2)))
+        assertEquals(listOf(0, 0, 3), dao.rows.single { it.id == bId }.let { listOf(it.cellX, it.cellY, it.spanX) })
+        // A move after which B is drawn where asked is still accepted (A then goes back to its own cell).
+        assertTrue(tall.move(bId, 0, GridRect(0, 0, 1, 1)))
+    }
+
+    @Test
+    fun `deleting a page keeps the size of the apps, around the widgets of the remaining pages`() = runBlocking {
+        // Page 0: a widget on the top two rows. Page 1 (deleted): a 2 × 2 app. Page 2: a 2 × 2 app.
+        widgets.rows += WidgetEntity("w0", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 0f, width = 4, height = 2)
+        widgets.rows += WidgetEntity("w2", type = WidgetType.SYSTEM, pageId = "home:2", x = 0f, y = 3f, width = 4, height = 2)
+        val big = dao.insert(HomeAppEntity(page = 1, packageName = "b", className = "b.Main", cellX = 0, cellY = 0, spanX = 2, spanY = 2))
+        val later = dao.insert(HomeAppEntity(page = 2, packageName = "l", className = "l.Main", cellX = 2, cellY = 0, spanX = 2, spanY = 2))
+        val check = repository.pageDeleteCheck(1) as PageDeleteCheck.HasApps
+        assertTrue(check.canMove)
+
+        assertTrue(repository.deletePage(1, keepApps = true, check.snapshot) is PageDeletePlan.Apply)
+
+        // Page 2 became page 1 with its app (same cell and size) and its widget.
+        assertEquals(listOf(1, 2, 0, 2, 2), dao.rows.single { it.id == later }.let { listOf(it.page, it.cellX, it.cellY, it.spanX, it.spanY) })
+        assertEquals("home:1", widgets.rows.single { it.widgetId == "w2" }.pageId)
+        // The 2 × 2 app went to the last remaining page, around its app and its widget, still 2 × 2.
+        val moved = dao.rows.single { it.id == big }
+        assertEquals(listOf(1, 0, 0, 2, 2), listOf(moved.page, moved.cellX, moved.cellY, moved.spanX, moved.spanY))
+        val widgetArea = GridRect(0, 3, 4, 2)
+        assertFalse(HomeAppGrid.rectOf(moved).overlaps(widgetArea))
     }
 
     // ── Page "+" and "Supprimer la page" (R-26) ────────────────────────────

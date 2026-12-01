@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets
 
+import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import kotlin.math.ceil
 import kotlin.math.floor
@@ -14,7 +15,7 @@ data class GridRect(val x: Int, val y: Int, val width: Int, val height: Int) {
         x < other.right && other.x < right && y < other.bottom && other.y < bottom
 }
 
-/** Size of a page's widget grid, in cells. */
+/** Size of a home page's grid, in cells. */
 data class GridSize(val columns: Int, val rows: Int) {
     /** True when [rect] has a positive size and lies entirely inside the grid. */
     fun contains(rect: GridRect): Boolean =
@@ -23,9 +24,10 @@ data class GridSize(val columns: Int, val rows: Int) {
 }
 
 /**
- * Result of [WidgetGrid.resolve]: where each widget of a page is drawn. Widgets with an invalid
- * stored position (out of the grid, overlapping an earlier one) are moved to the first free
- * area for display only; those that fit nowhere are listed in [overflow].
+ * Result of [WidgetGrid.resolve] / [WidgetGrid.resolveHome]: where each item of a page is drawn
+ * (widgets by widget id, pinned apps by [WidgetGrid.appKey]). Items with an invalid stored
+ * position (out of the grid, overlapping an earlier one) are moved to the first free area for
+ * display only; those that fit nowhere are listed in [overflow].
  */
 data class GridLayout(val placed: Map<String, GridRect>, val overflow: List<String>) {
     /** Rows actually used by the placed widgets (0 when there are none). */
@@ -33,22 +35,30 @@ data class GridLayout(val placed: Map<String, GridRect>, val overflow: List<Stri
 }
 
 /**
- * Magnetic widget grid of a home page (T-33). Pure logic, unit tested on the JVM.
+ * Magnetic grid of a home page (T-33, T-69). Pure logic, unit tested on the JVM.
  *
- * The page keeps its widgets in a zone at the top, split into [COLUMNS] columns (as the app
- * grid) and [CELL_HEIGHT_DP] dp rows; the zone takes at most [MAX_ZONE_FRACTION] of the screen
- * height, the app icons use the rest of the page below it (QUESTIONS.md Q-10).
- * Positions are stored in [WidgetEntity.x] / [WidgetEntity.y] as whole cells.
+ * One grid per page, shared by widgets and pinned apps, on the whole page except the dock
+ * (QUESTIONS.md Q-10): [COLUMNS] columns, rows of at least [CELL_HEIGHT_DP] dp. A cell holds one
+ * item only. Widget positions are stored in [WidgetEntity.x] / [WidgetEntity.y] as whole cells,
+ * app positions in [HomeAppEntity.cellX] / [HomeAppEntity.cellY]; no stored position overlaps
+ * another one of the same page (checked under [WidgetPlacementLock] by every write).
  */
 object WidgetGrid {
 
     const val COLUMNS = 4
     const val CELL_HEIGHT_DP = 80f
-    const val MAX_ZONE_FRACTION = 0.5f
 
-    /** Grid of a page on a screen [screenHeightDp] high: at least one row. */
-    fun sizeFor(screenHeightDp: Float): GridSize =
-        GridSize(COLUMNS, floor(screenHeightDp * MAX_ZONE_FRACTION / CELL_HEIGHT_DP).toInt().coerceAtLeast(1))
+    /** Top of the page left free for the status bar. */
+    const val TOP_RESERVE_DP = 32f
+
+    /** Bottom of the page left free for the page indicator and the dock. */
+    const val BOTTOM_RESERVE_DP = 120f
+
+    /** Grid of a page on a screen [screenHeightDp] high: whole page minus the reserves, at least one row. */
+    fun sizeFor(screenHeightDp: Float): GridSize = GridSize(
+        COLUMNS,
+        floor((screenHeightDp - TOP_RESERVE_DP - BOTTOM_RESERVE_DP) / CELL_HEIGHT_DP).toInt().coerceAtLeast(1),
+    )
 
     /** Cell nearest to pixel offset [px] for cells [cellPx] wide (may be outside the grid). */
     fun cellAt(px: Float, cellPx: Float): Int =
@@ -112,33 +122,44 @@ object WidgetGrid {
             findFreeSpot(width, height, occupied, grid)
         }
 
-    /** Sizes [rect] can take without moving its top-left cell, smallest first (includes its own size). */
-    fun validSizes(rect: GridRect, others: Collection<GridRect>, grid: GridSize): List<GridRect> =
-        (1..grid.rows).flatMap { h -> (1..grid.columns).map { w -> rect.copy(width = w, height = h) } }
-            .filter { canPlace(it, others, grid) }
-            .sortedWith(compareBy({ it.width * it.height }, { it.height }))
-
     /** Stored position of [widget] (coordinates rounded to whole cells). */
     fun rectOf(widget: WidgetEntity): GridRect =
         GridRect(widget.x.roundToInt(), widget.y.roundToInt(), widget.width, widget.height)
+
+    /** Key of pinned app [id] in a [GridLayout] (widget ids start with `system:` or `json-`). */
+    fun appKey(id: Long): String = "app:$id"
+
+    /** True when [key] is an app key made by [appKey]. */
+    fun isAppKey(key: String): Boolean = key.startsWith("app:")
+
+    /** Stored area of a pinned app: its cell and its span. */
+    fun appRect(app: HomeAppEntity): GridRect = GridRect(app.cellX, app.cellY, app.spanX, app.spanY)
 
     /**
      * Display layout of a page's [widgets], in their stored order of position (top to bottom,
      * left to right): a valid stored position is kept, otherwise the widget takes the first
      * free area of its size, otherwise it goes to [GridLayout.overflow].
      */
-    fun resolve(widgets: List<WidgetEntity>, grid: GridSize): GridLayout {
+    fun resolve(widgets: List<WidgetEntity>, grid: GridSize): GridLayout = resolveHome(widgets, emptyList(), grid)
+
+    /**
+     * Display layout of a whole page: its [widgets] and pinned [apps] on one grid. Valid stored
+     * positions are kept first (widgets, then apps, each in reading order), so a misplaced item
+     * never takes the place of a valid one; misplaced items then take the first free area of
+     * their size (widgets first), otherwise they go to [GridLayout.overflow].
+     */
+    fun resolveHome(widgets: List<WidgetEntity>, apps: List<HomeAppEntity>, grid: GridSize): GridLayout {
+        val items = widgets.sortedWith(compareBy({ it.y }, { it.x })).map { it.widgetId to rectOf(it) } +
+            apps.sortedWith(compareBy({ it.cellY }, { it.cellX })).map { appKey(it.id) to appRect(it) }
         val placed = LinkedHashMap<String, GridRect>()
-        val misplaced = mutableListOf<WidgetEntity>()
-        widgets.sortedWith(compareBy({ it.y }, { it.x })).forEach { widget ->
-            val rect = rectOf(widget)
-            if (canPlace(rect, placed.values, grid)) placed[widget.widgetId] = rect else misplaced += widget
+        val misplaced = mutableListOf<Pair<String, GridRect>>()
+        items.forEach { item ->
+            if (canPlace(item.second, placed.values, grid)) placed[item.first] = item.second else misplaced += item
         }
         val overflow = mutableListOf<String>()
-        misplaced.forEach { widget ->
-            val rect = rectOf(widget)
+        misplaced.forEach { (key, rect) ->
             val spot = findFreeSpot(rect.width, rect.height, placed.values, grid)
-            if (spot != null) placed[widget.widgetId] = spot else overflow += widget.widgetId
+            if (spot != null) placed[key] = spot else overflow += key
         }
         return GridLayout(placed, overflow)
     }
