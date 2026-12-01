@@ -65,20 +65,12 @@ object AddWidgetFlow {
 }
 
 /**
- * Simple placement of system widgets (T-33 minimal): full-width stack at the top of a page.
- * Positions and sizes are in grid units (4 columns), as in [WidgetEntity].
+ * Placement of new system widgets on the page grid ([WidgetGrid], T-33).
+ * Positions and sizes are in grid cells, as in [WidgetEntity].
  */
 object SystemWidgetPlacement {
 
-    const val GRID_COLUMNS = 4
-    private const val MAX_ROWS = 4
-
-    /** Share of the page height the widget stack may take; the rest stays for the app grid. */
-    const val MAX_STACK_FRACTION = 0.5f
-
-    /** Maximum height of the widget stack (scrollable beyond it), in dp. */
-    fun maxStackHeightDp(pageHeightDp: Float): Float =
-        (pageHeightDp * MAX_STACK_FRACTION).coerceAtLeast(0f)
+    const val GRID_COLUMNS = WidgetGrid.COLUMNS
 
     /** Stable id of a home page until pages get their own identity (see QUESTIONS.md Q-06). */
     fun pageIdFor(pageIndex: Int): String = "home:$pageIndex"
@@ -92,37 +84,39 @@ object SystemWidgetPlacement {
     fun cellsFor(minSizeDp: Float, maxCells: Int): Int =
         ceil((minSizeDp + 30f) / 70f).toInt().coerceIn(1, maxCells)
 
-    /** New widget for [appWidgetId], stacked below the widgets already on the page. */
+    /**
+     * New widget for [appWidgetId] in the first free area of page [pageIndex] that holds the
+     * provider's minimum size, or null if the page has no such area.
+     */
     fun newWidget(
         appWidgetId: Int,
         pageIndex: Int,
         existing: List<WidgetEntity>,
         minWidthDp: Float,
         minHeightDp: Float,
-    ): WidgetEntity {
+        grid: GridSize,
+    ): WidgetEntity? {
         val pageId = pageIdFor(pageIndex)
-        val nextRow = nextRow(existing, pageId)
+        val occupied = WidgetGrid.resolve(drawable(existing.filter { it.pageId == pageId }), grid).placed.values
+        val spot = WidgetGrid.findFreeSpot(
+            cellsFor(minWidthDp, grid.columns),
+            cellsFor(minHeightDp, grid.rows),
+            occupied,
+            grid,
+        ) ?: return null
         return WidgetEntity(
             widgetId = widgetIdFor(appWidgetId),
             type = WidgetType.SYSTEM,
             appWidgetId = appWidgetId,
             pageId = pageId,
-            x = 0f,
-            y = nextRow,
-            width = cellsFor(minWidthDp, GRID_COLUMNS),
-            height = cellsFor(minHeightDp, MAX_ROWS),
+            x = spot.x.toFloat(),
+            y = spot.y.toFloat(),
+            width = spot.width,
+            height = spot.height,
         )
     }
 
-    /** System widgets of a page in display order (top to bottom). */
-    fun displayOrder(widgets: List<WidgetEntity>): List<WidgetEntity> =
-        widgets.filter { it.type == WidgetType.SYSTEM }.sortedBy { it.y }
-
-    /** Widgets of the home stack (system and JSON, T-37), top to bottom; SDK widgets are not drawn yet. */
-    fun stackOrder(widgets: List<WidgetEntity>): List<WidgetEntity> =
-        widgets.filter { it.type == WidgetType.SYSTEM || it.type == WidgetType.JSON }.sortedBy { it.y }
-
-    /** Grid row just below the widgets already on [pageId] (0 for an empty page). */
-    fun nextRow(existing: List<WidgetEntity>, pageId: String): Float =
-        existing.filter { it.pageId == pageId }.maxOfOrNull { it.y + it.height } ?: 0f
+    /** Widgets drawn on the home grid (system and JSON, T-37); SDK widgets are not drawn yet. */
+    fun drawable(widgets: List<WidgetEntity>): List<WidgetEntity> =
+        widgets.filter { it.type == WidgetType.SYSTEM || it.type == WidgetType.JSON }
 }

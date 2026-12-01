@@ -46,8 +46,12 @@ import javax.inject.Inject
 sealed interface JsonWidgetImportState {
     data object Idle : JsonWidgetImportState
     data object Working : JsonWidgetImportState
-    /** Waiting for token values; [pageId] is the page captured when the file was picked. */
-    data class AskTokens(val ready: JsonWidgetCheck.Ready, val pageId: String) : JsonWidgetImportState
+    /** Waiting for token values; [pageId] and [grid] are captured when the file was picked. */
+    data class AskTokens(
+        val ready: JsonWidgetCheck.Ready,
+        val pageId: String,
+        val grid: GridSize,
+    ) : JsonWidgetImportState
     /** End of an import, success or failure: [message] is shown once, then [dismiss][JsonWidgetImportViewModel.dismiss]. */
     data class Finished(val message: String) : JsonWidgetImportState
 }
@@ -67,15 +71,18 @@ class JsonWidgetImportViewModel @Inject constructor(
      * each import then carries its own page id.
      */
     private var pickerPageId = JsonWidgetImporter.homePageId(0)
+    private var pickerGrid = GridSize(WidgetGrid.COLUMNS, 1)
 
-    fun prepare(pageIndex: Int) {
+    fun prepare(pageIndex: Int, grid: GridSize) {
         pickerPageId = JsonWidgetImporter.homePageId(pageIndex)
+        pickerGrid = grid
     }
 
     /** Called with the document picked by the user (null if the picker was cancelled). */
     fun onFilePicked(uri: Uri?) {
         if (uri == null) return
         val pageId = pickerPageId
+        val grid = pickerGrid
         _state.value = JsonWidgetImportState.Working
         viewModelScope.launch {
             val text = try {
@@ -101,15 +108,15 @@ class JsonWidgetImportViewModel @Inject constructor(
             when (check) {
                 is JsonWidgetCheck.Invalid -> _state.value = JsonWidgetImportState.Finished(check.message)
                 is JsonWidgetCheck.Ready ->
-                    if (check.missingTokens.isEmpty()) commit(check, emptyMap(), pageId)
-                    else _state.value = JsonWidgetImportState.AskTokens(check, pageId)
+                    if (check.missingTokens.isEmpty()) commit(check, emptyMap(), pageId, grid)
+                    else _state.value = JsonWidgetImportState.AskTokens(check, pageId, grid)
             }
         }
     }
 
     fun onTokensEntered(request: JsonWidgetImportState.AskTokens, tokens: Map<String, String>) {
         _state.value = JsonWidgetImportState.Working
-        viewModelScope.launch { commit(request.ready, tokens, request.pageId) }
+        viewModelScope.launch { commit(request.ready, tokens, request.pageId, request.grid) }
     }
 
     /** Token dialog cancelled: nothing is stored. */
@@ -121,13 +128,20 @@ class JsonWidgetImportViewModel @Inject constructor(
         _state.value = JsonWidgetImportState.Idle
     }
 
-    private suspend fun commit(ready: JsonWidgetCheck.Ready, tokens: Map<String, String>, pageId: String) {
+    private suspend fun commit(
+        ready: JsonWidgetCheck.Ready,
+        tokens: Map<String, String>,
+        pageId: String,
+        grid: GridSize,
+    ) {
         _state.value = try {
-            importer.commit(ready, tokens, File(context.filesDir, "widgets"), pageId)
+            importer.commit(ready, tokens, File(context.filesDir, "widgets"), pageId, grid)
             requestFirstData()
             JsonWidgetImportState.Finished("Widget « ${ready.config.label} » importé")
         } catch (e: CancellationException) {
             throw e
+        } catch (e: NoRoomForWidgetException) {
+            JsonWidgetImportState.Finished(e.message.orEmpty())
         } catch (e: Exception) {
             JsonWidgetImportState.Finished("Import impossible : ${e.message}")
         }
@@ -174,9 +188,9 @@ fun rememberJsonWidgetImport(
         else -> Unit
     }
 
-    return remember(viewModel, picker) {
+    return remember(viewModel, picker, context) {
         { pageIndex ->
-            viewModel.prepare(pageIndex)
+            viewModel.prepare(pageIndex, widgetGridSize(context))
             picker.launch(arrayOf("application/json", "*/*"))
         }
     }

@@ -25,7 +25,11 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## Widgets Android (T-31 à T-33, `feat/t31-widgets-systeme`)
 - Flux d'ajout jamais exécuté sur appareil (recette R-14). Il dépend du sélecteur système `ACTION_APPWIDGET_PICK` : s'il manque sur un appareil, un message s'affiche et rien n'est ajouté. Pas encore de sélecteur de widgets propre à PHASMA.
 - Activité de configuration non exportée : lancée par un `Intent` explicite (pas par `AppWidgetHost.startAppWidgetConfigureActivityForResult`, incompatible avec `rememberLauncherForActivityResult`). Si elle ne peut pas démarrer (`SecurityException`, `ActivityNotFoundException`), le widget n'est gardé que si son fournisseur déclare `WIDGET_FEATURE_CONFIGURATION_OPTIONAL` (Android 12+) ; sinon l'ajout est annulé avec un message. Ces widgets restent donc inutilisables tant que le lancement par `IntentSender` n'est pas fait.
-- T-33 : pas de drag & drop, pas de grille magnétique, pas de redimensionnement ; widgets empilés en haut de la page, largeur et hauteur déduites de `minWidth` / `minHeight` du fournisseur. `depthLayerIndex` ignoré pour les widgets système. Pas d'appel à `updateAppWidgetSize` / `updateAppWidgetOptions` : le widget ne connaît pas sa taille réelle. Cela ne gêne que les fournisseurs dont la mise en page dépend de la taille (mises en page adaptatives, `RemoteViews` par taille) ; les autres s'affichent normalement.
+- T-33 (grille magnétique, `HomeWidgetGrid`) jamais exécutée sur appareil (recette R-16) : glisser par-dessus un `AppWidgetHostView`, rendu de la vue hébergée déplacée par `graphicsLayer`, et coexistence avec le pager et le geste du tiroir ne sont vérifiés que par la compilation. Pas d'animation pendant l'aimantation (le widget saute à sa cellule) ; seul le retour d'une position invalide est animé.
+- T-33 : le nombre de lignes vient de la hauteur de l'écran (`widgetGridSize`), pas de la page mesurée : sur un écran qui tourne ou change de taille, des widgets peuvent se retrouver relogés (affichage seulement, `WidgetGrid.resolve`) ou « hors de la grille » (liste avec « Retirer »). On ne peut pas déplacer un widget vers une autre page. Le redimensionnement ne garde que le coin haut gauche et ignore `minResizeWidth` / `resizeMode` du fournisseur.
+- T-33 : la hauteur par défaut d'un widget JSON est estimée depuis son nombre de champs (`WidgetGrid.jsonWidgetHeight`) ; un contenu plus haut est coupé (pas de défilement dans la carte).
+- T-30 : `depthLayerIndex` ignoré : tous les widgets sont dessinés devant toutes les couches du fond d'écran. Passer un widget derrière la couche 0 demande de découper `WallpaperRenderer` (couches arrière / couche 0) et de dessiner la grille de widgets entre les deux, hors du pager des icônes.
+- Pas d'appel à `updateAppWidgetSize` / `updateAppWidgetOptions` : le widget ne connaît pas sa taille réelle. Cela ne gêne que les fournisseurs dont la mise en page dépend de la taille (mises en page adaptatives, `RemoteViews` par taille) ; les autres s'affichent normalement.
 - Ids orphelins : un appWidgetId alloué puis perdu (processus tué pendant le flux) n'est pas nettoyé au démarrage.
 - Faire glisser une page ou ouvrir le tiroir en partant d'un widget dépend de la gestion du toucher du widget lui-même (non vérifié).
 
@@ -40,11 +44,11 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Migrations Room : vérifiées sur la JVM (`MigrationsTest`, SQLite JDBC) ; la validation de Room à l'ouverture (`MigrationInstrumentedTest`, `MigrationTestHelper`) n'a jamais été exécutée (appareil ou émulateur requis, voir « Outillage »).
 
 ## Widgets JSON (v0.4, T-35 à T-37)
-- Affichage (`HomeWidgetStack`, `JsonWidgetDisplay`) jamais vérifié sur appareil (recette R-15). Rendu fixe : titre, champs de `layouts.full` (ou tous), heure de mise à jour ; pas de mise en page propre au widget, pas de taille réglable, pas de déplacement. Les erreurs de polling sont affichées telles qu'enregistrées, en anglais.
+- Affichage (`HomeWidgetGrid`, `JsonWidgetDisplay`) jamais vérifié sur appareil (recette R-15). Rendu fixe : titre, champs de `layouts.full` (ou tous), heure de mise à jour ; pas de mise en page propre au widget (taille et position réglables depuis T-33). Les erreurs de polling sont affichées telles qu'enregistrées, en anglais.
 - La config est relue chaque fois que la carte est composée (page du pager recréée) ou que le launcher revient au premier plan : fichier de quelques Ko, lu sur IO, pas de cache.
 - Rafraîchissement immédiat après import (`ApiPollingManager.refreshNow`, travail unique, réseau requis) : délai réel non mesuré ; sans réseau, il attend le retour du réseau. Il rafraîchit tous les widgets JSON, pas seulement le nouveau.
 - Retrait : les tokens du widget restent dans `TokenRepository` (ils peuvent servir à d'autres widgets). Si le fichier copié ne peut pas être supprimé, le widget disparaît quand même et le fichier reste (log `JsonWidgetsViewModel`).
-- Les widgets JSON importés avant cette version ont `y = 0` et `width = 2` : ils restent en haut de la pile (affichés pleine largeur).
+- Les widgets importés ou ajoutés avant T-33 (empilés, parfois `y = 0` et `width = 2`) gardent leur position si elle est valide dans la grille, sinon sont affichés dans la première zone libre (`WidgetGrid.resolve`) ; la base n'enregistre ces positions qu'au premier déplacement ou redimensionnement sur la page (`SystemWidgetRepository.updatePlacement`) ; ceux qui ne tiennent plus sont listés « hors de la grille ». Tant qu'un widget hors de la grille reste sur la page, un déplacement qui le laisserait reprendre sa zone stockée est refusé (Toast « Impossible de placer le widget ici ») : le retirer débloque la page.
 - `pageId` des widgets importés : `home:<index de page>`, même convention provisoire que les widgets Android (Q-06).
 - Pas de modification d'un token déjà enregistré : un token présent n'est plus redemandé, même s'il est faux.
 - Import non vérifié sur appareil (recette R-13), notamment le sélecteur de fichiers et le chiffrement réel des tokens.
@@ -69,7 +73,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
-- `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetStack`)
+- `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetGrid`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI

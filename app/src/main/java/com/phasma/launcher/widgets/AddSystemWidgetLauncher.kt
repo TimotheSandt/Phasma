@@ -35,7 +35,7 @@ fun interface AddSystemWidgetLauncher {
 /**
  * Add-widget flow (T-31): ACTION_APPWIDGET_PICK → silent bind or ACTION_APPWIDGET_BIND →
  * provider configuration activity (if any) → persisted on [currentPage]. Any cancellation or
- * failure releases the allocated appWidgetId. The pending id survives activity recreation.
+ * failure releases the allocated appWidgetId, also when the page has no free area for it. The pending id survives activity recreation.
  * Step decisions are in [AddWidgetFlow] (unit tested).
  */
 @Composable
@@ -69,7 +69,7 @@ fun rememberAddSystemWidgetLauncher(
             return
         }
         val density = context.resources.displayMetrics.density
-        viewModel.commit(id, pendingPage, info.minWidth / density, info.minHeight / density)
+        viewModel.commit(id, pendingPage, info.minWidth / density, info.minHeight / density, widgetGridSize(context))
         reset()
     }
 
