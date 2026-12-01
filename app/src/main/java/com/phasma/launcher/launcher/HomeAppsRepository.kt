@@ -83,8 +83,10 @@ class HomeAppsRepository @Inject constructor(
     /**
      * Sets the number of home pages ([HomeAppGrid.planPageCount]): the apps of removed pages are
      * moved first, in one transaction, then the count is saved. Refusals change nothing.
+     * Runs under [WidgetPlacementLock] too, so no widget can be added on a removed page between
+     * the check and the save (lock order: widgets, then apps; nothing takes them the other way).
      */
-    suspend fun setPageCount(count: Int): PageCountPlan = mutex.withLock {
+    suspend fun setPageCount(count: Int): PageCountPlan = widgetPlacementLock.withLock { mutex.withLock {
         val newCount = HomeAppGrid.clampPageCount(count)
         val oldCount = settings.pageCount.first()
         val widgetPages = (newCount until oldCount).filter { page ->
@@ -96,5 +98,5 @@ class HomeAppsRepository @Inject constructor(
             settings.setPageCount(plan.pageCount)
         }
         plan
-    }
+    } }
 }
