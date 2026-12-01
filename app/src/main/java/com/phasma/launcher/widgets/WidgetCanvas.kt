@@ -65,6 +65,7 @@ import com.phasma.launcher.wallpaper.DepthAnchor
 import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WidgetDepth
 import com.phasma.launcher.wallpaper.wallpaperDepth
+import com.phasma.launcher.widgets.dsl.render.DslRenderer
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -447,7 +448,8 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
     val flow = remember(viewModel, widget.widgetId, widget.jsonConfigPath) { viewModel.display(widget) }
     val ui by flow.collectAsStateWithLifecycle(initialValue = null)
     val current = ui
-    val scale = if (current == null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
+    // A DSL widget (T-76) lays itself out in the whole card: not scaled.
+    val scale = if (current == null || current.dsl != null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color.Black.copy(alpha = 0.4f),
@@ -465,9 +467,19 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
     }
 }
 
-/** Content of a JSON widget card; also used by the Screen State pages (T-44). */
+/**
+ * Content of a JSON widget card; also used by the Screen State pages (T-44). A widget with a DSL
+ * (T-76) draws it instead of its title and fields, under a status line shown only while waiting
+ * or on error.
+ */
 @Composable
 internal fun JsonWidgetContent(ui: JsonWidgetUi) {
+    val dsl = ui.dsl
+    if (dsl != null) {
+        if (ui.status !is JsonWidgetStatus.Updated) JsonWidgetStatusLine(ui.status, Modifier.padding(bottom = 4.dp))
+        DslRenderer(dsl, Modifier.fillMaxWidth())
+        return
+    }
     Text(ui.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     ui.rows.forEach { row ->
         Text(
@@ -483,7 +495,12 @@ internal fun JsonWidgetContent(ui: JsonWidgetUi) {
             fontWeight = if (row.bold) FontWeight.Bold else FontWeight.Normal,
         )
     }
-    val (statusText, statusColor) = when (val status = ui.status) {
+    JsonWidgetStatusLine(ui.status, Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun JsonWidgetStatusLine(status: JsonWidgetStatus, modifier: Modifier) {
+    val (statusText, statusColor) = when (status) {
         JsonWidgetStatus.Waiting -> "En attente de données" to Color.White.copy(alpha = 0.6f)
         is JsonWidgetStatus.Updated -> "Mis à jour à ${status.time}" to Color.White.copy(alpha = 0.6f)
         is JsonWidgetStatus.Failed -> buildString {
@@ -497,7 +514,7 @@ internal fun JsonWidgetContent(ui: JsonWidgetUi) {
         fontSize = 11.sp,
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = modifier,
     )
 }
 

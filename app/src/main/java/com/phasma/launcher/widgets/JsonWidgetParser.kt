@@ -1,6 +1,7 @@
 package com.phasma.launcher.widgets
 
 import com.google.gson.Gson
+import com.google.gson.JsonElement
 import com.google.gson.JsonParseException
 import com.google.gson.annotations.SerializedName
 import javax.inject.Inject
@@ -16,6 +17,8 @@ data class ApiWidgetConfig(
     val fields: List<FieldConfig>,
     val screenStateTrigger: ScreenStateTrigger? = null,
     val layouts: LayoutConfig? = null,
+    /** Widget DSL source (T-76, Q-35): when present, the card is drawn by the DSL interpreter. */
+    val dsl: String? = null,
 )
 
 data class ApiConfig(
@@ -133,7 +136,17 @@ class JsonWidgetParser @Inject constructor() {
                 )
             },
             layouts = layouts,
+            dsl = dsl?.let(::dslText),
         )
+    }
+
+    /** `"dsl"` is one text, or a list of lines (easier to write in JSON), joined with line breaks. */
+    private fun dslText(element: JsonElement): String? = when {
+        element.isJsonNull -> null
+        element.isJsonPrimitive && element.asJsonPrimitive.isString -> element.asString
+        element.isJsonArray && element.asJsonArray.all { it.isJsonPrimitive && it.asJsonPrimitive.isString } ->
+            element.asJsonArray.joinToString("\n") { it.asString }
+        else -> throw IllegalArgumentException("\"dsl\" must be a text or a list of lines")
     }
 
     /** Nullable mirrors of the schema, safe to fill with Gson. */
@@ -145,6 +158,7 @@ class JsonWidgetParser @Inject constructor() {
             val fields: List<Field?>? = null,
             val screenStateTrigger: Trigger? = null,
             val layouts: LayoutConfig? = null,
+            val dsl: JsonElement? = null,
         )
 
         class Api(

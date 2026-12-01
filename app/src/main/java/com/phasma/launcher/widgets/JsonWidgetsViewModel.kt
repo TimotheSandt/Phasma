@@ -8,11 +8,13 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import java.io.File
@@ -34,7 +36,8 @@ class JsonWidgetsViewModel @Inject constructor(
     /**
      * Config read once off the main thread, combined with the polled data as it changes, and
      * presented again at midnight so that yesterday's time gets its date. [compact]: fields of
-     * `layouts.compact` (left page of a suspended Screen State, T-44).
+     * `layouts.compact` (left page of a suspended Screen State, T-44). Presented off the main
+     * thread: a widget DSL (T-76) is parsed and evaluated there.
      */
     fun display(widget: WidgetEntity, compact: Boolean = false): Flow<JsonWidgetUi> =
         combine(
@@ -43,7 +46,7 @@ class JsonWidgetsViewModel @Inject constructor(
             dayChanges(),
         ) { load, data, _ ->
             JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact)
-        }
+        }.flowOn(Dispatchers.Default)
 
     /**
      * Emits now, then at each midnight. `delay` does not count deep sleep, but the collection
