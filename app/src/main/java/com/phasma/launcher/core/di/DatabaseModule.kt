@@ -5,6 +5,7 @@ import androidx.room.Room
 import com.phasma.launcher.core.data.AppDatabase
 import com.phasma.launcher.core.data.Migrations
 import com.phasma.launcher.core.data.dao.DefaultStateDao
+import com.phasma.launcher.core.data.dao.FavoriteDao
 import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.core.data.dao.WallpaperDao
@@ -52,4 +53,7 @@ object DatabaseModule {
 
     @Provides
     fun provideHomeAppDao(db: AppDatabase): HomeAppDao = db.homeAppDao()
+
+    @Provides
+    fun provideFavoriteDao(db: AppDatabase): FavoriteDao = db.favoriteDao()
 }

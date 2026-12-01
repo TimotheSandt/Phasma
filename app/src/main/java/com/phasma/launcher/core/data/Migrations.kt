@@ -102,8 +102,23 @@ object Migrations {
 
     val MIGRATION_5_6: Migration = sqlMigration(5, 6, SQL_5_6)
 
+    /**
+     * v6 → v7 (T-73, QUESTIONS.md Q-34): favorite widget groups. Two new empty tables,
+     * `favorite_groups` and `favorite_widgets` (index on `groupId`); nothing existing changes.
+     */
+    val SQL_6_7: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `favorite_groups` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`name` TEXT NOT NULL, `position` INTEGER NOT NULL)",
+        "CREATE TABLE IF NOT EXISTS `favorite_widgets` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`groupId` INTEGER NOT NULL, `position` INTEGER NOT NULL, `kind` TEXT NOT NULL, `ref` TEXT NOT NULL, " +
+            "`label` TEXT NOT NULL, `width` INTEGER NOT NULL, `height` INTEGER NOT NULL, `jsonText` TEXT)",
+        "CREATE INDEX IF NOT EXISTS `index_favorite_widgets_groupId` ON `favorite_widgets` (`groupId`)",
+    )
+
+    val MIGRATION_6_7: Migration = sqlMigration(6, 7, SQL_6_7)
+
     /** Every migration, in order. Register them all in `DatabaseModule`. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
 
     private fun sqlMigration(from: Int, to: Int, statements: List<String>) = object : Migration(from, to) {
         override fun migrate(db: SupportSQLiteDatabase) {
