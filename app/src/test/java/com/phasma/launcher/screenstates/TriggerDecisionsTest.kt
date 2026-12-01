@@ -14,31 +14,47 @@ import java.time.DayOfWeek
 
 class TriggerDecisionsTest {
 
+    private val anyTrigger = StateTrigger.Api(ApiCondition("w", "x", "eq", "1"))
+
     // --- Debouncer ---
 
     @Test
     fun `a value counts only after holding for the debounce delay`() {
         val d = TriggerDebouncer(debounceMillis = 100)
-        assertEquals(TriggerSignal(null, 0, null), d.update("a", RawSignal(true, null), now = 0))
-        assertEquals(TriggerSignal(null, 0, null), d.update("a", RawSignal(true, null), now = 99))
-        assertEquals(TriggerSignal(true, 0, null), d.update("a", RawSignal(true, null), now = 100))
+        assertEquals(TriggerSignal(null, 0, null), d.update("a", anyTrigger, RawSignal(true, null), now = 0))
+        assertEquals(TriggerSignal(null, 0, null), d.update("a", anyTrigger, RawSignal(true, null), now = 99))
+        assertEquals(TriggerSignal(true, 0, null), d.update("a", anyTrigger, RawSignal(true, null), now = 100))
         // A short drop is ignored…
-        assertEquals(TriggerSignal(true, 0, null), d.update("a", RawSignal(false, null), now = 150))
-        assertEquals(TriggerSignal(true, 0, null), d.update("a", RawSignal(true, null), now = 200))
+        assertEquals(TriggerSignal(true, 0, null), d.update("a", anyTrigger, RawSignal(false, null), now = 150))
+        assertEquals(TriggerSignal(true, 0, null), d.update("a", anyTrigger, RawSignal(true, null), now = 200))
         // …a long one counts, dated from when it began.
-        d.update("a", RawSignal(false, null), now = 300)
-        assertEquals(TriggerSignal(false, 300, null), d.update("a", RawSignal(false, null), now = 400))
+        d.update("a", anyTrigger, RawSignal(false, null), now = 300)
+        assertEquals(TriggerSignal(false, 300, null), d.update("a", anyTrigger, RawSignal(false, null), now = 400))
     }
 
     @Test
     fun `manual trigger and removed states are forgotten`() {
         val d = TriggerDebouncer(debounceMillis = 0)
-        assertEquals(true, d.update("a", RawSignal(true, null), 0)?.met)
-        assertNull(d.update("a", null, 1))
-        d.update("b", RawSignal(true, null), 0)
+        assertEquals(true, d.update("a", anyTrigger, RawSignal(true, null), 0)?.met)
+        assertNull(d.update("a", anyTrigger, null, 1))
+        d.update("b", anyTrigger, RawSignal(true, null), 0)
         d.retain(emptySet())
         // Starts over: with no delay the first value counts at once.
-        assertEquals(TriggerSignal(false, 5, true), d.update("b", RawSignal(false, true), 5))
+        assertEquals(TriggerSignal(false, 5, true), d.update("b", anyTrigger, RawSignal(false, true), 5))
+    }
+
+    @Test
+    fun `a new trigger starts a new debounce, a rename keeps it`() {
+        val d = TriggerDebouncer(debounceMillis = 100)
+        val old = StateTrigger.Api(ApiCondition("w", "status", "eq", "on"))
+        val new = StateTrigger.Api(ApiCondition("w", "lap", "gt", "3"))
+        d.update("a", old, RawSignal(true, null), now = 0)
+        assertEquals(true, d.update("a", old, RawSignal(true, null), now = 100)?.met)
+        // Same trigger object content (e.g. only the name changed): still stable.
+        assertEquals(true, d.update("a", old.copy(), RawSignal(true, null), now = 150)?.met)
+        // Edited condition, also true: it must hold 100 ms on its own.
+        assertEquals(TriggerSignal(null, 200, null), d.update("a", new, RawSignal(true, null), now = 200))
+        assertEquals(TriggerSignal(true, 200, null), d.update("a", new, RawSignal(true, null), now = 300))
     }
 
     // --- Decider ---

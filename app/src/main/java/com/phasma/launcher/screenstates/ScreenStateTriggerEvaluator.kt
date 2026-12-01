@@ -95,7 +95,7 @@ class ScreenStateTriggerEvaluator @Inject constructor(
         debouncer.retain(states.mapTo(HashSet(), ScreenState::id))
         val signals = buildMap {
             for (state in states) {
-                debouncer.update(state.id, TriggerConditions.signal(state.trigger, values, local), now)?.let { put(state.id, it) }
+                debouncer.update(state.id, state.trigger, TriggerConditions.signal(state.trigger, values, local), now)?.let { put(state.id, it) }
             }
         }
         val commands = TriggerDecider.decide(states, signals, manager.engineState.value, now, suspendedEndGraceMillis)

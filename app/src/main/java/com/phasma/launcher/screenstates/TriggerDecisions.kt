@@ -17,8 +17,11 @@ class TriggerDebouncer(private val debounceMillis: Long) {
 
     private val tracks = mutableMapOf<String, Track>()
 
-    /** [raw] null (manual or invalid trigger) forgets the state and gives null. */
-    fun update(stateId: String, raw: RawSignal?, now: Long): TriggerSignal? {
+    /**
+     * [raw] null (manual or invalid trigger) forgets the state and gives null. [trigger] is the
+     * trigger that produced [raw].
+     */
+    fun update(stateId: String, trigger: StateTrigger, raw: RawSignal?, now: Long): TriggerSignal? {
         if (raw == null) {
             tracks.remove(stateId)
             return null
