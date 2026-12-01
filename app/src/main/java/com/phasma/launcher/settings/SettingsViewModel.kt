@@ -1,0 +1,160 @@
+package com.phasma.launcher.settings
+
+import android.graphics.Bitmap
+import android.util.Log
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.phasma.launcher.core.theme.LauncherStyle
+import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.screenstates.ScreenStateRepository
+import com.phasma.launcher.wallpaper.DownloadState
+import com.phasma.launcher.wallpaper.ModelDownloadManager
+import com.phasma.launcher.wallpaper.ParallaxPreferences
+import com.phasma.launcher.wallpaper.ParallaxSettings
+import com.phasma.launcher.wallpaper.WallpaperRepository
+import com.phasma.launcher.widgets.ApiPollingManager
+import com.phasma.launcher.widgets.TokenRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asSharedFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import javax.inject.Inject
+
+/** A stored widget token (T-64): its name and the origins it may be sent to; never its value. */
+data class StoredToken(val key: String, val origins: Set<String>)
+
+/**
+ * Settings screen (T-64). Every value comes from where the app reads it (DataStore, model file,
+ * SecretStore); every change is written there, and a failed write is reported in [messages].
+ */
+@HiltViewModel
+class SettingsViewModel @Inject constructor(
+    private val themeSettings: ThemeSettingsRepository,
+    private val homePreferences: HomePreferences,
+    private val bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
+    private val parallaxSettings: ParallaxSettings,
+    private val modelDownloadManager: ModelDownloadManager,
+    private val apiPollingManager: ApiPollingManager,
+    private val tokenRepository: TokenRepository,
+    screenStateRepository: ScreenStateRepository,
+    wallpaperRepository: WallpaperRepository,
+) : ViewModel() {
+
+    val theme: StateFlow<PhasmaThemeSettings> = themeSettings.settings
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PhasmaThemeSettings.DEFAULT)
+
+    /** Wallpaper drawn (blurred) behind the theme preview. */
+    val backdrop: StateFlow<Bitmap?> = wallpaperRepository.activeBackdrop
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    val hideAppLabels: StateFlow<Boolean> = homePreferences.hideAppLabels
+        .stateIn(viewModelScope, SharingStarted.Eagerly, false)
+
+    val pageTransitionChoices: List<SettingChoice> = homePreferences.pageTransitionChoices
+
+    val pageTransition: StateFlow<String?> = homePreferences.pageTransition
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
+
+    val parallax: StateFlow<ParallaxPreferences> = parallaxSettings.preferences
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ParallaxPreferences())
+
+    val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
+
+    val screenStateCount: StateFlow<Int?> = screenStateRepository.observeAll().map { it.size }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    private val _tokens = MutableStateFlow<List<StoredToken>?>(null)
+
+    /** Stored widget tokens, sorted by name; null until read. */
+    val tokens: StateFlow<List<StoredToken>?> = _tokens.asStateFlow()
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
+
+    init {
+        reloadTokens()
+    }
+
+    fun setStyle(style: LauncherStyle) = save { themeSettings.setStyle(style) }
+
+    fun setCornerRadius(dp: Int) = save { themeSettings.setCornerRadius(dp) }
+
+    fun setAccent(argb: Int?) = save { themeSettings.setAccent(argb) }
+
+    fun resetTheme() = save { themeSettings.reset() }
+
+    fun setHideAppLabels(hide: Boolean) = save { homePreferences.setHideAppLabels(hide) }
+
+    fun setPageTransition(id: String) = save { homePreferences.setPageTransition(id) }
+
+    fun setBottomZoneIndicator(mode: BottomZoneIndicator) = save { bottomZoneIndicatorSettings.setMode(mode) }
+
+    fun setParallaxEnabled(enabled: Boolean) = save { parallaxSettings.setEnabled(enabled) }
+
+    fun setParallaxAmplitude(dp: Int) = save { parallaxSettings.setAmplitude(dp) }
+
+    /** Opt-in download of the depth model (~66 MB), kept going after the screen is left. */
+    fun downloadDepthModel() = modelDownloadManager.startDownload()
+
+    /** One refresh round of every JSON widget, as soon as the network allows. */
+    fun refreshWidgetsNow() {
+        apiPollingManager.refreshNow()
+        _messages.tryEmit("Actualisation des widgets demandée")
+    }
+
+    /** Removes a token and its origins; the widgets that use it stop sending it. */
+    fun removeToken(key: String) {
+        viewModelScope.launch {
+            try {
+                withContext(Dispatchers.IO) { tokenRepository.removeToken(key) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Token not removed", e) // never the value
+                _messages.tryEmit("Token non supprimé : réessayez")
+            }
+            reloadTokens()
+        }
+    }
+
+    private fun reloadTokens() {
+        viewModelScope.launch {
+            _tokens.value = try {
+                withContext(Dispatchers.IO) {
+                    tokenRepository.getAllTokenKeys().sorted()
+                        .map { StoredToken(it, tokenRepository.allowedOrigins(it).orEmpty()) }
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Tokens not read", e)
+                _messages.tryEmit("Tokens illisibles : la liste est vide en attendant")
+                emptyList()
+            }
+        }
+    }
+
+    private fun save(write: suspend () -> Boolean) {
+        viewModelScope.launch {
+            if (!write()) _messages.tryEmit("Réglage non enregistré (erreur de stockage) : réessayez")
+        }
+    }
+
+    private companion object {
+        const val TAG = "Settings"
+    }
+}

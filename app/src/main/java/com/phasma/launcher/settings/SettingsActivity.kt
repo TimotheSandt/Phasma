@@ -4,29 +4,29 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
-import com.phasma.launcher.core.theme.PhasmaTheme
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.launcher.core.theme.PhasmaLauncherTheme
+import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
- * Settings screen for PHASMA.
- * Sections include:
- *  - Lock screen mode (overlay vs Device Admin)
- *  - Wallpaper & depth settings
- *  - Widget management
- *  - Screen States configuration
- *  - Default States management
- *  - AOD configuration
- *  - Grid & dock customization
- *  - About & permissions
+ * Settings of PHASMA (T-64), see [SettingsScreen]. Opened from the home edit bar ("Réglages") and
+ * from Android's app info ("Paramètres de l'application", `APPLICATION_PREFERENCES`, Q-31).
  */
 @AndroidEntryPoint
 class SettingsActivity : ComponentActivity() {
 
+    @Inject lateinit var themeSettings: ThemeSettingsRepository
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            PhasmaTheme {
+            val theme by themeSettings.settings.collectAsStateWithLifecycle(PhasmaThemeSettings.DEFAULT)
+            PhasmaLauncherTheme(theme) {
                 SettingsScreen(
                     onBack = { finish() },
                     modifier = Modifier.fillMaxSize()
