@@ -93,6 +93,11 @@ fun HomeScreen(
         initialPage = 0,
         pageCount = { HomePages.pagerPageCount(pageCount, editing) }
     )
+    // Leaving edit mode on the "+" page, or deleting the last page: back to the last page that exists.
+    LaunchedEffect(pageCount, editing) {
+        val last = HomePages.pagerPageCount(pageCount, editing) - 1
+        if (pagerState.currentPage > last) pagerState.scrollToPage(last)
+    }
     // Home page targeted by the actions (the "+" page targets the last one).
     val targetPage = { HomePages.targetPage(pagerState.currentPage, pageCount) }
     val bottomZoneHandler by rememberUpdatedState(onBottomZoneSwipeUp)
