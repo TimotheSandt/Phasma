@@ -181,3 +181,12 @@ Non vérifié : WakeLock réel, comportement en Doze, recette R-31 (aucun appare
 Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lot d'intégration, GAPS). Choix en Q-27.
 
 | Revue CodeRabbit de la PR #55 : ping (réseau perdu sans signal), pas d'annulation d'une fermeture déjà engagée, test de révocation sans course, jitter du backoff | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 595 tests, 0 échec (2 nouveaux, rouges avant correction : connexion muette détectée par ping puis rouverte, jitter) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+## 2026-12-01 — WebSocket branché au mode événement (T-54, T-55, T-56, `feat/t54-websocket-integration`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Cible `WEBSOCKET` : `EventPollingLoop` lance `WebSocketEventSession` (faux client), chaque message écrit par `WidgetDataRefresher.applyMessage` (valeurs, `fetchedAt` = `lastAttemptAt`, avertissements dans `lastError`, anciennes valeurs gardées si le message est illisible, rien pour un widget supprimé), lu par `WidgetDataDao.observeAll` ; WakeLock tenu seulement pendant l'écriture ; repli sur la boucle à `eventIntervalSec` (refus, flux en erreur) ou veille sans intervalle ; socket fermé à la sortie de l'état (T-56) et rouvert à l'activation suivante ; journal sans valeur de token ; exemples de la recette R-32 | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 639 tests, 0 échec, dont `WebSocketEventSessionTest` 10, `EventPollingWebSocketTest` 4, `WidgetDataRefresherTest` 12 (+3), `PollingDecisionTest` 12 ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+| Serveur de la recette joignable et sans abonnement | `wscat -c wss://data-stream.binance.vision/ws/btcusdt@miniTicker` (depuis le PC) | Un message JSON `24hrMiniTicker` par seconde (`"c"` = prix) ; `wss://echo.websocket.org` n'envoie qu'un accueil non JSON |
+
+Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (recette R-32). Choix de repli en Q-28.
