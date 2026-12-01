@@ -383,6 +383,7 @@ private fun TokensSection(ui: WidgetEditorUi, viewModel: WidgetEditorViewModel) 
     tokens.forEach { (key, status) ->
         when (status) {
             TokenStatus.STORED -> Text("$key : déjà enregistré pour ce serveur.", style = MaterialTheme.typography.bodyMedium)
+            TokenStatus.CHECKING -> Text("$key : vérification…", style = MaterialTheme.typography.bodyMedium)
             TokenStatus.TO_CONFIRM -> Row(verticalAlignment = Alignment.CenterVertically) {
                 Checkbox(checked = key in ui.approvedTokens, onCheckedChange = { viewModel.approveToken(key, it) })
                 Text(

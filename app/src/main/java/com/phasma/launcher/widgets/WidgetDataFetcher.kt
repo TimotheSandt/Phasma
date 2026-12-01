@@ -61,7 +61,8 @@ class WidgetDataFetcher @Inject constructor(
      * origin by construction (typed for this widget) and take precedence over stored ones.
      * [approvedTokens]: stored tokens bound to other origins that the user allowed for this one
      * in the editor (nothing is stored by this call).
-     * [inputsOrigin]: origin ([TokenOrigins]) the typed values and approvals were given for.
+     * [inputsOrigin]: origin ([TokenOrigins]) the typed values and approvals were given for; when
+     * it is not the url's origin they are ignored (null: given for the url's origin).
      */
     suspend fun fetchBody(
         config: ApiWidgetConfig,
@@ -69,7 +70,10 @@ class WidgetDataFetcher @Inject constructor(
         approvedTokens: Set<String> = emptySet(),
         inputsOrigin: String? = null,
     ): BodyResult = withContext(Dispatchers.IO) {
-        bodyBlocking(config, pendingTokens.filterValues { it.isNotBlank() }, approvedTokens)
+        // Values and approvals count only at the origin they were given for (CWE-863).
+        val origin = TokenOrigins.of(config.api.url)
+        if (inputsOrigin != null && inputsOrigin != origin) bodyBlocking(config, emptyMap(), emptySet())
+        else bodyBlocking(config, pendingTokens.filterValues { it.isNotBlank() }, approvedTokens)
     }
 
     private fun extract(body: String, config: ApiWidgetConfig): FetchResult {

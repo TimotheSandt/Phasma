@@ -86,6 +86,10 @@ object WidgetDrafts {
     val OPERATORS = listOf("eq", "gt", "lt", "contains")
 
     private val SECRET_HEADER = Regex("""^(.*)\{\{(\w+)\}\}$""", RegexOption.DOT_MATCHES_ALL)
+    private val AUTH_SCHEME = Regex("""^\s*(Bearer|Token|Basic|Bot|ApiKey)\s""", RegexOption.IGNORE_CASE)
+
+    /** Prefix of a secret header: empty, or one word and a space (`Bearer `), never a value. */
+    private val SECRET_PREFIX = Regex("""^([A-Za-z][A-Za-z0-9-]* )?$""")
     private val HEADER_NAME = Regex("""[!#$%&'*+.^_`|~0-9A-Za-z-]+""")
 
     /**
@@ -143,11 +147,18 @@ object WidgetDrafts {
 
     /** [header] turned into a secret header (with a token key unique among [taken]) or back into a plain one. */
     fun withSecret(header: HeaderDraft, secret: Boolean, taken: Set<String>): HeaderDraft =
-        if (secret) header.copy(tokenKey = tokenKeyFor(header.name, taken)) else header.copy(tokenKey = null)
+        // The typed value may be the secret itself: only a known scheme word is kept as prefix,
+        // and nothing is carried back to a plain (visible, exported) value (CWE-200).
+        if (secret) {
+            val scheme = AUTH_SCHEME.find(header.value)?.groupValues?.get(1)
+            header.copy(value = scheme?.let { "$it " }.orEmpty(), tokenKey = tokenKeyFor(header.name, taken))
+        } else {
+            header.copy(value = "", tokenKey = null)
+        }
 
     /** Where export [uniqueId] of [draft] is written under [dir]; its name is [exportFileName]. */
     fun exportFile(dir: java.io.File, draft: WidgetDraft, uniqueId: String): java.io.File =
-        java.io.File(dir, exportFileName(draft))
+        java.io.File(java.io.File(dir, uniqueId), exportFileName(draft))
 
     /** Header value written in the file. */
     fun headerValue(header: HeaderDraft): String =
@@ -250,12 +261,17 @@ object WidgetDrafts {
         }
         draft.headers.forEach { header ->
             val name = header.name.trim()
+            // `{{KEY}}` is allowed in a name (resolved by the fetcher): checked with a neutral stand-in.
+            val shape = TokenPlaceholders.resolve(name) { "a" }
             when {
                 name.isEmpty() -> errors += "Un en-tête n'a pas de nom."
-                !HEADER_NAME.matches(name) -> errors += "Nom d'en-tête invalide : $name"
+                "{" in shape || "}" in shape || !HEADER_NAME.matches(shape) -> errors += "Nom d'en-tête invalide : $name"
             }
             if (header.tokenKey != null && !TokenPlaceholders.isKey(header.tokenKey)) {
                 errors += "Nom de token invalide pour l'en-tête $name"
+            }
+            if (header.tokenKey != null && !SECRET_PREFIX.matches(header.value)) {
+                errors += "En-tête $name : le texte avant le token doit être vide ou un mot suivi d'une espace (« Bearer  »), jamais le secret."
             }
         }
         val names = draft.headers.map { it.name.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }
@@ -299,7 +315,7 @@ object WidgetDrafts {
             url = config.api.url,
             headers = config.api.headers.map { (name, value) ->
                 val secret = SECRET_HEADER.matchEntire(value)
-                    ?.takeIf { TokenPlaceholders.keysIn(it.groupValues[1]).isEmpty() }
+                    ?.takeIf { SECRET_PREFIX.matches(it.groupValues[1]) }
                 if (secret != null) HeaderDraft(name, secret.groupValues[1], secret.groupValues[2])
                 else HeaderDraft(name, value)
             },

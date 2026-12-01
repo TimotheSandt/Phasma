@@ -29,6 +29,13 @@ class WidgetEditorStateTest {
         val added = ui.withDraft(draft.copy(headers = draft.headers + HeaderDraft("N", "", "NEW_KEY")))
         val status = added.tokens.toMap()
         assertNotEquals(TokenStatus.STORED, status.getValue("NEW_KEY"))
+        assertEquals(TokenStatus.CHECKING, status.getValue("NEW_KEY"))
+        // Once read for this source, the real status shows; a stale read is dropped.
+        val source = WidgetEditorUi.sourceOf(added.draft)
+        val checked = added.withTokenNeeds(source, JsonWidgetTokenNeeds(origin, listOf("NEW_KEY"), emptyList()))
+        assertEquals(TokenStatus.MISSING, checked.tokens.toMap().getValue("NEW_KEY"))
+        assertEquals(TokenStatus.STORED, checked.tokens.toMap().getValue("OLD_KEY"))
+        assertEquals(added, added.withTokenNeeds(WidgetEditorUi.sourceOf(draft), null))
     }
 
     @Test

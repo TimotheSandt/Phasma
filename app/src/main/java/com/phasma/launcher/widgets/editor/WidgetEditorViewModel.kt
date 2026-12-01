@@ -15,6 +15,7 @@ import com.phasma.launcher.widgets.JsonWidgetImporter
 import com.phasma.launcher.widgets.JsonWidgetParser
 import com.phasma.launcher.widgets.JsonWidgetRepository
 import com.phasma.launcher.widgets.NoRoomForWidgetException
+import com.phasma.launcher.widgets.TokenOrigins
 import com.phasma.launcher.widgets.WidgetDataFetcher
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -71,10 +72,12 @@ class WidgetEditorViewModel @Inject constructor(
 
     fun openNew(pageIndex: Int) {
         reset(WidgetEditorUi(target = EditorTarget.New(pageIndex)))
+        refreshTokenNeeds(immediately = true)
     }
 
     fun openExisting(widgetId: String) {
         reset(WidgetEditorUi(target = EditorTarget.Existing(widgetId), loading = true))
+        val session = _ui.value.session
         viewModelScope.launch {
             val entity = try {
                 widgetDao.getById(widgetId)?.takeIf { it.type == WidgetType.JSON }
@@ -85,14 +88,15 @@ class WidgetEditorViewModel @Inject constructor(
                 null
             }
             val load = entity?.let { repository.loadConfig(it) }
+            // Another opening (or a close) happened meanwhile: this read is not for it.
+            if (_ui.value.session != session) return@launch
             if (load !is JsonWidgetConfigLoad.Loaded) {
                 val reason = (load as? JsonWidgetConfigLoad.Failed)?.message ?: "widget introuvable"
                 _messages.trySend("Impossible d'ouvrir ce widget : $reason")
                 close()
                 return@launch
             }
-            if (_ui.value.target != EditorTarget.Existing(widgetId)) return@launch
-            _ui.update { it.copy(loading = false, draft = WidgetDrafts.fromConfig(load.config)) }
+            _ui.update { if (it.session != session) it else it.copy(loading = false, draft = WidgetDrafts.fromConfig(load.config)) }
             refreshTokenNeeds(immediately = true)
         }
     }
@@ -134,7 +138,8 @@ class WidgetEditorViewModel @Inject constructor(
         needsJob?.cancel()
         needsJob = viewModelScope.launch {
             if (!immediately) delay(NEEDS_DEBOUNCE_MS)
-            val config = WidgetDrafts.toConfig(_ui.value.draft)
+            val draft = _ui.value.draft
+            val config = WidgetDrafts.toConfig(draft)
             val needs = try {
                 importer.tokenNeedsFor(config)
             } catch (e: CancellationException) {
@@ -143,7 +148,7 @@ class WidgetEditorViewModel @Inject constructor(
                 Log.w(TAG, "Token needs not read", e)
                 null
             }
-            _ui.update { it.copy(tokenNeeds = needs) }
+            _ui.update { it.withTokenNeeds(WidgetEditorUi.sourceOf(draft), needs) }
         }
     }
 
@@ -155,7 +160,13 @@ class WidgetEditorViewModel @Inject constructor(
         _ui.update { it.copy(test = ApiTest.Running, errors = emptyList()) }
         testJob = viewModelScope.launch {
             val config = WidgetDrafts.toConfig(state.draft)
-            val result = when (val body = fetcher.fetchBody(config, state.typedTokens, state.approvedTokens)) {
+            val result = when (val body = fetcher.fetchBody(
+                config,
+                state.typedTokens,
+                state.approvedTokens,
+                // Typed values and approvals were given for the draft's origin (dropped when it changes).
+                inputsOrigin = TokenOrigins.of(state.draft.url.trim()).orEmpty(),
+            )) {
                 is WidgetDataFetcher.BodyResult.Failure -> ApiTest.Failed(body.message)
                 is WidgetDataFetcher.BodyResult.Body -> try {
                     val root = withContext(Dispatchers.Default) { JsonPathExtractor.parseJson(body.text) }
@@ -241,7 +252,10 @@ class WidgetEditorViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
-                    val file = WidgetDrafts.exportFile(File(context.cacheDir, EXPORT_DIR), draft, UUID.randomUUID().toString())
+                    val root = File(context.cacheDir, EXPORT_DIR)
+                    removeOldExports(root, System.currentTimeMillis())
+                    // One folder per export: a file already shared is never overwritten.
+                    val file = WidgetDrafts.exportFile(root, draft, UUID.randomUUID().toString())
                     file.parentFile?.mkdirs()
                     file.apply { writeText(build.json) }
                 }
@@ -253,6 +267,12 @@ class WidgetEditorViewModel @Inject constructor(
                 _messages.trySend("Export impossible : ${e.message}")
             }
         }
+    }
+
+    /** Exports older than a day: the app that received them has had time to read them. */
+    private fun removeOldExports(root: File, now: Long) {
+        root.listFiles()?.filter { it.isDirectory && now - it.lastModified() > EXPORT_KEEP_MS }
+            ?.forEach { it.deleteRecursively() }
     }
 
     private fun requestFirstData() {
@@ -269,5 +289,6 @@ class WidgetEditorViewModel @Inject constructor(
 
         /** Folder of `cacheDir` shared through the FileProvider (`res/xml/widget_export_paths.xml`). */
         const val EXPORT_DIR = "widget-export"
+        private const val EXPORT_KEEP_MS = 24L * 60 * 60 * 1000
     }
 }

@@ -14,9 +14,11 @@ object FieldReorder {
     fun step(offset: Float, index: Int, heights: List<Int>, spacing: Float): Move? {
         val next = heights.getOrNull(index + 1)
         val previous = heights.getOrNull(index - 1)
+        // Threshold at half of (neighbour + gap): right after a move the offset is just past the
+        // opposite threshold's other side, so the next pointer event cannot swap back.
         return when {
-            next != null && offset > next / 2f -> Move(index, index + 1, offset - (next + spacing))
-            previous != null && offset < -previous / 2f -> Move(index, index - 1, offset + (previous + spacing))
+            next != null && offset > (next + spacing) / 2f -> Move(index, index + 1, offset - (next + spacing))
+            previous != null && offset < -(previous + spacing) / 2f -> Move(index, index - 1, offset + (previous + spacing))
             else -> null
         }
     }

@@ -154,3 +154,10 @@ Non vérifié : affichage sur appareil (recette R-29 et suivantes), tests instru
 | Éditeur de widgets : arbre et jsonPath, brouillon ↔ config v1, « Tester », modification d'un widget existant, export sans token | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 564 tests, 0 échec, dont `JsonTreeTest` (7 : chemins `$.a.b[0].c`, clés spéciales `['a b']` / `["it's"]`, relecture de chaque chemin par `JsonPathExtractor`), `WidgetDraftsTest` (9 : config relue par `JsonWidgetParser`, ordre / style / vues, exemple Open-Meteo rouvert et modifié avec le même `id`, aucun token en clair dans l'export), `JsonWidgetImporterTest` (5 nouveaux : `replace` garde ID, page, position, taille, profondeur, change de fichier et supprime l'ancien ; échec = config inchangée), `WidgetDataFetcherTest` (4 nouveaux : `fetchBody`, token saisi envoyé sans être stocké, redirection vers une autre origine refusée, limite de taille) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
 
 Non vérifié : tout l'écran sur appareil (recette R-30), aucun appareil branché.
+
+## 2026-12-01 — revue CodeRabbit de la PR #52 (éditeur de widgets, `feat/t75-editeur-widgets`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| 11 remarques : limites de l'arbre avant parcours, tokens dans les noms d'en-têtes, valeur secrète jamais exportée, glisser sans retour arrière, statut « vérification… » d'un nouveau token, sessions, test invalidé par un changement de source, tokens et approbations liés à l'origine (éditeur et `fetchBody`), un fichier par export | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 576 tests, 0 échec (12 nouveaux : `FieldReorderTest`, `WidgetEditorStateTest`, 3 dans `WidgetDraftsTest`, 1 dans `WidgetDataFetcherTest`, rouges avant correction sauf un) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés). `JsonTree` : pas de test de coût (comportement inchangé, couvert par `JsonTreeTest`) |
+

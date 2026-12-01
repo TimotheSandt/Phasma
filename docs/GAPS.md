@@ -202,4 +202,5 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - L'arbre affiche 50 enfants par nœud et 2000 lignes au plus ; la réponse est limitée à 1 Mio (`WidgetDataFetcher.MAX_BODY_BYTES`).
 - Le brouillon n'est pas gardé si Android tue le launcher pendant l'édition (mémoire du ViewModel seulement, volontairement : il peut contenir des tokens saisis).
 - La valeur d'un token déjà enregistré ne peut pas être changée depuis l'éditeur (Q-25).
-- Les fichiers d'export restent dans `cache/widget-export/` (Android vide le cache au besoin).
+- Chaque export a son dossier `cache/widget-export/<uuid>/` ; ceux de plus d'un jour sont supprimés à l'export suivant (Android vide aussi le cache au besoin). Une app qui ouvrirait un export après ce délai ne le trouverait plus.
+- Les corrections de la revue #52 côté ViewModel (lectures et sauvegardes d'une autre session ignorées, test d'une ancienne source non publié, tokens saisis et approbations effacés au changement d'origine) passent par les fonctions pures de `WidgetEditorState.kt`, testées ; leur appel depuis `WidgetEditorViewModel` n'a pas de test JVM.

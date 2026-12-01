@@ -90,18 +90,18 @@ object JsonTree {
             return out
         }
         fun walk(element: JsonElement, steps: List<PathStep>, depth: Int) {
-            val children = childrenOf(element)
-            for ((index, child) in children.withIndex()) {
+            // Only the children shown are visited: a huge array costs maxChildren steps, not its size.
+            val total = sizeOf(element)
+            for ((index, child) in firstChildren(element, maxChildren).withIndex()) {
                 if (out.size >= maxLines) return
-                if (index >= maxChildren) {
-                    out += TreeLine.More(depth, children.size - maxChildren)
-                    return
-                }
                 val (step, value) = child
                 val childSteps = steps + step
                 val line = node(childSteps, nameOf(step), value, depth, expanded)
                 out += line
                 if (line.isContainer && line.expanded) walk(value, childSteps, depth + 1)
+                if (index == maxChildren - 1 && total > maxChildren && out.size < maxLines) {
+                    out += TreeLine.More(depth, total - maxChildren)
+                }
             }
         }
         walk(root, emptyList(), 0)
@@ -124,11 +124,18 @@ object JsonTree {
         else -> value.toString()
     }
 
-    private fun childrenOf(element: JsonElement): List<Pair<PathStep, JsonElement>> = when (element) {
-        is JsonObject -> element.entrySet().map { (key, value) -> PathStep.Key(key) to value }
-        is JsonArray -> element.mapIndexed { index, value -> PathStep.Index(index) to value }
-        else -> emptyList()
+    private fun sizeOf(element: JsonElement): Int = when (element) {
+        is JsonObject -> element.size()
+        is JsonArray -> element.size()
+        else -> 0
     }
+
+    /** The first [limit] children of [element], built lazily. */
+    private fun firstChildren(element: JsonElement, limit: Int): Sequence<Pair<PathStep, JsonElement>> = when (element) {
+        is JsonObject -> element.entrySet().asSequence().map { (key, value) -> PathStep.Key(key) to value }
+        is JsonArray -> (0 until element.size()).asSequence().map { PathStep.Index(it) to element[it] }
+        else -> emptySequence()
+    }.take(limit)
 
     private fun nameOf(step: PathStep): String = when (step) {
         is PathStep.Key -> step.name
