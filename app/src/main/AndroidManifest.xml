@@ -35,6 +35,9 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- "Désinstaller" on a home app opens the system uninstall dialog (ACTION_DELETE, T-69) -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
     <application
         android:name=".core.PhasmaApp"
         android:allowBackup="true"

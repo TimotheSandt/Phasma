@@ -11,24 +11,27 @@ import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import android.widget.Toast
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -45,8 +48,6 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.phasma.launcher.wallpaper.DownloadState
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.onLongClick
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
@@ -79,19 +80,35 @@ fun HomeScreen(
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val dockApps by viewModel.dockApps.collectAsStateWithLifecycle()
     val pageCount by viewModel.pageCount.collectAsStateWithLifecycle()
+    val pinnedApps by viewModel.pinnedApps.collectAsStateWithLifecycle()
     val activeWallpaper by viewModel.activeWallpaper.collectAsStateWithLifecycle()
     val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var showWallpaperMenu by remember { mutableStateOf(false) }
+    var showPageCountDialog by remember { mutableStateOf(false) }
 
+    // Home pages, then the "all apps" page (T-69).
     val pagerState = rememberPagerState(
         initialPage = 0,
-        pageCount = { pageCount }
+        pageCount = { pageCount + 1 }
     )
+    val onAllAppsPage by rememberUpdatedState(pagerState.currentPage >= pageCount)
 
     val context = LocalContext.current
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    val appsByKey = remember(apps) { apps.associateBy { it.key } }
+    val homeAppActions = remember(viewModel) {
+        HomeAppActions(
+            onMove = viewModel::movePinned,
+            onMoveToPage = viewModel::movePinnedToPage,
+            onRemove = viewModel::removePinned,
+            onPageLongPress = { showWallpaperMenu = true },
+        )
+    }
 
     val wallpaperPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
@@ -157,7 +174,8 @@ fun HomeScreen(
                         onDragEnd = { cumulativeUpDrag = 0f },
                         onDragCancel = { cumulativeUpDrag = 0f },
                         onVerticalDrag = { _, dragAmount ->
-                            if (!showDrawer) {
+                            // The "all apps" page already lists every app: its own list scrolls.
+                            if (!showDrawer && !onAllAppsPage) {
                                 cumulativeUpDrag += dragAmount
                                 if (cumulativeUpDrag < -150f &&
                                     dragStartY < size.height * 0.8f
@@ -169,13 +187,33 @@ fun HomeScreen(
                     )
                 }
         ) { page ->
-            Column(modifier = Modifier.fillMaxSize()) {
-                HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth()) // widgets on top, icons below (Q-10)
-                HomePage(
+            if (page >= pageCount) {
+                // Last page: every app, sorted, with search (T-69).
+                AppDrawer(
                     apps = apps,
-                    onLongPress = { showWallpaperMenu = true },
-                    modifier = Modifier.fillMaxWidth().weight(1f)
+                    onAppClick = { app -> launchSafely(context, app.launchIntent) },
+                    onAddToHome = { app -> viewModel.addToHome(app, pagerState.currentPage) },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(top = 32.dp, bottom = 96.dp),
                 )
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth()) // widgets on top, icons below (Q-10)
+                    val pagePinned = remember(pinnedApps, appsByKey, page) {
+                        // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
+                        pinnedApps.filter { it.page == page }
+                            .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
+                    }
+                    HomeAppsGrid(
+                        page = page,
+                        pageCount = pageCount,
+                        pinned = pagePinned,
+                        allPinned = pinnedApps,
+                        actions = homeAppActions,
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                    )
+                }
             }
         }
 
@@ -219,6 +257,13 @@ fun HomeScreen(
                 }
             )
             DropdownMenuItem(
+                text = { Text("Nombre de pages ($pageCount)") },
+                onClick = {
+                    showPageCountDialog = true
+                    showWallpaperMenu = false
+                }
+            )
+            DropdownMenuItem(
                 text = { Text("Ajouter un widget") },
                 onClick = {
                     addSystemWidget.launch()
@@ -250,6 +295,17 @@ fun HomeScreen(
             }
         }
 
+        if (showPageCountDialog) {
+            PageCountDialog(
+                current = pageCount,
+                onChoose = { count ->
+                    showPageCountDialog = false
+                    viewModel.setPageCount(count)
+                },
+                onDismiss = { showPageCountDialog = false },
+            )
+        }
+
         // ── AppDrawer overlay ───────────────────────────────────────────────
         AnimatedVisibility(
             visible = showDrawer,
@@ -259,9 +315,10 @@ fun HomeScreen(
             AppDrawerOverlay(
                 apps = apps,
                 onAppClick = { app ->
-                    app.launchIntent?.let { context.startActivity(it) }
+                    launchSafely(context, app.launchIntent)
                     showDrawer = false
                 },
+                onAddToHome = { app -> viewModel.addToHome(app, pagerState.currentPage) },
                 onDismiss = { showDrawer = false },
             )
         }
@@ -281,7 +338,8 @@ fun AppDrawerOverlay(
     apps: List<AppInfo>,
     onAppClick: (AppInfo) -> Unit,
     onDismiss: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onAddToHome: ((AppInfo) -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -299,6 +357,7 @@ fun AppDrawerOverlay(
         AppDrawer(
             apps = apps,
             onAppClick = onAppClick,
+            onAddToHome = onAddToHome,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 24.dp) // leave a small scrim strip at top
@@ -321,44 +380,38 @@ fun AppDrawerOverlay(
 }
 
 /**
- * Single home page: scrollable 4-column app icon grid.
- *
- * @param onLongPress Called when the user long-presses on the empty page area
- *                    (used to open the wallpaper picker context menu).
+ * "Nombre de pages" (T-69): choice from [HomeAppGrid.MIN_PAGES] to [HomeAppGrid.MAX_PAGES].
+ * A reduction that would lose an app or a widget is refused by `HomeViewModel.setPageCount`.
  */
 @Composable
-fun HomePage(
-    apps: List<AppInfo>,
-    onLongPress: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-
-    LazyVerticalGrid(
-        columns = GridCells.Fixed(4),
-        modifier = modifier
-            .padding(horizontal = 8.dp, vertical = 8.dp)
-            // Long-press outside an icon (gaps, bottom margin above the dock) opens the wallpaper menu.
-            // Tap detection does not consume drags: grid scrolling and pager swipes still work.
-            .pointerInput(onLongPress) {
-                detectTapGestures(onLongPress = { onLongPress() })
-            }
-            // Same action for TalkBack, which cannot perform the raw long-press gesture.
-            .semantics {
-                onLongClick(label = "Choisir un fond d'écran") {
-                    onLongPress()
-                    true
+private fun PageCountDialog(current: Int, onChoose: (Int) -> Unit, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Nombre de pages d'accueil") },
+        text = {
+            Column {
+                Text(
+                    "La page « Toutes les apps » s'ajoute après elles. En réduisant, les apps des pages retirées " +
+                        "sont déplacées vers les pages restantes.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                (HomeAppGrid.MIN_PAGES..HomeAppGrid.MAX_PAGES).forEach { count ->
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .selectable(selected = count == current, role = Role.RadioButton) { onChoose(count) }
+                            .padding(vertical = 4.dp),
+                    ) {
+                        RadioButton(selected = count == current, onClick = null)
+                        Text("$count", modifier = Modifier.padding(start = 8.dp))
+                    }
                 }
-            },
-        contentPadding = PaddingValues(bottom = 120.dp),
-    ) {
-        items(apps, key = { it.packageName }) { app ->
-            AppGridItem(
-                app = app,
-                onClick = { app.launchIntent?.let { context.startActivity(it) } }
-            )
-        }
-    }
+            }
+        },
+        confirmButton = {},
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
 }
 
 /**
@@ -406,7 +459,7 @@ fun Dock(
                 Box(
                     modifier = Modifier
                         .size(52.dp)
-                        .clickable { app.launchIntent?.let { context.startActivity(it) } },
+                        .clickable { launchSafely(context, app.launchIntent) },
                     contentAlignment = Alignment.Center,
                 ) {
                     if (iconBitmap != null) {
