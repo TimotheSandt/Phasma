@@ -25,8 +25,9 @@ import javax.inject.Inject
  * PHASMA lock screen in activity mode (T-62, default [LockScreenMode.ACTIVITY]), started at screen
  * off by [LockScreenManager.onScreenOff].
  *
- * Shown over the system keyguard (`setShowWhenLocked`, `setTurnScreenOn`; window flags on API 26),
- * never instead of it: the swipe up asks the system to dismiss the keyguard
+ * Shown over the system keyguard (`setShowWhenLocked`; window flag on API 26), never instead of it.
+ * Never `turnScreenOn`: started while the screen goes off, it is ready for the next screen on and
+ * must not wake the screen (review #61). The swipe up asks the system to dismiss the keyguard
  * (`KeyguardManager.requestDismissKeyguard`, which shows its code / fingerprint prompt) and the
  * activity closes only once the keyguard is gone ([LockScreenPolicy.onUnlock]). FLAG_DISMISS_KEYGUARD
  * is never used. Needs no Device Admin.
@@ -46,12 +47,12 @@ class LockScreenActivity : ComponentActivity() {
 
     private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
 
-    /** Shown while a secure keyguard (code, pattern…) was locked: see [LockScreenPolicy.closeOnUserPresent]. */
-    private var shownOverSecureKeyguard = false
+    /** Secure keyguard locked when last shown: read again at every start (lock delay, review #61). */
+    private val keyguardWatch = KeyguardWatch()
 
     private val userPresentReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (LockScreenPolicy.closeOnUserPresent(shownOverSecureKeyguard)) finish()
+            if (keyguardWatch.closeOnUserPresent()) finish()
         }
     }
 
@@ -81,22 +82,27 @@ class LockScreenActivity : ComponentActivity() {
         rememberKeyguard()
     }
 
+    override fun onStart() {
+        super.onStart()
+        // Screen on: with a lock delay the keyguard was not locked yet at screen off, it may be now.
+        rememberKeyguard()
+    }
+
     override fun onDestroy() {
         unregisterReceiver(userPresentReceiver)
         super.onDestroy()
     }
 
     private fun rememberKeyguard() {
-        shownOverSecureKeyguard = keyguardManager.isKeyguardLocked && keyguardManager.isKeyguardSecure
+        keyguardWatch.onShown(keyguardManager.isKeyguardLocked, keyguardManager.isKeyguardSecure)
     }
 
     private fun showOverKeyguard() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(true)
-            setTurnScreenOn(true)
         } else {
             @Suppress("DEPRECATION")
-            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
+            window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED)
         }
     }
 

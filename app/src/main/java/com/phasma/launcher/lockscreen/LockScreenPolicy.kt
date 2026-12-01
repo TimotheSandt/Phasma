@@ -2,8 +2,8 @@ package com.phasma.launcher.lockscreen
 
 /**
  * How the PHASMA lock screen is drawn (T-62, docs/QUESTIONS.md Q-32).
- *  - [ACTIVITY] (default): [LockScreenActivity], `showWhenLocked` + `turnScreenOn`, started when the
- *    screen goes off. It is shown over the system keyguard, which stays in place: unlocking goes
+ *  - [ACTIVITY] (default): [LockScreenActivity], `showWhenLocked` (never `turnScreenOn`), started
+ *    when the screen goes off, ready for the next screen on. It is shown over the system keyguard, which stays in place: unlocking goes
  *    through it (`KeyguardManager.requestDismissKeyguard`). No Device Admin needed.
  *  - [OVERLAY]: the former `TYPE_APPLICATION_OVERLAY` window of [LockScreenOverlayService]. Android
  *    hides app overlays while the keyguard is shown, so it is not the default; kept until the
@@ -61,4 +61,19 @@ object LockScreenPolicy {
      * closes it.
      */
     fun closeOnUserPresent(shownOverSecureKeyguard: Boolean): Boolean = shownOverSecureKeyguard
+}
+
+/**
+ * Whether a secure keyguard was locked when the PHASMA screen was last shown ([onShown] at every
+ * start, not only at screen off: with a lock delay the keyguard locks after the screen went off).
+ */
+class KeyguardWatch {
+    private var shownOverSecureKeyguard = false
+
+    fun onShown(keyguardLocked: Boolean, keyguardSecure: Boolean) {
+        shownOverSecureKeyguard = keyguardLocked && keyguardSecure
+    }
+
+    /** See [LockScreenPolicy.closeOnUserPresent]. */
+    fun closeOnUserPresent(): Boolean = LockScreenPolicy.closeOnUserPresent(shownOverSecureKeyguard)
 }
