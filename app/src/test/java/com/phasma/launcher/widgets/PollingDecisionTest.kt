@@ -51,8 +51,14 @@ class PollingDecisionTest {
     }
 
     @Test
-    fun `parser default event interval gives the coroutine loop at 5 s`() {
-        assertEquals(EventPollingTarget("w", 5), PollingDecision.eventTarget("w", true, ApiConfig(url = "https://a")))
+    fun `a widget without a declared event interval stays on WorkManager while the state is active`() {
+        assertNull(PollingDecision.eventTarget("w", true, ApiConfig(url = "https://a")))
+        assertNull(
+            PollingDecision.eventTarget("w", true, JsonWidgetParser().parse(
+                """{ "id": "w", "label": "L", "api": { "url": "https://a" },
+                  "fields": [ { "id": "f", "jsonPath": "${'$'}.f", "label": "F" } ] }""",
+            ).api),
+        )
     }
 
     @Test
