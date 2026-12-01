@@ -167,4 +167,15 @@ class JsonWidgetDisplayTest {
         val error = JsonWidgetDisplay.present(broken, data, millis(1, 11, 0), utc).dsl as DslView.Error
         assertTrue(error.message, error.message.startsWith("ligne 1, colonne 10 : champ inconnu « zz »"))
     }
+
+    @Test
+    fun `surfaces without dsl drawing (AOD, lock screen) do not evaluate it`() {
+        var checks = 0
+        val withDsl = JsonWidgetConfigLoad.Loaded(config(twoFields.format("")).copy(dsl = "Text(\"a\")"))
+        val ui = JsonWidgetDisplay.present(withDsl, null, millis(1, 11, 0), utc, withDsl = false) { checks++ }
+        assertNull(ui.dsl)
+        assertEquals(0, checks)
+        JsonWidgetDisplay.present(withDsl, null, millis(1, 11, 0), utc) { checks++ }
+        assertTrue(checks > 0) // the evaluation does call back the caller's cancellation check
+    }
 }

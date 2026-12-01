@@ -141,11 +141,11 @@ class DslParserTest {
 
     @Test
     fun `nesting is bounded`() {
-        val deepBlocks = "VStack {".repeat(40) + "}".repeat(40)
+        val deepBlocks = "VStack {".repeat(70) + "}".repeat(70)
         assertTrue(error(deepBlocks).reason.contains("imbrication"))
-        val deepParens = "Text(" + "(".repeat(40) + "1" + ")".repeat(40) + ")"
+        val deepParens = "Text(" + "(".repeat(70) + "1" + ")".repeat(70) + ")"
         assertTrue(error(deepParens).reason.contains("imbrication"))
-        val deepUnary = "Text(" + "-".repeat(40) + "1)"
+        val deepUnary = "Text(" + "-".repeat(70) + "1)"
         assertTrue(error(deepUnary).reason.contains("imbrication"))
     }
 }

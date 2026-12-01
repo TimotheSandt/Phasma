@@ -112,7 +112,7 @@ class DslLexer(private val source: String, private val limits: DslLimits = DslLi
                 while (pos < source.length && (source[pos].isLetterOrDigit() || source[pos] == '_')) advance()
                 Token(TokenType.IDENT, source.substring(start, pos), startLine, startColumn)
             }
-            c.isDigit() -> number(startLine, startColumn)
+            c in '0'..'9' -> number(startLine, startColumn)
             c == '"' -> string(startLine, startColumn)
             c == '(' -> single(TokenType.LPAREN)
             c == ')' -> single(TokenType.RPAREN)
@@ -145,10 +145,10 @@ class DslLexer(private val source: String, private val limits: DslLimits = DslLi
 
     private fun number(startLine: Int, startColumn: Int): Token {
         val start = pos
-        while (pos < source.length && source[pos].isDigit()) advance()
-        if (pos < source.length && source[pos] == '.' && peekChar(1)?.isDigit() == true) {
+        while (pos < source.length && source[pos] in '0'..'9') advance()
+        if (pos < source.length && source[pos] == '.' && peekChar(1)?.let { it in '0'..'9' } == true) {
             advance()
-            while (pos < source.length && source[pos].isDigit()) advance()
+            while (pos < source.length && source[pos] in '0'..'9') advance()
         }
         val text = source.substring(start, pos)
         return Token(TokenType.NUMBER, text, startLine, startColumn, number = text.toDouble())

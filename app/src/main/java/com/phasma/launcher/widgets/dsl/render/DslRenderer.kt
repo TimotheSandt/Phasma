@@ -54,6 +54,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -65,7 +66,7 @@ import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Fill
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.text.TextMeasurer
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
@@ -190,7 +191,19 @@ private fun Node(node: DslNode, modifier: Modifier) {
         }
         is DslNode.Canvas -> {
             val measurer = rememberTextMeasurer()
-            Canvas(m) { node.ops.forEach { draw(it, node.space, measurer) } }
+            Spacer(
+                m.drawWithCache {
+                    // Texts measured and paths built once per tree and size, not at each frame.
+                    val prepared = node.ops.map { op ->
+                        when (op) {
+                            is DrawOp.Text -> measurer.measure(op.text, TextStyle(color = Color(op.color.toInt()), fontSize = op.size.sp))
+                            is DrawOp.Path -> buildPath(op, node.space, size.width, size.height, density)
+                            else -> null
+                        }
+                    }
+                    onDrawBehind { node.ops.forEachIndexed { i, op -> draw(op, node.space, prepared[i]) } }
+                },
+            )
         }
     }
 }
@@ -222,7 +235,21 @@ private fun Modifier.box(box: DslBox): Modifier {
 
 // ----- canvas -----
 
-private fun DrawScope.draw(op: DrawOp, space: CanvasSpace, measurer: TextMeasurer) {
+/** Path of [op] in pixels; null when it has no point. */
+private fun buildPath(op: DrawOp.Path, space: CanvasSpace, width: Float, height: Float, density: Float): Path? {
+    if (op.points.isEmpty()) return null
+    val path = Path()
+    op.points.forEachIndexed { i, p ->
+        val px = if (op.normalized) p.x * width else DslCanvasMapping.x(p.x, space, width, density)
+        val py = if (op.normalized) p.y * height else DslCanvasMapping.y(p.y, space, height, density)
+        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+    }
+    if (op.closed || op.fill) path.close()
+    return path
+}
+
+/** [prepared]: the measured text of a [DrawOp.Text], the built path of a [DrawOp.Path]. */
+private fun DrawScope.draw(op: DrawOp, space: CanvasSpace, prepared: Any?) {
     fun x(v: Float) = DslCanvasMapping.x(v, space, size.width, density)
     fun y(v: Float) = DslCanvasMapping.y(v, space, size.height, density)
     when (op) {
@@ -245,18 +272,11 @@ private fun DrawScope.draw(op: DrawOp, space: CanvasSpace, measurer: TextMeasure
             style = if (op.fill) Fill else Stroke(op.strokeWidth.dp.toPx()),
         )
         is DrawOp.Path -> {
-            if (op.points.isEmpty()) return
-            val path = Path()
-            op.points.forEachIndexed { i, p ->
-                val px = if (op.normalized) p.x * size.width else x(p.x)
-                val py = if (op.normalized) p.y * size.height else y(p.y)
-                if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
-            }
-            if (op.closed || op.fill) path.close()
+            val path = prepared as? Path ?: return
             drawPath(path, Color(op.color.toInt()), style = if (op.fill) Fill else Stroke(op.width.dp.toPx()))
         }
         is DrawOp.Text -> {
-            val layout = measurer.measure(op.text, TextStyle(color = Color(op.color.toInt()), fontSize = op.size.sp))
+            val layout = prepared as? TextLayoutResult ?: return
             val w = layout.size.width
             val h = layout.size.height
             drawText(

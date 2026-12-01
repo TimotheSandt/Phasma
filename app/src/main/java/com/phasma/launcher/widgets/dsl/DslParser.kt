@@ -205,10 +205,15 @@ class DslParser private constructor(
     private fun binary(level: Int): Expr {
         if (level == levels.size) return unary()
         var left = binary(level + 1)
+        var chained = 0
         while (peek().type in levels[level]) {
             val op = advance()
+            // Each operator of a chain is one more level of the tree (`1 + 1 + …` is left-nested).
+            enter(op)
+            chained++
             left = Expr.Binary(op.type, left, binary(level + 1), op.pos())
         }
+        depth -= chained
         return left
     }
 
@@ -224,8 +229,14 @@ class DslParser private constructor(
 
     private fun postfix(start: Expr): Expr {
         var expr = start
+        var chained = 0
         while (true) {
             val token = peek()
+            // Each link (`.a`, `[0]`, `(…)`) nests the expression one level deeper.
+            if (token.type == TokenType.DOT || token.type == TokenType.LPAREN || token.type == TokenType.LBRACKET) {
+                enter(token)
+                chained++
+            }
             expr = when (token.type) {
                 TokenType.DOT -> {
                     advance()
@@ -238,7 +249,10 @@ class DslParser private constructor(
                     expect(TokenType.RBRACKET, "« ] »")
                     Expr.Index(expr, index, token.pos())
                 }
-                else -> return expr
+                else -> {
+                    depth -= chained
+                    return expr
+                }
             }
         }
     }

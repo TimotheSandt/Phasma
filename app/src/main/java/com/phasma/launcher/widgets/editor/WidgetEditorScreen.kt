@@ -92,6 +92,7 @@ import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.gson.JsonElement
+import com.phasma.launcher.widgets.ApiWidgetConfig
 import com.phasma.launcher.widgets.JsonPathExtractor
 import com.phasma.launcher.widgets.JsonWidgetContent
 import com.phasma.launcher.widgets.JsonWidgetDisplay
@@ -99,6 +100,11 @@ import com.phasma.launcher.widgets.JsonWidgetStatus
 import com.phasma.launcher.widgets.JsonWidgetUi
 import com.phasma.launcher.widgets.PollingDecision
 import com.phasma.launcher.widgets.TokenOrigins
+import com.phasma.launcher.widgets.dsl.DslView
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.job
+import kotlinx.coroutines.withContext
 import java.io.File
 import java.time.ZoneId
 
@@ -526,15 +532,32 @@ private fun LivePreview(draft: WidgetDraft, values: Map<String, String?>, tested
         JsonWidgetStatus.Updated(JsonWidgetDisplay.formatTime(it, now, ZoneId.systemDefault()))
     } ?: JsonWidgetStatus.Waiting
     val title = config.label.ifBlank { JsonWidgetDisplay.FALLBACK_TITLE }
+    // DSL of an opened file (T-76), evaluated off the main thread; null when the file has none.
+    var dslFull by remember { mutableStateOf<DslView?>(null) }
+    var dslCompact by remember { mutableStateOf<DslView?>(null) }
+    LaunchedEffect(config, values) {
+        dslFull = previewDsl(config, values, compact = false)
+        dslCompact = previewDsl(config, values, compact = true)
+    }
     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-        PreviewCard("Vue complète", JsonWidgetUi(title, JsonWidgetDisplay.rows(config, values), status), Modifier.weight(3f))
+        PreviewCard("Vue complète", JsonWidgetUi(title, JsonWidgetDisplay.rows(config, values), status, dslFull), Modifier.weight(3f))
         PreviewCard(
             "Vue compacte",
-            JsonWidgetUi(title, JsonWidgetDisplay.rows(config, values, JsonWidgetDisplay.compactFields(config)), status),
+            JsonWidgetUi(title, JsonWidgetDisplay.rows(config, values, JsonWidgetDisplay.compactFields(config)), status, dslCompact),
             Modifier.weight(2f),
         )
     }
 }
+
+private suspend fun previewDsl(config: ApiWidgetConfig, values: Map<String, String?>, compact: Boolean): DslView? =
+    if (config.dsl == null) {
+        null
+    } else {
+        withContext(Dispatchers.Default) {
+            val job = coroutineContext.job
+            JsonWidgetDisplay.dsl(config, values, compact) { job.ensureActive() }
+        }
+    }
 
 @Composable
 private fun PreviewCard(caption: String, ui: JsonWidgetUi, modifier: Modifier) {

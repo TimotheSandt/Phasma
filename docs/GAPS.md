@@ -260,10 +260,11 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 
 ## Widget DSL v1 (T-76, `feat/widget-dsl`)
 - Jamais exécuté sur appareil (recette R-43) : rendu Compose (`DslRenderer`), icônes météo dessinées, textes du `Canvas` (`TextMeasurer`), carte d'erreur, hauteur de 160 dp dans les pages des Screen States. Seuls le lexer, le parser, l'évaluation et l'arbre intermédiaire sont testés (JVM).
-- **Éditeur visuel du DSL absent** : le texte s'écrit à la main dans le champ `"dsl"` du fichier JSON (lignes entre guillemets, `"` et `\(` à échapper). L'éditeur de widgets (T-75) garde le `dsl` d'un fichier ouvert mais ne l'affiche pas, et son aperçu montre la carte classique, pas le dessin.
+- **Éditeur visuel du DSL absent** : le texte s'écrit à la main dans le champ `"dsl"` du fichier JSON (lignes entre guillemets, `"` et `\(` à échapper). L'éditeur de widgets (T-75) garde le `dsl` d'un fichier ouvert et le dessine dans son aperçu (avec les valeurs de test), mais ne l'affiche pas en texte.
 - **Compilateur Rust absent** (extension 05, §4) : pas de génération Kotlin, Swift ou TypeScript. Le DSL n'existe que comme interpréteur Kotlin sur Android (Q-35) ; la cible Linux et iOS devront le réimplémenter ou écrire ce compilateur.
 - Blocs de la référence non pris en charge (refusés avec un message) : `state` (variables modifiables), `api` / `onResponse` dans le DSL, `animations`, `actions` (`onTap`, `Button`). Pas de `.phw` séparé : le DSL vit dans le fichier JSON.
 - Pas d'interaction (toucher, défilement) dans un widget DSL ; pas d'images ni de polices externes (volontaire : aucun accès réseau ni fichier).
-- Le texte DSL est analysé de nouveau à chaque nouvelle donnée (pas de cache de l'arbre syntaxique) ; borné par `DslLimits`, hors du thread principal, mais coût non mesuré sur appareil.
-- `ScreenStateWidgets` (moteur, AOD) n'utilise que les `rows` : sur l'AOD, un widget DSL s'affiche comme une carte classique (champs de `layouts`).
+- Le texte DSL est analysé de nouveau à chaque nouvelle donnée (pas de cache de l'arbre syntaxique) ; borné par `DslLimits` (étapes, 500 ms, annulation), hors du thread principal, mais coût non mesuré sur appareil. Les textes d'un `Canvas` sont mesurés sur le thread principal, une fois par arbre et par taille (`drawWithCache`).
+- `ScreenStateWidgets` (moteur, écran de verrouillage, AOD) n'utilise que les `rows` et n'évalue pas le DSL (`withDsl = false`) : sur l'AOD, un widget DSL s'affiche comme une carte classique (champs de `layouts`).
+- Une valeur de champ en texte simple est coupée à 500 caractères dans le DSL (les `rows` classiques gardent la valeur entière).
 - Un `for` ne parcourt que 200 éléments et un `path` 1 000 points, sans avertissement à l'écran (documenté dans `SDK_WIDGETS.md` §6.4).

@@ -11,8 +11,8 @@ data class DslLimits(
     val maxSourceChars: Int = 32_000,
     /** Tokens of the whole source, string interpolations included. */
     val maxTokens: Int = 8_000,
-    /** Nesting of blocks `{ }` and of expressions. */
-    val maxNesting: Int = 32,
+    /** Nesting of blocks `{ }` and of expressions; each operator of a chain and each `.a`, `[i]`, `(…)` link counts. */
+    val maxNesting: Int = 64,
     /** Elements produced by one evaluation (views and drawing commands each count). */
     val maxNodes: Int = 600,
     /** Drawing commands of one evaluation, all canvases together. */

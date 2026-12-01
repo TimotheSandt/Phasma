@@ -9,6 +9,9 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -45,7 +48,11 @@ class JsonWidgetsViewModel @Inject constructor(
             repository.observeData(widget.widgetId),
             dayChanges(),
         ) { load, data, _ ->
-            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact)
+            // A newer value or the end of the collection cancels this job: the DSL evaluation stops.
+            val job = currentCoroutineContext()[Job]
+            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact) {
+                job?.ensureActive()
+            }
         }.flowOn(Dispatchers.Default)
 
     /**

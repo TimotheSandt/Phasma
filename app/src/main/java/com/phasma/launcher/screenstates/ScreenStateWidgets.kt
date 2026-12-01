@@ -52,7 +52,10 @@ class ScreenStateWidgets @Inject constructor(
                 } else {
                     flow { emit(jsonWidgets.loadConfig(widget)) }.flatMapLatest { load ->
                         jsonWidgets.observeData(id).map { data ->
-                            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact)
+                            // Engine, lock screen and AOD draw only the title and fields: no DSL evaluation (T-76).
+                            JsonWidgetDisplay.present(
+                                load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact, withDsl = false,
+                            )
                         }
                     }
                 }

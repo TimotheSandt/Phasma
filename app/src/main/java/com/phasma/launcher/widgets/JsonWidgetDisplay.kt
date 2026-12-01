@@ -65,13 +65,19 @@ object JsonWidgetDisplay {
     private val timeOnly = DateTimeFormatter.ofPattern("HH:mm")
     private val dayAndTime = DateTimeFormatter.ofPattern("dd/MM HH:mm")
 
-    /** [compact]: fields of [compactFields] (left page of a suspended Screen State, T-44), else [shownFields]. */
+    /**
+     * [compact]: fields of [compactFields] (left page of a suspended Screen State, T-44), else
+     * [shownFields]. [withDsl]: evaluate the widget DSL (T-76); false for the surfaces that only
+     * draw the title and fields (AOD, lock screen). [checkCancelled] is called during the evaluation.
+     */
     fun present(
         load: JsonWidgetConfigLoad,
         data: WidgetDataEntity?,
         now: Long,
         zone: ZoneId,
         compact: Boolean = false,
+        withDsl: Boolean = true,
+        checkCancelled: () -> Unit = {},
     ): JsonWidgetUi {
         val lastUpdate = data?.fetchedAt?.let { formatTime(it, now, zone) }
         return when (load) {
@@ -94,16 +100,21 @@ object JsonWidgetDisplay {
                         lastUpdate != null -> JsonWidgetStatus.Updated(lastUpdate)
                         else -> JsonWidgetStatus.Waiting
                     },
-                    dsl = dsl(load.config, values, compact),
+                    dsl = if (withDsl) dsl(load.config, values, compact, checkCancelled) else null,
                 )
             }
         }
     }
 
     /** DSL view of [config] with [values], or null when the file has no `dsl` (classic card). */
-    fun dsl(config: ApiWidgetConfig, values: Map<String, String?>, compact: Boolean = false): DslView? {
+    fun dsl(
+        config: ApiWidgetConfig,
+        values: Map<String, String?>,
+        compact: Boolean = false,
+        checkCancelled: () -> Unit = {},
+    ): DslView? {
         val source = config.dsl ?: return null
-        return DslWidget.render(source, values, config.fields.mapTo(HashSet()) { it.id }, compact)
+        return DslWidget.render(source, values, config.fields.mapTo(HashSet()) { it.id }, compact, checkCancelled = checkCancelled)
     }
 
     /**
