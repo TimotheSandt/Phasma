@@ -131,6 +131,31 @@ class WidgetDataFetcherTest {
     }
 
     @Test
+    fun `tokens in header names are resolved with the same origin rule`() = runBlocking {
+        val origin = TokenOrigins.of(server.url("/"))
+        tokens.setToken("HNAME", "Tenant")
+        tokens.setAllowedOrigins("HNAME", setOf(origin))
+        server.enqueue(MockResponse().setBody("""{ "session": { "status": "ok", "currentLap": 1 } }"""))
+
+        fetcher.fetch(config(headers = mapOf("X-{{HNAME}}" to "{{TOKEN_F1}}", "Accept" to "application/json")))
+
+        val request = server.takeRequest()
+        assertEquals("secret-123", request.getHeader("X-Tenant"))
+        assertEquals("application/json", request.getHeader("Accept"))
+
+        tokens.setAllowedOrigins("HNAME", setOf("https://api.example:443"))
+        assertEquals(
+            FetchResult.Failure("Token not allowed for ${TokenOrigins.display(origin)}: HNAME"),
+            fetcher.fetch(config(headers = mapOf("X-{{HNAME}}" to "v"))),
+        )
+        assertEquals(
+            FetchResult.Failure("Missing token: UNKNOWN_NAME"),
+            fetcher.fetch(config(headers = mapOf("X-{{UNKNOWN_NAME}}" to "v"))),
+        )
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
     fun `too many redirects are reported`() = runBlocking {
         repeat(WidgetDataFetcher.MAX_REDIRECTS + 1) { i ->
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/hop$i"))
