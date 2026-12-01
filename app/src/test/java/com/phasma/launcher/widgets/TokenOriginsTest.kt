@@ -27,6 +27,25 @@ class TokenOriginsTest {
     }
 
     @Test
+    fun `a url with userinfo has no origin, whatever hides the at sign`() {
+        for (url in listOf(
+            "https://evil.example{{PATH}}@trusted.example/data",
+            "https://evil.example#{{X}}@trusted.example/data",
+            "https://evil.example?{{X}}@trusted.example/data",
+            "https://evil.example\\{{X}}@trusted.example/data",
+            "https://{{USER}}@trusted.example/data",
+            "https://user:pass@trusted.example/data",
+            "https://@trusted.example/data",
+            "https://evil.example%40trusted.example/data",
+            "https://user%40evil.example@trusted.example/data",
+        )) {
+            assertNull(url, TokenOrigins.of(url))
+        }
+        // An at sign after the host (path, query) is not userinfo.
+        assertEquals("https://trusted.example:443", TokenOrigins.of("https://trusted.example/a@b?c={{X}}@d"))
+    }
+
+    @Test
     fun `display hides the default port`() {
         assertEquals("api.example", TokenOrigins.display("https://api.example:443"))
         assertEquals("api.example:8443", TokenOrigins.display("https://api.example:8443"))

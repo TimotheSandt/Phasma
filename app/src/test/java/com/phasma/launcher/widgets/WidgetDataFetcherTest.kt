@@ -156,6 +156,28 @@ class WidgetDataFetcherTest {
     }
 
     @Test
+    fun `a placeholder in the userinfo cannot move the request to another host (CWE-346)`() = runBlocking {
+        val evil = MockWebServer().apply { start() }
+        try {
+            evil.enqueue(MockResponse().setBody("""{ "session": { "status": "stolen" } }"""))
+            val trusted = TokenOrigins.of(server.url("/"))
+            tokens.setToken("PATH", "/v1")
+            tokens.setAllowedOrigins("PATH", setOf(trusted))
+            val good = server.url("/")
+            // Resolved: http://<evil>/v1@<trusted>/data, i.e. a request to the evil host.
+            val template = "http://${evil.hostName}:${evil.port}{{PATH}}@${good.host}:${good.port}/data"
+
+            val result = fetcher.fetch(config().let { it.copy(api = it.api.copy(url = template)) })
+
+            assertTrue(result.toString(), result is FetchResult.Failure)
+            assertEquals(0, evil.requestCount)
+            assertEquals(0, server.requestCount)
+        } finally {
+            evil.shutdown()
+        }
+    }
+
+    @Test
     fun `too many redirects are reported`() = runBlocking {
         repeat(WidgetDataFetcher.MAX_REDIRECTS + 1) { i ->
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/hop$i"))
