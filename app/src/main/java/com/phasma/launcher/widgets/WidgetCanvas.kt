@@ -146,21 +146,19 @@ fun HomeWidgetGrid(
     val widgets by flow.collectAsStateWithLifecycle(initialValue = emptyList())
     val grid = remember(context) { widgetGridSize(context) }
     // Positions chosen by the user, shown until the database confirms them (or the save fails).
-    val pending = remember { mutableStateMapOf<String, GridRect>() }
+    val pending = remember { PendingPlacements(mutableStateMapOf()) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var resizeMenuFor by remember { mutableStateOf<String?>(null) }
 
     LaunchedEffect(widgets) {
         val stored = widgets.associate { it.widgetId to WidgetGrid.rectOf(it) }
-        pending.keys.toList().forEach { id ->
-            if (stored[id] == null || stored[id] == pending[id]) pending.remove(id)
-        }
+        pending.confirm(stored)
         if (editingId != null && editingId !in stored) editingId = null
     }
     if (widgets.isEmpty()) return
 
     val layout = remember(widgets, grid) { WidgetGrid.resolve(widgets, grid) }
-    val shown = layout.placed + pending.filterKeys { it in layout.placed }
+    val shown = layout.placed + pending.areas().filterKeys { it in layout.placed }
     val editing = editingId != null
     val rows = if (editing) grid.rows else shown.values.maxOfOrNull { it.bottom } ?: 0
 
@@ -190,8 +188,8 @@ fun HomeWidgetGrid(
                         grid = grid,
                         onSelect = { editingId = id },
                         onPlace = { target ->
-                            pending[id] = target
-                            viewModel.updatePlacement(widget, target, grid) { pending.remove(id) }
+                            val token = pending.put(id, target)
+                            viewModel.updatePlacement(widget, target, grid) { pending.failed(id, token) }
                         },
                         onRemove = { remove(widget) },
                         showResizeMenu = resizeMenuFor == id,

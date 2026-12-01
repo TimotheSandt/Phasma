@@ -24,7 +24,7 @@ class PendingPlacements(private val entries: MutableMap<String, PendingPlacement
 
     /** The request [token] failed: the widget goes back to its stored area. */
     fun failed(widgetId: String, token: Long) {
-        entries.remove(widgetId)
+        if (entries[widgetId]?.token == token) entries.remove(widgetId)
     }
 
     /** Drops the requests the database now matches, and those of widgets that are gone. */
