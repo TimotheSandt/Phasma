@@ -17,6 +17,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -75,7 +76,15 @@ class DefaultStatePickerViewModel @Inject constructor(
 
     fun switchTo(state: DefaultStateEntity) {
         viewModelScope.launch {
-            if (manager.switchTo(state.id)) _messages.tryEmit("Default State « ${state.name} »")
+            try {
+                if (manager.switchTo(state.id)) _messages.tryEmit("Default State « ${state.name} »")
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The write may have happened before a later read failed: say so, do not claim a rollback.
+                Log.w("DefaultStatePicker", "Default State switch failed", e)
+                _messages.tryEmit("Erreur pendant le changement de Default State (${e.message}) : vérifiez l'accueil, puis réessayez si besoin")
+            }
         }
     }
 
