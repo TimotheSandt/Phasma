@@ -24,6 +24,10 @@ interface WidgetDao {
     @Query("SELECT * FROM widgets WHERE widgetId = :id")
     suspend fun getById(id: String): WidgetEntity?
 
+    /** The widget, then null once it is removed (Screen State surfaces follow it). */
+    @Query("SELECT * FROM widgets WHERE widgetId = :id")
+    fun observeById(id: String): Flow<WidgetEntity?>
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(widget: WidgetEntity)
 

@@ -50,6 +50,7 @@ class JsonWidgetImporterTest {
             if (yieldOnRead) yield() // lets a concurrent import read the same state
             emit(snapshot)
         }
+        override fun observeById(id: String): Flow<WidgetEntity?> = error("unused")
         override suspend fun getById(id: String): WidgetEntity? {
             if (failGetById) throw IllegalStateException("db unreadable")
             return inserted.firstOrNull { it.widgetId == id }

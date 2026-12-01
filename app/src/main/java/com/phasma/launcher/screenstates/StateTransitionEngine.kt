@@ -1,17 +1,9 @@
 package com.phasma.launcher.screenstates
 
-import android.util.Log
-import com.phasma.launcher.core.data.dao.WidgetDao
-import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.lockscreen.LockScreenCompactWidget
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.lockscreen.LockScreenStateDisplay
-import com.phasma.launcher.widgets.JsonWidgetCompact
-import com.phasma.launcher.widgets.JsonWidgetConfigLoad
-import com.phasma.launcher.widgets.JsonWidgetDisplay
-import com.phasma.launcher.widgets.JsonWidgetRepository
 import com.phasma.launcher.widgets.JsonWidgetUi
-import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -24,11 +16,9 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
-import java.time.ZoneId
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -59,8 +49,7 @@ class StateTransitionEngine @Inject constructor(
     private val manager: ScreenStateManager,
     private val repository: ScreenStateRepository,
     private val lockScreenManager: LockScreenManager,
-    private val widgetDao: WidgetDao,
-    private val jsonWidgets: JsonWidgetRepository,
+    private val stateWidgets: ScreenStateWidgets,
 ) {
     val transitionStyle: StateTransitionStyle = StateTransitionStyle.FADE_SLIDE
 
@@ -114,39 +103,12 @@ class StateTransitionEngine @Inject constructor(
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun displays(pick: (SurfaceStates) -> ScreenState?, compact: Boolean): Flow<ScreenStateDisplay?> =
         surfaces.map(pick).distinctUntilChanged().flatMapLatest { state ->
-            if (state == null) flowOf(null) else widgetsOf(state, compact).map { ScreenStateDisplay(state, it) }
+            if (state == null) flowOf(null) else stateWidgets.observe(state, compact).map { ScreenStateDisplay(state, it) }
         }
-
-    /** Live presentation of [state]'s JSON widgets (missing or non-JSON widgets are skipped). */
-    private fun widgetsOf(state: ScreenState, compact: Boolean): Flow<List<JsonWidgetUi>> = flow {
-        val sources = state.widgetIds.mapNotNull { id ->
-            try {
-                val widget = widgetDao.getById(id)?.takeIf { it.type == WidgetType.JSON } ?: return@mapNotNull null
-                val load = when (val loaded = jsonWidgets.loadConfig(widget)) {
-                    is JsonWidgetConfigLoad.Loaded ->
-                        if (compact) JsonWidgetConfigLoad.Loaded(JsonWidgetCompact.compactConfig(loaded.config)) else loaded
-                    is JsonWidgetConfigLoad.Failed -> loaded
-                }
-                jsonWidgets.observeData(id).map { data ->
-                    JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault())
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Widget $id of Screen State ${state.id} not shown", e)
-                null
-            }
-        }
-        if (sources.isEmpty()) emit(emptyList()) else combine(sources) { it.toList() }.collect { emit(it) }
-    }
 
     private fun ScreenStateDisplay.toLockScreen() = LockScreenStateDisplay(
         name = state.name,
         accentColor = state.accentColor,
         widgets = widgets.map { ui -> LockScreenCompactWidget(ui.title, ui.rows.map { it.label to it.value }) },
     )
-
-    private companion object {
-        const val TAG = "StateTransition"
-    }
 }
