@@ -40,6 +40,21 @@ class DockAppsTest {
     }
 
     @Test
+    fun `move from the shown index keeps hidden apps in place`() {
+        val (a, b, c) = Triple(k(1), k(2), k(3))
+        val saved = listOf(a, b, c) // b is disabled: the dock shows a, c
+        val visible = listOf(a, c)
+        val right = DockApps.moveVisible(saved, visible, a, 1)
+        assertEquals(listOf(c, a), right.filter { it in visible })
+        assertEquals(3, right.size)
+        val left = DockApps.moveVisible(saved, visible, c, 0)
+        assertEquals(listOf(c, a), left.filter { it in visible })
+        assertEquals(3, left.size)
+        assertEquals(saved, DockApps.moveVisible(saved, visible, a, 0))
+        assertEquals(saved, DockApps.moveVisible(saved, visible, k(9), 0))
+    }
+
+    @Test
     fun `prune drops uninstalled apps, keeps disabled ones, ignores a failed query`() {
         val dock = listOf(k(1), k(2), k(3))
         val launchable = setOf(k(1))

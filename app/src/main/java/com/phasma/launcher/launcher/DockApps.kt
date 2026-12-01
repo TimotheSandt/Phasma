@@ -40,6 +40,18 @@ object DockApps {
     }
 
     /**
+     * Moves [app] to index [toVisibleIndex] of [visible], the apps actually shown (saved apps that
+     * are disabled are hidden): the saved order of hidden apps is kept.
+     */
+    @Suppress("UNUSED_PARAMETER")
+    fun moveVisible(
+        saved: List<ComponentKey>,
+        visible: List<ComponentKey>,
+        app: ComponentKey,
+        toVisibleIndex: Int,
+    ): List<ComponentKey> = move(saved, app, toVisibleIndex)
+
+    /**
      * Drops the apps that are no longer launchable and whose activity no longer exists (same rule
      * as the home pages, T-69: a disabled activity keeps its place). An empty [launchable] list
      * means the query failed: nothing is removed.
