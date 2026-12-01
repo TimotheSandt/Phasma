@@ -61,7 +61,9 @@ class SystemWidgetRepository @Inject constructor(
             val shown = others[other.widgetId] ?: return@mapNotNull null
             if (shown == WidgetGrid.rectOf(other)) null else other.at(shown)
         }
-        val updates = normalised + widget.at(rect)
+        // The stored row, not the UI's copy: columns changed meanwhile (depth, T-30) are kept.
+        val stored = page.firstOrNull { it.widgetId == widget.widgetId } ?: return@withLock false
+        val updates = normalised + stored.at(rect)
         // Widgets in overflow keep their stored area and are resolved again: refuse a move after
         // which the page would not be displayed as checked (e.g. one of them taking the area back).
         val updated = updates.associateBy { it.widgetId }
