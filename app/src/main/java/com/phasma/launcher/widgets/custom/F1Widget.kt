@@ -118,7 +118,8 @@ private fun F1FrameContent(frame: F1Frame) {
                     color = Color.White, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
-            (frame.inProgress ?: frame.status)?.let {
+            // Track status (flag, safety car) first; the "session running" note never hides it.
+            listOfNotNull(frame.status, frame.inProgress).forEach {
                 Text(it, color = Muted, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
         }

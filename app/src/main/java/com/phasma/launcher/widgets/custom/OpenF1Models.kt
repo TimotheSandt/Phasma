@@ -183,9 +183,10 @@ object OpenF1Parser {
         @SerializedName("category") val category: String?,
         @SerializedName("flag") val flag: String?,
         @SerializedName("message") val message: String?,
+        @SerializedName("scope") val scope: String?,
     ) {
         fun toModel(): F1RaceControl? {
-            return F1RaceControl(parseDate(date) ?: return null, category.orEmpty(), flag, message.orEmpty())
+            return F1RaceControl(parseDate(date) ?: return null, category.orEmpty(), flag, message.orEmpty(), scope)
         }
     }
 }

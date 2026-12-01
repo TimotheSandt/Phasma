@@ -107,7 +107,7 @@ class F1RepositoryTest {
     @Test
     fun `fast replay fetches chunks ahead and never says live`() = runTest {
         val source = FakeF1Source()
-        val states = repository(source).frames(fast = true).take(1 + 150).toList() // 15 s of frames
+        val states = repository(source).framesOn(fast = true).take(1 + 150).toList() // 15 s of frames
         assertEquals(F1UiState.Loading, states.first())
         val frames = states.drop(1).map { (it as F1UiState.Ready).frame }
         assertTrue(frames.none { it.live })
@@ -120,7 +120,7 @@ class F1RepositoryTest {
     @Test
     fun `standby takes one snapshot a minute`() = runTest {
         val source = FakeF1Source()
-        repository(source).frames(fast = false).take(1 + 3).toList()
+        repository(source).framesOn(fast = false).take(1 + 3).toList()
         assertEquals(3, source.calls.count { it == "location/all" })
         assertEquals(2 * 60_000L, testScheduler.currentTime)
     }
@@ -128,7 +128,7 @@ class F1RepositoryTest {
     @Test
     fun `a failed chunk keeps the frames going and waits before retrying`() = runTest {
         val source = FakeF1Source().apply { failLocations = OpenF1Exception("down") }
-        val states = repository(source).frames(fast = true).take(1 + 50).toList()
+        val states = repository(source).framesOn(fast = true).take(1 + 50).toList()
         assertTrue(states.drop(1).all { it is F1UiState.Ready })
         // 5 s of frames, one attempt, then a 10 s pause.
         assertEquals(1, source.calls.count { it == "location/all" })
@@ -145,7 +145,7 @@ class F1RepositoryTest {
         }
         val clock = { afterQatar + testScheduler.currentTime }
         val repo = F1Repository(source, F1Loader(source, cache(), clock), clock).apply { warn = { _, _ -> } }
-        val states = repo.frames(fast = false).take(3).toList()
+        val states = repo.framesOn(fast = false).take(3).toList()
         assertEquals(F1UiState.Unavailable("OpenF1 injoignable, nouvel essai dans une minute"), states[1])
         assertEquals(2, source.attempts)
         assertEquals(F1Repository.RETRY_MILLIS, testScheduler.currentTime)

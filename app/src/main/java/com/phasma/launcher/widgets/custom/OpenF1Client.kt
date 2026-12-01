@@ -1,15 +1,18 @@
 package com.phasma.launcher.widgets.custom
 
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.Call
+import okhttp3.Callback
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import okhttp3.Response
 import java.io.IOException
+import kotlin.coroutines.resumeWithException
 import java.util.ArrayDeque
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
@@ -75,7 +78,12 @@ class OpenF1Client internal constructor(
     @Inject
     constructor(client: OkHttpClient) : this(client, BASE_URL.toHttpUrl(), RequestBudget(), System::currentTimeMillis)
 
-    private val http = client.newBuilder().callTimeout(CALL_TIMEOUT_SEC, TimeUnit.SECONDS).build()
+    // No redirect followed: a 3xx is an error, never a request to another host (revue #57).
+    private val http = client.newBuilder()
+        .callTimeout(CALL_TIMEOUT_SEC, TimeUnit.SECONDS)
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
     private val gate = Mutex()
 
     override suspend fun latestSession(): F1Session? =
@@ -124,26 +132,43 @@ class OpenF1Client internal constructor(
             if (wait > 0) delay(wait)
             budget.record(clock())
         }
-        return withContext(Dispatchers.IO) { execute(url) }
+        return execute(url)
     }
 
-    private fun execute(url: HttpUrl): String {
+    /**
+     * Runs the call on OkHttp's threads; cancelling the caller cancels the [Call] at once, so a
+     * widget leaving the screen leaves no request running (revue #57).
+     */
+    private suspend fun execute(url: HttpUrl): String = suspendCancellableCoroutine { cont ->
         val request = Request.Builder().url(url).header("Accept", "application/json").get().build()
-        try {
-            http.newCall(request).execute().use { response ->
-                if (response.code == 404) return "[]"
-                if (!response.isSuccessful) {
-                    throw OpenF1Exception("OpenF1 HTTP ${response.code}", httpCode = response.code)
-                }
-                val peeked = response.peekBody(MAX_BODY_BYTES + 1)
-                if (peeked.contentLength() > MAX_BODY_BYTES) {
-                    throw OpenF1Exception("OpenF1 response larger than ${MAX_BODY_BYTES / 1024} KiB")
-                }
-                return peeked.string()
+        val call = http.newCall(request)
+        cont.invokeOnCancellation { call.cancel() }
+        call.enqueue(object : Callback {
+            override fun onFailure(call: Call, e: IOException) {
+                cont.resumeWithException(OpenF1Exception("OpenF1 unreachable: ${e.message}", e))
             }
-        } catch (e: IOException) {
-            throw OpenF1Exception("OpenF1 unreachable: ${e.message}", e)
+
+            override fun onResponse(call: Call, response: Response) {
+                val result = try {
+                    Result.success(read(response))
+                } catch (e: OpenF1Exception) {
+                    Result.failure(e)
+                } catch (e: IOException) {
+                    Result.failure(OpenF1Exception("OpenF1 unreachable: ${e.message}", e))
+                }
+                cont.resumeWith(result)
+            }
+        })
+    }
+
+    private fun read(response: Response): String = response.use {
+        if (it.code == 404) return "[]"
+        if (!it.isSuccessful) throw OpenF1Exception("OpenF1 HTTP ${it.code}", httpCode = it.code)
+        val peeked = it.peekBody(MAX_BODY_BYTES + 1)
+        if (peeked.contentLength() > MAX_BODY_BYTES) {
+            throw OpenF1Exception("OpenF1 response larger than ${MAX_BODY_BYTES / 1024} KiB")
         }
+        peeked.string()
     }
 
     companion object {

@@ -223,4 +223,5 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Pas d'onglet « Widgets PHASMA » (T-72) : section en tête du sélecteur.
 - Données à l'arrivée : en début de course, OpenF1 publie des positions en cascade (une même voiture passe de 2 à 15 en une seconde) ; le classement compact les montre telles quelles. Une voiture sans point depuis 5 s n'est plus dessinée.
 - Délai de publication des données historiques après une course non documenté : marge d'une heure (`REPLAY_DELAY_MILLIS`) non vérifiée.
+- **Retour arrière** (revue #57) : une version antérieure à ce lot lit `widgets.type` avec le convertisseur d'enum par défaut de Room ; une ligne `OFFICIAL` y lève une exception et toute la page de widgets ne se lit plus. Depuis ce lot, `WidgetTypeConverter` lit un type inconnu comme `UNKNOWN` (widget ignoré, ni dessiné ni interrogé) : la tolérance ne vaut que pour les versions futures. Avant de revenir à une version antérieure, retirer le widget F1 (ou effacer les données de l'app). Les lignes `UNKNOWN` restent en base ; une modification de la page ne les réécrit pas (seuls les widgets dessinés sont enregistrés).
 

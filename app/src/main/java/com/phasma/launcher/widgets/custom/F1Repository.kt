@@ -3,11 +3,13 @@ package com.phasma.launcher.widgets.custom
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
@@ -147,8 +149,14 @@ class F1Repository internal constructor(
         data?.takeIf { clock() - it.loadedAt < RELOAD_MILLIS } ?: loader.load().also { data = it }
     }
 
-    /** Frames for one widget: [fast] while a Screen State showing it is active (see [F1Cadence]). */
-    fun frames(fast: Boolean): Flow<F1UiState> = flow {
+    /**
+     * Frames for one widget: [fast] while a Screen State showing it is active (see [F1Cadence]).
+     * Produced on [Dispatchers.IO] (disk cache, parsing): the collector only receives the frames.
+     */
+    fun frames(fast: Boolean): Flow<F1UiState> = framesOn(fast).flowOn(Dispatchers.IO)
+
+    /** [frames] without the dispatcher switch (tests run it on their virtual-time dispatcher). */
+    internal fun framesOn(fast: Boolean): Flow<F1UiState> = flow {
         emit(F1UiState.Loading)
         while (true) {
             val loaded = try {

@@ -46,7 +46,7 @@ class OpenF1ParserTest {
 
         val messages = OpenF1Parser.raceControl(text("race_control.json"))
         assertEquals(8, messages.size)
-        assertEquals(F1RaceControl(millis("2026-11-29T15:20:01Z"), "Flag", "GREEN", "GREEN LIGHT - PIT EXIT OPEN"), messages.first())
+        assertEquals(F1RaceControl(millis("2026-11-29T15:20:01Z"), "Flag", "GREEN", "GREEN LIGHT - PIT EXIT OPEN", "Track"), messages.first())
     }
 
     @Test

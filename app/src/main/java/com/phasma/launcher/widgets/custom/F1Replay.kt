@@ -68,13 +68,14 @@ data class ReplayClock(val anchorMillis: Long, val sessionStart: Long, val sessi
 /** Pure computations of one frame of the widget (T-74), tested on the JVM. */
 object F1Frames {
 
-    /** A car with no sample within this time of the frame is not drawn (retired, no data). */
+    /** A car with no sample within this time of the frame is not drawn (retired, no data, gap in the data). */
     const val MAX_HOLD_MILLIS = 5_000L
 
     /**
-     * Position of each car at [time], linearly interpolated between the two samples around it.
-     * Before its first sample or after its last one, a car holds that sample for [MAX_HOLD_MILLIS]
-     * at most. [samplesByDriver] lists must be sorted by time.
+     * Position of each car at [time], linearly interpolated between the two samples around it when
+     * they are at most [MAX_HOLD_MILLIS] apart. Otherwise (first or last sample, or a gap in the data)
+     * the nearest sample is held if it is within [MAX_HOLD_MILLIS], else the car is not drawn.
+     * [samplesByDriver] lists must be sorted by time.
      */
     fun carsAt(time: Long, samplesByDriver: Map<Int, List<F1Sample>>): Map<Int, TrackPoint> =
         samplesByDriver.mapNotNull { (driver, samples) -> interpolate(time, samples)?.let { driver to it } }.toMap()
@@ -91,6 +92,11 @@ object F1Frames {
             return if (time - before.timeMillis <= MAX_HOLD_MILLIS) TrackPoint(before.x, before.y) else null
         }
         val after = samples[index]
+        if (after.timeMillis - before.timeMillis > MAX_HOLD_MILLIS) {
+            // Gap in the data: never a straight line across it.
+            val nearest = if (time - before.timeMillis <= after.timeMillis - time) before else after
+            return if (kotlin.math.abs(nearest.timeMillis - time) <= MAX_HOLD_MILLIS) TrackPoint(nearest.x, nearest.y) else null
+        }
         val span = (after.timeMillis - before.timeMillis).toFloat()
         if (span <= 0f) return TrackPoint(after.x, after.y)
         val t = (time - before.timeMillis) / span
@@ -123,15 +129,20 @@ object F1Frames {
     }
 
     /**
-     * Track status at [time]: the latest race-control message of category Flag (track-wide),
-     * SafetyCar or Vsc at or before it, or null. A blue flag (one driver) is ignored.
+     * Track status at [time]: the latest race-control message at or before it that is a track-wide
+     * flag (category Flag, scope Track) or a SafetyCar / Vsc message (any scope), or null. Flags for one
+     * driver or one sector (blue, black and white, sector yellow…) never replace it.
      */
     fun statusAt(time: Long, messages: List<F1RaceControl>): F1RaceControl? =
         messages
-            .filter { it.timeMillis <= time && it.category in STATUS_CATEGORIES && it.flag != "BLUE" }
+            .filter { it.timeMillis <= time && isTrackStatus(it) }
             .maxByOrNull { it.timeMillis }
 
-    private val STATUS_CATEGORIES = setOf("Flag", "SafetyCar", "Vsc")
+    private fun isTrackStatus(message: F1RaceControl): Boolean = when (message.category) {
+        "Flag" -> message.scope == "Track" && message.flag != "BLUE"
+        "SafetyCar", "Vsc" -> true
+        else -> false
+    }
 
     /** `+mm:ss` (or `+h:mm:ss`) elapsed since the session start. */
     fun elapsedLabel(time: Long, sessionStart: Long): String {
@@ -187,8 +198,8 @@ object F1Cadence {
     const val STANDBY_PERIOD_MILLIS = 60_000L
     const val STANDBY_WINDOW_MILLIS = 3_000L
 
-    /** Samples kept before the frame time (interpolation needs the one just before). */
-    const val KEEP_BEHIND_MILLIS = 2_000L
+    /** Samples kept before the frame time: a silent car is held that long ([F1Frames.MAX_HOLD_MILLIS]). */
+    const val KEEP_BEHIND_MILLIS = F1Frames.MAX_HOLD_MILLIS
 
     /**
      * The `/location` period to fetch now for a frame at session [time], or null when the buffer
