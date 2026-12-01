@@ -21,8 +21,9 @@ Source : `docs/CustomLauncher_Roadmap_Kanban.md` (v0.1 à v0.7), recalé sur l'�
 | v0.4 | Widgets (T-31 à T-40) | Squelettes présents, polling en stub. |
 | v0.5 | Screen States et navigation avancée (T-41 à T-52) | Squelettes présents, nombreux TODO. Jalon le plus risqué d'après la roadmap. |
 | v0.6 | Énergie et polling temps réel (T-53 à T-58) | Absent. |
+| F1 live | Premier widget officiel PHASMA : F1 en direct (T-74), vitrine des Screen States (v0.5) et du temps réel (v0.6) | Décidé par Timothe le 2026-12-01 : juste après v0.6. |
 | v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68), thème du launcher (T-71) | Squelettes AOD et réglages. |
-| Widgets+ | Widgets officiels PHASMA, widgets supplémentaires, groupes favoris avec leur page (T-72, T-73) ; s'appuie sur le DSL de widgets de l'extension 05 | Demandé le 2026-12-01, après v0.7. |
+| Widgets+ | Widgets officiels PHASMA, widgets supplémentaires, groupes favoris avec leur page (T-72, T-73), Widget DSL de l'extension 05 avec primitives de dessin | Demandé le 2026-12-01, après v0.7. |
 | Apps+ | Tri intelligent des apps par catégorie, corrigeable, qui apprend (T-70) | Demandé le 2026-12-01 ; à placer après v0.5 ou avec v0.7 (Q-14). |
 | Prod | Durcissement : exigence relevée (avertissements à zéro, tests instrumentés en CI, release signée) | À définir après v0.7. |
 | Linux | Portage sur une distribution Linux (LNX-01) | Cible à préciser (`QUESTIONS.md` Q-01). |

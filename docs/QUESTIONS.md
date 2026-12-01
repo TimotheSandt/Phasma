@@ -77,3 +77,6 @@ Remarque CodeRabbit sur la PR #36 (CWE-441) : un fichier importé pouvait envoye
 5. **Migration douce** (`TokenOriginMigration`, une fois par processus, avant un import et avant un tour de polling) : un token sans origine est lié à l'origine du premier widget enregistré (ordre de la table) qui l'utilise ; sinon il reste non lié, n'est jamais envoyé et sera redemandé.
 Limites : `webSocketUrl` n'est pas encore utilisé ; ses tokens sont liés à l'origine de `api.url`, et le futur client WebSocket devra appliquer la même règle. Pas encore d'écran pour voir ou retirer les origines d'un token.
 Options : garder (proposé) ; autoriser une liste d'origines déclarée dans le fichier (toujours confirmée) ; lier par hôte seulement (sans port).
+
+## Q-24 — Quand faire l'éditeur simple de widgets (T-75) ? (2026-12-01, ouverte)
+Proposé à Timothe : un éditeur visuel simple juste après v0.5 (choisir une API, cliquer les champs, les placer), le Widget DSL complet restant en Widgets+. Pas encore de réponse : rien n'est planifié tant qu'il n'a pas tranché.
