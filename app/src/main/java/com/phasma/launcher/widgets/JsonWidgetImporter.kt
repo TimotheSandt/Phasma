@@ -71,8 +71,9 @@ class JsonWidgetImporter @Inject constructor(
                 throw IOException("Impossible de créer ${widgetsDir.path}")
             }
             file.writeText(ready.jsonText)
+            // Disk + Keystore work: off the main thread.
+            ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
         }
-        ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
 
         try {
             // Full width, stacked below the widgets already on the page (same rule as system widgets).

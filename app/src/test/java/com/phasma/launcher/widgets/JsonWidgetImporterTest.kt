@@ -3,7 +3,7 @@ package com.phasma.launcher.widgets
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
-import com.phasma.launcher.testing.InMemorySharedPreferences
+import com.phasma.launcher.testing.tokenRepositoryOf
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -55,7 +55,7 @@ class JsonWidgetImporterTest {
         override suspend fun deleteDataOf(widgetId: String) = Unit
     }
 
-    private val tokens = TokenRepository(InMemorySharedPreferences())
+    private val tokens = tokenRepositoryOf()
     private val dao = FakeWidgetDao()
     private val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, dao)
 
