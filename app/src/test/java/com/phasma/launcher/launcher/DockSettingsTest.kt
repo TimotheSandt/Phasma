@@ -11,6 +11,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeout
+import androidx.datastore.preferences.core.preferencesOf
+import androidx.datastore.preferences.core.stringPreferencesKey
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -98,5 +103,22 @@ class DockSettingsTest {
         settings.seedIfAbsent(emptyList())
         settings.update({ listOf(k(1), k(2)) }) { DockApps.add(it, k(3)).let { r -> ((r as DockAdd.Added).dock) to r } }
         assertEquals(listOf(k(3)), settings.dock.first())
+    }
+
+    @Test
+    fun `a passing read error does not freeze the dock`() = runBlocking {
+        var reads = 0
+        val saved = preferencesOf(stringPreferencesKey("dock_apps") to DockApps.encode(listOf(k(1))))
+        val flaky = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                if (reads++ == 0) throw IOException("lecture interrompue")
+                emit(saved)
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("lecture seule")
+        }
+        val settings = DockSettings(flaky).apply { onReadError = {} }
+        val seen = withTimeout(10_000) { settings.dock.take(2).toList() }
+        assertEquals(listOf(null, listOf(k(1))), seen)
     }
 }
