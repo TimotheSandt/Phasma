@@ -4,7 +4,6 @@ import android.content.Context
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.google.gson.JsonElement
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.widgets.ApiPollingManager
@@ -15,10 +14,8 @@ import com.phasma.launcher.widgets.JsonWidgetConfigLoad
 import com.phasma.launcher.widgets.JsonWidgetImporter
 import com.phasma.launcher.widgets.JsonWidgetParser
 import com.phasma.launcher.widgets.JsonWidgetRepository
-import com.phasma.launcher.widgets.JsonWidgetTokenNeeds
 import com.phasma.launcher.widgets.NoRoomForWidgetException
 import com.phasma.launcher.widgets.WidgetDataFetcher
-import com.phasma.launcher.widgets.requiredTokenKeys
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
@@ -35,71 +32,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.UUID
 import javax.inject.Inject
-
-/** What the editor creates or modifies. */
-sealed interface EditorTarget {
-    /** A new widget, placed on home page [pageIndex]. */
-    data class New(val pageIndex: Int) : EditorTarget
-
-    /** The saved JSON widget [widgetId]: its config is replaced, its id and place are kept. */
-    data class Existing(val widgetId: String) : EditorTarget
-}
-
-/** Result of the « Tester » button. */
-sealed interface ApiTest {
-    data object Idle : ApiTest
-    data object Running : ApiTest
-
-    /** [root] is the parsed response, [at] the time of the call (epoch ms). */
-    data class Loaded(val root: JsonElement, val at: Long) : ApiTest
-    data class Failed(val message: String) : ApiTest
-}
-
-/** How a token the widget needs is handled at its origin. */
-enum class TokenStatus {
-    /** Stored and bound to this origin: nothing to do. */
-    STORED,
-
-    /** Stored for other origins only: the user must allow it for this one. */
-    TO_CONFIRM,
-
-    /** Not stored (or never bound): the user types its value, masked. */
-    MISSING,
-}
-
-/** After a save: [label] for the message, [stateId] when the widget has a Screen State trigger. */
-data class EditorSaved(val label: String, val stateId: String?)
-
-/**
- * State of the widget editor (T-75). [typedTokens] are values typed for missing tokens: kept in
- * memory only, sent by « Tester », stored by « Enregistrer », never put in the draft nor the export.
- */
-data class WidgetEditorUi(
-    val target: EditorTarget? = null,
-    val loading: Boolean = false,
-    val draft: WidgetDraft = WidgetDraft(),
-    val tokenNeeds: JsonWidgetTokenNeeds? = null,
-    val typedTokens: Map<String, String> = emptyMap(),
-    val approvedTokens: Set<String> = emptySet(),
-    val test: ApiTest = ApiTest.Idle,
-    val expanded: Set<List<PathStep>> = emptySet(),
-    val errors: List<String> = emptyList(),
-    val saving: Boolean = false,
-    val saved: EditorSaved? = null,
-) {
-    val open: Boolean get() = target != null
-
-    /** Tokens the draft refers to, with how each is handled (MISSING until the origin is known). */
-    val tokens: List<Pair<String, TokenStatus>>
-        get() = WidgetDrafts.toConfig(draft).requiredTokenKeys().map { key ->
-            key to when {
-                tokenNeeds == null || key in tokenNeeds.missing -> TokenStatus.MISSING
-                key in tokenNeeds.toConfirm -> TokenStatus.TO_CONFIRM
-                else -> TokenStatus.STORED
-            }
-        }
-}
 
 /**
  * Widget editor (T-75): builds a JSON widget (schema v1) without writing JSON, then saves it
@@ -131,6 +65,7 @@ class WidgetEditorViewModel @Inject constructor(
     /** Exported files to share, each once. */
     val exports: Flow<File> = _exports.receiveAsFlow()
 
+    private var sessions = 0L
     private var needsJob: Job? = null
     private var testJob: Job? = null
 
@@ -169,13 +104,13 @@ class WidgetEditorViewModel @Inject constructor(
     private fun reset(state: WidgetEditorUi) {
         needsJob?.cancel()
         testJob?.cancel()
-        _ui.value = state
+        _ui.value = state.copy(session = ++sessions)
     }
 
     /** Applies [change] to the draft; the token needs are read again when the API part changed. */
     fun updateDraft(change: (WidgetDraft) -> WidgetDraft) {
         val before = _ui.value.draft
-        _ui.update { it.copy(draft = change(it.draft), errors = emptyList()) }
+        _ui.update { it.withDraft(change(it.draft)) }
         val after = _ui.value.draft
         if (before.url != after.url || before.headers != after.headers) refreshTokenNeeds(immediately = false)
     }
@@ -215,6 +150,7 @@ class WidgetEditorViewModel @Inject constructor(
     /** « Tester »: one GET call through [WidgetDataFetcher.fetchBody], off the main thread; the response becomes the tree. */
     fun test() {
         val state = _ui.value
+        val session = state.session
         testJob?.cancel()
         _ui.update { it.copy(test = ApiTest.Running, errors = emptyList()) }
         testJob = viewModelScope.launch {
@@ -228,7 +164,7 @@ class WidgetEditorViewModel @Inject constructor(
                     ApiTest.Failed("La réponse n'est pas du JSON valide")
                 }
             }
-            _ui.update { it.copy(test = result, expanded = if (result is ApiTest.Loaded) emptySet() else it.expanded) }
+            _ui.update { it.withTestResult(session, result) }
         }
     }
 
@@ -243,6 +179,7 @@ class WidgetEditorViewModel @Inject constructor(
             return
         }
         build as DraftBuild.Valid
+        val session = state.session
         _ui.update { it.copy(saving = true, errors = emptyList()) }
         viewModelScope.launch {
             val error: String? = try {
@@ -270,17 +207,11 @@ class WidgetEditorViewModel @Inject constructor(
                 "Enregistrement impossible : ${e.message}"
             }
             if (error != null) {
-                _ui.update { it.copy(saving = false, errors = listOf(error)) }
+                _ui.update { it.withSaveError(session, error) }
                 return@launch
             }
             requestFirstData()
-            _ui.update {
-                it.copy(
-                    saving = false,
-                    typedTokens = emptyMap(),
-                    saved = EditorSaved(build.config.label, build.config.screenStateTrigger?.stateId),
-                )
-            }
+            _ui.update { it.withSaved(session, EditorSaved(build.config.label, build.config.screenStateTrigger?.stateId)) }
         }
     }
 
@@ -306,12 +237,13 @@ class WidgetEditorViewModel @Inject constructor(
             return
         }
         build as DraftBuild.Valid
-        val name = WidgetDrafts.exportFileName(_ui.value.draft)
+        val draft = _ui.value.draft
         viewModelScope.launch {
             try {
                 val file = withContext(Dispatchers.IO) {
-                    val dir = File(context.cacheDir, EXPORT_DIR).apply { mkdirs() }
-                    File(dir, name).apply { writeText(build.json) }
+                    val file = WidgetDrafts.exportFile(File(context.cacheDir, EXPORT_DIR), draft, UUID.randomUUID().toString())
+                    file.parentFile?.mkdirs()
+                    file.apply { writeText(build.json) }
                 }
                 _exports.trySend(file)
             } catch (e: CancellationException) {

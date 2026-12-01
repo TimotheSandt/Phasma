@@ -61,11 +61,13 @@ class WidgetDataFetcher @Inject constructor(
      * origin by construction (typed for this widget) and take precedence over stored ones.
      * [approvedTokens]: stored tokens bound to other origins that the user allowed for this one
      * in the editor (nothing is stored by this call).
+     * [inputsOrigin]: origin ([TokenOrigins]) the typed values and approvals were given for.
      */
     suspend fun fetchBody(
         config: ApiWidgetConfig,
         pendingTokens: Map<String, String> = emptyMap(),
         approvedTokens: Set<String> = emptySet(),
+        inputsOrigin: String? = null,
     ): BodyResult = withContext(Dispatchers.IO) {
         bodyBlocking(config, pendingTokens.filterValues { it.isNotBlank() }, approvedTokens)
     }

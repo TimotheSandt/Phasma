@@ -141,6 +141,14 @@ object WidgetDrafts {
         return uniqueId(base, taken, separator = "_")
     }
 
+    /** [header] turned into a secret header (with a token key unique among [taken]) or back into a plain one. */
+    fun withSecret(header: HeaderDraft, secret: Boolean, taken: Set<String>): HeaderDraft =
+        if (secret) header.copy(tokenKey = tokenKeyFor(header.name, taken)) else header.copy(tokenKey = null)
+
+    /** Where export [uniqueId] of [draft] is written under [dir]; its name is [exportFileName]. */
+    fun exportFile(dir: java.io.File, draft: WidgetDraft, uniqueId: String): java.io.File =
+        java.io.File(dir, exportFileName(draft))
+
     /** Header value written in the file. */
     fun headerValue(header: HeaderDraft): String =
         header.tokenKey?.let { "${header.value}{{$it}}" } ?: header.value

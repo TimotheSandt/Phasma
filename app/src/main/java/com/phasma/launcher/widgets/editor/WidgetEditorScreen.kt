@@ -290,8 +290,7 @@ private fun SourceTab(ui: WidgetEditorUi, viewModel: WidgetEditorViewModel) {
                 onSecret = { secret ->
                     viewModel.updateDraft { d ->
                         val taken = d.headers.mapNotNullTo(HashSet()) { it.tokenKey }
-                        val updated = if (secret) header.copy(tokenKey = WidgetDrafts.tokenKeyFor(header.name, taken))
-                        else header.copy(tokenKey = null)
+                        val updated = WidgetDrafts.withSecret(header, secret, taken)
                         d.copy(headers = d.headers.toMutableList().also { it[index] = updated })
                     }
                 },
@@ -602,18 +601,14 @@ private fun ReorderableFields(draft: WidgetDraft, values: Map<String, String?>, 
                                             offset += amount.y
                                             val current = fields.indexOfFirst { it.id == draggedId }
                                             if (current < 0) return@detectDragGestures
-                                            val next = fields.getOrNull(current + 1)
-                                            val previous = fields.getOrNull(current - 1)
-                                            val spacing = 8.dp.toPx()
-                                            if (next != null && offset > (heights[next.id] ?: 0) / 2f) {
-                                                val step = (heights[next.id] ?: 0) + spacing
-                                                viewModel.updateDraft { WidgetDrafts.moveField(it, current, current + 1) }
-                                                offset -= step
-                                            } else if (previous != null && offset < -(heights[previous.id] ?: 0) / 2f) {
-                                                val step = (heights[previous.id] ?: 0) + spacing
-                                                viewModel.updateDraft { WidgetDrafts.moveField(it, current, current - 1) }
-                                                offset += step
-                                            }
+                                            val move = FieldReorder.step(
+                                                offset,
+                                                current,
+                                                fields.map { heights[it.id] ?: 0 },
+                                                8.dp.toPx(),
+                                            ) ?: return@detectDragGestures
+                                            viewModel.updateDraft { WidgetDrafts.moveField(it, move.from, move.to) }
+                                            offset = move.offset
                                         }
                                     }
                                     .padding(8.dp),
