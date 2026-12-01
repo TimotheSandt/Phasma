@@ -53,7 +53,7 @@ class JsonWidgetImporter @Inject constructor(
 
     /**
      * Stores [tokens] (every missing token must have a non-blank value), copies the file to
-     * [widgetsDir] and inserts the entity on page [pageId], below its other widgets. The copy is removed if the insert fails or is cancelled.
+     * [widgetsDir] and inserts the entity on page [pageId], below its other widgets. The copy is removed if a token write or the insert fails, or on cancellation.
      */
     suspend fun commit(
         ready: JsonWidgetCheck.Ready,
@@ -66,16 +66,16 @@ class JsonWidgetImporter @Inject constructor(
 
         val widgetId = "json-${safeFileStem(ready.config.id)}-${UUID.randomUUID().toString().take(8)}"
         val file = File(widgetsDir, "$widgetId.json")
-        withContext(Dispatchers.IO) {
-            if (!widgetsDir.isDirectory && !widgetsDir.mkdirs()) {
-                throw IOException("Impossible de créer ${widgetsDir.path}")
-            }
-            file.writeText(ready.jsonText)
-            // Disk + Keystore work: off the main thread.
-            ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
-        }
-
         try {
+            withContext(Dispatchers.IO) {
+                if (!widgetsDir.isDirectory && !widgetsDir.mkdirs()) {
+                    throw IOException("Impossible de créer ${widgetsDir.path}")
+                }
+                file.writeText(ready.jsonText)
+                // Disk + Keystore work: off the main thread. A failure removes the copy (catch below).
+                ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
+            }
+
             // Full width, stacked below the widgets already on the page (same rule as system widgets).
             val entity = WidgetEntity(
                 widgetId = widgetId,
