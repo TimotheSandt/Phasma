@@ -72,8 +72,8 @@ data class WidgetEditorUi(
     /** The draft after an edit (errors of the last save are cleared). */
     fun withDraft(next: WidgetDraft): WidgetEditorUi = copy(draft = next, errors = emptyList())
 
-    /** Result of a « Tester » started from [fromSession]. */
-    fun withTestResult(fromSession: Long, result: ApiTest): WidgetEditorUi =
+    /** Result of a « Tester » started from [fromSession] on the source [fromSource] ([sourceOf]). */
+    fun withTestResult(fromSession: Long, result: ApiTest, fromSource: String = sourceOf(draft)): WidgetEditorUi =
         copy(test = result, expanded = if (result is ApiTest.Loaded) emptySet() else expanded)
 
     /** Successful save started from [fromSession]. */
@@ -83,4 +83,9 @@ data class WidgetEditorUi(
     /** Failed save started from [fromSession]. */
     fun withSaveError(fromSession: Long, message: String): WidgetEditorUi =
         copy(saving = false, errors = listOf(message))
+
+    companion object {
+        /** What the API call depends on: url and headers (not the fields nor the layout). */
+        fun sourceOf(draft: WidgetDraft): String = WidgetDrafts.toConfig(draft).api.let { "${it.url}\n${it.headers}" }
+    }
 }

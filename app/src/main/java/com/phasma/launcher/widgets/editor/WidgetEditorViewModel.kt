@@ -164,7 +164,7 @@ class WidgetEditorViewModel @Inject constructor(
                     ApiTest.Failed("La réponse n'est pas du JSON valide")
                 }
             }
-            _ui.update { it.withTestResult(session, result) }
+            _ui.update { it.withTestResult(session, result, WidgetEditorUi.sourceOf(state.draft)) }
         }
     }
 
