@@ -38,6 +38,10 @@ jobs:
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain
 
+      - name: Release build (R8)
+        # Catches minification errors before a release tag does.
+        run: ./gradlew :app:assembleRelease --console=plain
+
       - name: Debug APK
         if: always() # published even when tests or lint fail, as long as the build produced it
         uses: actions/upload-artifact@v7
