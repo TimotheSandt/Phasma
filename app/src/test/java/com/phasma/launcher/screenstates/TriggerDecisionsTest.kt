@@ -160,4 +160,21 @@ class TriggerDecisionsTest {
             decide(listOf(combined, states[1]), mapOf("s" to signal(false, since = 0, window = true)), engine, now = 10_000),
         )
     }
+
+    @Test
+    fun `commands computed on an old snapshot do not undo a user resume`() {
+        val states = listOf(state("a", 1), state("b", 1))
+        // Snapshot: a active by trigger, b suspended; a's condition is now false.
+        val snapshot = EngineState(
+            active = ActiveScreenState("a", TRIGGER, endsWithEvent = true, activatedAt = 0),
+            suspended = listOf(SuspendedScreenState("b", 0, true)),
+        )
+        val commands = decide(states, mapOf("a" to signal(false), "b" to signal(true)), snapshot)
+        // Meanwhile the user resumed b: b active (follows its event), a suspended.
+        var engine = (ScreenStateMachine.reduce(snapshot, EngineCommand.Resume("b", endsWithEvent = true), 5) as TransitionResult.Applied).state
+        for (command in commands) {
+            (ScreenStateMachine.reduce(engine, command, 6) as? TransitionResult.Applied)?.let { engine = it.state }
+        }
+        assertEquals(ActiveScreenState("b", USER, endsWithEvent = true, activatedAt = 5), engine.active)
+    }
 }
