@@ -482,6 +482,31 @@ class JsonWidgetImporterTest {
         assertEquals(emptyList<String>(), (ready as JsonWidgetCheck.Ready).missingTokens)
     }
 
+    @Test
+    fun `dsl example widgets from docs import without token (T-76)`() {
+        for (name in listOf("widget-exemple-dsl-meteo.json", "widget-exemple-dsl-trace.json")) {
+            val file = File("../docs/exemples/$name").takeIf { it.exists() } ?: File("docs/exemples/$name")
+            val ready = importer.checkNow(file.readText())
+            assertTrue("$name: $ready", ready is JsonWidgetCheck.Ready)
+            assertEquals(emptyList<String>(), (ready as JsonWidgetCheck.Ready).missingTokens)
+            assertTrue(name, ready.config.dsl!!.startsWith("widget "))
+        }
+    }
+
+    @Test
+    fun `a copy of a dsl widget keeps its dsl (PHASMA tab and favorites, T-72 T-73 T-76)`() = runBlocking {
+        // The PHASMA tab and the favorites keep the file text and place it again with check + commit.
+        val file = File("../docs/exemples/widget-exemple-dsl-trace.json").takeIf { it.exists() }
+            ?: File("docs/exemples/widget-exemple-dsl-trace.json")
+        val original = JsonWidgetParser().parse(file.readText())
+        val first = importer.commit(importer.check(file.readText()) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir(), "home:0", grid)
+        val copyText = File(first.jsonConfigPath!!).readText()
+        val copy = importer.commit(importer.check(copyText) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir(), "home:1", grid)
+        val copied = JsonWidgetParser().parse(File(copy.jsonConfigPath!!).readText())
+        assertEquals(original.dsl, copied.dsl)
+        assertTrue(JsonWidgetDisplay.dsl(copied, emptyMap()) is com.phasma.launcher.widgets.dsl.DslView.Rendered)
+    }
+
     // ── replace: the widget editor modifies a saved widget (T-75) ────────────
 
     @Test

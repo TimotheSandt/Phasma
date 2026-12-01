@@ -76,4 +76,20 @@ class JsonWidgetParserTest {
         val error = assertThrows(IllegalArgumentException::class.java) { parser.parse(json) }
         assertEquals("Unsupported operator: gte", error.message)
     }
+
+    @Test
+    fun `dsl is read as one text or as a list of lines (T-76)`() {
+        assertNull(parser.parse(minimal).dsl)
+        val text = minimal.replace("\"fields\"", "\"dsl\": \"Text(\\\"a\\\")\", \"fields\"")
+        assertEquals("Text(\"a\")", parser.parse(text).dsl)
+        val lines = minimal.replace("\"fields\"", "\"dsl\": [\"VStack {\", \"  Text(data.leader)\", \"}\"], \"fields\"")
+        assertEquals("VStack {\n  Text(data.leader)\n}", parser.parse(lines).dsl)
+        assertNull(parser.parse(minimal.replace("\"fields\"", "\"dsl\": null, \"fields\"")).dsl)
+        assertThrows(IllegalArgumentException::class.java) {
+            parser.parse(minimal.replace("\"fields\"", "\"dsl\": 42, \"fields\""))
+        }
+        assertThrows(IllegalArgumentException::class.java) {
+            parser.parse(minimal.replace("\"fields\"", "\"dsl\": [\"a\", 1], \"fields\""))
+        }
+    }
 }

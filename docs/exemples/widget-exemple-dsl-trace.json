@@ -1,0 +1,46 @@
+{
+  "id": "points-sur-trace",
+  "label": "Points sur un tracé (DSL)",
+  "api": {
+    "url": "https://httpbin.org/base64/eyJ0cmFjZSI6W1swLDAuNjJdLFswLjExMSwwLjU1XSxbMC4yMjIsMC40OF0sWzAuMzMzLDAuNTJdLFswLjQ0NCwwLjRdLFswLjU1NiwwLjMzXSxbMC42NjcsMC4zOF0sWzAuNzc4LDAuM10sWzAuODg5LDAuMjJdLFsxLDAuMjddXSwicG9pbnRzIjpbeyJ4IjowLCJ5IjowLjYyLCJjb2xvciI6IiNGRjUyNTIiLCJsYWJlbCI6IkEifSx7IngiOjAuMzMzLCJ5IjowLjUyLCJjb2xvciI6IiNGRkQ3NDAiLCJsYWJlbCI6IkIifSx7IngiOjAuNjY3LCJ5IjowLjM4LCJjb2xvciI6IiM2OUYwQUUiLCJsYWJlbCI6IkMifSx7IngiOjEsInkiOjAuMjcsImNvbG9yIjoiIzQwQzRGRiIsImxhYmVsIjoiRCJ9XX0=",
+    "method": "GET",
+    "headers": {},
+    "pollingIntervalSec": 3600
+  },
+  "fields": [
+    {
+      "id": "trace",
+      "jsonPath": "$.trace",
+      "label": "Tracé"
+    },
+    {
+      "id": "points",
+      "jsonPath": "$.points",
+      "label": "Points"
+    }
+  ],
+  "dsl": [
+    "widget PointsSurTrace {",
+    "  view {",
+    "    VStack(spacing: 6) {",
+    "      Text(\"Points sur un tracé\") { font: system(14, weight: bold) }",
+    "      Canvas {",
+    "        // Grille : 5 lignes horizontales",
+    "        for i in range(5) {",
+    "          line(0, i / 4, 1, i / 4) { color: Color.white.opacity(0.15) width: 1 }",
+    "        }",
+    "        // Tracé : tableau de paires [x, y], repère normalisé (0 à 1, y vers le bas)",
+    "        path(points: data.trace) { color: Color.white.opacity(0.7) width: 2 }",
+    "        // Points : tableau d'objets {x, y, color, label}",
+    "        for p in data.points {",
+    "          circle(x: p.x, y: p.y, r: 6, color: p.color)",
+    "          text(p.label, x: p.x, y: p.y - 0.06, size: 11, anchor: bottom, color: p.color)",
+    "        }",
+    "      }",
+    "      .padding(8)",
+    "      Text(\"\\(count(data.points)) points, \\(count(data.trace)) sommets\") { fontSize: 11 color: Color.white.opacity(0.6) }",
+    "    }",
+    "  }",
+    "}"
+  ]
+}

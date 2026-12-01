@@ -252,3 +252,13 @@ Choix faits dans `feat/t72-selecteur-widgets`, tous réversibles :
 4. **Onglet « PHASMA »** : widgets officiels, puis widgets JSON (importer, créer, ou copier un widget déjà importé, ses tokens étant déjà enregistrés). Le premier onglet affiché à l'ouverture est « PHASMA ».
 5. **Bouton « Favori »** dans la barre d'un widget sélectionné (appui long), à côté de « Profondeur » et « Retirer ».
 Options : garder (proposé) ; ou lier une page à son groupe (mise à jour de la page quand le groupe change), ou enchaîner les autorisations Android pendant la création de page.
+
+## Q-35 — Widget DSL : interpréteur Kotlin sur l'appareil plutôt que compilateur Rust (T-76, 2026-12-01, proposé, réversible)
+La référence (extension 05, §4) décrit un compilateur Rust qui génère du Kotlin, du Swift ou du TypeScript. Pour un launcher installé en sideload, compiler du Kotlin demanderait de reconstruire et réinstaller l'APK à chaque widget. Choix proposé (le plus simple et réversible) :
+1. **Interpréteur à l'exécution, en Kotlin** : le texte DSL est stocké dans le fichier du widget (champ `"dsl"`, texte ou liste de lignes), analysé (`DslLexer`, `DslParser`), évalué avec les valeurs du polling (`DslEvaluator` → arbre `DslNode`), puis rendu en Compose (`DslRenderer`). Aucune étape de compilation ; importer le fichier suffit. Le code d'analyse et d'évaluation est en Kotlin pur (sans Android), testé sur JVM.
+2. **Syntaxe de la référence gardée** pour la vue (`VStack(spacing: 8) { … }.padding(12)`, `Text("\(x)") { font: system(16, weight: bold) }`, `Color.white.opacity(0.8)`, `if (…) { }`), afin qu'un compilateur Rust reste possible plus tard (Linux, iOS) sur le même texte. Écarts assumés : les données viennent des `fields` du JSON (`data.<id>`, `state.<id>` accepté) au lieu des blocs `state` / `api` / `onResponse`, refusés avec un message en v1, comme `animations` et `actions` ; ajouts `for … in`, `Canvas` et ses commandes de dessin (absents de la référence).
+3. **Pas de fichier `.phw` séparé** : un seul fichier JSON à importer, par le flux d'import existant (le sélecteur n'est pas modifié). Un `.phw` pourrait s'ajouter plus tard sans changer le langage.
+4. Un widget DSL ne montre ni son titre ni ses champs, et sa ligne de statut seulement en attente ou en erreur ; il n'est pas agrandi par `jsonCardScale` (il se met en page dans toute la carte). Ses `rows` restent calculées pour l'AOD.
+5. Nombres formatés avec `Locale.ROOT` (`format(6.94, 1)` → `6.9`, point décimal) pour un rendu identique sur toutes les cibles ; à revoir si Timothe préfère la virgule française.
+
+Pour revenir en arrière : retirer le champ `dsl` des fichiers ; le reste du schéma v1 est inchangé.

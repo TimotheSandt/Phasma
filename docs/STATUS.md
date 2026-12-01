@@ -251,3 +251,10 @@ Non vérifié : affichage sur appareil, arrêt du réseau widget caché, coût b
 
 Non vérifié : tout l'affichage sur appareil (recettes R-41 et R-42, aucun appareil branché) ; tests instrumentés jamais lancés (R-40) ; liaison silencieuse des widgets Android sur une page de groupe.
 | Revue indépendante de #66 : appWidgetId libéré même à l'annulation (`NonCancellable`), favori officiel posé d'abord à sa taille enregistrée (`OfficialWidgets.sizes`), index de la page créée rendu par `addPage` (`AddPageResult.Added(index)`), « pas de place » pour un JSON dont la zone est prise | tests rouges (compilation refusée, `wplus-r66-red.log`), puis `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL, 800 tests, 0 échec, lint 0 erreur, aucun avertissement Kotlin |
+
+## 2026-12-01 — Widget DSL v1 (T-76, `feat/widget-dsl`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Lexer, parser, évaluation, limites, arbre intermédiaire, exemples | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 763 tests, 0 échec, dont `DslLexerTest` (9), `DslParserTest` (9), `DslEvaluatorTest` (9), `DslWidgetTest` (14, dont les deux exemples de `docs/exemples/`), plus les tests DSL ajoutés à `JsonWidgetParserTest`, `JsonWidgetDisplayTest`, `WidgetDraftsTest` et `JsonWidgetImporterTest` ; 0 erreur lint, aucun avertissement Kotlin. Rendu Compose non vérifié sur appareil (recette R-43). |
+| Revue indépendante de #67 (mémoire, calcul, imbrication, limites) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 775 tests, 0 échec. `DslHardeningTest` : 11 échecs sur 11 avant correction, 11 verts après (le widget coûteux de la revue, réduit, s'arrête en 0,16 s par le budget d'étapes) ; test `withDsl` dans `JsonWidgetDisplayTest`. 0 erreur lint, aucun avertissement Kotlin. |

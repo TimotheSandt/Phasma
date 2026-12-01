@@ -1,8 +1,13 @@
 package com.phasma.launcher.widgets
 
 import com.phasma.launcher.core.data.entity.WidgetDataEntity
+import com.phasma.launcher.widgets.dsl.DslAlign
+import com.phasma.launcher.widgets.dsl.DslBox
+import com.phasma.launcher.widgets.dsl.DslNode
+import com.phasma.launcher.widgets.dsl.DslView
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 import java.time.ZoneId
@@ -144,5 +149,33 @@ class JsonWidgetDisplayTest {
         val three = config(twoFields.format("").replace("""{ "id": "b", "jsonPath": "$.b", "label": "B" }""",
             """{ "id": "b", "jsonPath": "$.b", "label": "B" }, { "id": "c", "jsonPath": "$.c", "label": "C" }"""))
         assertEquals(listOf("a", "b"), JsonWidgetDisplay.compactFields(three).map { it.id })
+    }
+
+    @Test
+    fun `a widget with a dsl gets its evaluated tree, the others none (T-76)`() {
+        val plain = config(twoFields.format(""))
+        val loaded = JsonWidgetConfigLoad.Loaded(plain)
+        val data = WidgetDataEntity("w", valuesJson = WidgetValuesCodec.encode(mapOf("a" to "1")), fetchedAt = millis(1, 10, 0))
+        assertNull(JsonWidgetDisplay.present(loaded, data, millis(1, 11, 0), utc).dsl)
+
+        val withDsl = JsonWidgetConfigLoad.Loaded(plain.copy(dsl = "Text(\"A = \\(data.a)\")"))
+        val ui = JsonWidgetDisplay.present(withDsl, data, millis(1, 11, 0), utc)
+        assertEquals(DslView.Rendered(DslNode.Text("A = 1", 0xFFFFFFFFL, 14f, false, DslAlign.START, 20, DslBox())), ui.dsl)
+        assertEquals(2, ui.rows.size) // rows still filled (AOD)
+
+        val broken = JsonWidgetConfigLoad.Loaded(plain.copy(dsl = "Text(data.zz)"))
+        val error = JsonWidgetDisplay.present(broken, data, millis(1, 11, 0), utc).dsl as DslView.Error
+        assertTrue(error.message, error.message.startsWith("ligne 1, colonne 10 : champ inconnu « zz »"))
+    }
+
+    @Test
+    fun `surfaces without dsl drawing (AOD, lock screen) do not evaluate it`() {
+        var checks = 0
+        val withDsl = JsonWidgetConfigLoad.Loaded(config(twoFields.format("")).copy(dsl = "Text(\"a\")"))
+        val ui = JsonWidgetDisplay.present(withDsl, null, millis(1, 11, 0), utc, withDsl = false) { checks++ }
+        assertNull(ui.dsl)
+        assertEquals(0, checks)
+        JsonWidgetDisplay.present(withDsl, null, millis(1, 11, 0), utc) { checks++ }
+        assertTrue(checks > 0) // the evaluation does call back the caller's cancellation check
     }
 }
