@@ -62,17 +62,18 @@ fun ScreenStatesEditorDialog(
     onDismiss: () -> Unit,
     viewModel: ScreenStateEditorViewModel = hiltViewModel(),
 ) {
-    val states by viewModel.states.collectAsStateWithLifecycle()
-    val activeId by viewModel.activeId.collectAsStateWithLifecycle()
-    val widgets by viewModel.widgets.collectAsStateWithLifecycle()
-    val suggestions by viewModel.suggestions.collectAsStateWithLifecycle()
-    val page by viewModel.page.collectAsStateWithLifecycle()
+    val editor = viewModel.editor
+    val states by editor.states.collectAsStateWithLifecycle()
+    val activeId by editor.activeId.collectAsStateWithLifecycle()
+    val widgets by editor.widgets.collectAsStateWithLifecycle()
+    val suggestions by editor.suggestions.collectAsStateWithLifecycle()
+    val page by editor.page.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(viewModel) {
-        viewModel.backToList()
-        viewModel.refreshWidgets()
-        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+        editor.backToList()
+        editor.refreshWidgets()
+        editor.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
 
     Dialog(
@@ -87,22 +88,22 @@ fun ScreenStatesEditorDialog(
                         activeId = activeId,
                         widgets = widgets,
                         suggestions = suggestions,
-                        onNew = viewModel::newState,
-                        onEdit = viewModel::edit,
-                        onDelete = viewModel::delete,
-                        onActivate = viewModel::activateNow,
-                        onDeactivate = viewModel::deactivate,
-                        onSuggestion = viewModel::openSuggestion,
+                        onNew = editor::newState,
+                        onEdit = editor::edit,
+                        onDelete = editor::delete,
+                        onActivate = editor::activateNow,
+                        onDeactivate = editor::deactivate,
+                        onSuggestion = editor::openSuggestion,
                         onClose = onDismiss,
                     )
                     is EditorPage.Edit -> {
-                        BackHandler(onBack = viewModel::backToList)
+                        BackHandler(onBack = editor::backToList)
                         StateForm(
                             page = current,
                             widgets = widgets,
-                            onChange = viewModel::update,
-                            onSave = viewModel::save,
-                            onCancel = viewModel::backToList,
+                            onChange = editor::update,
+                            onSave = editor::save,
+                            onCancel = editor::backToList,
                         )
                     }
                 }
