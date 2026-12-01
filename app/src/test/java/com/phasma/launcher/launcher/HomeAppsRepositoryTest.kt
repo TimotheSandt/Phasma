@@ -7,6 +7,7 @@ import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeGridSize
@@ -185,6 +186,43 @@ class HomeAppsRepositoryTest {
         // mail is disabled: no longer launchable, but PackageManager still knows it.
         assertEquals(0, repository.removeUninstalled(setOf(maps)) { it == mail })
         assertEquals(setOf("maps", "mail"), dao.rows.map { it.packageName }.toSet())
+    }
+
+    @Test
+    fun `apps go around the widgets of their page and never onto them`() = runBlocking {
+        widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 0f, width = 4, height = 2)
+        val first = repository.add(maps, 0)!!
+        assertEquals(listOf(0, 0, 2), listOf(first.page, first.cellX, first.cellY))
+        assertFalse(repository.move(first.id, 0, GridRect(1, 1, 1, 1)))
+        assertTrue(repository.move(first.id, 1, GridRect(1, 1, 1, 1))) // no widget on page 1
+        // A widget never drawn (SDK) does not block.
+        widgets.rows += WidgetEntity("sdk", type = WidgetType.SDK, pageId = "home:1", x = 0f, y = 0f, width = 4, height = 5)
+        assertTrue(repository.move(first.id, 1, GridRect(0, 0, 1, 1)))
+    }
+
+    @Test
+    fun `resizing an app stores a free square, refuses one over another item`() = runBlocking {
+        val a = repository.add(maps, 0)!!
+        val b = repository.add(mail, 0)!!
+        // b is at (1, 0): a 2 × 2 square from (0, 0) would cover it.
+        assertFalse(repository.move(a.id, 0, GridRect(0, 0, 2, 2)))
+        assertTrue(repository.move(b.id, 0, GridRect(2, 0, 2, 2)))
+        assertEquals(listOf(2, 0, 2, 2), dao.rows.single { it.id == b.id }.let { listOf(it.cellX, it.cellY, it.spanX, it.spanY) })
+        assertFalse(repository.move(a.id, 0, GridRect(0, 0, 2, 1))) // not a square
+        assertTrue(repository.move(a.id, 0, GridRect(0, 0, 2, 2)))
+        // The next app goes to the first cell neither square takes.
+        val c = repository.add(ComponentKey("c", "c.Main"), 0)!!
+        assertEquals(listOf(0, 2), listOf(c.cellX, c.cellY))
+    }
+
+    @Test
+    fun `an app drawn elsewhere keeps its stored cell from new apps`() = runBlocking {
+        // Stored under a widget (e.g. after an older layout): drawn in the first free cell instead.
+        widgets.rows += WidgetEntity("w", type = WidgetType.JSON, pageId = "home:0", x = 0f, y = 0f, width = 1, height = 1)
+        dao.insert(HomeAppEntity(page = 0, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
+        val added = repository.add(maps, 0)!!
+        // (1, 0) is where the old app is drawn; (0, 0) is its stored cell: neither is taken.
+        assertEquals(listOf(2, 0), listOf(added.cellX, added.cellY))
     }
 
     /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
