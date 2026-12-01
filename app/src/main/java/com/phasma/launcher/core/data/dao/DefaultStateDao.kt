@@ -46,6 +46,10 @@ interface DefaultStateDao {
     @Query("UPDATE default_states SET isActive = CASE WHEN id = :id THEN 1 ELSE 0 END")
     suspend fun setOnlyActive(id: String)
 
+    /** Index after the last one (0 for an empty table): stays at the end after deletions. */
+    @Query("SELECT COALESCE(MAX(orderIndex) + 1, 0) FROM default_states")
+    suspend fun nextOrderIndex(): Int
+
     @Query("SELECT COUNT(*) FROM default_states")
     suspend fun count(): Int
 }

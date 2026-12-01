@@ -60,13 +60,13 @@ class DefaultStateRepository @Inject constructor(
     suspend fun duplicate(sourceId: String, newName: String): String? = mutex.withLock {
         val source = dao.getById(sourceId) ?: return@withLock null
         val id = UUID.randomUUID().toString()
-        dao.insert(source.copy(id = id, name = newName, isActive = false, orderIndex = dao.count()))
+        dao.insert(source.copy(id = id, name = newName, isActive = false, orderIndex = dao.nextOrderIndex()))
         id
     }
 
     private suspend fun insertNew(name: String): String {
         val id = UUID.randomUUID().toString()
-        dao.insert(DefaultStateEntity(id = id, name = name, isActive = false, orderIndex = dao.count()))
+        dao.insert(DefaultStateEntity(id = id, name = name, isActive = false, orderIndex = dao.nextOrderIndex()))
         return id
     }
 }

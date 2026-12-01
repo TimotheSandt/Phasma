@@ -72,6 +72,7 @@ class FakeDefaultStateDao : DefaultStateDao {
     override suspend fun getAllOnceOrdered() = ordered()
     override suspend fun getActiveOnce() = ordered().firstOrNull { it.isActive }
     override suspend fun setOnlyActive(id: String) = rows.update { m -> m.mapValues { it.value.copy(isActive = it.key == id) } }
+    override suspend fun nextOrderIndex() = (rows.value.values.maxOfOrNull { it.orderIndex } ?: -1) + 1
     override suspend fun count() = rows.value.size
 }
 
