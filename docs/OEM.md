@@ -40,8 +40,8 @@ Rien de cette page n'a été vérifié : aucun téléphone Samsung, Xiaomi ou Hu
 
 ## Contrôles à faire sur chaque appareil
 
-1. Onboarding complet (R-38), puis redémarrer le téléphone : PHASMA reste l'accueil, les widgets API se mettent à jour.
+1. Onboarding complet (R-38), puis importer un widget API et vérifier ses données (R-13, R-15). Redémarrer le téléphone : PHASMA reste l'accueil et le widget se met à jour (heure de mise à jour qui avance).
 2. Écran de verrouillage en mode activité (R-39) puis en mode superposition, écran éteint depuis une autre app.
-3. Laisser le téléphone écran éteint 1 h sur batterie : les widgets API reprennent à l'allumage (`adb shell dumpsys jobscheduler | grep com.phasma.launcher`).
+3. Laisser le téléphone écran éteint 1 h sur batterie : le job existe toujours (`adb shell dumpsys jobscheduler | grep com.phasma.launcher`, R-12a) et il a bien tourné : log `WidgetPolling` ou heure de mise à jour du widget qui avance après l'allumage (R-12b).
 4. Économiseur d'écran PHASMA en charge (R-34), s'il est proposé.
 5. Noter pour chaque marque les réglages qu'il a fallu changer : ils serviront à un écran d'aide de l'onboarding.
