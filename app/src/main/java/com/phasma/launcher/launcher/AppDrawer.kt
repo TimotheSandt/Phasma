@@ -1,6 +1,5 @@
 package com.phasma.launcher.launcher
 
-import android.graphics.drawable.Drawable
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -28,8 +27,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
@@ -101,7 +98,7 @@ fun AppGridItem(
     modifier: Modifier = Modifier,
     onAddToHome: (() -> Unit)? = null,
 ) {
-    val iconBitmap = rememberAppIconBitmap(app.icon)
+    val iconBitmap = app.icon
     var showMenu by remember { mutableStateOf(false) }
     val currentOnClick by rememberUpdatedState(onClick)
 
@@ -166,24 +163,3 @@ fun AppGridItem(
 }
 
 private const val ADD_TO_HOME_LABEL = "Ajouter à l'accueil"
-
-/**
- * Converts a Drawable to an ImageBitmap for use in Compose Image composables.
- * Result is remembered by drawable reference to avoid repeated conversions.
- */
-@Composable
-fun rememberAppIconBitmap(drawable: Drawable?): ImageBitmap? {
-    return remember(drawable) {
-        drawable?.let { d ->
-            val w = d.intrinsicWidth.coerceIn(1, 192)
-            val h = d.intrinsicHeight.coerceIn(1, 192)
-            val bitmap = android.graphics.Bitmap.createBitmap(
-                w, h, android.graphics.Bitmap.Config.ARGB_8888
-            )
-            val canvas = android.graphics.Canvas(bitmap)
-            d.setBounds(0, 0, w, h)
-            d.draw(canvas)
-            bitmap.asImageBitmap()
-        }
-    }
-}

@@ -207,7 +207,7 @@ private fun PinnedAppCell(
     val currentOnMenu by rememberUpdatedState(onMenu)
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx = with(density) { CELL_HEIGHT.toPx() }
-    val iconBitmap = rememberAppIconBitmap(app.icon)
+    val iconBitmap = app.icon
 
     val launch = { launchSafely(context, app.launchIntent) }
     val otherPages = (0 until pageCount).filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it) != null }

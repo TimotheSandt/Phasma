@@ -455,7 +455,7 @@ fun Dock(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             apps.forEach { app ->
-                val iconBitmap = rememberAppIconBitmap(app.icon)
+                val iconBitmap = app.icon
                 Box(
                     modifier = Modifier
                         .size(52.dp)
