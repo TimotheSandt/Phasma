@@ -36,3 +36,9 @@ L'import JSON utilise la même convention que les widgets Android (`SystemWidget
 
 ## Q-09 — `launcher` peut-il dépendre de `widgets` ? (2026-11-30, tranchée par défaut)
 CodeRabbit signalait que `HomeScreen` importe `widgets`, contraire au graphe historique (`launcher` ne dépendant que de `core`). Ce graphe interdisait déjà l'usage de `wallpaper` par `HomeScreen`. Option A proposée à Timothe le 2026-11-30, appliquée faute d'avis contraire : `launcher` devient la couche du dessus (racine de composition), aucune fonctionnalité ne l'importe ; option B (couche « app » supplémentaire) écartée. Règle dans `docs/ARCHITECTURE.md` (« Layering rule »), vérifiée par `CoreLayeringTest` et `LauncherLayeringTest`.
+
+## Q-11 — Contrat des widgets SDK et confiance des signatures (2026-11-30, ouverte)
+Les specs ne disent que « bindService vers un APK SDK, vérification de signature » (03, `WidgetSdkBridge`). T-39 a fait des choix provisoires (réversibles, rien n'est encore utilisé par un écran) :
+1. **Contrat** : `Messenger` plutôt qu'AIDL (pas de fichier d'interface partagé, versionnable par clés de Bundle). Action `com.phasma.launcher.sdk.action.BIND_WIDGET`, messages `MSG_RENDER` → `MSG_RENDER_RESULT` (`RemoteViews` ou Bundle de champs) / `MSG_ERROR`. Détail : `docs/SDK_WIDGETS.md`. Options : garder ; passer en AIDL ; ajouter d'autres messages (abonnement, mises à jour poussées).
+2. **Rotation de clé** : un APK dont la clé actuelle n'est pas autorisée est accepté si une clé plus ancienne de sa lignée de rotation (vérifiée par Android) l'est. Options : garder (proposé) ; exiger la clé actuelle ; accepter puis ajouter automatiquement la nouvelle clé.
+3. **Autoriser une signature** : pas d'interface. Proposé : dans le menu de l'appui long, « Ajouter un widget SDK… » liste les paquets qui déclarent l'action, affiche l'empreinte SHA-256 et demande « Faire confiance » avant tout bind.
