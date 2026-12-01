@@ -220,7 +220,7 @@ class WidgetDataRefresherTest {
     fun `a websocket message is stored like a polling round`() = runBlocking {
         widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
 
-        assertEquals(true, refresher.applyMessage("w1", socketConfig, """{ "status": "live" }""", now = 7_000L))
+        assertEquals(MessageWrite.STORED, refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), """{ "status": "live" }""", now = 7_000L))
 
         val stored = dataDao.rows.getValue("w1")
         assertEquals(mapOf("status" to "live"), WidgetValuesCodec.decode(stored.valuesJson).filterValues { it != null })
@@ -232,9 +232,9 @@ class WidgetDataRefresherTest {
     @Test
     fun `an invalid websocket message keeps the previous values with its error`() = runBlocking {
         widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
-        refresher.applyMessage("w1", socketConfig, """{ "status": "live" }""", now = 1L)
+        refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), """{ "status": "live" }""", now = 1L)
 
-        assertEquals(true, refresher.applyMessage("w1", socketConfig, "not json", now = 2L))
+        assertEquals(MessageWrite.STORED, refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), "not json", now = 2L))
 
         val stored = dataDao.rows.getValue("w1")
         assertEquals("live", WidgetValuesCodec.decode(stored.valuesJson)["status"])
@@ -244,8 +244,19 @@ class WidgetDataRefresherTest {
     }
 
     @Test
+    fun `a websocket message read with a replaced configuration writes nothing`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1-new.json") // saved by the editor
+
+        assertEquals(
+            MessageWrite.CONFIG_CHANGED,
+            refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), """{ "status": "old" }""", now = 1L),
+        )
+        assertEquals(emptySet<String>(), dataDao.rows.keys)
+    }
+
+    @Test
     fun `a websocket message of a removed widget writes nothing`() = runBlocking {
-        assertEquals(false, refresher.applyMessage("gone", socketConfig, """{ "status": "late" }""", now = 1L))
+        assertEquals(MessageWrite.WIDGET_GONE, refresher.applyMessage("gone", SessionConfig("w1.json", socketConfig), """{ "status": "late" }""", now = 1L))
         assertEquals(emptySet<String>(), dataDao.rows.keys)
     }
 

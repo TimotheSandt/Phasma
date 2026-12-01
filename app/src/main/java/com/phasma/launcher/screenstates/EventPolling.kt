@@ -10,6 +10,7 @@ import com.phasma.launcher.widgets.EventTarget
 import com.phasma.launcher.widgets.JsonWidgetConfigLoad
 import com.phasma.launcher.widgets.JsonWidgetRepository
 import com.phasma.launcher.widgets.PollingDecision
+import com.phasma.launcher.widgets.SessionConfig
 import com.phasma.launcher.widgets.TokenOriginMigration
 import com.phasma.launcher.widgets.WebSocketEventSession
 import com.phasma.launcher.widgets.WidgetDataRefresher
@@ -91,12 +92,13 @@ class EventPollingManager @Inject constructor(
             originMigration.ensureMigrated() // tokens saved before origin binding (Q-15), as a polling round does
             val widget = widgetDao.getById(widgetId)
             when (val load = widget?.let { jsonWidgets.loadConfig(it) }) {
-                is JsonWidgetConfigLoad.Loaded -> load.config
+                is JsonWidgetConfigLoad.Loaded -> SessionConfig(widget.jsonConfigPath, load.config)
                 is JsonWidgetConfigLoad.Failed, null -> null
             }
         },
+        watchWidget = widgetDao::observeById,
         open = webSocketClient::open,
-        store = { widgetId, config, message -> refresher.applyMessage(widgetId, config, message, System.currentTimeMillis()) },
+        store = { widgetId, session, message -> refresher.applyMessage(widgetId, session, message, System.currentTimeMillis()) },
     )
 
     private val loop = EventPollingLoop(

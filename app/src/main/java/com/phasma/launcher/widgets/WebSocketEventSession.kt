@@ -1,7 +1,9 @@
 package com.phasma.launcher.widgets
 
 import android.util.Log
+import com.phasma.launcher.core.data.entity.WidgetEntity
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.takeWhile
 
@@ -19,11 +21,18 @@ import kotlinx.coroutines.flow.takeWhile
  * WakeLock: none while waiting (a message received over the network wakes the process); a partial
  * one is held only while a message is written, at most [WRITE_TIMEOUT_MILLIS], then released.
  */
+/** Configuration of one session: the file it was read from ([path], `WidgetEntity.jsonConfigPath`) and its content. */
+data class SessionConfig(val path: String?, val config: ApiWidgetConfig)
+
+/** Result of writing one WebSocket message ([WidgetDataRefresher.applyMessage]). */
+enum class MessageWrite { STORED, WIDGET_GONE, CONFIG_CHANGED }
+
 class WebSocketEventSession(
     private val wakeLocks: PollingWakeLockFactory,
-    private val loadConfig: suspend (widgetId: String) -> ApiWidgetConfig?,
+    private val loadConfig: suspend (widgetId: String) -> SessionConfig?,
+    @Suppress("unused") private val watchWidget: (widgetId: String) -> Flow<WidgetEntity?>,
     private val open: suspend (ApiWidgetConfig) -> WidgetWebSocketClient.Opening,
-    private val store: suspend (widgetId: String, config: ApiWidgetConfig, message: String) -> Boolean,
+    private val store: suspend (widgetId: String, session: SessionConfig, message: String) -> MessageWrite,
 ) {
     /** Warning log (android.util.Log by default; JVM tests replace it). */
     internal var warn: (String, Throwable) -> Unit = { message, e -> Log.w(TAG, message, e) }
@@ -32,8 +41,8 @@ class WebSocketEventSession(
     internal var debug: (String) -> Unit = { message -> Log.d(TAG, message) }
 
     suspend fun run(widgetId: String): WebSocketEnd {
-        val config = loadConfig(widgetId) ?: return WebSocketEnd("configuration unavailable")
-        val messages = when (val opening = open(config)) {
+        val session = loadConfig(widgetId) ?: return WebSocketEnd("configuration unavailable")
+        val messages = when (val opening = open(session.config)) {
             // The client's refusal messages name token keys and origins, never token values.
             is WidgetWebSocketClient.Opening.Refused -> return WebSocketEnd("refused: ${opening.message}")
             is WidgetWebSocketClient.Opening.Ready -> opening.messages
@@ -45,7 +54,7 @@ class WebSocketEventSession(
             messages.takeWhile { message ->
                 wakeLock?.let { lock -> guarded(widgetId, "acquire") { lock.acquire(WRITE_TIMEOUT_MILLIS) } }
                 try {
-                    if (store(widgetId, config, message)) debug("WebSocket message stored for $widgetId") else removed = true
+                    if (store(widgetId, session, message) != MessageWrite.WIDGET_GONE) debug("WebSocket message stored for $widgetId") else removed = true
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {

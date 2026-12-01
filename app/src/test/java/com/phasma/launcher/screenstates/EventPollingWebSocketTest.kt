@@ -14,6 +14,7 @@ import com.phasma.launcher.widgets.EventPollingTarget
 import com.phasma.launcher.widgets.FieldConfig
 import com.phasma.launcher.widgets.JsonWidgetParser
 import com.phasma.launcher.widgets.PollingDecision
+import com.phasma.launcher.widgets.SessionConfig
 import com.phasma.launcher.widgets.TokenOriginMigration
 import com.phasma.launcher.widgets.WebSocketEventSession
 import com.phasma.launcher.widgets.WidgetConfigReader
@@ -25,6 +26,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -86,7 +88,8 @@ class EventPollingWebSocketTest {
     private fun TestScope.follow(config: ApiWidgetConfig) = launch {
         val session = WebSocketEventSession(
             wakeLocks = wakeLocks,
-            loadConfig = { config },
+            loadConfig = { SessionConfig("score.json", config) },
+            watchWidget = { id -> flowOf(widgets.firstOrNull { it.widgetId == id }) },
             open = {
                 opens++
                 refusal?.let { WidgetWebSocketClient.Opening.Refused(it) }

@@ -124,6 +124,40 @@ class WidgetWebSocketClientTest {
     }
 
     @Test
+    fun `an open socket closes when its token is unbound`() = runBlocking {
+        val unbound = CountDownLatch(1)
+        val closing = CompletableFuture<Int>()
+        server.enqueue(MockResponse().withWebSocketUpgrade(object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                webSocket.send("""{"lap":1}""")
+                // Keeps sending on the same connection once the token is unbound.
+                thread {
+                    unbound.await(5, TimeUnit.SECONDS)
+                    webSocket.send("""{"lap":2}""")
+                }
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                closing.complete(code)
+                webSocket.close(1000, null)
+            }
+        }))
+        val messages = ready(socketClient()).messages
+
+        val received = withTimeoutOrNull(3_000) {
+            messages.onEach {
+                tokens.setAllowedOrigins("WS_TOKEN", emptySet())
+                unbound.countDown()
+            }.toList()
+        }
+
+        assertEquals(listOf("""{"lap":1}"""), received)
+        assertEquals(1000, closing.get(5, TimeUnit.SECONDS))
+        assertEquals(1, server.requestCount)
+        assertTrue(logs.toString(), logs.any { it.contains("stopped: Token not allowed") })
+    }
+
+    @Test
     fun `gives up after 3 failed connections in a row`() = runBlocking {
         repeat(3) { server.enqueue(MockResponse().setResponseCode(503)) }
         server.enqueue(upgrade("""{"lap":9}"""))

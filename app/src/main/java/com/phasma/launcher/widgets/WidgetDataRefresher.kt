@@ -95,10 +95,10 @@ class WidgetDataRefresher @Inject constructor(
      * error), same lock, nothing written if the widget was removed.
      * @return false if the widget no longer exists.
      */
-    suspend fun applyMessage(widgetId: String, config: ApiWidgetConfig, message: String, now: Long): Boolean =
+    suspend fun applyMessage(widgetId: String, session: SessionConfig, message: String, now: Long): MessageWrite =
         mutex.withLock {
             val previous = widgetDataDao.get(widgetId) ?: WidgetDataEntity(widgetId = widgetId)
-            store(previous, WebSocketMessageValues.of(message, config), now)
+            if (store(previous, WebSocketMessageValues.of(message, session.config), now)) MessageWrite.STORED else MessageWrite.WIDGET_GONE
         }
 
     /** One `widget_data` write for [result]; false if the widget is gone. */

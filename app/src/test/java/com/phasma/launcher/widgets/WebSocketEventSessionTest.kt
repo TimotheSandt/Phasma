@@ -1,6 +1,9 @@
 package com.phasma.launcher.widgets
 
+import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.testing.tokenRepositoryOf
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -34,18 +37,21 @@ class WebSocketEventSessionTest {
     private val opened = mutableListOf<String>()
     private val notices = mutableListOf<String>()
 
+    private val widget = MutableStateFlow<WidgetEntity?>(WidgetEntity("score", type = WidgetType.JSON, jsonConfigPath = "v1.json"))
+
     private fun session(
         opening: WidgetWebSocketClient.Opening,
         present: Boolean = true,
         loadConfig: ApiWidgetConfig? = config,
     ) = WebSocketEventSession(
         wakeLocks = wakeLocks,
-        loadConfig = { loadConfig },
+        loadConfig = { loadConfig?.let { SessionConfig("v1.json", it) } },
+        watchWidget = { widget },
         open = { opened += it.id; opening },
         store = { _, _, message ->
             heldWhileStoring += wakeLocks.anyHeld
             stored += message
-            present
+            if (present) MessageWrite.STORED else MessageWrite.WIDGET_GONE
         },
     ).apply {
         warn = { _, _ -> }
@@ -180,6 +186,79 @@ class WebSocketEventSessionTest {
         assertEquals(listOf("WebSocket of score ended (3 failed connections in a row), event polling every 5 s instead"), notices)
         assertEquals(2, opened.size) // not reopened while the state lasts
         job.cancel()
+    }
+
+    /** Session whose configuration file is [current]; each opening gets its own channel, closings counted. */
+    private inner class Replaceable {
+        var current = SessionConfig("v1.json", config)
+        val channels = mutableListOf<Channel<String>>()
+        var closed = 0
+        var writes: (SessionConfig) -> MessageWrite = { MessageWrite.STORED }
+        val written = mutableListOf<Pair<String?, String>>()
+        val session = WebSocketEventSession(
+            wakeLocks = wakeLocks,
+            loadConfig = { current },
+            watchWidget = { widget },
+            open = { c ->
+                opened += c.id
+                val channel = Channel<String>(Channel.UNLIMITED).also { channels += it }
+                WidgetWebSocketClient.Opening.Ready(channel.consumeAsFlow().onCompletion { closed++ })
+            },
+            store = { _, s, message -> writes(s).also { if (it == MessageWrite.STORED) written += s.path to message } },
+        ).apply {
+            warn = { _, _ -> }
+            debug = {}
+        }
+
+        fun replace(path: String, id: String) {
+            current = SessionConfig(path, config.copy(id = id))
+            widget.value = WidgetEntity("score", type = WidgetType.JSON, jsonConfigPath = path)
+        }
+    }
+
+    @Test
+    fun `a configuration replaced by the editor reopens the socket with the new one`() = runTest {
+        val r = Replaceable()
+        val job = launch { r.session.run("score") }
+        runCurrent()
+        r.channels.last().send("""{ "home": 1 }""")
+        runCurrent()
+
+        r.replace("v2.json", "score-v2")
+        runCurrent()
+        assertEquals(listOf("score", "score-v2"), opened)
+        assertEquals(1, r.closed)
+        r.channels.last().send("""{ "home": 2 }""")
+        runCurrent()
+        assertEquals(listOf("v1.json" to """{ "home": 1 }""", "v2.json" to """{ "home": 2 }"""), r.written)
+        job.cancel()
+    }
+
+    @Test
+    fun `a write refused for a stale configuration reopens the socket`() = runTest {
+        val r = Replaceable()
+        r.writes = { s -> if (s.path == "v1.json") MessageWrite.CONFIG_CHANGED else MessageWrite.STORED }
+        val job = launch { r.session.run("score") }
+        runCurrent()
+        r.current = SessionConfig("v2.json", config.copy(id = "score-v2")) // row updated, not yet seen by the watcher
+        r.channels.last().send("""{ "home": 1 }""")
+        runCurrent()
+        assertEquals(listOf("score", "score-v2"), opened)
+        assertEquals(1, r.closed)
+        assertTrue(r.written.isEmpty())
+        job.cancel()
+    }
+
+    @Test
+    fun `a widget removed while the socket is silent ends the session without fallback`() = runTest {
+        val r = Replaceable()
+        var end: WebSocketEnd? = null
+        launch { end = r.session.run("score") }
+        runCurrent()
+        widget.value = null
+        runCurrent()
+        assertEquals(WebSocketEnd("widget removed", fallback = false), end)
+        assertEquals(1, r.closed)
     }
 
     @Test
