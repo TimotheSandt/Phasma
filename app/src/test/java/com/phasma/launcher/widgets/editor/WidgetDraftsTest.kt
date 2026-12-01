@@ -189,4 +189,45 @@ class WidgetDraftsTest {
         assertEquals("", WidgetDrafts.slug("???"))
         assertEquals("widget.json", WidgetDrafts.exportFileName(WidgetDraft()))
     }
+
+    @Test
+    fun `a header name with a token, read from a file, can be saved again`() {
+        val config = parser.parse(
+            """
+            { "id": "w", "label": "W",
+              "api": { "url": "https://a/x", "headers": { "X-{{HNAME}}": "v" } },
+              "fields": [ { "id": "t", "jsonPath": "$.t", "label": "T" } ] }
+            """.trimIndent(),
+        )
+        val build = valid(WidgetDrafts.fromConfig(config))
+        assertEquals(mapOf("X-{{HNAME}}" to "v"), build.config.api.headers)
+        val broken = meteo.copy(headers = listOf(HeaderDraft("X-{{bad key}}", "v")))
+        assertTrue(WidgetDrafts.build(broken, parser) is DraftBuild.Invalid)
+    }
+
+    @Test
+    fun `turning a header secret never keeps the typed value in the file`() {
+        val typed = HeaderDraft("Authorization", "Bearer abc123")
+        val secret = WidgetDrafts.withSecret(typed, true, emptySet())
+        assertEquals("Bearer ", secret.value)
+        assertFalse(WidgetDrafts.headerValue(secret).contains("abc123"))
+        val raw = WidgetDrafts.withSecret(HeaderDraft("X-Api-Key", "abc123"), true, emptySet())
+        assertEquals("", raw.value)
+        assertEquals("{{X_API_KEY}}", WidgetDrafts.headerValue(raw))
+        // A secret typed later in the prefix field is refused at save.
+        val prefixed = meteo.copy(headers = listOf(secret.copy(value = "Bearer abc123 ")))
+        assertTrue(WidgetDrafts.build(prefixed, parser) is DraftBuild.Invalid)
+        assertTrue(WidgetDrafts.build(meteo.copy(headers = listOf(secret)), parser) is DraftBuild.Valid)
+        assertEquals("", WidgetDrafts.withSecret(secret, false, emptySet()).value)
+    }
+
+    @Test
+    fun `each export gets its own file with the readable name`() {
+        val dir = File("exports")
+        val first = WidgetDrafts.exportFile(dir, meteo, "id1")
+        val second = WidgetDrafts.exportFile(dir, meteo, "id2")
+        assertTrue(first != second)
+        assertEquals("meteo_paris.json", first.name)
+        assertEquals("meteo_paris.json", second.name)
+    }
 }

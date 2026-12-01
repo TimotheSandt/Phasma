@@ -315,4 +315,17 @@ class WidgetDataFetcherTest {
         assertEquals(WidgetDataFetcher.BodyResult.Failure("Missing token: ABSENT"), result)
         assertEquals(0, server.requestCount)
     }
+
+    @Test
+    fun `typed values and approvals given for another origin are not sent`() = runBlocking {
+        tokens.setToken("SHARED", "shared-secret")
+        tokens.setAllowedOrigins("SHARED", setOf("https://elsewhere:443"))
+        val config = config(headers = mapOf("X-Typed" to "{{TYPED}}", "X-Shared" to "{{SHARED}}"))
+        val before = "https://previous-host:443"
+
+        val result = fetcher.fetchBody(config, mapOf("TYPED" to "typed-for-previous"), setOf("SHARED"), inputsOrigin = before)
+
+        assertTrue(result.toString(), result is WidgetDataFetcher.BodyResult.Failure)
+        assertEquals(0, server.requestCount)
+    }
 }
