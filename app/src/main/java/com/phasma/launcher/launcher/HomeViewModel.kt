@@ -282,7 +282,11 @@ class HomeViewModel @Inject constructor(
     /** Page "+": one more empty page at the end. */
     fun addPage() {
         viewModelScope.launch {
-            if (homeAppsRepository.addPage() != AddPageResult.Added) _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
+            when (homeAppsRepository.addPage()) {
+                AddPageResult.Added -> Unit
+                AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
+                AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
+            }
         }
     }
 

@@ -225,9 +225,17 @@ class HomeAppsRepository @Inject constructor(
      * calls at once add two pages.
      */
     suspend fun addPage(): AddPageResult = placementLock.withLock {
-        val count = settings.pageCount.first()
-        if (count >= HomeAppGrid.MAX_PAGES) return@withLock AddPageResult.LimitReached
-        if (setPageCountLocked(count + 1) is PageCountPlan.Apply) AddPageResult.Added else AddPageResult.LimitReached
+        try {
+            val count = settings.pageCount.first()
+            if (count >= HomeAppGrid.MAX_PAGES) return@withLock AddPageResult.LimitReached
+            // A new last page moves no app and holds no widget: anything but Apply is a storage failure.
+            if (setPageCountLocked(count + 1) is PageCountPlan.Apply) AddPageResult.Added else AddPageResult.SaveFailed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // DataStore read (IOException) or Room write refused: nothing was changed.
+            AddPageResult.SaveFailed
+        }
     }
 
     /** What "Supprimer la page" must ask for [page] ([HomePages.deleteCheck]). Read only. */
