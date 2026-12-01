@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.widget.Toast
 import androidx.compose.foundation.selection.selectable
@@ -53,6 +52,8 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -89,6 +90,8 @@ fun HomeScreen(
     val activeWallpaper by viewModel.activeWallpaper.collectAsStateWithLifecycle()
     val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
+    val pageTransition by viewModel.pageTransition.collectAsStateWithLifecycle()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // T-30: widgets behind a depth layer read these while drawing only (no recomposition).
     val parallaxOffset = viewModel.parallaxController.offset.collectAsStateWithLifecycle()
     val wallpaperBounds = remember { mutableStateOf(Rect.Zero) }
@@ -101,6 +104,7 @@ fun HomeScreen(
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var showWallpaperMenu by remember { mutableStateOf(false) }
     var showPageCountDialog by remember { mutableStateOf(false) }
+    var showTransitionDialog by remember { mutableStateOf(false) }
 
     // Home pages, then the "all apps" page (T-69).
     val pagerState = rememberPagerState(
@@ -170,9 +174,11 @@ fun HomeScreen(
         )
 
         // ── Layer 1: App grid pages ─────────────────────────────────────────
-        // Gesture: upward swipe from top 80% of page area → open AppDrawer.
+        // Gesture (T-15, GestureZoneHandler): upward swipe from the top 80% of the page area →
+        // AppDrawer; from the bottom 20% → onBottomZoneSwipeUp (Screen State menu, T-47).
         // detectVerticalDragGestures is safe with HorizontalPager because the
         // pager only consumes horizontal drags and leaves vertical ones untouched.
+        // The dock is a sibling drawn above the pager: a drag on it never reaches here (Q-18).
         HorizontalPager(
             state = pagerState,
             modifier = Modifier
@@ -181,21 +187,23 @@ fun HomeScreen(
                     // Local vars inside the coroutine — no State, no recomposition
                     var dragStartY = 0f
                     var cumulativeUpDrag = 0f
+                    var handled = false // one action per drag
                     detectVerticalDragGestures(
                         onDragStart = { offset ->
                             dragStartY = offset.y
                             cumulativeUpDrag = 0f
+                            handled = false
                         },
                         onDragEnd = { cumulativeUpDrag = 0f },
                         onDragCancel = { cumulativeUpDrag = 0f },
                         onVerticalDrag = { _, dragAmount ->
                             // The "all apps" page already lists every app: its own list scrolls.
-                            if (!showDrawer && !onAllAppsPage) {
+                            if (!handled && !showDrawer && !onAllAppsPage) {
                                 cumulativeUpDrag += dragAmount
-                                if (cumulativeUpDrag < -150f &&
-                                    dragStartY < size.height * 0.8f
-                                ) {
-                                    showDrawer = true
+                                when (GestureZoneHandler.swipeUpTarget(dragStartY, size.height.toFloat(), cumulativeUpDrag)) {
+                                    GestureZoneHandler.SwipeUpTarget.APP_DRAWER -> { handled = true; showDrawer = true }
+                                    GestureZoneHandler.SwipeUpTarget.SCREEN_STATE_MENU -> { handled = true; viewModel.onBottomZoneSwipeUp() }
+                                    null -> Unit
                                 }
                             }
                         }
@@ -210,10 +218,11 @@ fun HomeScreen(
                     onAddToHome = { app -> viewModel.addToHome(app, pagerState.currentPage) },
                     modifier = Modifier
                         .fillMaxSize()
+                        .pageTransition(pagerState, page, pageTransition, isRtl) // T-16
                         .padding(top = 32.dp, bottom = 96.dp),
                 )
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
+                Column(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) { // T-16
                     // Widgets on top, icons below (Q-10); widgets can sit behind wallpaper layers (T-30).
                     HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth(), depthScene = depthScene)
                     val pagePinned = remember(pinnedApps, appsByKey, page) {
@@ -245,8 +254,8 @@ fun HomeScreen(
 
         // ── Page indicator ──────────────────────────────────────────────────
         PageIndicator(
-            currentPage = pagerState.currentPage,
-            pageCount = pagerState.pageCount,
+            pagerState = pagerState,
+            homePageCount = pageCount,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 80.dp)
@@ -276,6 +285,13 @@ fun HomeScreen(
                 text = { Text("Nombre de pages ($pageCount)") },
                 onClick = {
                     showPageCountDialog = true
+                    showWallpaperMenu = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Transition des pages (${pageTransition.label})") },
+                onClick = {
+                    showTransitionDialog = true
                     showWallpaperMenu = false
                 }
             )
@@ -319,6 +335,17 @@ fun HomeScreen(
                     viewModel.setPageCount(count)
                 },
                 onDismiss = { showPageCountDialog = false },
+            )
+        }
+
+        if (showTransitionDialog) {
+            PageTransitionDialog(
+                current = pageTransition,
+                onChoose = { transition ->
+                    showTransitionDialog = false
+                    viewModel.setPageTransition(transition)
+                },
+                onDismiss = { showTransitionDialog = false },
             )
         }
 
@@ -491,34 +518,6 @@ fun Dock(
                     }
                 }
             }
-        }
-    }
-}
-
-/**
- * Animated dot indicator for horizontal pages.
- */
-@Composable
-fun PageIndicator(
-    currentPage: Int,
-    pageCount: Int,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        repeat(pageCount) { index ->
-            Box(
-                modifier = Modifier
-                    .size(if (index == currentPage) 8.dp else 6.dp)
-                    .background(
-                        color = if (index == currentPage) Color.White
-                        else Color.White.copy(alpha = 0.4f),
-                        shape = CircleShape,
-                    )
-            )
         }
     }
 }
