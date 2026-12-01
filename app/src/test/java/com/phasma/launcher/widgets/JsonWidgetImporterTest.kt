@@ -153,6 +153,23 @@ class JsonWidgetImporterTest {
     }
 
     @Test
+    fun `json widget too wide for the free rows takes a narrower free area (R-16, 4 rows)`() = runBlocking {
+        // Recipe R-16 on a 640 dp screen: 4 rows, an Android 2 × 2 widget, then a 3-field card (3 rows).
+        val threeFields = noToken.replace(
+            """{ "id": "t", "jsonPath": "$.t", "label": "T" }""",
+            """{ "id": "t", "jsonPath": "$.t", "label": "T" }, { "id": "u", "jsonPath": "$.u", "label": "U" },
+               { "id": "v", "jsonPath": "$.v", "label": "V" }""",
+        )
+        dao.inserted += WidgetEntity("system:1", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
+        val ready = importer.check(threeFields) as JsonWidgetCheck.Ready
+        assertEquals(3, ready.config.fields.size)
+
+        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", GridSize(4, 4))
+
+        assertEquals(GridRect(2, 0, 2, 3), WidgetGrid.rectOf(entity))
+    }
+
+    @Test
     fun `import on a full page is refused before anything is written`() {
         dao.inserted += WidgetEntity("system:1", pageId = "home:0", width = 4, height = 4)
         val ready = importer.check(noToken) as JsonWidgetCheck.Ready
