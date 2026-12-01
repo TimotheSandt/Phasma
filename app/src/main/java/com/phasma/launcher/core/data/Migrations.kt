@@ -117,8 +117,25 @@ object Migrations {
 
     val MIGRATION_6_7: Migration = sqlMigration(6, 7, SQL_6_7)
 
+    /**
+     * v7 → v8 (T-70, QUESTIONS.md Q-14 / Q-36): categories of the app drawer. Two new empty
+     * tables, `app_categories` and `app_category_overrides` (index on `categoryId`); nothing
+     * existing changes. The default categories are written by the launcher on first use
+     * (`AppCategoryRepository`), the same way for a fresh install and an update.
+     */
+    val SQL_7_8: List<String> = listOf(
+        "CREATE TABLE IF NOT EXISTS `app_categories` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, " +
+            "`name` TEXT NOT NULL, `position` INTEGER NOT NULL, `builtInKey` TEXT)",
+        "CREATE TABLE IF NOT EXISTS `app_category_overrides` (`packageName` TEXT NOT NULL, " +
+            "`categoryId` INTEGER NOT NULL, `label` TEXT NOT NULL, `androidCategory` INTEGER NOT NULL, " +
+            "PRIMARY KEY(`packageName`))",
+        "CREATE INDEX IF NOT EXISTS `index_app_category_overrides_categoryId` ON `app_category_overrides` (`categoryId`)",
+    )
+
+    val MIGRATION_7_8: Migration = sqlMigration(7, 8, SQL_7_8)
+
     /** Every migration, in order. Register them all in `DatabaseModule`. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
 
     private fun sqlMigration(from: Int, to: Int, statements: List<String>) = object : Migration(from, to) {
         override fun migrate(db: SupportSQLiteDatabase) {

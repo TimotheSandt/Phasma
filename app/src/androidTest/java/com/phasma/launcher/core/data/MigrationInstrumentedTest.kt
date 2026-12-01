@@ -142,6 +142,26 @@ class MigrationInstrumentedTest {
     }
 
     @Test
+    fun migrate7To8() {
+        helper.createDatabase(DB_NAME, 7).use { db ->
+            db.execSQL("INSERT INTO favorite_groups (name, position) VALUES ('Course', 0)")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 8, true, Migrations.MIGRATION_7_8).use { db ->
+            db.query("SELECT id FROM favorite_groups").use { cursor -> assertEquals(1, cursor.count) }
+            db.query("SELECT id FROM app_categories").use { cursor -> assertEquals(0, cursor.count) }
+            db.execSQL("INSERT INTO app_categories (name, position, builtInKey) VALUES ('Jeux', 0, 'GAMES')")
+            db.execSQL(
+                "INSERT INTO app_category_overrides (packageName, categoryId, label, androidCategory) " +
+                    "VALUES ('com.acme.carnet', 1, 'Acme Carnet', -1)",
+            )
+            db.query("SELECT packageName FROM app_category_overrides WHERE categoryId = 1").use { cursor ->
+                assertEquals(1, cursor.count)
+            }
+        }
+    }
+
+    @Test
     fun migrate1To6() {
         helper.createDatabase(DB_NAME, 1).close()
 
@@ -193,6 +213,6 @@ class MigrationInstrumentedTest {
         const val DB_NAME = "migration-test"
 
         /** `AppDatabase.version` (checked by [roomOpensDatabaseMigratedFromVersion1]). */
-        const val LATEST = 7
+        const val LATEST = 8
     }
 }
