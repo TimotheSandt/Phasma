@@ -73,6 +73,14 @@ class PollingDecisionTest {
     }
 
     @Test
+    fun `fallback target follows the declared event interval only`() {
+        val api = ApiConfig(url = "https://a/x", webSocketUrl = "wss://a/live")
+        assertEquals(EventPollingTarget("w", 7), PollingDecision.fallbackTarget("w", api.copy(eventIntervalSec = 7)))
+        assertNull(PollingDecision.fallbackTarget("w", api))
+        assertNull(PollingDecision.fallbackTarget("w", api.copy(eventIntervalSec = 61)))
+    }
+
+    @Test
     fun `standby interval is at least 15 min`() {
         assertEquals(15 * minute, PollingDecision.standbyIntervalMillis(30))
         assertEquals(15 * minute, PollingDecision.standbyIntervalMillis(300))

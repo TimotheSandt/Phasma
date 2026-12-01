@@ -74,6 +74,9 @@ object PollingDecision {
         }
     }
 
+    /** Coroutine loop used when a widget's WebSocket ends: its `eventIntervalSec` if valid (Q-28). Skeleton. */
+    fun fallbackTarget(widgetId: String, api: ApiConfig): EventPollingTarget? = null
+
     /** Standby interval actually applied: `pollingIntervalSec`, at least 15 min. */
     fun standbyIntervalMillis(pollingIntervalSec: Int): Long =
         maxOf(pollingIntervalSec, MIN_STANDBY_INTERVAL_SEC) * 1000L

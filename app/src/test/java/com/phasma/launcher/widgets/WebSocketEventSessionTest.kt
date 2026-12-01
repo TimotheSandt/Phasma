@@ -267,6 +267,34 @@ class WebSocketEventSessionTest {
     }
 
     @Test
+    fun `the fallback reads the widget's current event interval when the socket ends`() = runTest {
+        val refreshed = mutableListOf<Pair<String, Long>>()
+        var current: EventPollingTarget? = EventPollingTarget("score", 7) // edited from 5 s after the state started
+        val loop = EventPollingLoop(
+            wakeLocks,
+            webSocket = session(WidgetWebSocketClient.Opening.Refused("Missing token: KEY"))::run,
+            fallbackOf = { current },
+            refresh = { refreshed += it to testScheduler.currentTime },
+        ).apply {
+            warn = { _, _ -> }
+            debug = {}
+            notice = { notices += it }
+        }
+        val job = launch { loop.run(listOf(WebSocketTarget("score", EventPollingTarget("score", 5)))) }
+        runCurrent()
+        advanceTimeBy(14_001)
+        assertEquals(listOf(0L, 7_000L, 14_000L), refreshed.map { it.second })
+        assertEquals(listOf("WebSocket of score ended (refused: Missing token: KEY), event polling every 7 s instead"), notices)
+        job.cancel()
+
+        // Event polling removed by the editor: standby, although the state started with 5 s.
+        notices.clear()
+        current = null
+        loop.run(listOf(WebSocketTarget("score", EventPollingTarget("score", 5))))
+        assertEquals(listOf("WebSocket of score ended (refused: Missing token: KEY), standby polling only"), notices)
+    }
+
+    @Test
     fun `cancelling the loop closes the socket`() = runTest {
         var closed = false
         val messages = flow<String> { awaitCancellation() }.onCompletion { closed = true }

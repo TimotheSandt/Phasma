@@ -66,6 +66,11 @@ data class WebSocketEnd(val reason: String, val fallback: Boolean = true)
 class EventPollingLoop(
     private val wakeLocks: PollingWakeLockFactory,
     private val webSocket: suspend (widgetId: String) -> WebSocketEnd = { WebSocketEnd("no WebSocket session") },
+    /**
+     * Fallback of a [WebSocketTarget] read when its socket ends (the widget's current
+     * `eventIntervalSec`); null uses [WebSocketTarget.fallback], decided when the state started.
+     */
+    @Suppress("unused") private val fallbackOf: (suspend (widgetId: String) -> EventPollingTarget?)? = null,
     private val refresh: suspend (widgetId: String) -> Unit,
 ) {
     /** Warning log (android.util.Log by default; JVM tests replace it). */
