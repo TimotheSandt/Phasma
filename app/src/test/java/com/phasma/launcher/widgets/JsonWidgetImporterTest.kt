@@ -57,6 +57,7 @@ class JsonWidgetImporterTest {
             return inserted.firstOrNull { it.widgetId == id }
         }
         override suspend fun getJsonWidgets() = inserted.filter { it.type == WidgetType.JSON }
+        override suspend fun getOfficialWidgets() = inserted.filter { it.type == WidgetType.OFFICIAL }
         override suspend fun insert(widget: WidgetEntity) {
             if (failInsert) throw IllegalStateException("db down")
             if (hangInsert) {

@@ -71,6 +71,9 @@ class F1Loader(
     private val clock: () -> Long,
     private val liveAccess: Boolean = OpenF1Access.LIVE,
 ) {
+    /** Warning log (android.util.Log by default; JVM tests replace it). */
+    internal var warn: (String, Throwable) -> Unit = { message, e -> Log.w("F1Widget", message, e) }
+
     suspend fun load(): F1SessionData {
         val now = clock()
         val latest = source.latestSession()
@@ -85,7 +88,13 @@ class F1Loader(
         val drivers = source.drivers(session.sessionKey).associateBy { it.number }
         val positions = source.positions(session.sessionKey)
         val raceControl = source.raceControl(session.sessionKey)
-        val track = cache.get(session) ?: buildTrack(session)?.also { cache.put(session, it) }
+        // Without an outline the cars and classification still show ("Tracé indisponible"); retried at the next load.
+        val track = cache.get(session) ?: try {
+            buildTrack(session)?.also { cache.put(session, it) }
+        } catch (e: OpenF1Exception) {
+            warn("Circuit outline not built", e)
+            null
+        }
         return F1SessionData(mode, drivers, positions, raceControl, track, loadedAt = now)
     }
 

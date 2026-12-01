@@ -52,12 +52,12 @@ object OpenF1Parser {
 
     private val gson = Gson()
 
-    fun sessions(json: String): List<F1Session> = rows<SessionDto>(json).mapNotNull { it.toModel() }
-    fun drivers(json: String): List<F1Driver> = rows<DriverDto>(json).mapNotNull { it.toModel() }
-    fun locations(json: String): List<F1Sample> = rows<LocationDto>(json).mapNotNull { it.toModel() }
-    fun positions(json: String): List<F1PositionChange> = rows<PositionDto>(json).mapNotNull { it.toModel() }
-    fun laps(json: String): List<F1Lap> = rows<LapDto>(json).mapNotNull { it.toModel() }
-    fun raceControl(json: String): List<F1RaceControl> = rows<RaceControlDto>(json).mapNotNull { it.toModel() }
+    fun sessions(json: String): List<F1Session> = rows(json, Array<SessionDto>::class.java).mapNotNull { it.toModel() }
+    fun drivers(json: String): List<F1Driver> = rows(json, Array<DriverDto>::class.java).mapNotNull { it.toModel() }
+    fun locations(json: String): List<F1Sample> = rows(json, Array<LocationDto>::class.java).mapNotNull { it.toModel() }
+    fun positions(json: String): List<F1PositionChange> = rows(json, Array<PositionDto>::class.java).mapNotNull { it.toModel() }
+    fun laps(json: String): List<F1Lap> = rows(json, Array<LapDto>::class.java).mapNotNull { it.toModel() }
+    fun raceControl(json: String): List<F1RaceControl> = rows(json, Array<RaceControlDto>::class.java).mapNotNull { it.toModel() }
 
     /** ISO-8601 date of OpenF1 (`2026-11-29T16:05:02.265000+00:00`) to epoch millis, or null. */
     fun parseDate(value: String?): Long? {
@@ -84,9 +84,9 @@ object OpenF1Parser {
     private val QUERY_DATE: DateTimeFormatter =
         DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss.SSS").withZone(ZoneOffset.UTC)
 
-    private inline fun <reified T> rows(json: String): List<T> {
-        val array = try {
-            gson.fromJson(json, Array<T>::class.java)
+    private fun <T> rows(json: String, type: Class<Array<T>>): List<T> {
+        val array: Array<T>? = try {
+            gson.fromJson(json, type)
         } catch (e: JsonParseException) {
             throw OpenF1Exception("Unexpected OpenF1 response", e)
         } catch (e: IllegalStateException) {

@@ -439,6 +439,7 @@ class HomeAppsRepositoryTest {
             emit(snapshot)
         }
         override suspend fun getJsonWidgets() = error("unused")
+        override suspend fun getOfficialWidgets() = error("unused")
         override suspend fun getById(id: String) = error("unused")
         override fun observeById(id: String): Flow<WidgetEntity?> = error("unused")
         override suspend fun insert(widget: WidgetEntity) { rows += widget }
