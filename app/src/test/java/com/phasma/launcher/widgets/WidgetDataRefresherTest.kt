@@ -32,7 +32,7 @@ class WidgetDataRefresherTest {
     val tmp = TemporaryFolder()
 
     private val server = MockWebServer()
-    private val widgets = mutableListOf<WidgetEntity>()
+    private val widgets: MutableList<WidgetEntity> = java.util.Collections.synchronizedList(mutableListOf())
     private val dataDao = FakeWidgetDataDao()
 
     private val widgetDao = object : WidgetDao by unused() {
@@ -96,6 +96,24 @@ class WidgetDataRefresherTest {
         assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 0), refresher.refreshAll(now = 1L))
         assertEquals("old-secret", server.takeRequest().getHeader("X-Key"))
         assertEquals(setOf(TokenOrigins.of(server.url("/"))), tokens.allowedOrigins("OLD_KEY"))
+    }
+
+    @Test
+    fun `a widget removed during its fetch leaves no widget_data row`() = runBlocking {
+        val widget = WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = writeConfig("w1.json", "/a"))
+        widgets += widget
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                // JsonWidgetRepository.remove runs while the request is in flight.
+                widgets.remove(widget)
+                dataDao.rows.keys.forEach { runBlocking { dataDao.delete(it) } }
+                return MockResponse().setBody("""{ "status": "late" }""")
+            }
+        }
+
+        refresher.refreshAll(now = 1_000L)
+
+        assertEquals(emptySet<String>(), dataDao.rows.keys)
     }
 
     @Test
