@@ -132,4 +132,9 @@ class HomeAppGridTest {
     fun `a release synthesised to cancel the gesture does not launch the app`() {
         assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = false, consumed = true, movedBeyondSlop = false))
     }
+
+    @Test
+    fun `a release whose first reported position is beyond the slop does not launch the app`() {
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = false, consumed = false, movedBeyondSlop = true))
+    }
 }
