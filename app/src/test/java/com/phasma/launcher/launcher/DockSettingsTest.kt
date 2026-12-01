@@ -32,6 +32,7 @@ class DockSettingsTest {
     private val settings by lazy { DockSettings(dataStore) }
 
     private fun k(n: Int) = ComponentKey("pkg$n", "pkg$n.Main")
+    private val none: () -> List<ComponentKey> = { emptyList() }
 
     @After
     fun tearDown() = scope.cancel()
@@ -51,7 +52,7 @@ class DockSettingsTest {
     @Test
     fun `a dock emptied by the user is not seeded again`() = runBlocking {
         settings.seedIfAbsent(listOf(k(1)))
-        settings.update { DockApps.remove(it, k(1)) to Unit }
+        settings.update(none) { DockApps.remove(it, k(1)) to Unit }
         settings.seedIfAbsent(listOf(k(1), k(2)))
         assertEquals(emptyList<ComponentKey>(), settings.dock.first())
     }
@@ -59,12 +60,12 @@ class DockSettingsTest {
     @Test
     fun `update returns the outcome and keeps the order`() = runBlocking {
         settings.seedIfAbsent(listOf(k(1), k(2)))
-        val added = settings.update { dock ->
+        val added = settings.update(none) { dock ->
             val r = DockApps.add(dock, k(3))
             ((r as? DockAdd.Added)?.dock ?: dock) to r
         }
         assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3))), added)
-        settings.update { DockApps.move(it, k(3), 0) to Unit }
+        settings.update(none) { DockApps.move(it, k(3), 0) to Unit }
         assertEquals(listOf(k(3), k(1), k(2)), settings.dock.first())
     }
 
@@ -79,5 +80,23 @@ class DockSettingsTest {
         val settings = DockSettings(broken).apply { onReadError = { errors += it } }
         assertNull(settings.dock.first())
         assertEquals(1, errors.size)
+    }
+
+    @Test
+    fun `a change before the first seed starts from the default dock`() = runBlocking {
+        val added = settings.update({ listOf(k(1), k(2)) }) { dock ->
+            val r = DockApps.add(dock, k(3))
+            ((r as? DockAdd.Added)?.dock ?: dock) to r
+        }
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3))), added)
+        settings.seedIfAbsent(listOf(k(1), k(2)))
+        assertEquals(listOf(k(1), k(2), k(3)), settings.dock.first())
+    }
+
+    @Test
+    fun `a saved empty dock does not take the default apps`() = runBlocking {
+        settings.seedIfAbsent(emptyList())
+        settings.update({ listOf(k(1), k(2)) }) { DockApps.add(it, k(3)).let { r -> ((r as DockAdd.Added).dock) to r } }
+        assertEquals(listOf(k(3)), settings.dock.first())
     }
 }

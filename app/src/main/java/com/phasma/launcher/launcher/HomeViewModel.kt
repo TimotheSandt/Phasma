@@ -163,17 +163,20 @@ class HomeViewModel @Inject constructor(
             // PackageManager queries (only for apps missing from the launcher list) run on IO.
             val kept = withContext(Dispatchers.IO) { DockApps.prune(saved, launchable, appRepository::componentExists) }
             val gone = saved.toSet() - kept.toSet()
-            if (gone.isNotEmpty()) dockSettings.update { (it - gone) to Unit }
+            if (gone.isNotEmpty()) dockSettings.update(::defaultDock) { (it - gone) to Unit }
         } catch (e: IOException) {
             Log.w(TAG, "Dock not saved", e) // shown from memory meanwhile; retried on the next package change
         }
     }
 
+    /** Dock shown before one is saved ([DockApps.initial] of the current apps). */
+    private fun defaultDock(): List<ComponentKey> = DockApps.initial(_apps.value.map { it.key })
+
     /** "Ajouter au dock" from the drawer. */
     fun addToDock(app: AppInfo) {
         viewModelScope.launch {
             val result = try {
-                dockSettings.update { dock ->
+                dockSettings.update(::defaultDock) { dock ->
                     val added = DockApps.add(dock, app.key)
                     ((added as? DockAdd.Added)?.dock ?: dock) to added
                 }
@@ -199,7 +202,7 @@ class HomeViewModel @Inject constructor(
     private fun editDock(change: (List<ComponentKey>) -> List<ComponentKey>) {
         viewModelScope.launch {
             try {
-                dockSettings.update { change(it) to Unit }
+                dockSettings.update(::defaultDock) { change(it) to Unit }
             } catch (e: IOException) {
                 Log.w(TAG, "Dock not saved", e)
                 _messages.tryEmit("Dock non enregistré (erreur de stockage) : réessayez")
