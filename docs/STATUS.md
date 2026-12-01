@@ -33,3 +33,11 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 |---|---|---|
 | Chiffrement, stockage et migration | `./gradlew :app:testDebugUnitTest` | 154 tests, 0 échec, dont `AesGcmSecretCipherTest` 4 (format IV 12 octets + texte chiffré + tag, IV neuf à chaque chiffrement, altération / autre nom / autre clé refusés), `PreferencesSecretStoreTest` 4, `LegacyTokenMigrationTest` 10 (idempotence, échec de lecture, d'écriture partielle, de vérification et de suppression : ancien fichier gardé, aucun token dans le résultat) — clé AES logicielle sur JVM |
 | Build + lint de `chore/t34-chiffrement-tokens` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, **0 avertissement Kotlin** (les 4 dépréciations `security-crypto` ont disparu), lint 0 erreur. Keystore réel et migration réelle non vérifiés (appareil requis, recette R-17) |
+
+## 2026-12-01 — pages d'accueil personnalisables (T-69, `feat/t69-pages-accueil`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Logique, dépôt et migration | `./gradlew :app:testDebugUnitTest` | 205 tests, 0 échec, dont `HomeAppGridTest` 12 (première cellule libre, page courante puis suivantes, aimantation, réduction du nombre de pages sans perte ou refusée, apps désinstallées), `HomeAppsRepositoryTest` 8 (DAO factice avec index unique, DataStore réel, ajouts concurrents sans collision), `MigrationsTest` 4 (2 → 3 : schéma exporté, widgets conservés, deux apps refusées dans une même cellule) |
+| Build + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain --rerun-tasks` | BUILD SUCCESSFUL, aucun avertissement Kotlin, lint 0 erreur et aucun nouvel avertissement dans les fichiers touchés. UI, récepteur de paquets et migration sur Room réel non vérifiés (appareil requis, recette R-19, `MigrationInstrumentedTest.migrate2To3`) |
+
