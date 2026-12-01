@@ -149,7 +149,11 @@ class HomeViewModel @Inject constructor(
     }
 
     fun setPageTransition(transition: PageTransition) {
-        viewModelScope.launch { pageTransitionSettings.setTransition(transition) }
+        viewModelScope.launch {
+            if (!pageTransitionSettings.setTransition(transition)) {
+                _messages.tryEmit("Transition non enregistrée (erreur de stockage) : réessayez")
+            }
+        }
     }
 
     /**
