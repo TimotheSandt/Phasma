@@ -5,7 +5,7 @@ import com.phasma.launcher.core.data.dao.WidgetDataDao
 import com.phasma.launcher.core.data.entity.WidgetDataEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
-import com.phasma.launcher.testing.InMemorySharedPreferences
+import com.phasma.launcher.testing.tokenRepositoryOf
 import com.phasma.launcher.testing.unused
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -44,7 +44,7 @@ class WidgetDataRefresherTest {
     @Before
     fun setUp() {
         server.start()
-        val fetcher = WidgetDataFetcher(OkHttpClient(), TokenRepository(InMemorySharedPreferences()))
+        val fetcher = WidgetDataFetcher(OkHttpClient(), tokenRepositoryOf())
         refresher = WidgetDataRefresher(widgetDao, dataDao, JsonWidgetParser(), fetcher, FileWidgetConfigReader(tmp.root))
     }
 

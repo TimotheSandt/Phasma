@@ -61,7 +61,7 @@ The tree above describes features, not the import direction. The enforced rule i
 ### Core (`core/`)
 - `PhasmaApp` — `@HiltAndroidApp` entry point; all singletons are wired by Hilt modules.
 - `DatabaseModule` — provides `AppDatabase` (Room) and all DAOs; migrations must be manually versioned and tested with `MigrationTestHelper`.
-- `SecurityModule` — provides `EncryptedSharedPreferences` backed by Android Keystore (used by `TokenRepository`).
+- `SecurityModule` — provides `SecretStore` (`core/security/`): AES-256-GCM key in the Android Keystore, values sealed as Base64(IV + ciphertext) in the `phasma_secrets` preferences file (used by `TokenRepository`). `LegacyTokenMigration` moves tokens out of the old `EncryptedSharedPreferences` file; it is the only user of the deprecated `security-crypto` library.
 - `NetworkModule` — provides `OkHttpClient`, Retrofit, and WebSocket factory.
 
 ### Launcher (`launcher/`)
@@ -82,7 +82,7 @@ Pipeline: user photo → `DepthEstimator` (TFLite MiDaS, ~30 MB model downloaded
 ### Widgets (`widgets/`)
 Three widget types:
 1. **Android standard widgets** — managed by `WidgetHostManager` (`AppWidgetHost`).
-2. **JSON widgets** — `.json` files parsed by `JsonWidgetParser` (schema v1: `api.url`, `api.headers` with `{{TOKEN}}` references, `fields[]`, `screenStateTrigger`, `layouts.compact/full`). Tokens stored via `TokenRepository` in `EncryptedSharedPreferences`.
+2. **JSON widgets** — `.json` files parsed by `JsonWidgetParser` (schema v1: `api.url`, `api.headers` with `{{TOKEN}}` references, `fields[]`, `screenStateTrigger`, `layouts.compact/full`). Tokens stored via `TokenRepository` in `SecretStore` (Keystore AES-GCM).
 3. **SDK widgets** — external APKs bound via `WidgetSdkBridge.bindWidget()`; signature verification is required before binding.
 
 `ApiPollingManager` switches between WorkManager (idle, 15 min) and coroutines + partial WakeLock (event mode, 1–60 s) based on whether a Screen State is active. WebSocket support via OkHttp.
