@@ -225,6 +225,20 @@ class HomeAppsRepositoryTest {
         assertEquals(listOf(2, 0), listOf(added.cellX, added.cellY))
     }
 
+    @Test
+    fun `a move is refused when, once stored, the page would be drawn differently`() = runBlocking {
+        // CodeRabbit #47: grid 4 × 6, B stored (0,0,3,3); A stored (1,0,2,2) over B, drawn at (0,3,2,2).
+        val tall = HomeAppsRepository(dao, settings, widgets, placementLock, HomeGridSize { GridSize(4, 6) })
+        widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 3f, y = 5f, width = 1, height = 1)
+        val bId = dao.insert(HomeAppEntity(page = 0, packageName = "b", className = "b.Main", cellX = 0, cellY = 0, spanX = 3, spanY = 3))
+        dao.insert(HomeAppEntity(page = 0, packageName = "a", className = "a.Main", cellX = 1, cellY = 0, spanX = 2, spanY = 2))
+        // Free as drawn, but once B leaves (0,0) A becomes valid at (1,0) and B would be drawn elsewhere.
+        assertFalse(tall.move(bId, 0, GridRect(0, 1, 2, 2)))
+        assertEquals(listOf(0, 0, 3), dao.rows.single { it.id == bId }.let { listOf(it.cellX, it.cellY, it.spanX) })
+        // A move after which B is drawn where asked is still accepted (A then goes back to its own cell).
+        assertTrue(tall.move(bId, 0, GridRect(0, 0, 1, 1)))
+    }
+
     /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
     private class FakeHomeAppDao : HomeAppDao {
         val rows = mutableListOf<HomeAppEntity>()

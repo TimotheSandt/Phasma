@@ -95,8 +95,9 @@ class HomeAppsRepository @Inject constructor(
 
     /**
      * Moves pinned app [id] to area [cell] of [page], or resizes it when [cell] is a square of
-     * another size (Q-22); false (nothing saved) if the app is gone, the page does not exist, or
-     * the area is not a square inside the grid and free of apps and widgets.
+     * another size (Q-22); false (nothing saved) if the app is gone, the page does not exist, the
+     * area is not a square inside the grid and free of apps and widgets, or the page would not
+     * then draw the app there ([WidgetGrid.resolveHome] on the rows as stored).
      */
     suspend fun move(id: Long, page: Int, cell: GridRect): Boolean = placementLock.withLock {
         val grid = gridSize.current()
@@ -108,7 +109,16 @@ class HomeAppsRepository @Inject constructor(
         val ownCell = GridRect(app.cellX, app.cellY, 1, 1)
         val blocked: (Int) -> Collection<GridRect> = { p -> if (p == app.page) pages.blocked(p) - ownCell else pages.blocked(p) }
         if (!HomeAppGrid.canPlace(app, page, cell, pages.shown, grid, blocked)) return@withLock false
-        writeOrNull { dao.update(app.at(cell).copy(page = page)) } != null
+        // The same resolution as the display, on the rows as they would be stored: the app must
+        // then be drawn where it was asked, and the widgets where they are (an app drawn elsewhere
+        // could take its stored cell back and push the moved one away).
+        val moved = app.at(cell).copy(page = page)
+        val widgets = SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first())
+        val before = WidgetGrid.resolveHome(widgets, pages.stored.filter { it.page == page }, grid).placed
+        val after = WidgetGrid.resolveHome(widgets, pages.stored.filter { it.page == page && it.id != id } + moved, grid).placed
+        if (after[WidgetGrid.appKey(id)] != cell) return@withLock false
+        if (after.filterKeys { !WidgetGrid.isAppKey(it) } != before.filterKeys { !WidgetGrid.isAppKey(it) }) return@withLock false
+        writeOrNull { dao.update(moved) } != null
     }
 
     /** Moves pinned app [id] to the first free area of [page] (its size, else 1 × 1); false if there is none. */
