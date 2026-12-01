@@ -10,7 +10,6 @@ import android.os.IBinder
 import android.provider.Settings
 import android.util.Log
 import android.view.WindowManager
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -109,7 +108,7 @@ class LockScreenOverlayService : Service() {
             setContent {
                 // Observe wallpaper inside the Compose tree so it updates live
                 val activeWallpaper by wallpaperRepository.activeWallpaper
-                    .collectAsState(initial = null)
+                    .collectAsStateWithLifecycle(initialValue = null)
                 val screenState by lockScreenManager.screenState.collectAsStateWithLifecycle()
                 PhasmaTheme {
                     LockScreenUI(
