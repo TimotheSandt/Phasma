@@ -17,6 +17,10 @@ data class WidgetSizeSpec(
     val maxResizeHeightDp: Float = 0f,
     val resizeHorizontal: Boolean = false,
     val resizeVertical: Boolean = false,
+    /** Padding the `AppWidgetHostView` adds around the provider's content (left + right, dp). */
+    val paddingWidthDp: Float = 0f,
+    /** Same, top + bottom. */
+    val paddingHeightDp: Float = 0f,
 )
 
 /**
