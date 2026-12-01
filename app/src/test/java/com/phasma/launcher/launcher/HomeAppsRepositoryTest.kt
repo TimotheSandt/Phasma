@@ -1,11 +1,15 @@
 package com.phasma.launcher.launcher
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.SystemWidgetRepository
 import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -30,6 +34,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.IOException
 
 class HomeAppsRepositoryTest {
 
@@ -104,6 +109,31 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `a page count that cannot be saved is reported, the apps stay visible, a retry finishes`() = runBlocking {
+        val real = PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("failing.preferences_pb") }
+        var failWrites = true
+        val failing = object : DataStore<Preferences> by real {
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+                if (failWrites) throw IOException("disk full")
+                return real.updateData(transform)
+            }
+        }
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock)
+        val a = repo.add(maps, 2)!!
+
+        val result = runCatching { repo.setPageCount(2) }
+
+        assertTrue("must not crash the ViewModel: $result", result.isSuccess)
+        val failed = result.getOrThrow() as PageCountPlan.SaveFailed
+        assertEquals(listOf(a.id), failed.moved.map { it.id })
+        assertEquals(3, repo.pageCount.first()) // not saved
+        assertTrue(dao.rows.single { it.id == a.id }.page < 2) // moved, visible either way
+        failWrites = false
+        assertEquals(PageCountPlan.Apply(2, emptyList()), repo.setPageCount(2))
+        assertEquals(2, repo.pageCount.first())
+    }
+
+    @Test
     fun `reducing pages with widgets on a removed page changes nothing`() = runBlocking {
         val a = repository.add(maps, 2)!!
         widgets.rows += WidgetEntity("w", pageId = "home:2")
@@ -116,30 +146,42 @@ class HomeAppsRepositoryTest {
     fun `a widget added on a removed page during the reduction is never left hidden`() = runBlocking {
         val checking = CompletableDeferred<Unit>()
         widgets.onRead = { checking.complete(Unit); delay(100) } // reduction is reading the widgets
-        var countWhenWidgetAdded = -1
-        // A widget add, as SystemWidgetRepository.add does it: under WidgetPlacementLock.
-        val add = launch(Dispatchers.Default) {
+        // The real producer (SystemWidgetRepository.add), with its own final checks.
+        val producer = SystemWidgetRepository(widgets, placementLock, settings)
+        val add = async(Dispatchers.Default) {
             checking.await()
-            placementLock.withLock {
-                widgets.rows += WidgetEntity("w", pageId = "home:1") // first removed page, read first
-                countWhenWidgetAdded = settings.pageCount.first()
-            }
+            widgets.onRead = {}
+            runCatching { producer.add(appWidgetId = 7, pageIndex = 1, minWidthDp = 40f, minHeightDp = 40f, grid = GridSize(4, 4)) }
         }
-        val plan = repository.setPageCount(1)
-        add.join()
-        // Either the reduction saw the widget and refused, or the widget came after the new count
-        // was saved (the add then works with an up-to-date count): never "reduced over it".
-        if (plan is PageCountPlan.Apply) assertEquals(1, countWhenWidgetAdded)
+        repository.setPageCount(1)
+        val added = add.await()
+        // Either the widget was refused with nothing inserted, or it is on a page that is shown.
+        val count = repository.pageCount.first()
+        val stored = widgets.rows.filter { it.widgetId == "system:7" }
+        if (added.isFailure) {
+            assertTrue(stored.isEmpty())
+        } else {
+            assertTrue("widget on ${stored.single().pageId} with $count page(s)", stored.single().pageId in (0 until count).map { "home:$it" })
+        }
     }
 
     @Test
     fun `uninstalled apps are removed, an empty app list is ignored`() = runBlocking {
         repository.add(maps, 0)
         repository.add(mail, 0)
-        assertEquals(0, repository.removeUninstalled(emptySet()))
+        assertEquals(0, repository.removeUninstalled(emptySet()) { false })
         assertEquals(2, dao.rows.size)
-        assertEquals(1, repository.removeUninstalled(setOf(maps)))
+        assertEquals(1, repository.removeUninstalled(setOf(maps)) { false })
         assertEquals(listOf("maps"), dao.rows.map { it.packageName })
+    }
+
+    @Test
+    fun `a temporarily disabled activity keeps its shortcut`() = runBlocking {
+        repository.add(maps, 0)
+        repository.add(mail, 0)
+        // mail is disabled: no longer launchable, but PackageManager still knows it.
+        assertEquals(0, repository.removeUninstalled(setOf(maps)) { it == mail })
+        assertEquals(setOf("maps", "mail"), dao.rows.map { it.packageName }.toSet())
     }
 
     /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
@@ -177,10 +219,11 @@ class HomeAppsRepositoryTest {
         }
         override suspend fun getJsonWidgets() = error("unused")
         override suspend fun getById(id: String) = error("unused")
-        override suspend fun insert(widget: WidgetEntity) = error("unused")
+        override suspend fun insert(widget: WidgetEntity) { rows += widget }
         override suspend fun update(widget: WidgetEntity) = error("unused")
         override suspend fun delete(widget: WidgetEntity) = error("unused")
         override suspend fun deleteDataOf(widgetId: String) = error("unused")
+        override suspend fun upsertData(data: com.phasma.launcher.core.data.entity.WidgetDataEntity) = error("unused")
         override suspend fun deleteAllForPage(pageId: String) = error("unused")
     }
 }

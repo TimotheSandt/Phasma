@@ -28,6 +28,9 @@ import com.phasma.launcher.widgets.sdk.SdkReplyFields
 import com.phasma.launcher.widgets.sdk.SdkServiceRef
 import com.phasma.launcher.widgets.sdk.SdkWidgetContract
 import com.phasma.launcher.widgets.sdk.SignatureDecision
+import com.phasma.launcher.widgets.sdk.dropsRenders
+import com.phasma.launcher.widgets.sdk.keepsRenders
+import com.phasma.launcher.widgets.sdk.needsIdleRecheck
 import com.phasma.launcher.widgets.sdk.recheckSignals
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -82,14 +85,14 @@ class WidgetSdkBridge @Inject constructor(
         scope.launch {
             allowlist.allowlist
                 .recheckSignals(onError = { Log.w(TAG, "Allowlist unreadable, re-checking", it) })
-                .collect { bindings.values.forEach { it.dispatch(SdkEvent.RecheckRequested) } }
+                .collect { bindings.values.forEach { it.onAllowlistChanged() } }
         }
     }
 
     /** Connection state of [packageName] (Disconnected until [connect] is called). */
     fun state(packageName: String): StateFlow<SdkConnectionState> = binding(packageName).state
 
-    /** Last reply per widget id for [packageName]. */
+    /** Last reply per widget id for [packageName]; emptied when the package is refused (e.g. revoked). */
     fun renders(packageName: String): StateFlow<Map<String, SdkRenderResult>> =
         binding(packageName).renders
 
@@ -148,6 +151,7 @@ class WidgetSdkBridge @Inject constructor(
         private var binder: IBinder? = null
         private var checkJob: Job? = null
         private var retryJob: Job? = null
+        private var idleCheckJob: Job? = null
 
         val replyMessenger = Messenger(Handler(Looper.getMainLooper(), ::onReply))
 
@@ -155,6 +159,8 @@ class WidgetSdkBridge @Inject constructor(
         fun dispatch(event: SdkEvent) {
             val actions = machine.on(event)
             _state.value = machine.state
+            // Revoked (or any refusal): what it sent before must not stay readable in [renders].
+            if (machine.state.dropsRenders()) _renders.value = emptyMap()
             actions.forEach(::perform)
         }
 
@@ -178,6 +184,28 @@ class WidgetSdkBridge @Inject constructor(
                     checkJob?.cancel()
                 }
             }
+        }
+
+        /** Main thread only. Re-checks the open channel, or the replies kept by a disconnected package. */
+        fun onAllowlistChanged() {
+            dispatch(SdkEvent.RecheckRequested)
+            if (machine.state.needsIdleRecheck(_renders.value.isNotEmpty())) {
+                idleCheckJob?.cancel()
+                idleCheckJob = scope.launch { recheckIdleRenders() }
+            }
+        }
+
+        /** Revoked while disconnected: forget its replies; still allowed: keep them. */
+        private suspend fun recheckIdleRenders() {
+            val outcome = withContext(Dispatchers.IO) {
+                SdkAccessCheck.run(
+                    packageName,
+                    readSigners = inspector::readSigners,
+                    currentAllowlist = allowlist::current,
+                    resolveService = inspector::resolveService,
+                )
+            }
+            if (!outcome.event.decision.keepsRenders()) _renders.value = emptyMap()
         }
 
         private suspend fun check() {

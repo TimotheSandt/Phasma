@@ -84,7 +84,8 @@ class HomeViewModel @Inject constructor(
             appRepository.getInstalledApps().collect { appList ->
                 _apps.value = appList
                 // Uninstalled apps leave the home pages (T-69); refreshed on every package change.
-                homeAppsRepository.removeUninstalled(appList.mapTo(HashSet()) { it.key })
+                // A disabled activity keeps its place, hidden until it is enabled again.
+                homeAppsRepository.removeUninstalled(appList.mapTo(HashSet()) { it.key }, appRepository::componentExists)
             }
         }
 
@@ -181,6 +182,10 @@ class HomeViewModel @Inject constructor(
                     "Impossible : retirez d'abord les widgets de la page ${plan.pages.joinToString { "${it + 1}" }}"
                 is PageCountPlan.RefusedNoRoom ->
                     "Impossible : ${plan.appsToMove} app(s) à déplacer, seulement ${plan.freeCells} place(s) libre(s) sur les pages restantes"
+                is PageCountPlan.SaveFailed ->
+                    "Nombre de pages non enregistré (erreur de stockage) : " +
+                        (if (plan.moved.isEmpty()) "" else "${plan.moved.size} app(s) déjà déplacée(s), ") +
+                        "réessayez"
             }
             message?.let { _messages.tryEmit(it) }
         }

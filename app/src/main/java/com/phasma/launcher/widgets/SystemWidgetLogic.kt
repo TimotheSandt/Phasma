@@ -75,18 +75,24 @@ object SystemWidgetPlacement {
     /** Stable id of a home page until pages get their own identity (see QUESTIONS.md Q-06). */
     fun pageIdFor(pageIndex: Int): String = "home:$pageIndex"
 
+    /** Index of a home page id made by [pageIdFor], or null for another format. */
+    fun pageIndexOf(pageId: String): Int? = pageId.removePrefix("home:").takeIf { it != pageId }?.toIntOrNull()
+
     fun widgetIdFor(appWidgetId: Int): String = "system:$appWidgetId"
 
     /**
      * Cells needed for a provider's minimum size, using the Android sizing rule
-     * (n cells ≈ 70 × n − 30 dp), clamped to the grid.
+     * (n cells ≈ 70 × n − 30 dp; with rows of [WidgetGrid.CELL_HEIGHT_DP] and columns of at least
+     * 70 dp, n cells always hold the minimum). Null if more than [maxCells] are needed: the host
+     * must not give a widget less than its minimum size.
      */
-    fun cellsFor(minSizeDp: Float, maxCells: Int): Int =
-        ceil((minSizeDp + 30f) / 70f).toInt().coerceIn(1, maxCells)
+    fun cellsFor(minSizeDp: Float, maxCells: Int): Int? =
+        ceil((minSizeDp + 30f) / 70f).toInt().coerceAtLeast(1).takeIf { it <= maxCells }
 
     /**
      * New widget for [appWidgetId] in the first free area of page [pageIndex] that holds the
-     * provider's minimum size, or null if the page has no such area.
+     * provider's minimum size, or null if the page has no such area (or the grid is smaller
+     * than that minimum).
      */
     fun newWidget(
         appWidgetId: Int,
@@ -99,8 +105,8 @@ object SystemWidgetPlacement {
         val pageId = pageIdFor(pageIndex)
         val occupied = WidgetGrid.resolve(drawable(existing.filter { it.pageId == pageId }), grid).placed.values
         val spot = WidgetGrid.findFreeSpot(
-            cellsFor(minWidthDp, grid.columns),
-            cellsFor(minHeightDp, grid.rows),
+            cellsFor(minWidthDp, grid.columns) ?: return null,
+            cellsFor(minHeightDp, grid.rows) ?: return null,
             occupied,
             grid,
         ) ?: return null

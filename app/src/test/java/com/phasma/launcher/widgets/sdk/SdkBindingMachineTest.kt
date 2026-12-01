@@ -258,4 +258,22 @@ class SdkBindingMachineTest {
         machine.on(SdkEvent.RetryDue)
         assertEquals(listOf(SdkAction.CheckAndResolve), machine.on(SdkEvent.RecheckRequested))
     }
+
+    @Test
+    fun `replies are forgotten on a refusal, kept across a disconnection or a reconnection`() {
+        RefusalReason.entries.forEach { assertTrue(it.name, SdkConnectionState.Refused(it).dropsRenders()) }
+        assertFalse(SdkConnectionState.Disconnected.dropsRenders())
+        assertFalse(SdkConnectionState.Connecting(1).dropsRenders())
+        assertFalse(SdkConnectionState.Connected.dropsRenders())
+    }
+
+    @Test
+    fun `a disconnected package with kept replies is re-checked, and loses them unless still allowed`() {
+        assertTrue(SdkConnectionState.Disconnected.needsIdleRecheck(hasRenders = true))
+        assertFalse(SdkConnectionState.Disconnected.needsIdleRecheck(hasRenders = false))
+        assertFalse(SdkConnectionState.Connected.needsIdleRecheck(hasRenders = true)) // the machine re-checks it
+        assertFalse(SdkConnectionState.Connecting(0).needsIdleRecheck(hasRenders = true))
+        RefusalReason.entries.forEach { assertFalse(it.name, SignatureDecision.Refused(it).keepsRenders()) }
+        assertTrue(SignatureDecision.Allowed("AB:CD", viaRotation = false).keepsRenders())
+    }
 }

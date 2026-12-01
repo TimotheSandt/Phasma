@@ -123,11 +123,14 @@ class LegacyTokenMigrationTest {
         val target = InMemorySecretStore()
 
         assertEquals(Outcome.Failed(Stage.DELETE_OLD, "not deleted"), migration(legacy, target).migrate())
-        assertEquals(oldTokens, target.content())
+        assertEquals(oldTokens + (LegacyTokenMigration.COPIED_MARKER to "1"), target.content())
 
         legacy.deleteResult = true
-        assertEquals(Outcome.Migrated(copied = 0, kept = 2), migration(legacy, target).migrate())
+        // The copy is already done (marker): the retry only deletes, without reading the old file.
+        assertEquals(Outcome.Migrated(copied = 0, kept = 0), migration(legacy, target).migrate())
+        assertEquals(1, legacy.reads)
         assertFalse(legacy.exists())
+        assertEquals(oldTokens, target.content())
     }
 
     @Test
@@ -150,6 +153,23 @@ class LegacyTokenMigrationTest {
 
         assertEquals(1, legacy.reads)
         assertEquals(listOf<Outcome>(Outcome.Failed(Stage.READ_OLD, "IllegalStateException")), outcomes)
+    }
+
+    @Test
+    fun `a token removed after a failed delete of the old file does not come back`() {
+        val legacy = FakeLegacy(oldTokens).apply { deleteResult = false }
+        val target = InMemorySecretStore()
+        assertEquals(Outcome.Failed(Stage.DELETE_OLD, "not deleted"), migration(legacy, target).migrate())
+
+        // The user removes a token; the old file is still there at the next process start.
+        TokenRepository(target, migration(legacy, target)).removeToken("API_KEY")
+        legacy.deleteResult = true
+        val outcomes = mutableListOf<Outcome>()
+        TokenRepository(target, migration(legacy, target, outcomes)).getToken("TOKEN_F1")
+
+        assertEquals(null, target.get("API_KEY"))
+        assertEquals("secret-f1", target.get("TOKEN_F1"))
+        assertFalse("old file deleted on retry", legacy.exists())
     }
 
     @Test

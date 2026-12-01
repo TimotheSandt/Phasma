@@ -12,6 +12,24 @@ sealed interface SdkConnectionState {
     data class Refused(val reason: RefusalReason) : SdkConnectionState
 }
 
+/**
+ * True when the replies already received from the package must be forgotten: a refusal
+ * (revoked or unknown signature, package gone, given up) means its content may no longer be
+ * shown. A disconnection or a reconnection keeps them (the same package comes back).
+ */
+fun SdkConnectionState.dropsRenders(): Boolean = this is SdkConnectionState.Refused
+
+/**
+ * True when an allowlist change must be checked by the bridge itself: the machine only re-checks
+ * a bound channel or a check in flight, so a disconnected package that still has replies in memory
+ * would keep them after a revocation.
+ */
+fun SdkConnectionState.needsIdleRecheck(hasRenders: Boolean): Boolean =
+    hasRenders && this is SdkConnectionState.Disconnected
+
+/** Outcome of that idle check: the replies stay only if the signature is still allowed. */
+fun SignatureDecision.keepsRenders(): Boolean = this is SignatureDecision.Allowed
+
 /** Bounded reconnection after `onBindingDied`: exponential delay, then give up. */
 data class ReconnectPolicy(
     val maxAttempts: Int = 3,

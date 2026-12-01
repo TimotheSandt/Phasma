@@ -32,20 +32,31 @@ class WidgetDataRefresherTest {
     val tmp = TemporaryFolder()
 
     private val server = MockWebServer()
-    private val widgets = mutableListOf<WidgetEntity>()
+    private val widgets: MutableList<WidgetEntity> = java.util.Collections.synchronizedList(mutableListOf())
     private val dataDao = FakeWidgetDataDao()
 
     private val widgetDao = object : WidgetDao by unused() {
         override suspend fun getJsonWidgets(): List<WidgetEntity> = widgets.filter { it.type == WidgetType.JSON }
+        override suspend fun getById(id: String): WidgetEntity? = widgets.firstOrNull { it.widgetId == id }
+        override suspend fun upsertData(data: WidgetDataEntity) = dataDao.upsert(data)
+        // Same body as the Room default method (the delegate would not run it).
+        override suspend fun upsertDataIfPresent(data: WidgetDataEntity): Boolean {
+            if (getById(data.widgetId) == null) return false
+            upsertData(data)
+            return true
+        }
     }
 
     private lateinit var refresher: WidgetDataRefresher
+    private val tokens = tokenRepositoryOf()
 
     @Before
     fun setUp() {
         server.start()
-        val fetcher = WidgetDataFetcher(OkHttpClient(), tokenRepositoryOf())
-        refresher = WidgetDataRefresher(widgetDao, dataDao, JsonWidgetParser(), fetcher, FileWidgetConfigReader(tmp.root))
+        val fetcher = WidgetDataFetcher(OkHttpClient(), tokens)
+        val reader = FileWidgetConfigReader(tmp.root)
+        val migration = TokenOriginMigration(widgetDao, JsonWidgetParser(), reader, tokens)
+        refresher = WidgetDataRefresher(widgetDao, dataDao, JsonWidgetParser(), fetcher, reader, migration)
     }
 
     @After
@@ -76,6 +87,41 @@ class WidgetDataRefresherTest {
         assertEquals(1_000L, stored.lastAttemptAt)
         assertNull(stored.lastError)
         assertEquals(setOf("w1"), dataDao.rows.keys)
+    }
+
+    @Test
+    fun `a token saved before origin binding keeps working for the widget that uses it`() = runBlocking {
+        tokens.setToken("OLD_KEY", "old-secret") // stored by v0.3, no bound origin
+        File(tmp.root, "w1.json").writeText(
+            """
+            { "id": "w1", "label": "L", "api": { "url": "${server.url("/a")}", "headers": { "X-Key": "{{OLD_KEY}}" } },
+              "fields": [ { "id": "status", "jsonPath": "${'$'}.status", "label": "S" } ] }
+            """.trimIndent(),
+        )
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
+        server.enqueue(MockResponse().setBody("""{ "status": "ok" }"""))
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 0), refresher.refreshAll(now = 1L))
+        assertEquals("old-secret", server.takeRequest().getHeader("X-Key"))
+        assertEquals(setOf(TokenOrigins.of(server.url("/"))), tokens.allowedOrigins("OLD_KEY"))
+    }
+
+    @Test
+    fun `a widget removed during its fetch leaves no widget_data row`() = runBlocking {
+        val widget = WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = writeConfig("w1.json", "/a"))
+        widgets += widget
+        server.dispatcher = object : okhttp3.mockwebserver.Dispatcher() {
+            override fun dispatch(request: okhttp3.mockwebserver.RecordedRequest): MockResponse {
+                // JsonWidgetRepository.remove runs while the request is in flight.
+                widgets.remove(widget)
+                dataDao.rows.keys.forEach { runBlocking { dataDao.delete(it) } }
+                return MockResponse().setBody("""{ "status": "late" }""")
+            }
+        }
+
+        refresher.refreshAll(now = 1_000L)
+
+        assertEquals(emptySet<String>(), dataDao.rows.keys)
     }
 
     @Test

@@ -26,8 +26,16 @@ fun noLegacyMigration(target: SecretStore): LegacyTokenMigration =
         report = {},
     )
 
-/** [TokenRepository] over an in-memory store holding [tokens], with nothing to migrate. */
-fun tokenRepositoryOf(tokens: Map<String, String> = emptyMap()): TokenRepository {
+/**
+ * [TokenRepository] over an in-memory store holding [tokens], with nothing to migrate.
+ * [origins] binds tokens to the origins they may be sent to (unbound tokens are sent nowhere).
+ */
+fun tokenRepositoryOf(
+    tokens: Map<String, String> = emptyMap(),
+    origins: Map<String, Set<String>> = emptyMap(),
+): TokenRepository {
     val store = InMemorySecretStore(tokens)
-    return TokenRepository(store, noLegacyMigration(store))
+    return TokenRepository(store, noLegacyMigration(store)).apply {
+        origins.forEach { (key, allowed) -> setAllowedOrigins(key, allowed) }
+    }
 }

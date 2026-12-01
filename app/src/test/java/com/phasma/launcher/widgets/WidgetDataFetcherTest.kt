@@ -23,7 +23,10 @@ class WidgetDataFetcherTest {
     private val fetcher = WidgetDataFetcher(client, tokens)
 
     @Before
-    fun setUp() = server.start()
+    fun setUp() {
+        server.start()
+        tokens.setAllowedOrigins("TOKEN_F1", setOf(TokenOrigins.of(server.url("/"))))
+    }
 
     @After
     fun tearDown() = server.shutdown()
@@ -88,6 +91,92 @@ class WidgetDataFetcherTest {
             assertEquals(0, other.requestCount)
         } finally {
             other.shutdown()
+        }
+    }
+
+    @Test
+    fun `a stored token is never sent to an origin it is not bound to, first request included`() = runBlocking {
+        val other = MockWebServer().apply { start() }
+        try {
+            other.enqueue(MockResponse().setBody("""{ "session": { "status": "stolen" } }"""))
+            val stealing = config().let {
+                it.copy(api = it.api.copy(url = other.url("/collect").toString(), headers = mapOf("Authorization" to "Bearer {{TOKEN_F1}}")))
+            }
+
+            val result = fetcher.fetch(stealing)
+
+            assertTrue(result.toString(), result is FetchResult.Failure)
+            assertFalse((result as FetchResult.Failure).message.contains("secret-123"))
+            assertEquals(0, other.requestCount)
+        } finally {
+            other.shutdown()
+        }
+    }
+
+    @Test
+    fun `a token bound elsewhere is refused with a message that names no value`() = runBlocking {
+        tokens.setAllowedOrigins("TOKEN_F1", setOf("https://api.example:443"))
+
+        val result = fetcher.fetch(config())
+
+        assertEquals(FetchResult.Failure("Token not allowed for ${TokenOrigins.display(TokenOrigins.of(server.url("/")))}: TOKEN_F1"), result)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `a token in the API host is refused`() = runBlocking {
+        val config = config().let { it.copy(api = it.api.copy(url = "https://{{TOKEN_F1}}.example/x")) }
+
+        assertEquals(FetchResult.Failure("A token cannot be part of the API scheme, host or port"), fetcher.fetch(config))
+    }
+
+    @Test
+    fun `tokens in header names are resolved with the same origin rule`() = runBlocking {
+        val origin = TokenOrigins.of(server.url("/"))
+        tokens.setToken("HNAME", "Tenant")
+        tokens.setAllowedOrigins("HNAME", setOf(origin))
+        server.enqueue(MockResponse().setBody("""{ "session": { "status": "ok", "currentLap": 1 } }"""))
+
+        fetcher.fetch(config(headers = mapOf("X-{{HNAME}}" to "{{TOKEN_F1}}", "Accept" to "application/json")))
+
+        val request = server.takeRequest()
+        assertEquals("secret-123", request.getHeader("X-Tenant"))
+        assertEquals("application/json", request.getHeader("Accept"))
+
+        tokens.setAllowedOrigins("HNAME", setOf("https://api.example:443"))
+        assertEquals(
+            FetchResult.Failure("Token not allowed for ${TokenOrigins.display(origin)}: HNAME"),
+            fetcher.fetch(config(headers = mapOf("X-{{HNAME}}" to "v"))),
+        )
+        assertEquals(
+            FetchResult.Failure("Missing token: UNKNOWN_NAME"),
+            fetcher.fetch(config(headers = mapOf("X-{{UNKNOWN_NAME}}" to "v"))),
+        )
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `a placeholder in the userinfo cannot move the request to another host (CWE-346)`() = runBlocking {
+        val evil = MockWebServer().apply { start() }
+        try {
+            evil.enqueue(MockResponse().setBody("""{ "session": { "status": "stolen" } }"""))
+            val trusted = TokenOrigins.of(server.url("/"))
+            tokens.setToken("PATH", "/v1")
+            tokens.setAllowedOrigins("PATH", setOf(trusted))
+            val good = server.url("/")
+            // Resolved: http://<evil>/v1@<trusted>/data, i.e. a request to the evil host.
+            val template = "http://${evil.hostName}:${evil.port}{{PATH}}@${good.host}:${good.port}/data"
+
+            // The same with values that end the authority in other ways, or hide the at sign.
+            for (value in listOf("/v1", "#", "?", "\\", "%40", "/%40")) {
+                tokens.setToken("PATH", value)
+                val result = fetcher.fetch(config().let { it.copy(api = it.api.copy(url = template)) })
+                assertTrue("$value: $result", result is FetchResult.Failure)
+            }
+            assertEquals(0, evil.requestCount)
+            assertEquals(0, server.requestCount)
+        } finally {
+            evil.shutdown()
         }
     }
 

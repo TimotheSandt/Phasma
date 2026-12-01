@@ -78,12 +78,13 @@ class AddWidgetFlowTest {
 class SystemWidgetPlacementTest {
 
     @Test
-    fun `cells follow the 70n - 30 dp rule and are clamped`() {
+    fun `cells follow the 70n - 30 dp rule, none when more than the grid`() {
         assertEquals(1, SystemWidgetPlacement.cellsFor(0f, 4))
         assertEquals(1, SystemWidgetPlacement.cellsFor(40f, 4))
         assertEquals(2, SystemWidgetPlacement.cellsFor(41f, 4))
         assertEquals(4, SystemWidgetPlacement.cellsFor(250f, 4))
-        assertEquals(4, SystemWidgetPlacement.cellsFor(1000f, 4))
+        assertEquals(null, SystemWidgetPlacement.cellsFor(251f, 4))
+        assertEquals(null, SystemWidgetPlacement.cellsFor(1000f, 4))
     }
 
     private val grid = GridSize(4, 5)
@@ -116,16 +117,23 @@ class SystemWidgetPlacementTest {
     }
 
     @Test
+    fun `a minimum size larger than the grid is refused, not shrunk`() {
+        // 400 dp needs 7 cells by the Android rule, 5 rows of 80 dp: more than a 4-row grid.
+        assertEquals(null, SystemWidgetPlacement.newWidget(1, 0, emptyList(), 110f, 400f, GridSize(4, 4)))
+        assertEquals(null, SystemWidgetPlacement.newWidget(1, 0, emptyList(), 400f, 110f, GridSize(4, 4)))
+        // Fits exactly: still accepted.
+        assertEquals(4, SystemWidgetPlacement.newWidget(1, 0, emptyList(), 110f, 250f, GridSize(4, 4))!!.height)
+    }
+
+    @Test
     fun `no widget when the page has no free area for it`() {
         val full = listOf(WidgetEntity(widgetId = "a", pageId = "home:0", width = 4, height = 5))
         assertNull(SystemWidgetPlacement.newWidget(7, 0, full, 40f, 40f, grid))
     }
 
     @Test
-    fun `provider bigger than the grid is clamped to it`() {
-        val widget = SystemWidgetPlacement.newWidget(1, 0, emptyList(), 1000f, 1000f, GridSize(4, 3))!!
-        assertEquals(4, widget.width)
-        assertEquals(3, widget.height)
+    fun `provider bigger than the grid is refused (no longer clamped to it)`() {
+        assertEquals(null, SystemWidgetPlacement.newWidget(1, 0, emptyList(), 1000f, 1000f, GridSize(4, 3)))
     }
 
     @Test

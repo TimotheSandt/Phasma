@@ -262,6 +262,12 @@ private fun PinnedAppCell(
                         }
                     }
                 },
+                onDragCancel = {
+                    dragging = false
+                    returning = scope.launch {
+                        animate(Offset.VectorConverter, drag, Offset.Zero) { value, _ -> drag = value }
+                    }
+                },
             )
             .graphicsLayer {
                 translationX = drag.x
@@ -338,7 +344,8 @@ private fun uninstall(context: Context, packageName: String) = launchSafely(
 
 /**
  * Gestures of a pinned app: a tap calls [onTap]; a press held without moving calls
- * [onLongPress], then the rest of the same gesture drags ([onDragStart], [onDrag], [onDragEnd]).
+ * [onLongPress], then the rest of the same gesture drags ([onDragStart], [onDrag], then
+ * [onDragEnd] on a normal release or [onDragCancel] when the system cancels the gesture).
  * A movement before the long press is left to the pager and the drawer swipe. The down event is
  * consumed so that the page's own long press does not fire on an icon.
  */
@@ -348,6 +355,7 @@ private fun Modifier.appGestures(
     onDragStart: () -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
+    onDragCancel: () -> Unit,
 ): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown()
@@ -374,13 +382,22 @@ private fun Modifier.appGestures(
         onLongPress()
         var dragging = false
         var total = Offset.Zero
+        var cancelled = false
         while (true) {
             val event = awaitPointerEvent()
             val change = event.changes.firstOrNull { it.id == down.id }
-            if (change == null || !change.pressed) {
+            // Decided before consuming: a consumed release is a cancellation.
+            val step = HomeAppGrid.dragStep(
+                present = change != null,
+                pressed = change?.pressed == true,
+                consumed = change?.isConsumed == true,
+            )
+            if (step != DragStep.Move) {
                 change?.consume()
+                cancelled = step == DragStep.Cancel
                 break
             }
+            change ?: break
             val delta = change.position - change.previousPosition
             total += delta
             if (!dragging && total.getDistance() > viewConfiguration.touchSlop) {
@@ -392,6 +409,6 @@ private fun Modifier.appGestures(
             }
             change.consume()
         }
-        if (dragging) onDragEnd()
+        if (dragging) if (cancelled) onDragCancel() else onDragEnd()
     }
 }

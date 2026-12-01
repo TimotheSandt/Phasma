@@ -17,6 +17,7 @@ import javax.inject.Singleton
 class SystemWidgetRepository @Inject constructor(
     private val widgetDao: WidgetDao,
     private val placementLock: WidgetPlacementLock,
+    private val pageBounds: WidgetPageBounds,
 ) {
 
     /** Widgets drawn on a home page's grid (system and JSON). */
@@ -24,7 +25,10 @@ class SystemWidgetRepository @Inject constructor(
         widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex))
             .map(SystemWidgetPlacement::drawable)
 
-    /** @throws NoRoomForWidgetException if no free area of the page holds the widget. */
+    /**
+     * @throws WidgetPageGoneException if page [pageIndex] no longer exists ([WidgetPageBounds]).
+     * @throws NoRoomForWidgetException if no free area of the page holds the widget.
+     */
     suspend fun add(
         appWidgetId: Int,
         pageIndex: Int,
@@ -32,6 +36,7 @@ class SystemWidgetRepository @Inject constructor(
         minHeightDp: Float,
         grid: GridSize,
     ) = placementLock.withLock {
+        if (pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
         val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
         val widget = SystemWidgetPlacement.newWidget(appWidgetId, pageIndex, existing, minWidthDp, minHeightDp, grid)
             ?: throw NoRoomForWidgetException()
