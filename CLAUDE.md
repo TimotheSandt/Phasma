@@ -21,6 +21,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk   # démo sur appareil 
 Non vérifiés ici : `./gradlew :app:connectedAndroidTest` (appareil ou émulateur requis), `./gradlew :app:assembleRelease`. Pas de formateur configuré (voir GAPS).
 
 ## Pièges de l'environnement
+- Debug et release ont le même paquet (`com.phasma.launcher`). Les APK de la CI sont signés avec la clé de release (secrets `PHASMA_*`) et s'installent par-dessus ; un APK compilé en local (clé debug locale) exige de désinstaller d'abord.
 - `local.properties` (non versionné) peut contenir le chemin du SDK Windows (`C:\Users\…`). Sous Linux, mettre `sdk.dir=/home/<user>/Android/Sdk`, sinon le build ne trouve pas le SDK.
 - Le premier build télécharge Gradle 8.11.1, Android Platform 35 et Build-Tools 34 (plusieurs minutes, réseau requis).
 - Les fichiers venus de Windows arrivent en CRLF : `.gitattributes` impose LF, ne pas le contourner.
