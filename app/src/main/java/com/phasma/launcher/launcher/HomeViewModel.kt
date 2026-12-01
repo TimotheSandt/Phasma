@@ -154,11 +154,11 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        // Auto-enable lock screen overlay on first launch
+        // Auto-enable the lock screen on first launch (activity mode by default, T-62)
         viewModelScope.launch {
             val isEnabled = lockScreenManager.isLockScreenEnabled.first()
             if (!isEnabled) {
-                lockScreenManager.enable(useDeviceAdmin = false)
+                lockScreenManager.enable()
             }
         }
 

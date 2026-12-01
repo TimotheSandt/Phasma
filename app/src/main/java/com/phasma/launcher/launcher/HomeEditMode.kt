@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Star
@@ -56,7 +57,8 @@ class HomeEditAction(val icon: ImageVector, val description: String, val onClick
  * Actions of the edit bar, in order; "Terminé" is always the last one ([HomeEditBar] keeps it
  * visible). [onDepth] is null when the depth model needs no action (downloading or ready);
  * [onScreenStates] opens the Screen States editor (v0.5), none when null; [onCreateWidget] opens
- * the widget editor (T-75).
+ * the widget editor (T-75). [onOnboarding] relaunches the onboarding (T-63): temporary entry until
+ * "Réglages > Relancer l'onboarding" (docs/GAPS.md).
  */
 fun homeEditActions(
     onWallpaper: () -> Unit,
@@ -67,6 +69,7 @@ fun homeEditActions(
     onCreateWidget: () -> Unit,
     onScreenStates: (() -> Unit)?,
     onSettings: () -> Unit,
+    onOnboarding: () -> Unit,
     onDone: () -> Unit,
 ): List<HomeEditAction> = buildList {
     add(HomeEditAction(Icons.Filled.AccountBox, "Fond d'écran", onWallpaper))
@@ -76,6 +79,7 @@ fun homeEditActions(
     add(HomeEditAction(Icons.Filled.Create, "Créer un widget", onCreateWidget))
     onScreenStates?.let { add(HomeEditAction(Icons.Filled.PlayArrow, "Screen States", it)) }
     add(HomeEditAction(Icons.Filled.Settings, "Réglages de l'accueil", onSettings))
+    add(HomeEditAction(Icons.Filled.Info, "Relancer l'accueil de PHASMA", onOnboarding))
     add(HomeEditAction(Icons.Filled.Check, "Terminé", onDone))
 }
 

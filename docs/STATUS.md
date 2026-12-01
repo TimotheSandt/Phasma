@@ -205,3 +205,11 @@ Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (rec
 | Build, tests, lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 666 tests JVM, 0 échec ; 0 erreur lint ; aucun avertissement Kotlin (`w:`) |
 
 Non vérifié : tout ce qui demande un appareil (sélection dans Réglages > Économiseur d'écran, lancement, rendu, heure à la minute, décalage réel) : recettes R-34 et R-35.
+
+## 2026-12-01 — onboarding et écran de verrouillage (T-62, T-63, `feat/t63-onboarding`)
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Onboarding : ordre accueil par défaut → overlay → widgets → modèle MiDaS (sans Device Admin, Q-32), « Plus tard », étape accordée ailleurs sautée, reprise après arrêt, « pas encore accordé » au retour, résumé, relance ; progression en DataStore réel. Lock screen : mode activité par défaut, rien pendant un appel, déverrouillage par le keyguard système quand il est verrouillé, fermeture sur `USER_PRESENT` après un keyguard sécurisé seulement | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 670 tests, 0 échec, dont `OnboardingFlowTest` 13, `OnboardingSettingsTest` 3, `LockScreenPolicyTest` 5 ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+| Revue #61 : l'écran de verrouillage ne rallume plus l'écran (`turnScreenOn` retiré du manifeste et de `LockScreenActivity`, `showWhenLocked` gardé) ; état « keyguard sécurisé verrouillé » relu à chaque `onStart` (`KeyguardWatch`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 674 tests, 0 échec (rouges d'abord, commit 8a72871 : `LockScreenScreenOnTest` échoue, `KeyguardWatchTest` ne compile pas) ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : appareil (recettes R-38 et R-39), en particulier le lancement de `LockScreenActivity` depuis l'arrière-plan (GAPS). Choix en Q-32.

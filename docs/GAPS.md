@@ -85,7 +85,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - ~~`aod/AodViewModel.kt:18` : Read AOD mode from DataStore~~ (TODO retiré par `feat/t59-aod` ; le manque est dans la section « AOD / économiseur d'écran »)
 - `screenstates/GlobalPageRegistry.kt:20` : Load global page IDs from the Default State configuration
 - `lockscreen/LockScreenManager.kt:72` : (v0.5): Update lock screen wallpaper and widgets via overlay service
-- `lockscreen/LockScreenManager.kt:79` : (v0.7): DevicePolicyManager.lockNow()
+- ~~`lockscreen/LockScreenManager.kt:79` : (v0.7): DevicePolicyManager.lockNow()~~ (écrit, T-62 ; appelé nulle part, Q-32)
 - `wallpaper/GpuBenchmark.kt:47` : Implement actual GPU render benchmark
 - `screenstates/StateTransitionEngine.kt:21` : Animate transition (configurable: fade, slide, etc.)
 - `screenstates/StateTransitionEngine.kt:22` : Notify home screen (NavigationEngine)
@@ -96,7 +96,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetGrid`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:123` : Load page definitions from DefaultStateRepository (pages droites d'un Default State, lot Default States)
-- `lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode
+- ~~`lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode~~ (sans objet : le mode ne dépend plus de Device Admin, T-62)
 - `wallpaper/LayerSplitter.kt:33` : Implement layer splitting
 - `settings/SettingsScreen.kt:40` : Settings sections
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
@@ -231,3 +231,13 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - **Widgets** : seuls les widgets JSON (vue compacte) ; widgets Android et SDK jamais affichés. Pas de couleurs ni de tailles propres aux champs (gris uniforme pour garder peu de pixels allumés).
 - **Décalage anti-marquage** : nouvelle graine à chaque lancement de l'économiseur ; pas de décalage du nombre de pixels allumés (pas de rotation des pixels du texte).
 
+## Onboarding et écran de verrouillage (T-62 / T-63, `feat/t63-onboarding`)
+- **Jamais exécuté sur appareil** (recettes R-38 et R-39) : écrans de l'onboarding, fenêtre `RoleManager`, réglage de l'overlay, détection au retour, `LockScreenActivity` par-dessus le keyguard, `requestDismissKeyguard`, fermeture sur `USER_PRESENT`. Seules les règles pures (`OnboardingFlow`, `LockScreenPolicy`) et la persistance (`OnboardingSettings`, DataStore réel) sont testées ; `OnboardingViewModel`, `OnboardingPermissions` et `LockScreenManager` n'ont pas de test JVM (Android).
+- **Lancement de l'activité depuis l'arrière-plan** : Android (10+) bloque les lancements d'activité en arrière-plan, sauf exemptions. On compte sur deux d'entre elles, non vérifiées : PHASMA est l'app d'accueil par défaut, et l'autorisation overlay est accordée (sur Android 15, cette dernière exemption demanderait en plus une fenêtre visible, à vérifier). Si R-39 montre « Background activity start … blocked », pistes : notification plein écran (`USE_FULL_SCREEN_INTENT`, restreinte depuis Android 14) ou service de premier plan.
+- Le récepteur `SCREEN_OFF` est enregistré par `LauncherActivity` : si Android détruit l'activité d'accueil (mémoire), l'écran PHASMA ne s'affiche plus jusqu'au prochain retour à l'accueil (limite déjà présente pour l'overlay, R-08).
+- Le mode overlay (`LockScreenMode.OVERLAY`) n'est sélectionnable par aucun écran : le lot Réglages (T-64) devra proposer le choix (`LockScreenManager.setMode`) ; `useDeviceAdminMode` / `enable(useDeviceAdmin)` n'existent plus (Q-32).
+- **Réglages > Relancer l'onboarding** : à brancher à l'intégration avec le lot Réglages (`OnboardingViewModel.restart`, ou `OnboardingSettings.update { OnboardingFlow.restart() }`). D'ici là, entrée temporaire « Relancer l'accueil de PHASMA » (icône i) dans la barre du mode édition, à retirer ensuite.
+- Device Admin n'est pas demandé (Q-32) ; `LockScreenManager.lockNow()` n'est appelé par rien.
+- Étape Widgets : « faite » dès qu'un widget Android est lié par l'hôte de PHASMA, même sans « Toujours autoriser » (les ajouts suivants redemandent alors l'accord, comme avant). Le widget ajouté va sur la page affichée sous l'onboarding (la page 1 au premier lancement) ; la détection immédiate (sans quitter l'app) ne suit que la page 1, sinon elle se fait au retour au premier plan.
+- Le téléchargement lancé par l'onboarding vit avec l'activité d'accueil, comme celui de la barre du mode édition (annulé si Android la détruit).
+- `RECETTE.md` (en-tête « Avant de commencer » et R-06 à R-08) décrit encore l'overlay comme mode par défaut ; R-39 les remplace pour le mode activité.
