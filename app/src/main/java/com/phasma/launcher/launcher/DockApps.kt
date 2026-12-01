@@ -43,13 +43,23 @@ object DockApps {
      * Moves [app] to index [toVisibleIndex] of [visible], the apps actually shown (saved apps that
      * are disabled are hidden): the saved order of hidden apps is kept.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun moveVisible(
         saved: List<ComponentKey>,
         visible: List<ComponentKey>,
         app: ComponentKey,
         toVisibleIndex: Int,
-    ): List<ComponentKey> = move(saved, app, toVisibleIndex)
+    ): List<ComponentKey> {
+        val from = visible.indexOf(app)
+        if (from < 0 || app !in saved || visible.isEmpty()) return saved
+        val to = toVisibleIndex.coerceIn(0, visible.lastIndex)
+        if (to == from) return saved
+        // The shown app that [app] takes the place of: [app] goes just after it (moving right)
+        // or just before it (moving left), wherever hidden apps sit in between.
+        val target = visible[to]
+        val rest = saved - app
+        val at = rest.indexOf(target).takeIf { it >= 0 } ?: return saved
+        return rest.toMutableList().apply { add(if (to > from) at + 1 else at, app) }
+    }
 
     /**
      * Drops the apps that are no longer launchable and whose activity no longer exists (same rule

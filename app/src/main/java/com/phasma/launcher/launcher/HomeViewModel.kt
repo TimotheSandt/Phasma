@@ -197,7 +197,11 @@ class HomeViewModel @Inject constructor(
 
     fun removeFromDock(app: AppInfo) = editDock { DockApps.remove(it, app.key) }
 
-    fun moveInDock(app: AppInfo, toIndex: Int) = editDock { DockApps.move(it, app.key, toIndex) }
+    /** [toIndex] is an index of the dock as shown ([dockApps]), which hides disabled apps. */
+    fun moveInDock(app: AppInfo, toIndex: Int) {
+        val visible = dockApps.value.map { it.key }
+        editDock { DockApps.moveVisible(it, visible, app.key, toIndex) }
+    }
 
     private fun editDock(change: (List<ComponentKey>) -> List<ComponentKey>) {
         viewModelScope.launch {
