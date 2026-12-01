@@ -1,0 +1,103 @@
+package com.phasma.launcher.screenstates
+
+import android.content.Context
+import android.util.Log
+import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.entity.WidgetType
+import com.phasma.launcher.widgets.AndroidPollingWakeLockFactory
+import com.phasma.launcher.widgets.EventPollingLoop
+import com.phasma.launcher.widgets.EventPollingTarget
+import com.phasma.launcher.widgets.JsonWidgetConfigLoad
+import com.phasma.launcher.widgets.JsonWidgetRepository
+import com.phasma.launcher.widgets.PollingDecision
+import com.phasma.launcher.widgets.WidgetDataRefresher
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Glue between the Screen State engine and event polling (T-53, T-56), kept pure for JVM tests:
+ * while [activeState] has a state, its widgets chosen by [resolveTargets] run in [loop]; when the
+ * state is suspended, ended or replaced, the running loop is cancelled (WakeLocks released) and the
+ * next one starts. Only the state id and widget list matter: an edited name does not restart it.
+ */
+class EventPollingFollower(
+    private val activeState: Flow<ScreenState?>,
+    private val resolveTargets: suspend (ScreenState) -> List<EventPollingTarget>,
+    private val loop: EventPollingLoop,
+) {
+    /** Warning log (android.util.Log by default; JVM tests replace it). */
+    internal var warn: (String, Throwable) -> Unit = { message, e -> Log.w(TAG, message, e) }
+
+    /** Suspends forever, following [activeState]. */
+    suspend fun follow() {
+        activeState
+            .map { state -> state?.takeIf { it.widgetIds.isNotEmpty() } }
+            .distinctUntilChanged { a, b -> a?.id == b?.id && a?.widgetIds == b?.widgetIds }
+            .collectLatest { state ->
+                if (state == null) return@collectLatest
+                val targets = try {
+                    resolveTargets(state)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    warn("Event polling of Screen State ${state.id} not started", e)
+                    return@collectLatest
+                }
+                loop.run(targets) // cancelled by collectLatest when the active state changes
+            }
+    }
+
+    private companion object {
+        const val TAG = "WidgetPolling"
+    }
+}
+
+/**
+ * Event polling of the active Screen State's JSON widgets (T-53, spec 02 §5.4), started with the app.
+ * Widgets are the state's `widgetIds`; each one follows [PollingDecision.eventTarget] (WebSocket falls
+ * back to the coroutine loop until T-55 is wired). Refreshes go through [WidgetDataRefresher], so the
+ * values land in `widget_data` like standby polling and the trigger evaluator sees them.
+ */
+@Singleton
+class EventPollingManager @Inject constructor(
+    @ApplicationContext context: Context,
+    private val manager: ScreenStateManager,
+    private val widgetDao: WidgetDao,
+    private val jsonWidgets: JsonWidgetRepository,
+    private val refresher: WidgetDataRefresher,
+) {
+    private val loop = EventPollingLoop(AndroidPollingWakeLockFactory(context)) { widgetId ->
+        // Re-read each round: a widget removed while the state is active is skipped.
+        widgetDao.getById(widgetId)?.let { refresher.refresh(it, System.currentTimeMillis()) }
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
+
+    /** Starts following the engine once (later calls do nothing). Returns immediately. */
+    @Synchronized
+    fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch { EventPollingFollower(manager.activeState, ::targetsOf, loop).follow() }
+    }
+
+    private suspend fun targetsOf(state: ScreenState): List<EventPollingTarget> =
+        state.widgetIds.mapNotNull { id ->
+            val widget = widgetDao.getById(id)?.takeIf { it.type == WidgetType.JSON } ?: return@mapNotNull null
+            when (val load = jsonWidgets.loadConfig(widget)) {
+                is JsonWidgetConfigLoad.Loaded -> PollingDecision.eventTarget(id, stateActive = true, api = load.config.api)
+                is JsonWidgetConfigLoad.Failed -> null
+            }
+        }
+}
