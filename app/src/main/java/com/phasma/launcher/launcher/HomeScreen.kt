@@ -77,7 +77,7 @@ import androidx.compose.ui.input.key.type
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
-import com.phasma.launcher.screenstates.ui.ActiveScreenStateLayer
+import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
 import com.phasma.launcher.screenstates.ui.DefaultStatePicker
 import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
@@ -258,12 +258,14 @@ fun HomeScreen(
             val homeIndex = (axisPage as? AxisPage.Home)?.index
             // OVERLAY_LEFT is not implemented: it shows the same page as FULL_REPLACE (docs/GAPS.md).
             val shownState = activeScreenState?.takeIf { homeIndex == 0 }
+            // T-46: the home page fades in when the active Screen State changes (on, off, other).
+            val stateTransition = if (homeIndex == 0) rememberScreenStateTransition(activeScreenState?.id) else Modifier
             if (axisPage is AxisPage.Suspended) {
                 // T-44: left page of a suspended Screen State.
                 SuspendedStatePage(axisPage.stateId, modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl))
             } else if (shownState != null) {
                 // T-43: an active Screen State replaces home.
-                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) {
+                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl).then(stateTransition)) {
                     ActiveScreenStatePage(shownState)
                     HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
                 }
@@ -279,7 +281,7 @@ fun HomeScreen(
                         .padding(top = 32.dp, bottom = 96.dp),
                 )
             } else {
-                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) { // T-16
+                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl).then(stateTransition)) { // T-16
                     Column(modifier = Modifier.fillMaxSize()) {
                         // Widgets on top, icons below (Q-10); widgets can sit behind wallpaper layers (T-30).
                         HomeWidgetGrid(pageIndex = homeIndex, modifier = Modifier.fillMaxWidth(), depthScene = depthScene)
@@ -301,9 +303,6 @@ fun HomeScreen(
                 }
             }
         }
-
-        // ── Active Screen State (T-46): replaces the pages, animated ────────
-        ActiveScreenStateLayer(modifier = Modifier.fillMaxSize())
 
         // ── Dock ────────────────────────────────────────────────────────────
         Dock(

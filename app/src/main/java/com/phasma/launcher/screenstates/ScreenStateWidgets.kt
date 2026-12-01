@@ -2,10 +2,7 @@ package com.phasma.launcher.screenstates
 
 import android.util.Log
 import com.phasma.launcher.core.data.dao.WidgetDao
-import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
-import com.phasma.launcher.widgets.JsonWidgetCompact
-import com.phasma.launcher.widgets.JsonWidgetConfigLoad
 import com.phasma.launcher.widgets.JsonWidgetDisplay
 import com.phasma.launcher.widgets.JsonWidgetRepository
 import com.phasma.launcher.widgets.JsonWidgetUi
@@ -49,9 +46,9 @@ class ScreenStateWidgets @Inject constructor(
                 if (widget == null) {
                     flowOf(null)
                 } else {
-                    flow { emit(load(widget, compact)) }.flatMapLatest { load ->
+                    flow { emit(jsonWidgets.loadConfig(widget)) }.flatMapLatest { load ->
                         jsonWidgets.observeData(id).map { data ->
-                            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault())
+                            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact)
                         }
                     }
                 }
@@ -61,13 +58,6 @@ class ScreenStateWidgets @Inject constructor(
                 warn("Widget $id of Screen State ${state.id} not shown", e)
                 emit(null)
             }
-
-    private suspend fun load(widget: WidgetEntity, compact: Boolean): JsonWidgetConfigLoad =
-        when (val loaded = jsonWidgets.loadConfig(widget)) {
-            is JsonWidgetConfigLoad.Loaded ->
-                if (compact) JsonWidgetConfigLoad.Loaded(JsonWidgetCompact.compactConfig(loaded.config)) else loaded
-            is JsonWidgetConfigLoad.Failed -> loaded
-        }
 
     private companion object {
         const val TAG = "StateTransition"

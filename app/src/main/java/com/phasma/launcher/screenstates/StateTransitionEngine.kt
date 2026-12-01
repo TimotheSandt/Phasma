@@ -28,7 +28,7 @@ data class ScreenStateDisplay(
     val widgets: List<JsonWidgetUi>,
 )
 
-/** How the home animates a change of Screen State (graphicsLayer, `ActiveScreenStateLayer`). */
+/** How the home animates a change of Screen State (graphicsLayer, `rememberScreenStateTransition`). */
 enum class StateTransitionStyle {
     /** Fade with a short upward slide. */
     FADE_SLIDE,
@@ -36,7 +36,8 @@ enum class StateTransitionStyle {
 
 /**
  * Follows [ScreenStateManager] and tells every surface what to show (T-46):
- *  - home: [homeDisplay] (active state and its widgets, full fields), animated by `ActiveScreenStateLayer`;
+ *  - home: [surfaces] `home` (the navigation lot draws the state's page; the change is animated by
+ *    `rememberScreenStateTransition`);
  *  - lock screen: [lockScreenState], pushed to [LockScreenManager.applyScreenState] with compact widgets
  *    (T-49, `lockScreenOnSuspend` rule in [SurfaceStates.resolve]);
  *  - AOD: [aodState], published only: the AOD draws nothing of it yet (docs/GAPS.md).
@@ -58,11 +59,6 @@ class StateTransitionEngine @Inject constructor(
     /** Screen State of each surface (null = Default State). */
     val surfaces: StateFlow<SurfaceStates> = _surfaces.asStateFlow()
 
-    private val _homeDisplay = MutableStateFlow<ScreenStateDisplay?>(null)
-
-    /** Active state shown on the home, with its widgets; null = the Default State's pages. */
-    val homeDisplay: StateFlow<ScreenStateDisplay?> = _homeDisplay.asStateFlow()
-
     private val _lockScreenState = MutableStateFlow<ScreenStateDisplay?>(null)
 
     /** State shown on the lock screen, compact widgets. */
@@ -82,7 +78,6 @@ class StateTransitionEngine @Inject constructor(
         if (job?.isActive == true) return
         job = scope.launch {
             launch { followSurfaces() }
-            launch { displays({ it.home }, compact = false).collect { _homeDisplay.value = it } }
             launch {
                 displays({ it.lockScreen }, compact = true).collect { display ->
                     _lockScreenState.value = display
