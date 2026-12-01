@@ -1,36 +1,26 @@
 package com.phasma.launcher.aod
 
 import android.service.dreams.DreamService
-import android.view.View
 import androidx.compose.ui.platform.ComposeView
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleOwner
-import androidx.lifecycle.LifecycleRegistry
-import androidx.lifecycle.setViewTreeLifecycleOwner
-import androidx.savedstate.SavedStateRegistry
-import androidx.savedstate.SavedStateRegistryController
-import androidx.savedstate.SavedStateRegistryOwner
-import androidx.savedstate.setViewTreeSavedStateRegistryOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.phasma.launcher.core.theme.PhasmaTheme
+import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
- * Always On Display via Android DreamService.
- * Triggered when the device is charging or docked.
+ * PHASMA screen saver (« Économiseur d'écran », T-59): full screen, not interactive (a touch ends
+ * it), dim. Hosts a ComposeView with its own [DreamHostOwner] (lifecycle, ViewModel store, saved
+ * state). Only the minimal mode is drawn ([AodMinimalScreen]); burn-in protection is in it (T-61).
  *
- * Supports two modes:
- *  - Shared: reuses the lock screen UI (visual consistency)
- *  - Minimal: large clock, date, max 2 widgets, black OLED background
- *
- * Includes burn-in protection via pixel-shift (±8dp every 60s).
+ * Declared in the manifest with `BIND_DREAM_SERVICE` and `res/xml/dream_config.xml`.
  */
-class CustomDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwner {
+@AndroidEntryPoint
+class CustomDreamService : DreamService() {
 
-    private val lifecycleRegistry = LifecycleRegistry(this)
-    private val savedStateRegistryController = SavedStateRegistryController.create(this)
+    @Inject
+    lateinit var widgetSource: AodWidgetSource
 
-    override val lifecycle: Lifecycle get() = lifecycleRegistry
-    override val savedStateRegistry: SavedStateRegistry
-        get() = savedStateRegistryController.savedStateRegistry
+    private var host: DreamHostOwner? = null
 
     override fun onAttachedToWindow() {
         super.onAttachedToWindow()
@@ -38,25 +28,33 @@ class CustomDreamService : DreamService(), LifecycleOwner, SavedStateRegistryOwn
         isInteractive = false
         isScreenBright = false
 
-        savedStateRegistryController.performRestore(null)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_CREATE)
-
+        val owner = DreamHostOwner().also { host = it }
+        owner.create()
         val composeView = ComposeView(this).apply {
-            setViewTreeLifecycleOwner(this@CustomDreamService)
-            setViewTreeSavedStateRegistryOwner(this@CustomDreamService)
+            owner.attachTo(this)
             setContent {
+                val viewModel: AodViewModel = viewModel(factory = AodViewModel.factory(widgetSource))
                 PhasmaTheme(darkTheme = true, dynamicColor = false) {
-                    AodContent()
+                    AodContent(viewModel)
                 }
             }
         }
-
         setContentView(composeView)
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_RESUME)
+    }
+
+    override fun onDreamingStarted() {
+        super.onDreamingStarted()
+        host?.start()
+    }
+
+    override fun onDreamingStopped() {
+        host?.stop()
+        super.onDreamingStopped()
     }
 
     override fun onDetachedFromWindow() {
-        lifecycleRegistry.handleLifecycleEvent(Lifecycle.Event.ON_DESTROY)
+        host?.destroy()
+        host = null
         super.onDetachedFromWindow()
     }
 }

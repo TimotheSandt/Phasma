@@ -1,20 +1,19 @@
 package com.phasma.launcher.aod
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 
 /**
- * Root composable for the AOD screen.
- * Delegates to either shared lock screen UI or minimal AOD screen
- * based on user preference.
+ * Root composable for the AOD screen. Only the minimal mode exists: the shared mode (lock screen UI)
+ * is listed in docs/GAPS.md.
  */
 @Composable
 fun AodContent(
-    modifier: Modifier = Modifier
+    viewModel: AodViewModel,
+    modifier: Modifier = Modifier,
 ) {
-    // TODO: Read mode preference from AodViewModel
-    //  - Mode.SHARED → render LockScreenUI
-    //  - Mode.MINIMAL → render AodMinimalScreen
-
-    AodMinimalScreen(modifier = modifier)
+    val widgets by viewModel.widgets.collectAsStateWithLifecycle()
+    AodMinimalScreen(widgets = widgets, modifier = modifier)
 }
