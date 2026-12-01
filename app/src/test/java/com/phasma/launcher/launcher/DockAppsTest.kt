@@ -106,4 +106,13 @@ class DockLayoutTest {
         assertEquals(0, DockLayout.dropIndex(3, -1000f, xs, 50f))
         assertEquals(2, DockLayout.dropIndex(3, -100f, xs, 50f))
     }
+
+    @Test
+    fun `right to left, a drag to the left of the screen moves the item towards the end`() {
+        val xs = DockLayout.positions(4, 400f, 50f)
+        // Slot 0 is on the right of the screen: dragging left goes to slot 1, dragging right stays.
+        assertEquals(1, DockLayout.dropIndex(0, -90f, xs, 50f, rtl = true))
+        assertEquals(0, DockLayout.dropIndex(0, 90f, xs, 50f, rtl = true))
+        assertEquals(2, DockLayout.dropIndex(3, 90f, xs, 50f, rtl = true))
+    }
 }
