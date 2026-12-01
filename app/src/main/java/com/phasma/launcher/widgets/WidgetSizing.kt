@@ -21,7 +21,8 @@ data class WidgetSizeSpec(
 
 /**
  * How a widget is drawn in its area: laid out at [widthDp] × [heightDp] (the size given to the
- * provider), then drawn [scale] times larger, centred. [scale] is 1 inside the accepted sizes.
+ * provider), then drawn [scale] times larger, centred. [scale] is 1 inside the accepted sizes,
+ * below 1 for an area smaller than the accepted minimum.
  */
 data class WidgetRender(val widthDp: Float, val heightDp: Float, val scale: Float) {
     val scaled: Boolean get() = scale > 1.0001f
@@ -68,7 +69,9 @@ object WidgetSizing {
 
     /**
      * Layout of a widget in an area of [areaWidthDp] × [areaHeightDp] (padding already taken off),
-     * given its accepted min and native max sizes: as is when the area does not exceed the max,
+     * given its accepted min and native max sizes. Never measured below the min: an area smaller
+     * than it on one axis gives the min (drawn smaller, scale below 1). Otherwise as is when the
+     * area does not exceed the max,
      * otherwise scaled up uniformly from the largest size that keeps the area's proportions within
      * the max (raised to the min if needed, then centred).
      */
@@ -81,6 +84,13 @@ object WidgetSizing {
         maxHeightDp: Float,
     ): WidgetRender {
         if (areaWidthDp <= 0f || areaHeightDp <= 0f) return WidgetRender(areaWidthDp, areaHeightDp, 1f)
+        if (areaWidthDp < minWidthDp - EPSILON || areaHeightDp < minHeightDp - EPSILON) {
+            // Area below the accepted minimum (cells narrowed since the widget was sized): laid
+            // out within its accepted sizes, then drawn smaller to fit, centred.
+            val width = areaWidthDp.coerceIn(minWidthDp, max(minWidthDp, maxWidthDp))
+            val height = areaHeightDp.coerceIn(minHeightDp, max(minHeightDp, maxHeightDp))
+            return WidgetRender(width, height, min(areaWidthDp / width, areaHeightDp / height))
+        }
         if (areaWidthDp <= maxWidthDp + EPSILON && areaHeightDp <= maxHeightDp + EPSILON) {
             return WidgetRender(areaWidthDp, areaHeightDp, 1f)
         }
