@@ -40,21 +40,27 @@ class SystemWidgetRepository @Inject constructor(
 
     /**
      * Stores [rect] as the position and size of [widget], after checking it again against the
-     * page as stored (another change may have happened since the UI checked it).
+     * page's displayed layout ([WidgetGrid.resolve] of the whole page, as the UI draws it; another
+     * change may have happened since the UI checked it). The widgets that layout had relocated
+     * are stored at their displayed area in the same transaction, so stored and displayed
+     * positions agree and the move cannot shift them on the next resolution.
      * @return false, with nothing written, if [rect] is out of the grid or overlaps another widget.
      */
     suspend fun updatePlacement(widget: WidgetEntity, rect: GridRect, grid: GridSize): Boolean = placementLock.withLock {
-        val others = WidgetGrid.resolve(
-            SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first())
-                .filter { it.widgetId != widget.widgetId },
-            grid,
-        ).placed.values
-        if (!WidgetGrid.canPlace(rect, others, grid)) return@withLock false
-        widgetDao.update(
-            widget.copy(x = rect.x.toFloat(), y = rect.y.toFloat(), width = rect.width, height = rect.height)
-        )
+        val page = SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first())
+        val displayed = WidgetGrid.resolve(page, grid).placed
+        val others = displayed.filterKeys { it != widget.widgetId }
+        if (!WidgetGrid.canPlace(rect, others.values, grid)) return@withLock false
+        val normalised = page.mapNotNull { other ->
+            val shown = others[other.widgetId] ?: return@mapNotNull null
+            if (shown == WidgetGrid.rectOf(other)) null else other.at(shown)
+        }
+        widgetDao.updateAll(normalised + widget.at(rect))
         true
     }
+
+    private fun WidgetEntity.at(rect: GridRect) =
+        copy(x = rect.x.toFloat(), y = rect.y.toFloat(), width = rect.width, height = rect.height)
 
     suspend fun remove(widget: WidgetEntity) {
         widgetDao.delete(widget)
