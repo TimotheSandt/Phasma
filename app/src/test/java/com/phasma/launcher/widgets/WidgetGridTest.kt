@@ -174,6 +174,7 @@ class SystemWidgetRepositoryTest {
             emit(snapshot)
         }
         override suspend fun getJsonWidgets() = rows.filter { it.type == WidgetType.JSON }
+        override fun observeJsonWidgets(): Flow<List<WidgetEntity>> = error("unused")
         override suspend fun getById(id: String) = rows.firstOrNull { it.widgetId == id }
         override fun observeById(id: String): Flow<WidgetEntity?> = error("unused")
         override suspend fun insert(widget: WidgetEntity) {

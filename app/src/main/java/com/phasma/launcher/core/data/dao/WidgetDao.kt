@@ -21,6 +21,10 @@ interface WidgetDao {
     @Query("SELECT * FROM widgets WHERE type = 'JSON'")
     suspend fun getJsonWidgets(): List<WidgetEntity>
 
+    /** The same widgets, live (the AOD picks its widgets among them, T-60). */
+    @Query("SELECT * FROM widgets WHERE type = 'JSON'")
+    fun observeJsonWidgets(): Flow<List<WidgetEntity>>
+
     @Query("SELECT * FROM widgets WHERE widgetId = :id")
     suspend fun getById(id: String): WidgetEntity?
 

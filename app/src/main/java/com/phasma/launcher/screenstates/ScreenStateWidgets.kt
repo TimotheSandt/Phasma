@@ -32,13 +32,17 @@ class ScreenStateWidgets @Inject constructor(
      * skipped, and a widget removed while the state is shown leaves the list at once. A widget
      * whose data cannot be read is dropped (logged): it never stops the other widgets nor the surface.
      */
-    fun observe(state: ScreenState, compact: Boolean): Flow<List<JsonWidgetUi>> {
-        val sources = state.widgetIds.map { id -> widget(state, id, compact) }
+    fun observe(state: ScreenState, compact: Boolean): Flow<List<JsonWidgetUi>> =
+        observeIds(state.widgetIds, compact, owner = "Screen State ${state.id}")
+
+    /** Same rules as [observe] for the widgets [ids] of any surface ([owner] names it in the logs; AOD, T-60). */
+    fun observeIds(ids: List<String>, compact: Boolean, owner: String): Flow<List<JsonWidgetUi>> {
+        val sources = ids.map { id -> widget(owner, id, compact) }
         return if (sources.isEmpty()) flowOf(emptyList()) else combine(sources) { it.filterNotNull() }
     }
 
     @OptIn(ExperimentalCoroutinesApi::class)
-    private fun widget(state: ScreenState, id: String, compact: Boolean): Flow<JsonWidgetUi?> =
+    private fun widget(owner: String, id: String, compact: Boolean): Flow<JsonWidgetUi?> =
         widgetDao.observeById(id)
             .map { it?.takeIf { w -> w.type == WidgetType.JSON } }
             .distinctUntilChanged()
@@ -55,7 +59,7 @@ class ScreenStateWidgets @Inject constructor(
             }
             .catch { e ->
                 if (e is CancellationException) throw e
-                warn("Widget $id of Screen State ${state.id} not shown", e)
+                warn("Widget $id of $owner not shown", e)
                 emit(null)
             }
 
