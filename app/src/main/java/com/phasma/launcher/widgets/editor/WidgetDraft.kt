@@ -88,8 +88,8 @@ object WidgetDrafts {
     private val SECRET_HEADER = Regex("""^(.*)\{\{(\w+)\}\}$""", RegexOption.DOT_MATCHES_ALL)
     private val AUTH_SCHEME = Regex("""^\s*(Bearer|Token|Basic|Bot|ApiKey)\s""", RegexOption.IGNORE_CASE)
 
-    /** Prefix of a secret header: empty, or one word and a space (`Bearer `), never a value. */
-    private val SECRET_PREFIX = Regex("""^([A-Za-z][A-Za-z0-9-]* )?$""")
+    /** Prefix of a secret header: empty, or a known scheme and a space (`Bearer `), never a value. */
+    private val SECRET_PREFIX = Regex("""^((Bearer|Token|Basic|Bot|ApiKey) )?$""", RegexOption.IGNORE_CASE)
     private val HEADER_NAME = Regex("""[!#$%&'*+.^_`|~0-9A-Za-z-]+""")
 
     /**
@@ -271,7 +271,7 @@ object WidgetDrafts {
                 errors += "Nom de token invalide pour l'en-tête $name"
             }
             if (header.tokenKey != null && !SECRET_PREFIX.matches(header.value)) {
-                errors += "En-tête $name : le texte avant le token doit être vide ou un mot suivi d'une espace (« Bearer  »), jamais le secret."
+                errors += "En-tête $name : le texte avant le token doit être vide ou l'un de Bearer, Token, Basic, Bot, ApiKey suivi d'une espace, jamais le secret."
             }
         }
         val names = draft.headers.map { it.name.trim().lowercase(Locale.ROOT) }.filter { it.isNotEmpty() }

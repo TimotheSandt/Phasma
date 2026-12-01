@@ -62,7 +62,7 @@ data class WidgetEditorUi(
     val saved: EditorSaved? = null,
     /** Number of this opening of the editor: results of another one are dropped. */
     val session: Long = 0,
-    val needsSource: String? = null,
+    val needsSource: SourceKey? = null,
 ) {
     val open: Boolean get() = target != null
 
@@ -99,11 +99,11 @@ data class WidgetEditorUi(
     }
 
     /** Token needs read for [fromSource]; dropped if the url or headers changed meanwhile. */
-    fun withTokenNeeds(fromSource: String, needs: JsonWidgetTokenNeeds?): WidgetEditorUi =
+    fun withTokenNeeds(fromSource: SourceKey, needs: JsonWidgetTokenNeeds?): WidgetEditorUi =
         if (fromSource != sourceOf(draft)) this else copy(tokenNeeds = needs, needsSource = fromSource)
 
     /** Result of a « Tester » started from [fromSession] on the source [fromSource] ([sourceOf]); dropped otherwise. */
-    fun withTestResult(fromSession: Long, result: ApiTest, fromSource: String = sourceOf(draft)): WidgetEditorUi =
+    fun withTestResult(fromSession: Long, result: ApiTest, fromSource: SourceKey = sourceOf(draft)): WidgetEditorUi =
         if (fromSession != session || fromSource != sourceOf(draft)) this
         else copy(test = result, expanded = if (result is ApiTest.Loaded) emptySet() else expanded)
 
@@ -117,6 +117,10 @@ data class WidgetEditorUi(
 
     companion object {
         /** What the API call depends on: url and headers (not the fields nor the layout). */
-        fun sourceOf(draft: WidgetDraft): String = WidgetDrafts.toConfig(draft).api.let { "${it.url}\n${it.headers}" }
+        fun sourceOf(draft: WidgetDraft): SourceKey =
+            WidgetDrafts.toConfig(draft).api.let { api -> SourceKey(api.url, api.headers.toList()) }
     }
 }
+
+/** What an API call depends on, compared structurally (never through a printed text). */
+data class SourceKey(val url: String, val headers: List<Pair<String, String>>)
