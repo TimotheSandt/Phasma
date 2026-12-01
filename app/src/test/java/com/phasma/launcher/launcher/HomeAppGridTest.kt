@@ -137,4 +137,13 @@ class HomeAppGridTest {
     fun `a release whose first reported position is beyond the slop does not launch the app`() {
         assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = false, consumed = false, movedBeyondSlop = true))
     }
+
+    @Test
+    fun `a drag cancelled by the system saves nothing, a normal release drops`() {
+        assertEquals(DragStep.Move, HomeAppGrid.dragStep(present = true, pressed = true, consumed = false))
+        assertEquals(DragStep.Move, HomeAppGrid.dragStep(present = true, pressed = true, consumed = true))
+        assertEquals(DragStep.Drop, HomeAppGrid.dragStep(present = true, pressed = false, consumed = false))
+        assertEquals(DragStep.Cancel, HomeAppGrid.dragStep(present = true, pressed = false, consumed = true))
+        assertEquals(DragStep.Cancel, HomeAppGrid.dragStep(present = false, pressed = false, consumed = false))
+    }
 }

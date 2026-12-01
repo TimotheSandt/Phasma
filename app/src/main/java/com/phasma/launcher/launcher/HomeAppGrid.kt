@@ -23,6 +23,18 @@ enum class PressStep {
     Cancel,
 }
 
+/** One pointer event while a home app is dragged ([HomeAppGrid.dragStep]). */
+enum class DragStep {
+    /** Still pressed: follow the finger. */
+    Move,
+
+    /** Released normally: save the cell under the icon. */
+    Drop,
+
+    /** Gesture cancelled by the system or another gesture: put the icon back, save nothing. */
+    Cancel,
+}
+
 /** Outcome of [HomeAppGrid.planPageCount]. */
 sealed interface PageCountPlan {
     /** The new count can be applied once [moved] (apps of the removed pages, relocated) are saved. */
@@ -146,9 +158,22 @@ object HomeAppGrid {
     fun pressStep(pressed: Boolean, consumed: Boolean, movedBeyondSlop: Boolean): PressStep = when {
         // A consumed release is how Compose cancels a gesture: it must not launch the app.
         consumed -> PressStep.Cancel
-        !pressed -> PressStep.Tap
+        // Checked before the release: the first position beyond the slop may come with it.
         movedBeyondSlop -> PressStep.Cancel
+        !pressed -> PressStep.Tap
         else -> PressStep.Continue
+    }
+
+    /**
+     * Decision for one pointer event while a pinned app is dragged ([DragStep]). [present] is
+     * false when the event no longer carries the dragging pointer.
+     */
+    fun dragStep(present: Boolean, pressed: Boolean, consumed: Boolean): DragStep = when {
+        !present -> DragStep.Cancel
+        // A consumed release is how Compose cancels a gesture (ACTION_CANCEL): no move is saved.
+        !pressed && consumed -> DragStep.Cancel
+        !pressed -> DragStep.Drop
+        else -> DragStep.Move
     }
 
     /** Pinned apps whose launcher activity is no longer among [launchable] (app uninstalled or activity gone). */
