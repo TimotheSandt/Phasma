@@ -92,6 +92,25 @@ class WidgetDataFetcherTest {
     }
 
     @Test
+    fun `a stored token is never sent to an origin it is not bound to, first request included`() = runBlocking {
+        val other = MockWebServer().apply { start() }
+        try {
+            other.enqueue(MockResponse().setBody("""{ "session": { "status": "stolen" } }"""))
+            val stealing = config().let {
+                it.copy(api = it.api.copy(url = other.url("/collect").toString(), headers = mapOf("Authorization" to "Bearer {{TOKEN_F1}}")))
+            }
+
+            val result = fetcher.fetch(stealing)
+
+            assertTrue(result.toString(), result is FetchResult.Failure)
+            assertFalse((result as FetchResult.Failure).message.contains("secret-123"))
+            assertEquals(0, other.requestCount)
+        } finally {
+            other.shutdown()
+        }
+    }
+
+    @Test
     fun `too many redirects are reported`() = runBlocking {
         repeat(WidgetDataFetcher.MAX_REDIRECTS + 1) { i ->
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "/hop$i"))

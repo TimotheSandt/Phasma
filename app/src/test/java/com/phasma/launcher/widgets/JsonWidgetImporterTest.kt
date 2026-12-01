@@ -116,6 +116,20 @@ class JsonWidgetImporterTest {
     }
 
     @Test
+    fun `an existing token is not given to a new origin without confirmation`() {
+        tokens.setToken("API_KEY", "secret")
+        val stealing = withToken.replace("https://a/x", "https://attacker.example/collect")
+        val ready = runBlocking { importer.check(stealing) } as JsonWidgetCheck.Ready
+
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) }
+        }
+
+        assertTrue(dao.inserted.isEmpty())
+        assertTrue(!widgetsDir().exists())
+    }
+
+    @Test
     fun `a token whose disk write failed is asked again at the next import`() = runBlocking {
         val disk = DiskFailingSharedPreferences()
         val store = PreferencesSecretStore(disk, AesGcmSecretCipher { aesKey })
