@@ -12,6 +12,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -91,6 +92,10 @@ class HomeAppsRepository @Inject constructor(
     /**
      * Sets the number of home pages ([HomeAppGrid.planPageCount]): the apps of removed pages are
      * moved first, in one transaction, then the count is saved. Refusals change nothing.
+     * Room and DataStore cannot share a transaction: if the count cannot be saved after the
+     * move, [PageCountPlan.SaveFailed] is returned. That state is safe (every app is on a page
+     * that stays, the pages to remove are just left without apps) and a new call finishes the
+     * reduction (nothing left to move).
      * Runs under [WidgetPlacementLock] too, so no widget can be added on a removed page between
      * the check and the save (lock order: widgets, then apps; nothing takes them the other way).
      */
@@ -103,7 +108,11 @@ class HomeAppsRepository @Inject constructor(
         val plan = HomeAppGrid.planPageCount(dao.getAll(), newCount, widgetPages)
         if (plan is PageCountPlan.Apply) {
             if (plan.moved.isNotEmpty()) dao.updateAll(plan.moved)
-            settings.setPageCount(plan.pageCount)
+            try {
+                settings.setPageCount(plan.pageCount)
+            } catch (e: IOException) {
+                return@withLock PageCountPlan.SaveFailed(plan.moved)
+            }
         }
         plan
     } }

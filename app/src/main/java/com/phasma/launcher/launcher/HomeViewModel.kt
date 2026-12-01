@@ -182,6 +182,10 @@ class HomeViewModel @Inject constructor(
                     "Impossible : retirez d'abord les widgets de la page ${plan.pages.joinToString { "${it + 1}" }}"
                 is PageCountPlan.RefusedNoRoom ->
                     "Impossible : ${plan.appsToMove} app(s) à déplacer, seulement ${plan.freeCells} place(s) libre(s) sur les pages restantes"
+                is PageCountPlan.SaveFailed ->
+                    "Nombre de pages non enregistré (erreur de stockage) : " +
+                        (if (plan.moved.isEmpty()) "" else "${plan.moved.size} app(s) déjà déplacée(s), ") +
+                        "réessayez"
             }
             message?.let { _messages.tryEmit(it) }
         }

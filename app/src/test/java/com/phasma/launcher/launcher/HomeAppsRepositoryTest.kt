@@ -122,6 +122,8 @@ class HomeAppsRepositoryTest {
         val result = runCatching { repo.setPageCount(2) }
 
         assertTrue("must not crash the ViewModel: $result", result.isSuccess)
+        val failed = result.getOrThrow() as PageCountPlan.SaveFailed
+        assertEquals(listOf(a.id), failed.moved.map { it.id })
         assertEquals(3, repo.pageCount.first()) // not saved
         assertTrue(dao.rows.single { it.id == a.id }.page < 2) // moved, visible either way
         failWrites = false

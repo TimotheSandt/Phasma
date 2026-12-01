@@ -45,6 +45,12 @@ sealed interface PageCountPlan {
 
     /** [appsToMove] apps would have to move, the remaining pages only have [freeCells] free cells: refused. */
     data class RefusedNoRoom(val appsToMove: Int, val freeCells: Int) : PageCountPlan
+
+    /**
+     * [moved] apps were saved on the remaining pages, but the new count could not be saved: the
+     * old pages are still shown (the removed ones now without apps). Asking again finishes it.
+     */
+    data class SaveFailed(val moved: List<HomeAppEntity>) : PageCountPlan
 }
 
 /**
