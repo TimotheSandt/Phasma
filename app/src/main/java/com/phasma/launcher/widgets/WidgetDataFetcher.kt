@@ -55,7 +55,7 @@ class WidgetDataFetcher @Inject constructor(
             if (TokenPlaceholders.resolve(rawUrl) { "a" }.toHttpUrlOrNull() == null) "Invalid API url"
             else "A token cannot be part of the API scheme, host or port",
         )
-        val keys = (listOf(rawUrl) + rawHeaders.values)
+        val keys = (listOf(rawUrl) + rawHeaders.keys + rawHeaders.values)
             .flatMapTo(LinkedHashSet()) { TokenPlaceholders.keysIn(it) }
         val missing = keys.filter { tokenRepository.getToken(it) == null }
         if (missing.isNotEmpty()) return FetchResult.Failure("Missing token: ${missing.joinToString()}")
@@ -69,7 +69,9 @@ class WidgetDataFetcher @Inject constructor(
             ?: return FetchResult.Failure("Invalid API url")
         val headers = try {
             Headers.Builder().apply {
-                rawHeaders.forEach { (name, value) -> add(name, tokenRepository.resolveTokensFor(value, origin)) }
+                rawHeaders.forEach { (name, value) ->
+                    add(tokenRepository.resolveTokensFor(name, origin), tokenRepository.resolveTokensFor(value, origin))
+                }
             }.build()
         } catch (e: IllegalArgumentException) {
             return FetchResult.Failure("Invalid header in widget configuration")
