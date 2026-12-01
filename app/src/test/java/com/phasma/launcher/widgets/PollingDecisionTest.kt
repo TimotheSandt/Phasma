@@ -1,0 +1,88 @@
+package com.phasma.launcher.widgets
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class PollingDecisionTest {
+
+    private val minute = 60_000L
+
+    @Test
+    fun `inactive state always uses WorkManager`() {
+        assertEquals(PollingMode.WORK_MANAGER, PollingDecision.decide(false, 5, null))
+        assertEquals(PollingMode.WORK_MANAGER, PollingDecision.decide(false, 5, "wss://a/live"))
+    }
+
+    @Test
+    fun `active state with a websocket url uses WebSocket`() {
+        assertEquals(PollingMode.WEBSOCKET, PollingDecision.decide(true, 5, "wss://a/live"))
+        assertEquals(PollingMode.WEBSOCKET, PollingDecision.decide(true, 0, "wss://a/live"))
+    }
+
+    @Test
+    fun `active state with an event interval from 1 to 60 s uses the coroutine loop`() {
+        assertEquals(PollingMode.COROUTINE, PollingDecision.decide(true, 1, null))
+        assertEquals(PollingMode.COROUTINE, PollingDecision.decide(true, 60, null))
+        assertEquals(PollingMode.COROUTINE, PollingDecision.decide(true, 5, "  "))
+    }
+
+    @Test
+    fun `active state without a valid event interval stays on WorkManager`() {
+        assertEquals(PollingMode.WORK_MANAGER, PollingDecision.decide(true, 0, null))
+        assertEquals(PollingMode.WORK_MANAGER, PollingDecision.decide(true, 61, null))
+        assertEquals(PollingMode.WORK_MANAGER, PollingDecision.decide(true, -5, null))
+    }
+
+    @Test
+    fun `event target falls back from websocket to the coroutine loop`() {
+        val api = ApiConfig(url = "https://a/x", eventIntervalSec = 10, webSocketUrl = "wss://a/live")
+        assertEquals(EventPollingTarget("w", 10), PollingDecision.eventTarget("w", stateActive = true, api = api))
+    }
+
+    @Test
+    fun `no event target when inactive or without a valid interval`() {
+        val api = ApiConfig(url = "https://a/x", eventIntervalSec = 5)
+        assertNull(PollingDecision.eventTarget("w", stateActive = false, api = api))
+        assertNull(PollingDecision.eventTarget("w", true, api.copy(eventIntervalSec = 0)))
+        assertNull(PollingDecision.eventTarget("w", true, api.copy(eventIntervalSec = 0, webSocketUrl = "wss://a")))
+    }
+
+    @Test
+    fun `parser default event interval gives the coroutine loop at 5 s`() {
+        assertEquals(EventPollingTarget("w", 5), PollingDecision.eventTarget("w", true, ApiConfig(url = "https://a")))
+    }
+
+    @Test
+    fun `standby interval is at least 15 min`() {
+        assertEquals(15 * minute, PollingDecision.standbyIntervalMillis(30))
+        assertEquals(15 * minute, PollingDecision.standbyIntervalMillis(300))
+        assertEquals(15 * minute, PollingDecision.standbyIntervalMillis(0))
+        assertEquals(60 * minute, PollingDecision.standbyIntervalMillis(3600))
+    }
+
+    @Test
+    fun `never attempted or attempt in the future is due`() {
+        assertTrue(PollingDecision.isStandbyDue(0L, 3600, now = 10 * minute))
+        assertTrue(PollingDecision.isStandbyDue(20 * minute, 3600, now = 10 * minute))
+    }
+
+    @Test
+    fun `a short interval is due only after 15 min, minus the slack`() {
+        val last = 100 * minute
+        assertFalse(PollingDecision.isStandbyDue(last, 60, now = last + 5 * minute))
+        assertFalse(PollingDecision.isStandbyDue(last, 60, now = last + 10 * minute - 1))
+        assertTrue(PollingDecision.isStandbyDue(last, 60, now = last + 10 * minute))
+        assertTrue(PollingDecision.isStandbyDue(last, 900, now = last + 15 * minute))
+    }
+
+    @Test
+    fun `a long interval skips the periodic runs in between`() {
+        val last = 100 * minute
+        assertFalse(PollingDecision.isStandbyDue(last, 3600, now = last + 30 * minute))
+        assertFalse(PollingDecision.isStandbyDue(last, 3600, now = last + 45 * minute))
+        assertTrue(PollingDecision.isStandbyDue(last, 3600, now = last + 58 * minute))
+    }
+}
