@@ -156,3 +156,15 @@ Retours de Timothe sur la v0.4 (`fix/v04-selecteur-widgets-dock`). Choix faits (
 
 ## Q-24 — Quand faire l'éditeur simple de widgets (T-75) ? (2026-12-01, tranchée)
 Proposé à Timothe : un éditeur visuel simple juste après v0.5 (choisir une API, cliquer les champs, les placer), le Widget DSL complet restant en Widgets+. Décision (Timothe, 2026-12-01) : oui, juste après v0.5.
+
+## Q-25 — Éditeur de widgets (T-75) : choix provisoires (2026-12-01, à valider)
+Choix faits dans `feat/t75-editeur-widgets` (réversibles) :
+1. **Version** : le jalon `milestone/editeur-widgets` n'a pas de numéro à lui ; il part avec la v0.6 (numéros inchangés). Autre option : le livrer seul en v0.5.1 si la v0.6 tarde (il ne dépend pas du temps réel).
+2. **En-têtes avec token** : un interrupteur « Valeur secrète » par en-tête. Le texte visible devient un préfixe (`Bearer `) et le fichier contient `Bearer {{CLE}}`, la clé venant du nom de l'en-tête (`X-Api-Key` → `X_API_KEY`). La valeur se saisit masquée dans la section « Tokens », qui liste aussi les `{{CLE}}` tapés dans l'URL. Mêmes règles qu'à l'import (Q-15) : un token déjà lié à ce serveur n'est pas redemandé (et ne peut pas être remplacé depuis l'éditeur), un token lié à un autre serveur doit être autorisé (case à cocher), un token absent est saisi.
+3. **« Tester »** n'enregistre rien : les valeurs saisies sont envoyées une fois (même origine seulement, `WidgetDataFetcher.fetchBody`) et gardées en mémoire jusqu'à « Enregistrer ».
+4. **Ordre des champs** : un seul ordre pour la vue complète et la vue compacte (on coche les vues de chaque champ). À l'ouverture d'un fichier dont `layouts.full` a un autre ordre que `fields`, l'ordre de `layouts.full` est gardé, la vue compacte suit le même ordre.
+5. **Modifier un widget** : l'enregistrement écrit un nouveau fichier `<widgetId>-<aléa>.json`, la ligne `widgets` pointe dessus (la carte relit la config, elle est clé sur ce chemin) puis l'ancien fichier est supprimé. ID, page, position, taille et profondeur restent les mêmes ; la taille n'est pas recalculée si le nombre de champs change (le contenu est mis à l'échelle). Les anciennes valeurs (`widget_data`) restent affichées jusqu'au rafraîchissement immédiat.
+6. **Déclencheur de Screen State** : écrit dans le fichier (`screenStateTrigger`). Après l'enregistrement, PHASMA propose « Créer l'état » : l'éditeur de Screen States s'ouvre et propose l'état avec la condition remplie (mécanisme existant des suggestions). Les widgets n'importent pas `screenstates` (règle des couches) : c'est `HomeScreen` qui ouvre l'éditeur.
+7. **Intervalle** : choisi parmi 1, 5, 15, 30 min et 1 h, écrit dans `pollingIntervalSec`. Il n'est pas encore appliqué (polling commun toutes les 15 min, voir GAPS) ; l'écran le dit.
+8. **Export** : partage du fichier `.json` (dossier `cache/widget-export/`, `FileProvider` `${applicationId}.widgetexport`). Le brouillon ne contient aucune valeur de token, seulement les `{{CLE}}`.
+À trancher : point 1 ; faut-il pouvoir remplacer la valeur d'un token déjà enregistré depuis l'éditeur ?

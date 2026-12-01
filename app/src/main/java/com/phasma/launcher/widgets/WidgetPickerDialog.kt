@@ -78,6 +78,7 @@ import java.util.concurrent.Executor
 fun WidgetPickerDialog(
     onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
+    onCreateWidget: (() -> Unit)? = null,
     viewModel: WidgetPickerViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(viewModel) { viewModel.refresh() }
@@ -103,11 +104,11 @@ fun WidgetPickerDialog(
                         }
                     }
                     HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
-                        PickerTab(tabs[page], catalog, viewModel, onDismiss, onChoose)
+                        PickerTab(tabs[page], catalog, viewModel, onDismiss, onChoose, onCreateWidget)
                     }
                 }
             } else {
-                PickerTab(tabs.single(), catalog, viewModel, onDismiss, onChoose)
+                PickerTab(tabs.single(), catalog, viewModel, onDismiss, onChoose, onCreateWidget)
             }
         }
     }
@@ -120,9 +121,10 @@ private fun PickerTab(
     viewModel: WidgetPickerViewModel,
     onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
+    onCreateWidget: (() -> Unit)?,
 ) {
     when (tab) {
-        WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onDismiss, onChoose)
+        WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onDismiss, onChoose, onCreateWidget)
         // Not in WidgetPickerTab.visible yet (docs/GAPS.md): never composed.
         WidgetPickerTab.PHASMA, WidgetPickerTab.EXTRA -> Unit
     }
@@ -134,6 +136,7 @@ private fun SystemWidgetsTab(
     viewModel: WidgetPickerViewModel,
     onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
+    onCreateWidget: (() -> Unit)?,
 ) {
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = catalog?.apps?.firstOrNull { it.group.packageName == selectedPackage }
@@ -154,6 +157,10 @@ private fun SystemWidgetsTab(
                 overflow = TextOverflow.Ellipsis,
                 modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
             )
+            if (selected == null && onCreateWidget != null) {
+                // T-75: a widget of one's own, made from an API, without writing JSON.
+                TextButton(onClick = onCreateWidget) { Text("Créer un widget") }
+            }
             TextButton(onClick = onDismiss) { Text("Fermer") }
         }
         when {

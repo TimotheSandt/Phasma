@@ -140,6 +140,7 @@ fun BoxScope.HomeWidgetLayer(
     selectedId: String?,
     onSelect: (String?) -> Unit,
     depthScene: WallpaperDepthScene? = null,
+    onEditJson: ((String) -> Unit)? = null,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
 ) {
@@ -243,8 +244,14 @@ fun BoxScope.HomeWidgetLayer(
         )
     }
     if (selectedId != null && selectedId in shown) {
+        val selectedJson = widgets.firstOrNull { it.widgetId == selectedId && it.type == WidgetType.JSON }
         EditToolbar(
             onDepth = if (canChangeDepth) ({ depthMenuFor = selectedId }) else null,
+            onEdit = if (onEditJson != null && selectedJson != null) ({
+                depthMenuFor = null
+                onSelect(null)
+                onEditJson(selectedJson.widgetId)
+            }) else null,
             onRemove = { widgets.firstOrNull { it.widgetId == selectedId }?.let(::remove) },
             onDone = {
                 depthMenuFor = null
@@ -386,7 +393,13 @@ private class DragContext(
 )
 
 @Composable
-private fun EditToolbar(onDepth: (() -> Unit)?, onRemove: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun EditToolbar(
+    onDepth: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    onRemove: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -395,6 +408,7 @@ private fun EditToolbar(onDepth: (() -> Unit)?, onRemove: () -> Unit, onDone: ()
         shape = RoundedCornerShape(16.dp),
     ) {
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+            if (onEdit != null) TextButton(onClick = onEdit) { Text("Modifier", color = Color.White) }
             if (onDepth != null) TextButton(onClick = onDepth) { Text("Profondeur", color = Color.White) }
             TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
             TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
