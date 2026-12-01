@@ -15,7 +15,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -37,11 +40,15 @@ class JsonWidgetImporterTest {
         private val failInsert: Boolean = false,
         private val hangInsert: Boolean = false,
         private val cancelAfterCommit: Boolean = false,
+        private val yieldOnRead: Boolean = false,
     ) : WidgetDao {
         val inserted = mutableListOf<WidgetEntity>()
         val insertStarted = CompletableDeferred<Unit>()
-        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> =
-            flowOf(inserted.filter { it.pageId == pageId })
+        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> = flow {
+            val snapshot = inserted.filter { it.pageId == pageId }
+            if (yieldOnRead) yield() // lets a concurrent import read the same state
+            emit(snapshot)
+        }
         override suspend fun getById(id: String) = inserted.firstOrNull { it.widgetId == id }
         override suspend fun getJsonWidgets() = inserted.filter { it.type == WidgetType.JSON }
         override suspend fun insert(widget: WidgetEntity) {
@@ -62,7 +69,7 @@ class JsonWidgetImporterTest {
 
     private val tokens = tokenRepositoryOf()
     private val dao = FakeWidgetDao()
-    private val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, dao)
+    private val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, dao, WidgetPlacementLock())
 
     private val withToken = """
         {
@@ -75,6 +82,8 @@ class JsonWidgetImporterTest {
     private val noToken = withToken.replace("Bearer {{API_KEY}}", "none")
 
     private fun widgetsDir() = File(tmp.root, "widgets")
+
+    private val grid = GridSize(4, 5)
 
     private val aesKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
@@ -110,11 +119,11 @@ class JsonWidgetImporterTest {
     fun `a token whose disk write failed is asked again at the next import`() = runBlocking {
         val disk = DiskFailingSharedPreferences()
         val store = PreferencesSecretStore(disk, AesGcmSecretCipher { aesKey })
-        val importer = JsonWidgetImporter(JsonWidgetParser(), TokenRepository(store, noLegacyMigration(store)), dao)
+        val importer = JsonWidgetImporter(JsonWidgetParser(), TokenRepository(store, noLegacyMigration(store)), dao, WidgetPlacementLock())
         val ready = importer.check(withToken) as JsonWidgetCheck.Ready
 
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), "home:0") }
+            runBlocking { importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), "home:0", grid) }
         }
 
         assertEquals(listOf("API_KEY"), (importer.check(withToken) as JsonWidgetCheck.Ready).missingTokens)
@@ -124,11 +133,11 @@ class JsonWidgetImporterTest {
     @Test
     fun `failed token write removes the copied file`() = runBlocking {
         val store = PreferencesSecretStore(DiskFailingSharedPreferences(), AesGcmSecretCipher { aesKey })
-        val importer = JsonWidgetImporter(JsonWidgetParser(), TokenRepository(store, noLegacyMigration(store)), dao)
+        val importer = JsonWidgetImporter(JsonWidgetParser(), TokenRepository(store, noLegacyMigration(store)), dao, WidgetPlacementLock())
         val ready = importer.check(withToken) as JsonWidgetCheck.Ready
 
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), "home:0") }
+            runBlocking { importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), "home:0", grid) }
         }
 
         assertEquals(emptyList<String>(), widgetsDir().list().orEmpty().toList())
@@ -138,7 +147,7 @@ class JsonWidgetImporterTest {
     @Test
     fun `commit stores tokens, copies the file and inserts a JSON entity`() = runBlocking {
         val ready = importer.check(withToken) as JsonWidgetCheck.Ready
-        val entity = importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), JsonWidgetImporter.homePageId(1))
+        val entity = importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), JsonWidgetImporter.homePageId(1), grid)
 
         assertEquals("secret", tokens.getToken("API_KEY"))
         assertEquals(WidgetType.JSON, entity.type)
@@ -151,22 +160,67 @@ class JsonWidgetImporterTest {
     }
 
     @Test
-    fun `imported widget is full width and stacked below the page's widgets`() = runBlocking {
+    fun `imported widget is full width, in the first free rows of its page`() = runBlocking {
         dao.inserted += WidgetEntity("system:1", pageId = "home:0", y = 0f, height = 3)
-        dao.inserted += WidgetEntity("system:2", pageId = "home:1", y = 0f, height = 5)
+        dao.inserted += WidgetEntity("system:2", pageId = "home:1", y = 0f, width = 4, height = 5)
         val ready = importer.check(noToken) as JsonWidgetCheck.Ready
 
-        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0")
+        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid)
 
+        assertEquals(0f, entity.x)
         assertEquals(3f, entity.y)
         assertEquals(SystemWidgetPlacement.GRID_COLUMNS, entity.width)
+        assertEquals(2, entity.height) // one field: 40 + 52 + 28 dp → 2 cells
+    }
+
+    @Test
+    fun `concurrent imports cannot both take the last free area`() = runBlocking {
+        val racingDao = FakeWidgetDao(yieldOnRead = true)
+        racingDao.inserted += WidgetEntity("system:1", pageId = "home:0", width = 4, height = 3)
+        val racing = JsonWidgetImporter(JsonWidgetParser(), tokens, racingDao, WidgetPlacementLock())
+        val ready = racing.check(noToken) as JsonWidgetCheck.Ready
+        val results = listOf(1, 2).map {
+            async { runCatching { racing.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) } }
+        }.awaitAll()
+        assertEquals(1, results.count { it.isSuccess })
+        assertTrue(results.single { it.isFailure }.exceptionOrNull() is NoRoomForWidgetException)
+        assertEquals(2, racingDao.inserted.size)
+        assertEquals(1, widgetsDir().listFiles()!!.size)
+    }
+
+    @Test
+    fun `json widget too wide for the free rows takes a narrower free area (R-16, 4 rows)`() = runBlocking {
+        // Recipe R-16 on a 640 dp screen: 4 rows, an Android 2 × 2 widget, then a 3-field card (3 rows).
+        val threeFields = noToken.replace(
+            """{ "id": "t", "jsonPath": "$.t", "label": "T" }""",
+            """{ "id": "t", "jsonPath": "$.t", "label": "T" }, { "id": "u", "jsonPath": "$.u", "label": "U" },
+               { "id": "v", "jsonPath": "$.v", "label": "V" }""",
+        )
+        dao.inserted += WidgetEntity("system:1", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
+        val ready = importer.check(threeFields) as JsonWidgetCheck.Ready
+        assertEquals(3, ready.config.fields.size)
+
+        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", GridSize(4, 4))
+
+        assertEquals(GridRect(2, 0, 2, 3), WidgetGrid.rectOf(entity))
+    }
+
+    @Test
+    fun `import on a full page is refused before anything is written`() {
+        dao.inserted += WidgetEntity("system:1", pageId = "home:0", width = 4, height = 4)
+        val ready = importer.check(noToken) as JsonWidgetCheck.Ready
+        assertThrows(NoRoomForWidgetException::class.java) {
+            runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) }
+        }
+        assertEquals(1, dao.inserted.size)
+        assertTrue(!widgetsDir().exists())
     }
 
     @Test
     fun `commit without required token is refused and writes nothing`() {
         val ready = importer.check(withToken) as JsonWidgetCheck.Ready
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { importer.commit(ready, mapOf("API_KEY" to "  "), widgetsDir(), "home-0") }
+            runBlocking { importer.commit(ready, mapOf("API_KEY" to "  "), widgetsDir(), "home-0", grid) }
         }
         assertNull(tokens.getToken("API_KEY"))
         assertTrue(dao.inserted.isEmpty())
@@ -175,10 +229,10 @@ class JsonWidgetImporterTest {
 
     @Test
     fun `failed insert removes the copied file`() {
-        val failing = JsonWidgetImporter(JsonWidgetParser(), tokens, FakeWidgetDao(failInsert = true))
+        val failing = JsonWidgetImporter(JsonWidgetParser(), tokens, FakeWidgetDao(failInsert = true), WidgetPlacementLock())
         val ready = failing.check(noToken) as JsonWidgetCheck.Ready
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { failing.commit(ready, emptyMap(), widgetsDir(), "home-0") }
+            runBlocking { failing.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) }
         }
         assertEquals(0, widgetsDir().listFiles()!!.size)
     }
@@ -186,9 +240,9 @@ class JsonWidgetImporterTest {
     @Test
     fun `cancelled insert removes the copied file`() = runBlocking {
         val hangingDao = FakeWidgetDao(hangInsert = true)
-        val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, hangingDao)
+        val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, hangingDao, WidgetPlacementLock())
         val ready = importer.check(noToken) as JsonWidgetCheck.Ready
-        val job = launch(Dispatchers.Default) { importer.commit(ready, emptyMap(), widgetsDir(), "home-0") }
+        val job = launch(Dispatchers.Default) { importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) }
         hangingDao.insertStarted.await()
         assertEquals(1, widgetsDir().listFiles()!!.size)
         job.cancelAndJoin()
@@ -198,9 +252,9 @@ class JsonWidgetImporterTest {
     @Test
     fun `cancellation after a committed insert keeps the copied file`() {
         val committingDao = FakeWidgetDao(cancelAfterCommit = true)
-        val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, committingDao)
+        val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, committingDao, WidgetPlacementLock())
         val ready = importer.check(noToken) as JsonWidgetCheck.Ready
-        runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home-0") } }
+        runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) } }
         assertEquals(1, committingDao.inserted.size)
         assertEquals(1, widgetsDir().listFiles()!!.size) // the row points to an existing file
     }
@@ -208,8 +262,8 @@ class JsonWidgetImporterTest {
     @Test
     fun `two imports of the same file get distinct ids`() = runBlocking {
         val ready = importer.check(noToken) as JsonWidgetCheck.Ready
-        val a = importer.commit(ready, emptyMap(), widgetsDir(), "home-0")
-        val b = importer.commit(ready, emptyMap(), widgetsDir(), "home-0")
+        val a = importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid)
+        val b = importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid)
         assertTrue(a.widgetId != b.widgetId)
         assertEquals(2, widgetsDir().listFiles()!!.size)
     }

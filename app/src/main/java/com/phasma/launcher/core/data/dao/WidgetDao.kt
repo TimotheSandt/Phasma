@@ -29,6 +29,12 @@ interface WidgetDao {
     @Update
     suspend fun update(widget: WidgetEntity)
 
+    /** Updates several widgets together: all or none (e.g. a move and the positions it normalises). */
+    @Transaction
+    suspend fun updateAll(widgets: List<WidgetEntity>) {
+        widgets.forEach { update(it) }
+    }
+
     @Delete
     suspend fun delete(widget: WidgetEntity)
 

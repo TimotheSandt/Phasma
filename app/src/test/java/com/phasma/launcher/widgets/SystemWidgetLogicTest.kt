@@ -3,6 +3,7 @@ package com.phasma.launcher.widgets
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.fail
 import org.junit.Test
 
@@ -85,59 +86,55 @@ class SystemWidgetPlacementTest {
         assertEquals(4, SystemWidgetPlacement.cellsFor(1000f, 4))
     }
 
+    private val grid = GridSize(4, 5)
+
     @Test
     fun `first widget goes at the top of its page`() {
-        val widget = SystemWidgetPlacement.newWidget(42, 1, emptyList(), 250f, 110f)
+        val widget = SystemWidgetPlacement.newWidget(42, 1, emptyList(), 250f, 110f, grid)!!
         assertEquals("system:42", widget.widgetId)
         assertEquals(WidgetType.SYSTEM, widget.type)
         assertEquals(42, widget.appWidgetId)
         assertEquals("home:1", widget.pageId)
+        assertEquals(0f, widget.x)
         assertEquals(0f, widget.y)
         assertEquals(4, widget.width)
         assertEquals(2, widget.height)
     }
 
     @Test
-    fun `next widget is stacked below the ones of the same page only`() {
+    fun `next widget takes the first free area of the same page only`() {
         val existing = listOf(
-            WidgetEntity(widgetId = "a", pageId = "home:0", y = 0f, height = 2),
-            WidgetEntity(widgetId = "b", pageId = "home:0", y = 2f, height = 1),
-            WidgetEntity(widgetId = "c", pageId = "home:2", y = 0f, height = 4),
+            WidgetEntity(widgetId = "a", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2),
+            WidgetEntity(widgetId = "b", pageId = "home:0", x = 2f, y = 0f, width = 2, height = 1),
+            WidgetEntity(widgetId = "c", pageId = "home:2", x = 0f, y = 0f, width = 4, height = 5),
         )
-        val widget = SystemWidgetPlacement.newWidget(7, 0, existing, 40f, 40f)
-        assertEquals(3f, widget.y)
+        val widget = SystemWidgetPlacement.newWidget(7, 0, existing, 110f, 40f, grid)!!
+        assertEquals(2f, widget.x)
+        assertEquals(1f, widget.y)
+        assertEquals(2, widget.width)
+        assertEquals(1, widget.height)
     }
 
     @Test
-    fun `widget stack never takes more than half of the page`() {
-        assertEquals(400f, SystemWidgetPlacement.maxStackHeightDp(800f))
-        assertEquals(0f, SystemWidgetPlacement.maxStackHeightDp(-10f))
+    fun `no widget when the page has no free area for it`() {
+        val full = listOf(WidgetEntity(widgetId = "a", pageId = "home:0", width = 4, height = 5))
+        assertNull(SystemWidgetPlacement.newWidget(7, 0, full, 40f, 40f, grid))
     }
 
     @Test
-    fun `display order keeps system widgets sorted top to bottom`() {
-        val widgets = listOf(
-            WidgetEntity(widgetId = "low", y = 3f),
-            WidgetEntity(widgetId = "json", type = WidgetType.JSON, y = 0f),
-            WidgetEntity(widgetId = "top", y = 0f),
-        )
-        assertEquals(
-            listOf("top", "low"),
-            SystemWidgetPlacement.displayOrder(widgets).map { it.widgetId },
-        )
+    fun `provider bigger than the grid is clamped to it`() {
+        val widget = SystemWidgetPlacement.newWidget(1, 0, emptyList(), 1000f, 1000f, GridSize(4, 3))!!
+        assertEquals(4, widget.width)
+        assertEquals(3, widget.height)
     }
 
     @Test
-    fun `home stack mixes system and json widgets top to bottom, without sdk ones`() {
+    fun `home grid draws system and json widgets, not sdk ones`() {
         val widgets = listOf(
             WidgetEntity(widgetId = "low", y = 3f),
             WidgetEntity(widgetId = "json", type = WidgetType.JSON, y = 2f),
             WidgetEntity(widgetId = "sdk", type = WidgetType.SDK, y = 1f),
-            WidgetEntity(widgetId = "top", y = 0f),
         )
-        assertEquals(
-            listOf("top", "json", "low"),
-            SystemWidgetPlacement.stackOrder(widgets).map { it.widgetId },
-        )
+        assertEquals(listOf("low", "json"), SystemWidgetPlacement.drawable(widgets).map { it.widgetId })
     }
 }
