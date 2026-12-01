@@ -32,8 +32,24 @@ object Migrations {
 
     val MIGRATION_2_3: Migration = sqlMigration(2, 3, SQL_2_3)
 
+    /**
+     * v3 → v4 (T-51 / T-52): `screen_states` gets `displayMode` and `priority`; `suspended_states`
+     * gets `position`, numbered from the old order (`suspendedAt`, then `screenStateId`) so an
+     * existing left stack keeps its order.
+     */
+    val SQL_3_4: List<String> = listOf(
+        "ALTER TABLE `screen_states` ADD COLUMN `displayMode` TEXT NOT NULL DEFAULT 'FULL_REPLACE'",
+        "ALTER TABLE `screen_states` ADD COLUMN `priority` INTEGER NOT NULL DEFAULT 0",
+        "ALTER TABLE `suspended_states` ADD COLUMN `position` INTEGER NOT NULL DEFAULT 0",
+        "UPDATE `suspended_states` SET `position` = (SELECT COUNT(*) FROM `suspended_states` AS `s` " +
+            "WHERE `s`.`suspendedAt` < `suspended_states`.`suspendedAt` OR (`s`.`suspendedAt` = `suspended_states`.`suspendedAt` " +
+            "AND `s`.`screenStateId` < `suspended_states`.`screenStateId`))",
+    )
+
+    val MIGRATION_3_4: Migration = sqlMigration(3, 4, SQL_3_4)
+
     /** Every migration, in order. Register them all in `DatabaseModule`. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3)
+    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4)
 
     private fun sqlMigration(from: Int, to: Int, statements: List<String>) = object : Migration(from, to) {
         override fun migrate(db: SupportSQLiteDatabase) {

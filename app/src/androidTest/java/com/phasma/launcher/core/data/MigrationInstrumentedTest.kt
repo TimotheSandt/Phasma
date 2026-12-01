@@ -49,6 +49,26 @@ class MigrationInstrumentedTest {
         }
     }
 
+    @Test
+    fun migrate3To4() {
+        helper.createDatabase(DB_NAME, 3).use { db ->
+            db.execSQL(
+                "INSERT INTO screen_states (id, name, wallpaperId, lockScreenOnSuspend, accentColor, triggerJson, pagesJson, widgetsJson) " +
+                    "VALUES ('f1', 'F1', 0, 'REVERT_TO_DEFAULT', 0, '{}', '[]', '[]')",
+            )
+            db.execSQL("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('f1', 100, 1)")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 4, true, Migrations.MIGRATION_3_4).use { db ->
+            db.query("SELECT displayMode, priority FROM screen_states").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals("FULL_REPLACE", cursor.getString(0))
+                assertEquals(0, cursor.getInt(1))
+            }
+            db.query("SELECT position FROM suspended_states").use { cursor -> assertEquals(1, cursor.count) }
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test"
     }
