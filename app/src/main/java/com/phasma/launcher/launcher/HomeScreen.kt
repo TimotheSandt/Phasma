@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -365,6 +366,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding() // edge-to-edge: above the system bar (review #62)
                     .padding(bottom = 16.dp),
             )
         } else {
@@ -381,6 +383,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding() // edge-to-edge: above the system bar (review #62)
                     .padding(bottom = 16.dp)
             )
         }
@@ -390,7 +393,8 @@ fun HomeScreen(
             BottomZoneHandle(
                 mode = bottomZoneIndicator,
                 onClick = viewModel::openScreenStateMenu,
-                modifier = Modifier.align(Alignment.BottomCenter),
+                // In the 16 dp between the system bar and the dock (review #62).
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
             )
         }
 
@@ -401,6 +405,7 @@ fun HomeScreen(
             leftPageCount = axis.leftCount,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .padding(bottom = 68.dp)
                 // T-50: long press → Default State picker; 12 dp around the dots to hit it. Also a
                 // TalkBack long-click action, and Enter / D-pad centre once focused (keyboard).

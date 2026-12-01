@@ -8,7 +8,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.PhasmaLauncherTheme
-import com.phasma.launcher.core.theme.PhasmaThemeSettings
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -25,12 +24,15 @@ class SettingsActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContent {
-            val theme by themeSettings.settings.collectAsStateWithLifecycle(PhasmaThemeSettings.DEFAULT)
-            PhasmaLauncherTheme(theme) {
-                SettingsScreen(
-                    onBack = { finish() },
-                    modifier = Modifier.fillMaxSize()
-                )
+            // Nothing is drawn until the stored theme is read: no flash of the default one (review #62).
+            val theme by themeSettings.settings.collectAsStateWithLifecycle(initialValue = null)
+            theme?.let { settings ->
+                PhasmaLauncherTheme(settings) {
+                    SettingsScreen(
+                        onBack = { finish() },
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
             }
         }
     }

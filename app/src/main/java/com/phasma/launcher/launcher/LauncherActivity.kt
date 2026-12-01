@@ -14,7 +14,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.PhasmaLauncherTheme
-import com.phasma.launcher.core.theme.PhasmaThemeSettings
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
 import com.phasma.launcher.widgets.WidgetHostManager
 import dagger.hilt.android.AndroidEntryPoint
@@ -44,9 +43,12 @@ class LauncherActivity : ComponentActivity() {
 
         setContent {
             // T-71: launcher theme (style, rounding, accent), changed in the settings.
-            val theme by themeSettings.settings.collectAsStateWithLifecycle(PhasmaThemeSettings.DEFAULT)
-            PhasmaLauncherTheme(theme) {
-                HomeScreen(modifier = Modifier.fillMaxSize())
+            // Nothing is drawn until the stored theme is read: no flash of the default one (review #62).
+            val theme by themeSettings.settings.collectAsStateWithLifecycle(initialValue = null)
+            theme?.let { settings ->
+                PhasmaLauncherTheme(settings) {
+                    HomeScreen(modifier = Modifier.fillMaxSize())
+                }
             }
         }
     }

@@ -6,6 +6,12 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.HomeAppEntity
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.phasma.launcher.core.theme.supportsRealBlur
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.screenstates.NavigationEngine
@@ -64,14 +70,22 @@ class HomeViewModel @Inject constructor(
     val parallaxController: ParallaxController,
     parallaxSettings: ParallaxSettings,
     bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
+    themeSettings: ThemeSettingsRepository,
 ) : ViewModel() {
 
     /** Parallax on/off and amplitude (settings, T-64), applied by `HomeScreen`. */
     val parallax: StateFlow<ParallaxPreferences> = parallaxSettings.preferences
         .stateIn(viewModelScope, SharingStarted.Eagerly, ParallaxPreferences())
 
-    /** Small copy of the wallpaper, blurred behind the glass surfaces (T-71). */
-    val backdrop: StateFlow<Bitmap?> = wallpaperRepository.activeBackdrop
+    /**
+     * Small copy of the wallpaper, blurred behind the glass surfaces (T-71). Decoded only when a
+     * real blur is drawn: glass style on Android 12+ (review #62); null otherwise.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val backdrop: StateFlow<Bitmap?> = themeSettings.settings
+        .map { it.style == LauncherStyle.GLASSY && supportsRealBlur }
+        .distinctUntilChanged()
+        .flatMapLatest { blurred -> if (blurred) wallpaperRepository.activeBackdrop else flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     /** Indicator of the bottom zone while a Screen State is active (T-68). */
