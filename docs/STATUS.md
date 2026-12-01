@@ -223,3 +223,12 @@ Non vérifié : appareil (recettes R-38 et R-39), en particulier le lancement de
 | Intégration avec #60 et #61 (fusion de `milestone/v0.7`) : mode de l'écran de verrouillage dans les réglages (`LockScreenManager.setMode` / `enable`, sans Device Admin), « Relancer l'accueil de PHASMA » (`OnboardingRestarter`, `LauncherOnboardingRestarter`), roue de l'économiseur d'écran vers les réglages (`dream_config.xml`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 718 tests, 0 échec, dont `LauncherOnboardingRestarterTest` 1 ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements (aucun sur `settings/`) |
 
 Non vérifié : tout sur appareil (recettes R-36 et R-37), flou réel `BlurEffect`, aucun appareil branché. Choix en Q-31.
+
+## 2026-12-01 — finitions v0.7 : tests instrumentés, optimisations Compose, compatibilité OEM (T-65, T-66, T-67, `chore/t66-t67-finitions`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-67 : `collectAsStateWithLifecycle` pour le fond de l'écran de verrouillage, `ImageBitmap` des couches mémorisées, `otherPages` mémorisé, listes de déplacements constantes ; tests instrumentés T-66 compilés | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL ; 718 tests JVM, 0 échec ; aucun avertissement Kotlin (y compris `androidTest`) ; lint 0 erreur, 74 avertissements (aucun sur les fichiers touchés) |
+| Stabilité Compose (une exécution, bloc `composeCompiler` retiré ensuite) | `./gradlew :app:compileDebugKotlin --rerun-tasks` avec `reportsDestination` / `metricsDestination` | *strong skipping* actif ; 425 fonctions redémarrables, aucune composable nommée non « skippable » ; 167 classes inférées instables (GAPS) |
+
+Non vérifié : les 15 tests instrumentés n'ont jamais tourné (aucun appareil ni émulateur ; recette R-40, CI en Q-33) ; aucun gain mesuré sur appareil ; compatibilité OEM seulement documentée (`docs/OEM.md`).
