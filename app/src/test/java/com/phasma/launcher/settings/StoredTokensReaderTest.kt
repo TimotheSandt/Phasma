@@ -39,7 +39,7 @@ class StoredTokensReaderTest {
         val listed = StoredTokensReader(migration, tokens).read()
 
         assertEquals(
-            listOf(StoredToken("OLD_KEY", setOf("https://api.example.com")), StoredToken("UNUSED", emptySet())),
+            listOf(StoredToken("OLD_KEY", setOf("https://api.example.com:443")), StoredToken("UNUSED", emptySet())),
             listed,
         )
     }

@@ -11,10 +11,15 @@ data class StoredToken(val key: String, val origins: Set<String>)
 
 /** Reads the stored widget tokens for the settings screen, sorted by name, off the main thread. */
 class StoredTokensReader @Inject constructor(
-    @Suppress("unused") private val originMigration: TokenOriginMigration,
+    private val originMigration: TokenOriginMigration,
     private val tokens: TokenRepository,
 ) {
+    /**
+     * Binds the tokens saved before Q-15 first ([TokenOriginMigration], as the import and the
+     * polling do), so that the origins shown are those the token will really be sent to.
+     */
     suspend fun read(): List<StoredToken> = withContext(Dispatchers.IO) {
+        originMigration.ensureMigrated()
         tokens.getAllTokenKeys().sorted().map { StoredToken(it, tokens.allowedOrigins(it).orEmpty()) }
     }
 }
