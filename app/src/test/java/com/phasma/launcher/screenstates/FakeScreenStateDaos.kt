@@ -60,10 +60,16 @@ class FakeWidgetDataDao : WidgetDataDao {
 
 class FakeDefaultStateDao : DefaultStateDao {
     val rows = MutableStateFlow<Map<String, DefaultStateEntity>>(emptyMap())
+
+    /** Called at the start of each [getById]: lets a test pause one call. */
+    var beforeGetById: suspend (String) -> Unit = {}
     private fun ordered() = rows.value.values.sortedBy { it.orderIndex }
     override fun getAll() = rows.map { ordered() }
     override fun getActive() = rows.map { m -> m.values.firstOrNull { it.isActive } }
-    override suspend fun getById(id: String) = rows.value[id]
+    override suspend fun getById(id: String): DefaultStateEntity? {
+        beforeGetById(id)
+        return rows.value[id]
+    }
     override suspend fun insert(state: DefaultStateEntity) = rows.update { it + (state.id to state) }
     override suspend fun update(state: DefaultStateEntity) = insert(state)
     override suspend fun delete(state: DefaultStateEntity) = rows.update { it - state.id }

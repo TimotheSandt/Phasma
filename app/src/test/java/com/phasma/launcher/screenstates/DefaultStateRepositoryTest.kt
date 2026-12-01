@@ -1,6 +1,9 @@
 package com.phasma.launcher.screenstates
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -73,6 +76,26 @@ class DefaultStateRepositoryTest {
         val copy = repository.duplicate(c, "C bis")!!
         assertEquals(4, repository.get(copy)?.orderIndex)
         assertEquals(listOf(c, d, copy), repository.observeAll().first().map { it.id })
+    }
+
+    @Test
+    fun `concurrent switches publish the state that is active in the database`() = runBlocking {
+        val manager = DefaultStateManager(repository)
+        manager.initialize()
+        val a = manager.createDefaultState("A")
+        val b = manager.createDefaultState("B")
+        // Pause switchTo(a) after its write, on the read that precedes the publication.
+        val gate = CompletableDeferred<Unit>()
+        var readsOfA = 0
+        dao.beforeGetById = { id -> if (id == a && ++readsOfA == 2) gate.await() }
+
+        val first = launch(start = CoroutineStart.UNDISPATCHED) { manager.switchTo(a) }
+        val second = launch(start = CoroutineStart.UNDISPATCHED) { manager.switchTo(b) }
+        gate.complete(Unit)
+        first.join()
+        second.join()
+
+        assertEquals(repository.getActive()?.id, manager.activeDefaultState.value?.id)
     }
 
     @Test
