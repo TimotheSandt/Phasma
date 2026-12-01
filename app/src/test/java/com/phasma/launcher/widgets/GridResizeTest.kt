@@ -131,6 +131,23 @@ class WidgetSizingTest {
     }
 
     @Test
+    fun `an area below the accepted minimum is laid out at the minimum and drawn smaller`() {
+        // Cells narrowed after the resize: area 100 × 100 dp, min 150 × 50, no max.
+        val inf = Float.POSITIVE_INFINITY
+        val render = WidgetSizing.render(100f, 100f, 150f, 50f, inf, inf)
+        assertEquals(150f, render.widthDp, 0.01f)
+        assertEquals(100f, render.heightDp, 0.01f)
+        assertEquals(100f / 150f, render.scale, 0.001f)
+        assertFalse(render.scaled)
+        // Too narrow and past the max height: min width, max height, drawn to fit the area.
+        val tall = WidgetSizing.render(100f, 400f, 150f, 50f, inf, 200f)
+        assertEquals(WidgetRender(150f, 200f, 100f / 150f), tall)
+        // Through renderFor: a 1 × 1 area on 60 dp cells for a widget of at least 110 × 40 dp.
+        val narrow = WidgetSizing.renderFor(clock.copy(resizeHorizontal = false), GridRect(0, 0, 1, 1), 60f, 100f)
+        assertTrue(narrow.widthDp >= 110f)
+    }
+
+    @Test
     fun `a size held at its max without scaling is still measured at that size, not the area`() {
         // 4 × 1 cells of 66 × 80 dp: area 256 × 72. Max width 128, min height 72: laid out at
         // 128 × 72 with a scale of 1 — the view must not fill the 256 dp it is given.
