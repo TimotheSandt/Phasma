@@ -108,6 +108,14 @@ class EventPollingManager @Inject constructor(
             widgetDao.getById(widgetId)?.let { refresher.refresh(it, System.currentTimeMillis()) }
         },
         webSocket = webSocket::run,
+        // Read when the socket ends, not when the state started (revue #56): unreadable file → standby.
+        fallbackOf = { widgetId ->
+            val widget = widgetDao.getById(widgetId)
+            when (val load = widget?.let { jsonWidgets.loadConfig(it) }) {
+                is JsonWidgetConfigLoad.Loaded -> PollingDecision.fallbackTarget(widgetId, load.config.api)
+                is JsonWidgetConfigLoad.Failed, null -> null
+            }
+        },
     )
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

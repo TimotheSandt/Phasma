@@ -70,7 +70,7 @@ class EventPollingLoop(
      * Fallback of a [WebSocketTarget] read when its socket ends (the widget's current
      * `eventIntervalSec`); null uses [WebSocketTarget.fallback], decided when the state started.
      */
-    @Suppress("unused") private val fallbackOf: (suspend (widgetId: String) -> EventPollingTarget?)? = null,
+    private val fallbackOf: (suspend (widgetId: String) -> EventPollingTarget?)? = null,
     private val refresh: suspend (widgetId: String) -> Unit,
 ) {
     /** Warning log (android.util.Log by default; JVM tests replace it). */
@@ -105,7 +105,19 @@ class EventPollingLoop(
             // Class name only: an exception message could quote a resolved url or header.
             WebSocketEnd("error ${e.javaClass.simpleName}")
         }
-        val fallback = target.fallback?.takeIf { end.fallback }
+        val fallback = when {
+            !end.fallback -> null
+            fallbackOf == null -> target.fallback
+            // Read now: the editor may have changed eventIntervalSec since the state started (revue #56).
+            else -> try {
+                fallbackOf.invoke(target.widgetId)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                warn("Fallback of ${target.widgetId} not read, standby polling only", e)
+                null
+            }
+        }
         if (fallback == null) {
             notice("WebSocket of ${target.widgetId} ended (${end.reason}), standby polling only")
             return
