@@ -289,12 +289,7 @@ private fun GridWidget(
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val anchor = remember { DepthAnchor() }
-    val moves = listOf(
-        Triple("Déplacer le widget vers la gauche", -1, 0),
-        Triple("Déplacer le widget vers la droite", 1, 0),
-        Triple("Déplacer le widget vers le haut", 0, -1),
-        Triple("Déplacer le widget vers le bas", 0, 1),
-    )
+    val moves = WIDGET_MOVES
     Box(
         modifier = Modifier
             .offset(x = cellWidth * rect.x, y = cellHeight * rect.y)
@@ -616,3 +611,11 @@ private fun Modifier.widgetGestures(
         }
     }
 }
+
+/** Accessibility moves of a widget by one cell: label, dx, dy (built once, not per recomposition). */
+private val WIDGET_MOVES = listOf(
+    Triple("Déplacer le widget vers la gauche", -1, 0),
+    Triple("Déplacer le widget vers la droite", 1, 0),
+    Triple("Déplacer le widget vers le haut", 0, -1),
+    Triple("Déplacer le widget vers le bas", 0, 1),
+)

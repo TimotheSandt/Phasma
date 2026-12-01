@@ -12,7 +12,6 @@ import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -63,7 +62,7 @@ class LockScreenActivity : ComponentActivity() {
         registerReceiver(userPresentReceiver, IntentFilter(Intent.ACTION_USER_PRESENT))
 
         setContent {
-            val activeWallpaper by wallpaperRepository.activeWallpaper.collectAsState(initial = null)
+            val activeWallpaper by wallpaperRepository.activeWallpaper.collectAsStateWithLifecycle(initialValue = null)
             val screenState by lockScreenManager.screenState.collectAsStateWithLifecycle()
             PhasmaTheme {
                 LockScreenUI(

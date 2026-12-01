@@ -1,9 +1,12 @@
 package com.phasma.launcher.core.data
 
+import androidx.room.Room
 import androidx.room.testing.MigrationTestHelper
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -124,7 +127,51 @@ class MigrationInstrumentedTest {
         helper.runMigrationsAndValidate(DB_NAME, 6, true, *Migrations.ALL).close()
     }
 
+    /** Every older version reaches the current one through the chain of [Migrations.ALL] (T-66). */
+    @Test
+    fun migrateEveryVersionToLatest() {
+        for (from in 1 until LATEST) {
+            val name = "$DB_NAME-from-$from"
+            helper.createDatabase(name, from).close()
+            helper.runMigrationsAndValidate(name, LATEST, true, *Migrations.ALL).close()
+        }
+    }
+
+    /**
+     * Room itself opens a database migrated from version 1, as the app does (`DatabaseModule`):
+     * the identity hash matches and the rows written before the upgrade are still there.
+     */
+    @Test
+    fun roomOpensDatabaseMigratedFromVersion1() {
+        val name = "$DB_NAME-room"
+        helper.createDatabase(name, 1).use { db ->
+            db.execSQL(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('w1', 'JSON', -1, 'f1.json', 0, 'p0', 0.0, 0.0, 2, 2)",
+            )
+        }
+
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val database = Room.databaseBuilder(context, AppDatabase::class.java, name)
+            .addMigrations(*Migrations.ALL)
+            .build()
+        try {
+            runBlocking {
+                // LATEST is copied by hand: fails when AppDatabase.version moves without it.
+                assertEquals(LATEST, database.openHelper.readableDatabase.version)
+                assertNotNull(database.widgetDao().getById("w1"))
+                assertEquals(Migrations.PRINCIPAL_DEFAULT_STATE_ID, database.defaultStateDao().getActiveOnce()?.id)
+            }
+        } finally {
+            database.close()
+            context.deleteDatabase(name)
+        }
+    }
+
     private companion object {
         const val DB_NAME = "migration-test"
+
+        /** `AppDatabase.version` (checked by [roomOpensDatabaseMigratedFromVersion1]). */
+        const val LATEST = 6
     }
 }
