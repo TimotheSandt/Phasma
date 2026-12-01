@@ -194,6 +194,22 @@ class SystemWidgetRepositoryTest {
     }
 
     @Test
+    fun `move refused when an overflowing widget would take the area back`() = runBlocking {
+        // X overlaps T and has no free 3 × 4 area: it is in overflow. Stored at y = 1, it is
+        // resolved before T once T moves to y = 2, and would push T out of the grid.
+        val t = WidgetEntity("t", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
+        val x = WidgetEntity("x", pageId = "home:0", x = 1f, y = 1f, width = 3, height = 4)
+        dao.rows.clear()
+        dao.rows += listOf(t, x)
+        assertEquals(listOf("x"), WidgetGrid.resolve(dao.rows, grid).overflow)
+
+        assertFalse(repository.updatePlacement(t, GridRect(0, 2, 2, 2), grid))
+
+        assertEquals(t, dao.getById("t"))
+        assertEquals(GridRect(0, 0, 2, 2), WidgetGrid.resolve(dao.rows, grid).placed["t"])
+    }
+
+    @Test
     fun `concurrent adds cannot both take the last free area`() = runBlocking {
         dao.rows += WidgetEntity("c", pageId = "home:0", y = 2f, width = 4, height = 2) // row 4 left
         val results = listOf(1, 2).map { id ->
