@@ -113,4 +113,5 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
+| T-70 | Tri intelligent des apps par catégorie (catégorie Android + modèle local), corrigeable par l'utilisateur, qui apprend de ses corrections (demande de Timothe, 2026-12-01) | Absent | Jalon ultérieur, voir `MILESTONES.md` et `QUESTIONS.md` Q-14 |
 | LNX-01 | Version Linux (cible à préciser, voir `QUESTIONS.md` Q-01) | Absent | |
