@@ -1,5 +1,7 @@
 package com.phasma.launcher.aod
 
+import com.ibm.icu.text.DateTimePatternGenerator
+import com.ibm.icu.util.ULocale
 import org.junit.Assert.assertEquals
 import org.junit.Test
 import java.time.ZoneId
@@ -7,6 +9,9 @@ import java.time.ZonedDateTime
 import java.util.Locale
 
 class AodTimeFormatTest {
+
+    /** Same CLDR skeletons as `DateFormat.getBestDateTimePattern` on Android. */
+    private val icu = DatePatterns { locale, skeleton -> DateTimePatternGenerator.getInstance(ULocale.forLocale(locale)).getBestPattern(skeleton) }
 
     private val paris = ZoneId.of("Europe/Paris")
 
@@ -23,19 +28,19 @@ class AodTimeFormatTest {
 
     @Test
     fun `date follows the locale, without the year`() {
-        assertEquals("mardi 1 décembre", AodTimeFormat.date(now, paris, Locale.FRANCE))
-        assertEquals("Tuesday, December 1", AodTimeFormat.date(now, paris, Locale.US))
-        assertEquals("Dienstag, 1. Dezember", AodTimeFormat.date(now, paris, Locale.GERMANY))
-        assertEquals("martes, 1 de diciembre", AodTimeFormat.date(now, paris, Locale.forLanguageTag("es-ES")))
-        assertEquals("12月1日火曜日", AodTimeFormat.date(now, paris, Locale.JAPAN))
+        assertEquals("mardi 1 décembre", AodTimeFormat.date(now, paris, Locale.FRANCE, icu))
+        assertEquals("Tuesday, December 1", AodTimeFormat.date(now, paris, Locale.US, icu))
+        assertEquals("Dienstag, 1. Dezember", AodTimeFormat.date(now, paris, Locale.GERMANY, icu))
+        assertEquals("martes, 1 de diciembre", AodTimeFormat.date(now, paris, Locale.forLanguageTag("es-ES"), icu))
+        assertEquals("12月1日火曜日", AodTimeFormat.date(now, paris, Locale.JAPAN, icu))
     }
 
     @Test
     fun `no year word nor abbreviation left in ru, uk, lt, kk`() {
-        assertEquals("вторник, 1 декабря", AodTimeFormat.date(now, paris, Locale.forLanguageTag("ru")))
-        assertEquals("вівторок, 1 грудня", AodTimeFormat.date(now, paris, Locale.forLanguageTag("uk")))
-        assertEquals("gruodžio 1 d., antradienis", AodTimeFormat.date(now, paris, Locale.forLanguageTag("lt")))
-        assertEquals("1 желтоқсан, сейсенбі", AodTimeFormat.date(now, paris, Locale.forLanguageTag("kk")))
+        assertEquals("вторник, 1 декабря", AodTimeFormat.date(now, paris, Locale.forLanguageTag("ru"), icu))
+        assertEquals("вівторок, 1 грудня", AodTimeFormat.date(now, paris, Locale.forLanguageTag("uk"), icu))
+        assertEquals("gruodžio 1 d., antradienis", AodTimeFormat.date(now, paris, Locale.forLanguageTag("lt"), icu))
+        assertEquals("1 желтоқсан, сейсенбі", AodTimeFormat.date(now, paris, Locale.forLanguageTag("kk"), icu))
     }
 
     @Test

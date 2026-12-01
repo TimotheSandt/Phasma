@@ -25,6 +25,9 @@ import androidx.compose.ui.unit.sp
 import kotlinx.coroutines.delay
 import java.time.ZoneId
 
+/** [DatePatterns] of the device (ICU of Android, CLDR skeletons). */
+private val AndroidDatePatterns = DatePatterns { locale, skeleton -> DateFormat.getBestDateTimePattern(locale, skeleton) }
+
 /** Dim grey text: few lit pixels on OLED. */
 private val ClockColor = Color(0xFFBDBDBD)
 private val DimColor = Color(0xFF8A8A8A)
@@ -85,7 +88,7 @@ private fun AodClock() {
         color = ClockColor,
     )
     Text(
-        text = AodTimeFormat.date(now, zone, locale),
+        text = AodTimeFormat.date(now, zone, locale, AndroidDatePatterns),
         fontSize = 16.sp,
         color = DimColor,
         modifier = Modifier.padding(top = 8.dp),
