@@ -75,6 +75,9 @@ class DockSettingsTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 throw IOException("disque illisible")
         }
-        assertNull(DockSettings(broken).dock.first())
+        val errors = mutableListOf<IOException>()
+        val settings = DockSettings(broken).apply { onReadError = { errors += it } }
+        assertNull(settings.dock.first())
+        assertEquals(1, errors.size)
     }
 }
