@@ -168,3 +168,13 @@ Choix faits dans `feat/t75-editeur-widgets` (réversibles) :
 7. **Intervalle** : choisi parmi 1, 5, 15, 30 min et 1 h, écrit dans `pollingIntervalSec`. Il n'est pas encore appliqué (polling commun toutes les 15 min, voir GAPS) ; l'écran le dit.
 8. **Export** : partage du fichier `.json` (dossier `cache/widget-export/`, `FileProvider` `${applicationId}.widgetexport`). Le brouillon ne contient aucune valeur de token, seulement les `{{CLE}}`.
 À trancher : point 1 ; faut-il pouvoir remplacer la valeur d'un token déjà enregistré depuis l'éditeur ?
+
+## Q-27 — Client WebSocket des widgets (T-55) : choix provisoires (2026-12-01, points 1 à 3 acceptés)
+Points que Q-15 ne couvrait pas, tous réversibles (`widgets/WidgetWebSocketClient.kt`) :
+1. **`ws://` refusé** dans l'app, alors que le fetcher accepte `http://` dans le code : sous Android 9+ sans `network_security_config`, le trafic en clair est de toute façon bloqué par le système, donc `http://` échoue déjà sur appareil. Le client le dit clairement (« WebSocket url must start with wss:// »). Un interrupteur interne (`Policy.allowCleartext`) n'existe que pour les tests JVM (MockWebServer sans TLS).
+2. **Origine** : celle de `webSocketUrl` rapportée à https (`wss://hôte:port` → `https://hôte:port`), et non celle de `api.url`. Conséquence : si le WebSocket est sur un autre hôte que l'API (ex. `stream.exemple.com` contre `api.exemple.com`), ses tokens sont refusés, car l'import et l'éditeur ne lient un token qu'à l'origine de `api.url`. Il faudra soit lier aussi l'origine du WebSocket à l'import (avec confirmation), soit accepter ce refus.
+3. **En-têtes** : la poignée de main envoie `api.headers` (le schéma n'a pas d'en-têtes propres au WebSocket), avec les mêmes `{{CLE}}` et les mêmes règles.
+4. **Redirections** : aucune n'est suivie pendant la poignée de main (le fetcher suit celles de même origine) ; une redirection compte comme un échec et déclenche le backoff.
+5. **Message trop gros** (> 1 Mio, comme le fetcher) : ignoré, connexion fermée avec le code 1009 puis reconnexion après backoff. Message non JSON ou binaire : ignoré et journalisé, la connexion reste ouverte.
+6. **Fin** : le flux s'arrête de lui-même seulement si la configuration devient refusée avant une reconnexion (token retiré ou délié) ; sinon il se reconnecte sans fin (1 s doublé, plafond 60 s, jitter entre la moitié et la totalité du délai, remis à zéro après une connexion ouverte ; ping toutes les 30 s pour détecter un réseau perdu sans signal) jusqu'à l'annulation du collecteur, qui ferme le socket (code 1000).
+Décision (coordinateur, revue #55) : `wss://` seulement, origine propre au WebSocket, en-têtes de `api.headers` à la poignée de main ; jitter ajouté au backoff.

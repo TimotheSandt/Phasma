@@ -91,7 +91,7 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 |---|---|---|---|
 | T-53 | ApiPollingManager : mode événement (coroutines + WakeLock partiel) | Non audité | |
 | T-54 | Arbre de décision polling : WorkManager ↔ coroutine ↔ WebSocket | Non audité | |
-| T-55 | OkHttp WebSocket intégré au NetworkModule | Non audité | |
+| T-55 | OkHttp WebSocket intégré au NetworkModule | Partiel | `widgets/WidgetWebSocketClient.kt` `WidgetWebSocketClient.open` (réutilise l'`OkHttpClient` de `NetworkModule`, `wss://` seulement, tokens liés à l'origine rapportée à https, pas de redirection, message ≤ 1 Mio, reconnexion avec backoff plafonné) et `WebSocketMessageValues.of` (mêmes `jsonPath` que le polling) — test `WidgetWebSocketClientTest` (MockWebServer). Pas encore branché au polling (lot d'intégration, voir GAPS) ; choix en Q-27. |
 | T-56 | Arrêt automatique du polling à la sortie du Screen State | Non audité | |
 | T-57 | Compatibilité Doze (fenêtres de maintenance) | Non audité | |
 | T-58 | Tests : polling veille 15 min, événement 1–60 s | Non audité | |
