@@ -168,6 +168,23 @@ class SystemWidgetRepositoryTest {
     }
 
     @Test
+    fun `move is checked against the displayed layout, which is then stored`() = runBlocking {
+        // Legacy overlap: b is stored at (1,1) but displayed at (2,0) by WidgetGrid.resolve.
+        val legacy = b.copy(x = 1f, y = 1f)
+        dao.rows.clear()
+        dao.rows += listOf(a, legacy)
+        assertEquals(GridRect(2, 0, 2, 2), WidgetGrid.resolve(dao.rows, grid).placed["b"])
+
+        assertTrue(repository.updatePlacement(a, GridRect(0, 2, 2, 2), grid))
+
+        // Stored = displayed: b keeps its displayed area, a its new one, and resolving again moves nothing.
+        assertEquals(GridRect(2, 0, 2, 2), WidgetGrid.rectOf(dao.getById("b")!!))
+        assertEquals(GridRect(0, 2, 2, 2), WidgetGrid.rectOf(dao.getById("a")!!))
+        val layout = WidgetGrid.resolve(dao.rows, grid)
+        assertEquals(dao.rows.associate { it.widgetId to WidgetGrid.rectOf(it) }, layout.placed)
+    }
+
+    @Test
     fun `concurrent adds cannot both take the last free area`() = runBlocking {
         dao.rows += WidgetEntity("c", pageId = "home:0", y = 2f, width = 4, height = 2) // row 4 left
         val results = listOf(1, 2).map { id ->
