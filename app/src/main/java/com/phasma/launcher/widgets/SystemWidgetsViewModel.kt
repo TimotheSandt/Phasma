@@ -90,6 +90,21 @@ class SystemWidgetsViewModel @Inject constructor(
         }
     }
 
+    /** Puts [widget] at depth [depthLayerIndex] (T-30), off the main thread; a Toast if nothing was stored. */
+    fun updateDepth(widget: WidgetEntity, depthLayerIndex: Int) {
+        viewModelScope.launch {
+            val stored = try {
+                repository.updateDepth(widget.widgetId, depthLayerIndex)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Changing the depth of widget ${widget.widgetId} failed", e)
+                false
+            }
+            if (!stored) _errors.trySend("Impossible de changer la profondeur du widget")
+        }
+    }
+
     /** Removes the row first, then releases the id: a failed delete leaves the widget working. */
     fun remove(widget: WidgetEntity) {
         viewModelScope.launch {

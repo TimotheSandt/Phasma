@@ -78,6 +78,10 @@ Remarque CodeRabbit sur la PR #36 (CWE-441) : un fichier importé pouvait envoye
 Limites : `webSocketUrl` n'est pas encore utilisé ; ses tokens sont liés à l'origine de `api.url`, et le futur client WebSocket devra appliquer la même règle. Pas encore d'écran pour voir ou retirer les origines d'un token.
 Options : garder (proposé) ; autoriser une liste d'origines déclarée dans le fichier (toujours confirmée) ; lier par hôte seulement (sans port).
 
+## Q-17 — Parallax d'un widget placé derrière une couche (T-30) (2026-12-01, choix provisoire)
+Un widget avec `depthLayerIndex = k` (k ≥ 1) est dessiné juste devant la couche k et se déplace avec le facteur de cette couche (`ParallaxController.layerFactor(k, n)`), pour rester « posé » sur elle pendant que les couches plus proches glissent devant lui. À `k = 0` (devant tout, le défaut) il ne bouge pas, comme avant T-30 et comme les icônes et le dock. Conséquence : passer de « Devant tout » à « Derrière le premier plan » fait passer le widget d'immobile à presque autant de mouvement que le premier plan (facteur 1 − 0,5/n, soit 0,83 avec 3 couches). Choix d'implémentation (réversibles) : la profondeur stockée est bornée à `n − 1` au dessin (derrière la couche la plus profonde, opaque, le widget serait invisible) et à 0 sans couches ; les couches plus proches sont redessinées par-dessus le widget, coupées à ses bords, plutôt que de déplacer la grille de widgets hors du pager. La zone tactile ne suit pas la parallax (au plus 20 dp d'écart, GAPS).
+Options : garder (proposé) ; faire suivre aussi la tilt à un widget « Devant tout » (facteur 1, comme le premier plan) ; ou un facteur intermédiaire entre la couche k et la couche k − 1.
+
 ## Q-18 — Zones de geste 80 % / 20 % : cohabitation avec le dock et la grille (2026-12-01, choix provisoire)
 T-15 branche `GestureZoneHandler` sur le `pointerInput` du `HorizontalPager` de `HomeScreen`. Comment les gestes se partagent :
 1. **Zones** : mesurées sur la hauteur du pager (plein écran). Départ au-dessus de 80 % → tiroir (comme avant) ; départ à 80 % ou plus bas → `onBottomZoneSwipeUp`. Une seule action par glissement, après 150 px vers le haut.

@@ -59,7 +59,12 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WallpaperRenderer
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
@@ -87,6 +92,14 @@ fun HomeScreen(
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
     val pageTransition by viewModel.pageTransition.collectAsStateWithLifecycle()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // T-30: widgets behind a depth layer read these while drawing only (no recomposition).
+    val parallaxOffset = viewModel.parallaxController.offset.collectAsStateWithLifecycle()
+    val wallpaperBounds = remember { mutableStateOf(Rect.Zero) }
+    val depthScene = remember(activeWallpaperLayers, parallaxOffset) {
+        activeWallpaperLayers.takeIf { it.size > 1 }?.let { layers ->
+            WallpaperDepthScene(layers.map { it.asImageBitmap() }, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA)
+        }
+    }
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var showWallpaperMenu by remember { mutableStateOf(false) }
@@ -136,7 +149,9 @@ fun HomeScreen(
             WallpaperRenderer(
                 parallaxController = viewModel.parallaxController,
                 layers = activeWallpaperLayers,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() },
             )
         } else if (activeWallpaper != null) {
             AsyncImage(
@@ -155,7 +170,7 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
+                .background(Color.Black.copy(alpha = WALLPAPER_DIM_ALPHA))
         )
 
         // ── Layer 1: App grid pages ─────────────────────────────────────────
@@ -208,7 +223,8 @@ fun HomeScreen(
                 )
             } else {
                 Column(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) { // T-16
-                    HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth()) // widgets on top, icons below (Q-10)
+                    // Widgets on top, icons below (Q-10); widgets can sit behind wallpaper layers (T-30).
+                    HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth(), depthScene = depthScene)
                     val pagePinned = remember(pinnedApps, appsByKey, page) {
                         // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
                         pinnedApps.filter { it.page == page }
@@ -351,6 +367,9 @@ fun HomeScreen(
         }
     }
 }
+
+/** Black veil over the wallpaper for icon readability (also applied to layers drawn over widgets, T-30). */
+private const val WALLPAPER_DIM_ALPHA = 0.25f
 
 // ────────────────────────────────────────────────────────────────────────────
 // Sub-composables
