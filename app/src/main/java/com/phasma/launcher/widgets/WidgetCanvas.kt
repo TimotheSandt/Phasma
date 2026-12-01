@@ -433,7 +433,8 @@ private fun JsonWidgetContent(ui: JsonWidgetUi) {
 /**
  * Android widget: its host view laid out at the size given to the provider, told to it through
  * `updateAppWidgetSize` ([SystemWidgetsViewModel.reportSize]); past its largest accepted size,
- * that size is drawn larger ([WidgetSizing.renderFor], Q-22).
+ * that size is drawn larger ([WidgetSizing.renderFor], Q-22), centred. It fills its area only
+ * when that size is the area ([WidgetSizing.fillsArea]).
  */
 @Composable
 private fun SystemWidgetItem(
@@ -451,7 +452,8 @@ private fun SystemWidgetItem(
         LaunchedEffect(hostView, render.widthDp, render.heightDp) {
             viewModel.reportSize(hostView, render.widthDp, render.heightDp)
         }
-        if (render.scaled) {
+        // Measured at the size told to the provider whenever it differs from the area, scaled or not.
+        if (render.scaled || !WidgetSizing.fillsArea(render, rect, cellWidth.value, cellHeight.value)) {
             ScaledContent(
                 scale = render.scale,
                 baseWidth = render.widthDp.dp,

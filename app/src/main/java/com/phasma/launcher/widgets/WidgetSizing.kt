@@ -104,6 +104,16 @@ object WidgetSizing {
     )
 
     /**
+     * True when [render] lays the widget out at the whole area of [rect] (padding taken off):
+     * the host view can simply fill it. Otherwise it must be measured at [WidgetRender.widthDp] ×
+     * [WidgetRender.heightDp], the size told to the provider, even when the scale is 1 (a size
+     * held at its max on one axis and raised to its min on the other).
+     */
+    fun fillsArea(render: WidgetRender, rect: GridRect, cellWidthDp: Float, cellHeightDp: Float): Boolean =
+        kotlin.math.abs(render.widthDp - (rect.width * cellWidthDp - ITEM_PADDING_DP)) < 0.5f &&
+            kotlin.math.abs(render.heightDp - (rect.height * cellHeightDp - ITEM_PADDING_DP)) < 0.5f
+
+    /**
      * Scale of a JSON card's content in [rect]: 1 at the size it gets when imported (at least
      * [WidgetGrid.MIN_JSON_WIDTH] columns, [WidgetGrid.jsonWidgetHeight] rows for [fieldCount]
      * fields), proportionally larger or smaller otherwise, between 0.25 and 4.

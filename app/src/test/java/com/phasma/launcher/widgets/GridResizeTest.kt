@@ -131,6 +131,23 @@ class WidgetSizingTest {
     }
 
     @Test
+    fun `a size held at its max without scaling is still measured at that size, not the area`() {
+        // 4 × 1 cells of 66 × 80 dp: area 256 × 72. Max width 128, min height 72: laid out at
+        // 128 × 72 with a scale of 1 — the view must not fill the 256 dp it is given.
+        val spec = WidgetSizeSpec(
+            minWidthDp = 40f, minHeightDp = 72f, maxResizeWidthDp = 128f, maxResizeHeightDp = 100f,
+            resizeHorizontal = true, resizeVertical = true,
+        )
+        val rect = GridRect(0, 0, 4, 1)
+        val render = WidgetSizing.renderFor(spec, rect, 66f, 80f)
+        assertEquals(WidgetRender(128f, 72f, 1f), render)
+        assertFalse(render.scaled)
+        assertFalse(WidgetSizing.fillsArea(render, rect, 66f, 80f))
+        val inside = WidgetSizing.renderFor(spec, GridRect(0, 0, 1, 1), 66f, 80f)
+        assertTrue(WidgetSizing.fillsArea(inside, GridRect(0, 0, 1, 1), 66f, 80f))
+    }
+
+    @Test
     fun `a fixed axis keeps the area it got when added, then scales`() {
         // Not resizable, 110 × 110 dp: added on 2 × 2 cells (Android rule 70 × n − 30).
         val fixed = WidgetSizeSpec(minWidthDp = 110f, minHeightDp = 110f)
