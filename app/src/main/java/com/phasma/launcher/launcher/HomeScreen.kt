@@ -60,7 +60,6 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
-import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import java.io.File
 
@@ -198,22 +197,20 @@ fun HomeScreen(
                         .padding(top = 32.dp, bottom = 96.dp),
                 )
             } else {
-                Column(modifier = Modifier.fillMaxSize()) {
-                    HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth()) // widgets on top, icons below (Q-10)
-                    val pagePinned = remember(pinnedApps, appsByKey, page) {
-                        // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
-                        pinnedApps.filter { it.page == page }
-                            .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
-                    }
-                    HomeAppsGrid(
-                        page = page,
-                        pageCount = pageCount,
-                        pinned = pagePinned,
-                        allPinned = pinnedApps,
-                        actions = homeAppActions,
-                        modifier = Modifier.fillMaxWidth().weight(1f),
-                    )
+                val pagePinned = remember(pinnedApps, appsByKey, page) {
+                    // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
+                    pinnedApps.filter { it.page == page }
+                        .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
                 }
+                // One grid for widgets and apps on the whole page except the dock (Q-10).
+                HomeAppsGrid(
+                    page = page,
+                    pageCount = pageCount,
+                    pinned = pagePinned,
+                    allPinned = pinnedApps,
+                    actions = homeAppActions,
+                    modifier = Modifier.fillMaxSize(),
+                )
             }
         }
 

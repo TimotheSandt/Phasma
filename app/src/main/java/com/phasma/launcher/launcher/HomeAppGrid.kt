@@ -2,7 +2,9 @@ package com.phasma.launcher.launcher
 
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.GridResize
 import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.SpanLimits
 import com.phasma.launcher.widgets.WidgetGrid
 
 /** Launcher activity of an app (its ComponentName), as stored in [HomeAppEntity]. */
@@ -54,38 +56,49 @@ sealed interface PageCountPlan {
 }
 
 /**
- * App grid of the home pages (T-69). Pure logic, unit tested on the JVM.
+ * Pinned apps on the home pages (T-69). Pure logic, unit tested on the JVM.
  *
- * Each home page has a fixed grid of [COLUMNS] × [ROWS] app cells, below the widget zone
- * (QUESTIONS.md Q-10, Q-13): widgets and apps never share a cell because they live in two
- * separate grids, and the database refuses two apps in one cell. Apps are 1 × 1 rectangles of
- * [WidgetGrid]: snapping, bounds and free-cell search are the widget grid's own rules.
- * The last page of the pager is not a home page: it lists every app ("Toutes les apps").
+ * Apps share each page's grid with the widgets ([WidgetGrid], QUESTIONS.md Q-10): the grid
+ * covers the whole page except the dock, and a cell holds one item. The functions take the
+ * page's apps and, through [blocked], the areas its widgets take on each page; an app is a
+ * square of [HomeAppEntity.spanX] cells ([WidgetGrid.appRect]). Snapping, bounds and free-area
+ * search are the grid's own rules. The last page of the pager is not a home page: it lists
+ * every app ("Toutes les apps").
  */
 object HomeAppGrid {
 
     const val COLUMNS = WidgetGrid.COLUMNS
-    const val ROWS = 5
-    val GRID = GridSize(COLUMNS, ROWS)
-    const val CELL_HEIGHT_DP = 96f
 
     const val MIN_PAGES = 1
     const val MAX_PAGES = 9
     const val DEFAULT_PAGES = 3
 
+    /** No widget on any page. */
+    val NO_WIDGETS: (Int) -> Collection<GridRect> = { emptyList() }
+
     fun clampPageCount(count: Int): Int = count.coerceIn(MIN_PAGES, MAX_PAGES)
 
     fun keyOf(app: HomeAppEntity) = ComponentKey(app.packageName, app.className)
 
-    fun rectOf(app: HomeAppEntity) = GridRect(app.cellX, app.cellY, 1, 1)
+    fun rectOf(app: HomeAppEntity) = WidgetGrid.appRect(app)
 
-    /** Cells taken on [page] by [apps], except the app with id [exceptId]. */
-    fun occupied(apps: Collection<HomeAppEntity>, page: Int, exceptId: Long? = null): List<GridRect> =
-        apps.filter { it.page == page && it.id != exceptId }.map(::rectOf)
+    /** Areas taken on [page] by [apps] (except the app with id [exceptId]) and by [blocked] (its widgets). */
+    fun occupied(
+        apps: Collection<HomeAppEntity>,
+        page: Int,
+        exceptId: Long? = null,
+        blocked: (Int) -> Collection<GridRect> = NO_WIDGETS,
+    ): List<GridRect> =
+        apps.filter { it.page == page && it.id != exceptId }.map(::rectOf) + blocked(page)
 
-    /** First free cell of [page], row by row then column by column; null if the page is full. */
-    fun firstFreeCell(apps: Collection<HomeAppEntity>, page: Int, grid: GridSize = GRID): GridRect? =
-        WidgetGrid.findFreeSpot(1, 1, occupied(apps, page), grid)
+    /** First free area of [size] × [size] cells on [page], row by row then column by column; null if none. */
+    fun firstFreeCell(
+        apps: Collection<HomeAppEntity>,
+        page: Int,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = NO_WIDGETS,
+        size: Int = 1,
+    ): GridRect? = WidgetGrid.findFreeSpot(size, size, occupied(apps, page, blocked = blocked), grid)
 
     /**
      * Pages tried for a new app: [currentPage], then the following ones, then the first ones
@@ -98,14 +111,20 @@ object HomeAppGrid {
     }
 
     /** Where a newly pinned app goes: first free cell of the first page of [pageOrder] with room; null if all are full. */
-    fun placeNew(apps: Collection<HomeAppEntity>, currentPage: Int, pageCount: Int, grid: GridSize = GRID): HomeCell? =
+    fun placeNew(
+        apps: Collection<HomeAppEntity>,
+        currentPage: Int,
+        pageCount: Int,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = NO_WIDGETS,
+    ): HomeCell? =
         pageOrder(currentPage, pageCount).firstNotNullOfOrNull { page ->
-            firstFreeCell(apps, page, grid)?.let { HomeCell(page, it.x, it.y) }
+            firstFreeCell(apps, page, grid, blocked)?.let { HomeCell(page, it.x, it.y) }
         }
 
     /**
-     * End of a drag of [app] by ([dxPx], [dyPx]) pixels: the nearest cell if it is inside the
-     * grid and free, otherwise its own cell (it goes back).
+     * End of a drag of [app] by ([dxPx], [dyPx]) pixels: the nearest area if it is inside the
+     * grid and free, otherwise its own area (it goes back).
      */
     fun drop(
         app: HomeAppEntity,
@@ -114,30 +133,62 @@ object HomeAppGrid {
         cellWidthPx: Float,
         cellHeightPx: Float,
         apps: Collection<HomeAppEntity>,
-        grid: GridSize = GRID,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = NO_WIDGETS,
     ): GridRect = WidgetGrid.drop(
-        rectOf(app), dxPx, dyPx, cellWidthPx, cellHeightPx, occupied(apps, app.page, app.id), grid,
+        rectOf(app), dxPx, dyPx, cellWidthPx, cellHeightPx, occupied(apps, app.page, app.id, blocked), grid,
     )
 
-    /** [app] moved by whole cells on its page, or null if that cell is taken or outside (TalkBack actions). */
-    fun moveBy(app: HomeAppEntity, dx: Int, dy: Int, apps: Collection<HomeAppEntity>, grid: GridSize = GRID): GridRect? =
-        WidgetGrid.moveBy(rectOf(app), dx, dy, occupied(apps, app.page, app.id), grid)
+    /** [app] moved by whole cells on its page, or null if that area is taken or outside (TalkBack actions). */
+    fun moveBy(
+        app: HomeAppEntity,
+        dx: Int,
+        dy: Int,
+        apps: Collection<HomeAppEntity>,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = NO_WIDGETS,
+    ): GridRect? = WidgetGrid.moveBy(rectOf(app), dx, dy, occupied(apps, app.page, app.id, blocked), grid)
 
-    /** True when [app] can be stored at [cell] of [page] (inside the grid, cell free). */
-    fun canPlace(app: HomeAppEntity, page: Int, cell: GridRect, apps: Collection<HomeAppEntity>, grid: GridSize = GRID): Boolean =
-        cell.width == 1 && cell.height == 1 && WidgetGrid.canPlace(cell, occupied(apps, page, app.id), grid)
+    /**
+     * Size of [app] while the corner of its icon is dragged by ([dxPx], [dyPx]) (Q-22): a
+     * square snapped to cells, at least 1 × 1, inside the grid. Not checked against the others:
+     * see [canPlace] / [GridResize.drop].
+     */
+    fun resize(app: HomeAppEntity, dxPx: Float, dyPx: Float, cellWidthPx: Float, cellHeightPx: Float, grid: GridSize): GridRect =
+        GridResize.resize(rectOf(app), dxPx, dyPx, cellWidthPx, cellHeightPx, SpanLimits.APP, grid)
+
+    /** "Agrandir" (TalkBack): one cell larger if it fits, else null. */
+    fun grow(app: HomeAppEntity, apps: Collection<HomeAppEntity>, grid: GridSize, blocked: (Int) -> Collection<GridRect> = NO_WIDGETS): GridRect? =
+        GridResize.grow(rectOf(app), SpanLimits.APP, occupied(apps, app.page, app.id, blocked), grid)
+
+    /** "Réduire" (TalkBack): one cell smaller, else null at 1 × 1. */
+    fun shrink(app: HomeAppEntity): GridRect? = GridResize.shrink(rectOf(app), SpanLimits.APP)
+
+    /** True when [app] can be stored with area [cell] (a square) on [page] (inside the grid, area free). */
+    fun canPlace(
+        app: HomeAppEntity,
+        page: Int,
+        cell: GridRect,
+        apps: Collection<HomeAppEntity>,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = NO_WIDGETS,
+    ): Boolean =
+        cell.width >= 1 && cell.width == cell.height &&
+            WidgetGrid.canPlace(cell, occupied(apps, page, app.id, blocked), grid)
 
     /**
      * Change of the number of home pages to [newCount] (clamped to [MIN_PAGES]..[MAX_PAGES]).
-     * Apps on the removed pages (any page ≥ new count) move to the free cells of the remaining
-     * pages, from the last remaining page backwards, so that no app is lost; refused when they
-     * do not all fit, or when a removed page (among [pagesWithWidgets]) still holds widgets.
+     * Apps on the removed pages (any page ≥ new count) move to the free areas of the remaining
+     * pages (around their widgets, [blocked]), from the last remaining page backwards, keeping
+     * their size if possible, otherwise as 1 × 1, so that no app is lost; refused when they do
+     * not all fit, or when a removed page (among [pagesWithWidgets]) still holds widgets.
      */
     fun planPageCount(
         apps: Collection<HomeAppEntity>,
         newCount: Int,
         pagesWithWidgets: Set<Int>,
-        grid: GridSize = GRID,
+        grid: GridSize,
+        blocked: (Int) -> Collection<GridRect> = NO_WIDGETS,
     ): PageCountPlan {
         val count = clampPageCount(newCount)
         val widgetPages = pagesWithWidgets.filter { it >= count }.sorted()
@@ -146,14 +197,20 @@ object HomeAppGrid {
         val kept = apps.filter { it.page < count }.toMutableList()
         val moved = mutableListOf<HomeAppEntity>()
         for (app in toMove) {
-            val spot = (count - 1 downTo 0).firstNotNullOfOrNull { page ->
-                firstFreeCell(kept, page, grid)?.let { HomeCell(page, it.x, it.y) }
+            val relocated = listOf(app.spanX, 1).distinct().firstNotNullOfOrNull { size ->
+                (count - 1 downTo 0).firstNotNullOfOrNull { page ->
+                    firstFreeCell(kept, page, grid, blocked, size)?.let {
+                        app.copy(page = page, cellX = it.x, cellY = it.y, spanX = size, spanY = size)
+                    }
+                }
             }
-            if (spot == null) {
-                val free = (0 until count).sumOf { page -> grid.columns * grid.rows - occupied(apps.filter { it.page < count }, page).size }
-                return PageCountPlan.RefusedNoRoom(toMove.size, free)
+            if (relocated == null) {
+                val remaining = apps.filter { it.page < count }
+                val free = (0 until count).sumOf { page ->
+                    grid.columns * grid.rows - occupied(remaining, page, blocked = blocked).sumOf { it.width * it.height }
+                }
+                return PageCountPlan.RefusedNoRoom(toMove.size, free.coerceAtLeast(0))
             }
-            val relocated = app.copy(page = spot.page, cellX = spot.x, cellY = spot.y)
             kept += relocated
             moved += relocated
         }

@@ -69,7 +69,7 @@ fun rememberAddSystemWidgetLauncher(
             return
         }
         val density = context.resources.displayMetrics.density
-        viewModel.commit(id, pendingPage, info.minWidth / density, info.minHeight / density, widgetGridSize(context))
+        viewModel.commit(id, pendingPage, info.minWidth / density, info.minHeight / density, homeGridSize(context))
         reset()
     }
 

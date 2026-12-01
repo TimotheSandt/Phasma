@@ -199,7 +199,7 @@ fun rememberJsonWidgetImport(
 
     return remember(viewModel, picker, context) {
         { pageIndex ->
-            viewModel.prepare(pageIndex, widgetGridSize(context))
+            viewModel.prepare(pageIndex, homeGridSize(context))
             picker.launch(arrayOf("application/json", "*/*"))
         }
     }

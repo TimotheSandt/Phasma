@@ -1,6 +1,8 @@
 package com.phasma.launcher.launcher.di
 
+import com.phasma.launcher.launcher.HomeAppsRepository
 import com.phasma.launcher.launcher.HomePageSettings
+import com.phasma.launcher.widgets.PageApps
 import com.phasma.launcher.widgets.WidgetPageBounds
 import dagger.Binds
 import dagger.Module
@@ -15,4 +17,8 @@ abstract class LauncherModule {
     /** Widgets check the page of every add against the home page count. */
     @Binds
     abstract fun widgetPageBounds(settings: HomePageSettings): WidgetPageBounds
+
+    /** Widgets and pinned apps share each page's grid (Q-10): widget placement sees the apps. */
+    @Binds
+    abstract fun pageApps(repository: HomeAppsRepository): PageApps
 }

@@ -9,6 +9,7 @@ import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.HomeGridSize
 import com.phasma.launcher.widgets.SystemWidgetRepository
 import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CompletableDeferred
@@ -48,7 +49,9 @@ class HomeAppsRepositoryTest {
     private val dao = FakeHomeAppDao()
     private val widgets = FakeWidgetDao()
     private val placementLock = WidgetPlacementLock()
-    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock) }
+    private val grid = GridSize(4, 5)
+    private val gridSize = HomeGridSize { grid }
+    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock, gridSize) }
 
     @After
     fun tearDown() = scope.cancel()
@@ -76,7 +79,7 @@ class HomeAppsRepositoryTest {
     @Test
     fun `add returns null when every page is full`() = runBlocking {
         repository.setPageCount(1)
-        repeat(HomeAppGrid.COLUMNS * HomeAppGrid.ROWS) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
+        repeat(grid.columns * grid.rows) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
         assertNull(repository.add(maps, 0))
     }
 
@@ -118,7 +121,7 @@ class HomeAppsRepositoryTest {
                 return real.updateData(transform)
             }
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize)
         val a = repo.add(maps, 2)!!
 
         val result = runCatching { repo.setPageCount(2) }
@@ -147,7 +150,7 @@ class HomeAppsRepositoryTest {
         val checking = CompletableDeferred<Unit>()
         widgets.onRead = { checking.complete(Unit); delay(100) } // reduction is reading the widgets
         // The real producer (SystemWidgetRepository.add), with its own final checks.
-        val producer = SystemWidgetRepository(widgets, placementLock, settings)
+        val producer = SystemWidgetRepository(widgets, placementLock, settings, repository)
         val add = async(Dispatchers.Default) {
             checking.await()
             widgets.onRead = {}

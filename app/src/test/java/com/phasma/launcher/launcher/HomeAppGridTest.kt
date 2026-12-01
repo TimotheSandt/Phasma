@@ -12,6 +12,7 @@ import org.junit.Test
 class HomeAppGridTest {
 
     private val small = GridSize(2, 2)
+    private val grid = GridSize(4, 5)
 
     private fun app(id: Long, page: Int, x: Int, y: Int, pkg: String = "p$id") =
         HomeAppEntity(id = id, page = page, packageName = pkg, className = "$pkg.Main", cellX = x, cellY = y)
@@ -21,7 +22,6 @@ class HomeAppGridTest {
         assertEquals(1, HomeAppGrid.clampPageCount(0))
         assertEquals(9, HomeAppGrid.clampPageCount(12))
         assertEquals(4, HomeAppGrid.clampPageCount(4))
-        assertEquals(GridSize(4, 5), HomeAppGrid.GRID)
     }
 
     @Test
@@ -55,27 +55,27 @@ class HomeAppGridTest {
         val b = app(2, 0, 2, 0)
         val apps = listOf(a, b)
         // 100 px cells: 140 px right and 60 px down rounds to cell (1, 1).
-        assertEquals(GridRect(1, 1, 1, 1), HomeAppGrid.drop(a, 140f, 60f, 100f, 100f, apps))
+        assertEquals(GridRect(1, 1, 1, 1), HomeAppGrid.drop(a, 140f, 60f, 100f, 100f, apps, grid))
         // Onto b: taken, stays put.
-        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, 190f, 10f, 100f, 100f, apps))
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, 190f, 10f, 100f, 100f, apps, grid))
         // Out of the grid: stays put.
-        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, -80f, 0f, 100f, 100f, apps))
-        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, 0f, 900f, 100f, 100f, apps))
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, -80f, 0f, 100f, 100f, apps, grid))
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, 0f, 900f, 100f, 100f, apps, grid))
         // b on another page does not block.
-        assertEquals(GridRect(2, 0, 1, 1), HomeAppGrid.drop(a, 200f, 0f, 100f, 100f, listOf(a, b.copy(page = 1))))
+        assertEquals(GridRect(2, 0, 1, 1), HomeAppGrid.drop(a, 200f, 0f, 100f, 100f, listOf(a, b.copy(page = 1)), grid))
     }
 
     @Test
     fun `move by one cell and can place respect bounds and other apps`() {
         val a = app(1, 0, 0, 0)
         val b = app(2, 0, 1, 0)
-        assertNull(HomeAppGrid.moveBy(a, 1, 0, listOf(a, b)))
-        assertNull(HomeAppGrid.moveBy(a, -1, 0, listOf(a, b)))
-        assertEquals(GridRect(0, 1, 1, 1), HomeAppGrid.moveBy(a, 0, 1, listOf(a, b)))
-        assertTrue(HomeAppGrid.canPlace(a, 0, GridRect(0, 0, 1, 1), listOf(a, b))) // its own cell
-        assertFalse(HomeAppGrid.canPlace(a, 0, GridRect(1, 0, 1, 1), listOf(a, b)))
-        assertTrue(HomeAppGrid.canPlace(a, 1, GridRect(1, 0, 1, 1), listOf(a, b)))
-        assertFalse(HomeAppGrid.canPlace(a, 0, GridRect(1, 1, 2, 1), listOf(a)))
+        assertNull(HomeAppGrid.moveBy(a, 1, 0, listOf(a, b), grid))
+        assertNull(HomeAppGrid.moveBy(a, -1, 0, listOf(a, b), grid))
+        assertEquals(GridRect(0, 1, 1, 1), HomeAppGrid.moveBy(a, 0, 1, listOf(a, b), grid))
+        assertTrue(HomeAppGrid.canPlace(a, 0, GridRect(0, 0, 1, 1), listOf(a, b), grid)) // its own cell
+        assertFalse(HomeAppGrid.canPlace(a, 0, GridRect(1, 0, 1, 1), listOf(a, b), grid))
+        assertTrue(HomeAppGrid.canPlace(a, 1, GridRect(1, 0, 1, 1), listOf(a, b), grid))
+        assertFalse(HomeAppGrid.canPlace(a, 0, GridRect(1, 1, 2, 1), listOf(a), grid))
     }
 
     @Test
@@ -108,7 +108,7 @@ class HomeAppGridTest {
 
     @Test
     fun `increasing pages moves nothing`() {
-        assertEquals(PageCountPlan.Apply(5, emptyList()), HomeAppGrid.planPageCount(listOf(app(1, 2, 0, 0)), 5, emptySet()))
+        assertEquals(PageCountPlan.Apply(5, emptyList()), HomeAppGrid.planPageCount(listOf(app(1, 2, 0, 0)), 5, emptySet(), grid))
     }
 
     @Test
@@ -154,5 +154,72 @@ class HomeAppGridTest {
         assertEquals(DragStep.Drop, HomeAppGrid.dragStep(present = true, pressed = false, consumed = false))
         assertEquals(DragStep.Cancel, HomeAppGrid.dragStep(present = true, pressed = false, consumed = true))
         assertEquals(DragStep.Cancel, HomeAppGrid.dragStep(present = false, pressed = false, consumed = false))
+    }
+
+    // ── Shared grid with the widgets (Q-10) and resize (Q-22) ───────────────
+
+    @Test
+    fun `widgets block cells for new apps, drops and moves on their page only`() {
+        val widget = GridRect(0, 0, 2, 2)
+        val blocked: (Int) -> Collection<GridRect> = { page -> if (page == 0) listOf(widget) else emptyList() }
+        assertEquals(GridRect(2, 0, 1, 1), HomeAppGrid.firstFreeCell(emptyList(), 0, grid, blocked))
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.firstFreeCell(emptyList(), 1, grid, blocked))
+        val a = app(1, 0, 2, 0)
+        // Dropped onto the widget: goes back.
+        assertEquals(GridRect(2, 0, 1, 1), HomeAppGrid.drop(a, -150f, 50f, 100f, 100f, listOf(a), grid, blocked))
+        assertNull(HomeAppGrid.moveBy(a, -1, 0, listOf(a), grid, blocked))
+        assertFalse(HomeAppGrid.canPlace(a, 0, GridRect(1, 1, 1, 1), listOf(a), grid, blocked))
+        assertTrue(HomeAppGrid.canPlace(a, 1, GridRect(1, 1, 1, 1), listOf(a), grid, blocked))
+        // A widget filling the page leaves no room there: the new app goes to the next page.
+        val full: (Int) -> Collection<GridRect> = { page -> if (page == 0) listOf(GridRect(0, 0, 4, 5)) else emptyList() }
+        assertEquals(HomeCell(1, 0, 0), HomeAppGrid.placeNew(emptyList(), 0, 2, grid, full))
+    }
+
+    @Test
+    fun `an app spans a square and blocks every cell of it`() {
+        val big = app(1, 0, 0, 0).copy(spanX = 2, spanY = 2)
+        assertEquals(GridRect(0, 0, 2, 2), HomeAppGrid.rectOf(big))
+        assertEquals(GridRect(2, 0, 1, 1), HomeAppGrid.firstFreeCell(listOf(big), 0, grid))
+        val small1 = app(2, 0, 3, 0)
+        assertFalse(HomeAppGrid.canPlace(small1, 0, GridRect(1, 1, 1, 1), listOf(big, small1), grid))
+        // Not a square: refused.
+        assertFalse(HomeAppGrid.canPlace(big, 0, GridRect(0, 0, 2, 1), listOf(big), grid))
+        assertTrue(HomeAppGrid.canPlace(big, 0, GridRect(0, 0, 3, 3), listOf(big), grid))
+    }
+
+    @Test
+    fun `resizing an app by its corner keeps a square snapped to cells inside the grid`() {
+        val a = app(1, 0, 1, 1)
+        // 100 px cells: 130 px right, 40 px down → 2 columns, 1 row → square of 2.
+        assertEquals(GridRect(1, 1, 2, 2), HomeAppGrid.resize(a, 130f, 40f, 100f, 100f, grid))
+        // Past the right edge: at most 3 columns from column 1.
+        assertEquals(GridRect(1, 1, 3, 3), HomeAppGrid.resize(a, 900f, 900f, 100f, 100f, grid))
+        // Shrinking below one cell stays at 1 × 1.
+        assertEquals(GridRect(1, 1, 1, 1), HomeAppGrid.resize(a, -300f, -300f, 100f, 100f, grid))
+        val big = a.copy(spanX = 3, spanY = 3)
+        assertEquals(GridRect(1, 1, 2, 2), HomeAppGrid.resize(big, -100f, -120f, 100f, 100f, grid))
+    }
+
+    @Test
+    fun `grow and shrink an app by one cell, grow blocked by a neighbour`() {
+        val a = app(1, 0, 0, 0)
+        assertEquals(GridRect(0, 0, 2, 2), HomeAppGrid.grow(a, listOf(a), grid))
+        val neighbour = app(2, 0, 1, 1)
+        assertNull(HomeAppGrid.grow(a, listOf(a, neighbour), grid))
+        assertNull(HomeAppGrid.shrink(a))
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.shrink(a.copy(spanX = 2, spanY = 2)))
+    }
+
+    @Test
+    fun `reducing pages moves apps around the widgets of the remaining pages, large apps as 1 x 1 if needed`() {
+        val widgetOnPage0: (Int) -> Collection<GridRect> = { page -> if (page == 0) listOf(GridRect(0, 0, 2, 1)) else emptyList() }
+        val big = app(1, 1, 0, 0).copy(spanX = 2, spanY = 2)
+        val plan = HomeAppGrid.planPageCount(listOf(big), 1, emptySet(), small, widgetOnPage0)
+        // A 2 × 2 square no longer fits under the widget of the 2 × 2 page: it moves as 1 × 1.
+        assertEquals(PageCountPlan.Apply(1, listOf(big.copy(page = 0, cellX = 0, cellY = 1, spanX = 1, spanY = 1))), plan)
+        val noRoom = HomeAppGrid.planPageCount(
+            listOf(app(1, 0, 0, 1), app(2, 0, 1, 1), app(3, 1, 0, 0)), 1, emptySet(), small, widgetOnPage0,
+        )
+        assertEquals(PageCountPlan.RefusedNoRoom(appsToMove = 1, freeCells = 0), noRoom)
     }
 }
