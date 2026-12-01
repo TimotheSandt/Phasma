@@ -296,5 +296,5 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Pas de réordonnancement des catégories (l'ordre est celui de la liste par défaut, les nouvelles avant « Autres ») ; pas d'écran dans les Réglages pour gérer les catégories (tout se fait depuis les puces du tiroir).
 - Les noms des catégories par défaut sont écrits en français dans la base (pas de traduction si la langue du téléphone change) ; les libellés de l'interface sont en dur, comme le reste du tiroir.
 - La classification tourne seulement quand le tiroir est ouvert : rien sur l'accueil ni dans le dock (pas de dossiers par catégorie).
-- Le poids d'une correction (3), le lissage (0,5) et le seuil (0,6) sont choisis sur des exemples jouets, pas réglés sur un vrai téléphone.
+- Le poids d'une correction (5), le lissage (0,5) et le seuil (0,6) sont réglés sur une liste de 102 apps écrite à la main (`RealisticPhone`), pas sur un vrai téléphone. La liste des préfixes génériques de l'étape « app voisine » est faite à la main et sera incomplète (autres fabricants, éditeurs de nombreuses apps de natures différentes).
 
