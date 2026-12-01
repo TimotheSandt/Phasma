@@ -42,6 +42,7 @@ class JsonWidgetImporterTest {
         private val cancelAfterCommit: Boolean = false,
         private val yieldOnRead: Boolean = false,
         private val failGetById: Boolean = false,
+        private val failUpdate: Boolean = false,
     ) : WidgetDao {
         val inserted = mutableListOf<WidgetEntity>()
         val insertStarted = CompletableDeferred<Unit>()
@@ -66,7 +67,10 @@ class JsonWidgetImporterTest {
             // Room commits, then the caller's cancellation surfaces when resuming.
             if (cancelAfterCommit) throw kotlinx.coroutines.CancellationException("cancelled after commit")
         }
-        override suspend fun update(widget: WidgetEntity) = Unit
+        override suspend fun update(widget: WidgetEntity) {
+            if (failUpdate) throw IllegalStateException("db down")
+            inserted.replaceAll { if (it.widgetId == widget.widgetId) widget else it }
+        }
         override suspend fun delete(widget: WidgetEntity) = Unit
         override suspend fun deleteAllForPage(pageId: String) = Unit
         override suspend fun deleteDataOf(widgetId: String) = Unit
@@ -457,5 +461,76 @@ class JsonWidgetImporterTest {
         val ready = importer.checkNow(demo.readText())
         assertTrue(ready.toString(), ready is JsonWidgetCheck.Ready)
         assertEquals(emptyList<String>(), (ready as JsonWidgetCheck.Ready).missingTokens)
+    }
+
+    // ── replace: the widget editor modifies a saved widget (T-75) ────────────
+
+    @Test
+    fun `replace keeps the id and position, points to a new file and deletes the old one`() = runBlocking {
+        val ready = importer.check(noToken) as JsonWidgetCheck.Ready
+        val placed = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid)
+        val moved = placed.copy(x = 1f, y = 2f, width = 3, height = 2, depthLayerIndex = 1)
+        dao.update(moved)
+        val oldFile = File(placed.jsonConfigPath!!)
+        val edited = noToken.replace("\"label\": \"Météo\"", "\"label\": \"Météo modifiée\"")
+
+        val replaced = importer.replace(placed.widgetId, importer.check(edited) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir())
+
+        assertEquals(moved.copy(jsonConfigPath = replaced.jsonConfigPath), replaced)
+        assertEquals(listOf(replaced), dao.inserted)
+        assertTrue(replaced.jsonConfigPath != placed.jsonConfigPath)
+        assertEquals(edited, File(replaced.jsonConfigPath!!).readText())
+        assertTrue(!oldFile.exists())
+        assertEquals(1, widgetsDir().listFiles()!!.size)
+    }
+
+    @Test
+    fun `replace stores the new tokens bound to the origin`() = runBlocking {
+        val placed = importer.commit(importer.check(noToken) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir(), "home:0", grid)
+        val ready = importer.check(withToken) as JsonWidgetCheck.Ready
+        assertThrows(IllegalArgumentException::class.java) {
+            runBlocking { importer.replace(placed.widgetId, ready, emptyMap(), widgetsDir()) }
+        }
+        assertEquals(placed, dao.inserted.single())
+
+        importer.replace(placed.widgetId, ready, mapOf("API_KEY" to "secret"), widgetsDir())
+
+        assertEquals("secret", tokens.getToken("API_KEY"))
+        assertEquals(setOf(origin), tokens.allowedOrigins("API_KEY"))
+    }
+
+    @Test
+    fun `failed replace keeps the previous config and removes the new file`() = runBlocking {
+        val failing = FakeWidgetDao(failUpdate = true)
+        val importer = importerFor(dao = failing)
+        val placed = importer.commit(importer.check(noToken) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir(), "home:0", grid)
+        tokens.setToken("API_KEY", "secret")
+        tokens.setAllowedOrigins("API_KEY", setOf("https://other:443"))
+        val ready = importer.check(withToken) as JsonWidgetCheck.Ready
+        assertEquals(listOf("API_KEY"), ready.tokensToConfirm)
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { importer.replace(placed.widgetId, ready, emptyMap(), widgetsDir(), approvedTokens = setOf("API_KEY")) }
+        }
+
+        assertEquals(placed, failing.inserted.single())
+        assertEquals(listOf(File(placed.jsonConfigPath!!)), widgetsDir().listFiles()!!.toList())
+        assertEquals(setOf("https://other:443"), tokens.allowedOrigins("API_KEY"))
+    }
+
+    @Test
+    fun `replace of a removed widget writes nothing`() {
+        val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
+        assertThrows(WidgetGoneException::class.java) {
+            runBlocking { importer.replace("json-gone", ready, emptyMap(), widgetsDir()) }
+        }
+        assertTrue(!widgetsDir().exists() || widgetsDir().listFiles()!!.isEmpty())
+    }
+
+    @Test
+    fun `token needs are known before any field is chosen`() = runBlocking {
+        val config = ApiWidgetConfig("w", "W", ApiConfig("https://a/x", headers = mapOf("K" to "{{API_KEY}}")), emptyList())
+        assertEquals(JsonWidgetTokenNeeds(origin, listOf("API_KEY"), emptyList()), importer.tokenNeedsFor(config))
+        assertNull(importer.tokenNeedsFor(config.copy(api = config.api.copy(url = "https://{{H}}/x"))))
     }
 }
