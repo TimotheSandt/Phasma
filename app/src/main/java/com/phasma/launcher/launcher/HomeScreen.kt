@@ -59,7 +59,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
-import com.phasma.launcher.widgets.HomeWidgetStack
+import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import java.io.File
 
@@ -170,7 +170,7 @@ fun HomeScreen(
                 }
         ) { page ->
             Column(modifier = Modifier.fillMaxSize()) {
-                HomeWidgetStack(pageIndex = page, modifier = Modifier.fillMaxWidth())
+                HomeWidgetGrid(pageIndex = page, modifier = Modifier.fillMaxWidth()) // widgets on top, icons below (Q-10)
                 HomePage(
                     apps = apps,
                     onLongPress = { showWallpaperMenu = true },

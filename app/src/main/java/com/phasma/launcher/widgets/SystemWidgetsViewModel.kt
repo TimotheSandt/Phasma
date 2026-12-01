@@ -31,8 +31,8 @@ class SystemWidgetsViewModel @Inject constructor(
     /** User-facing error messages (each delivered once), shown as a Toast by the home screen. */
     val errors: Flow<String> = _errors.receiveAsFlow()
 
-    /** System and JSON widgets of a page, in stack order. */
-    fun stackForPage(pageIndex: Int): Flow<List<WidgetEntity>> = repository.observeStack(pageIndex)
+    /** System and JSON widgets drawn on a page's grid. */
+    fun widgetsForPage(pageIndex: Int): Flow<List<WidgetEntity>> = repository.observePage(pageIndex)
 
     fun allocateWidgetId(): Int = hostManager.allocateWidgetId()
 
@@ -52,16 +52,40 @@ class SystemWidgetsViewModel @Inject constructor(
     }
 
     /** Add flow succeeded: persist the widget on [pageIndex] (sizes are the provider's minimum, in dp). */
-    fun commit(appWidgetId: Int, pageIndex: Int, minWidthDp: Float, minHeightDp: Float) {
+    fun commit(appWidgetId: Int, pageIndex: Int, minWidthDp: Float, minHeightDp: Float, grid: GridSize) {
         viewModelScope.launch {
             try {
-                repository.add(appWidgetId, pageIndex, minWidthDp, minHeightDp)
+                repository.add(appWidgetId, pageIndex, minWidthDp, minHeightDp, grid)
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: NoRoomForWidgetException) {
+                hostManager.deleteWidget(appWidgetId)
+                _errors.trySend(e.message.orEmpty())
             } catch (e: Exception) {
                 Log.e(TAG, "Saving widget $appWidgetId failed", e)
                 hostManager.deleteWidget(appWidgetId) // not persisted: the id would leak
                 _errors.trySend("Impossible d'ajouter le widget")
+            }
+        }
+    }
+
+    /**
+     * Moves or resizes [widget] to [rect] (T-33), off the main thread. [onFailed] runs on the
+     * main thread if nothing was stored, so the UI can go back to the last valid position.
+     */
+    fun updatePlacement(widget: WidgetEntity, rect: GridRect, grid: GridSize, onFailed: () -> Unit) {
+        viewModelScope.launch {
+            val stored = try {
+                repository.updatePlacement(widget, rect, grid)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Moving widget ${widget.widgetId} failed", e)
+                false
+            }
+            if (!stored) {
+                onFailed()
+                _errors.trySend("Impossible de placer le widget ici")
             }
         }
     }
