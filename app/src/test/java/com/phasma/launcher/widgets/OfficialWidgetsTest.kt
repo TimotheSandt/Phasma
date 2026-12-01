@@ -31,6 +31,23 @@ class OfficialWidgetsTest {
     }
 
     @Test
+    fun `a favorite is placed at its stored size first, then at the smaller official sizes (revue #66)`() {
+        val small = OfficialWidgets.newWidget(OfficialWidgetKind.F1_LIVE, 0, emptyList(), grid, preferred = 2 to 2)!!
+        assertEquals(GridRect(0, 0, 2, 2), WidgetGrid.rectOf(small))
+        assertEquals(listOf(2 to 2), OfficialWidgets.sizes(OfficialWidgetKind.F1_LIVE, 2 to 2, grid))
+        assertEquals(listOf(4 to 3, 4 to 2, 3 to 2, 2 to 2), OfficialWidgets.sizes(OfficialWidgetKind.F1_LIVE, 4 to 3, grid))
+        assertEquals(listOf(4 to 5, 4 to 3, 4 to 2, 3 to 2, 2 to 2), OfficialWidgets.sizes(OfficialWidgetKind.F1_LIVE, 9 to 9, grid))
+        assertEquals(OfficialWidgetKind.F1_LIVE.sizes, OfficialWidgets.sizes(OfficialWidgetKind.F1_LIVE, null, grid))
+        // Stored size taken: the smaller official sizes are tried.
+        val page = SystemWidgetPlacement.pageIdFor(0)
+        val busy = listOf(WidgetEntity("w", WidgetType.JSON, pageId = page, x = 0f, y = 0f, width = 4, height = 3))
+        val fallback = OfficialWidgets.newWidget(OfficialWidgetKind.F1_LIVE, 0, busy, grid, preferred = 4 to 3)!!
+        assertEquals(GridRect(0, 3, 4, 2), WidgetGrid.rectOf(fallback))
+        val full = listOf(WidgetEntity("w", WidgetType.JSON, pageId = page, x = 0f, y = 0f, width = 4, height = 4))
+        assertNull(OfficialWidgets.newWidget(OfficialWidgetKind.F1_LIVE, 0, full, grid, preferred = 3 to 2))
+    }
+
+    @Test
     fun `smaller sizes are tried when the page is busy, null when nothing fits`() {
         val page = SystemWidgetPlacement.pageIdFor(0)
         val existing = listOf(WidgetEntity("w1", WidgetType.JSON, pageId = page, x = 0f, y = 0f, width = 4, height = 3))
