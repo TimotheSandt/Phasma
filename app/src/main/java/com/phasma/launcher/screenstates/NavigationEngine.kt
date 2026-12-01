@@ -34,6 +34,7 @@ data class ScrollRequest(val axisIndex: Int, val suspendedIds: List<String>)
 @Singleton
 class NavigationEngine @Inject constructor(
     private val manager: ScreenStateManager,
+    private val repository: ScreenStateRepository,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var job: Job? = null
