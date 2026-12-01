@@ -193,3 +193,11 @@ Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lo
 | Revue #56 (point Trivial) : le repli relit l'`eventIntervalSec` courant du widget à la fin du socket (`EventPollingLoop` `fallbackOf`, `PollingDecision.fallbackTarget`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 649 tests, 0 échec (2 rouges d'abord, commit 4d14e07) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
 
 Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (recette R-32). Choix de repli en Q-28.
+
+## 2026-12-01 — réglages, thème du launcher, indicateur de la zone basse (T-64, T-68, T-71, `feat/t64-reglages-theme`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Thème dans DataStore réel (défauts, lecture après écriture, bornes du rayon, valeurs stockées réparées, couleurs du système, remise à zéro), sérialisation de l'accent et du style, placement du fond flouté ; mode de l'indicateur et règle d'affichage ; parallax (bornes) ; réglages de l'accueil via `LauncherHomePreferences` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 672 tests, 0 échec, dont `ThemeSettingsRepositoryTest` 7, `PhasmaThemeSettingsTest` 6, `BottomZoneIndicatorSettingsTest` 4, `ParallaxSettingsTest` 3, `LauncherHomePreferencesTest` 3 ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur `settings/` ni `core/theme/`) |
+
+Non vérifié : tout sur appareil (recettes R-36 et R-37), flou réel `BlurEffect`, aucun appareil branché. Choix en Q-31.
