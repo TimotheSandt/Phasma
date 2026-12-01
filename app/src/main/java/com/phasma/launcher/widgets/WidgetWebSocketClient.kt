@@ -21,6 +21,7 @@ import okhttp3.WebSocket
 import okhttp3.WebSocketListener
 import okio.ByteString
 import okio.utf8Size
+import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlin.random.Random
@@ -56,8 +57,9 @@ class WidgetWebSocketClient internal constructor(
 
     /**
      * [allowCleartext] exists for JVM tests (MockWebServer has no TLS here); it is false in the app.
-     * Backoff: [initialBackoffMs] after the first failure, doubled each time, at most [maxBackoffMs];
-     * reset once a connection opens.
+     * Backoff: [initialBackoffMs] after the first failure, doubled each time, at most [maxBackoffMs],
+     * with jitter ([withJitter]); reset once a connection opens. [pingIntervalMs]: a missing pong
+     * after this delay fails the connection, which is then reopened.
      */
     data class Policy(
         val allowCleartext: Boolean = false,
@@ -90,6 +92,9 @@ class WidgetWebSocketClient internal constructor(
     private val socketClient: OkHttpClient = client.newBuilder()
         .followRedirects(false)
         .followSslRedirects(false)
+        // A network lost without a close or an error would block the session forever: a missing
+        // pong fails it (SocketTimeoutException) and the reconnection loop takes over.
+        .pingInterval(policy.pingIntervalMs, TimeUnit.MILLISECONDS)
         .build()
 
     /** Checks [config] once (tokens, scheme, origin) and returns its message flow, or why it is refused. */
@@ -121,17 +126,21 @@ class WidgetWebSocketClient internal constructor(
                 log("WebSocket of ${config.id}: ${e.message}")
             }
             if (opened.get()) failures = 0
-            delay(backoffMs(failures++, policy.initialBackoffMs, policy.maxBackoffMs))
+            delay(withJitter(backoffMs(failures++, policy.initialBackoffMs, policy.maxBackoffMs), Random.Default))
         }
     }.flowOn(Dispatchers.IO)
 
     /** One connection: its text messages, completing on a normal close, failing with [SessionError]. */
     private fun session(request: Request, onOpened: () -> Unit): Flow<String> = callbackFlow {
+        // Set once a close frame is queued (too big, or answer to the server): cleanup must then not
+        // cancel the socket, which could drop that frame (OkHttp cancels it later by itself).
+        val closing = AtomicBoolean(false)
         val listener = object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) = onOpened()
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 if (text.length > policy.maxMessageBytes || text.utf8Size() > policy.maxMessageBytes) {
+                    closing.set(true)
                     webSocket.close(CLOSE_TOO_BIG, "Message too big")
                     close(SessionError("message larger than ${policy.maxMessageBytes / 1024} KiB, connection closed"))
                     return
@@ -144,6 +153,7 @@ class WidgetWebSocketClient internal constructor(
             }
 
             override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                closing.set(true)
                 webSocket.close(CLOSE_NORMAL, null)
                 close()
             }
@@ -157,7 +167,9 @@ class WidgetWebSocketClient internal constructor(
             }
         }
         val socket = socketClient.newWebSocket(request, listener)
-        awaitClose { if (!socket.close(CLOSE_NORMAL, "Widget closed")) socket.cancel() }
+        awaitClose {
+            if (!closing.get() && !socket.close(CLOSE_NORMAL, "Widget closed")) socket.cancel()
+        }
     }.buffer(MESSAGE_BUFFER, BufferOverflow.DROP_OLDEST)
 
     /** Error of one connection, with a message that contains no token value. */
@@ -220,7 +232,12 @@ class WidgetWebSocketClient internal constructor(
         }
 
         /** Delay before reconnection number [failures] (0-based): [initialMs] doubled each time, at most [maxMs]. */
-        fun withJitter(delayMs: Long, random: Random): Long = delayMs
+        /** [delayMs] with jitter: between half of it and all of it, so widgets do not reconnect in step. */
+        fun withJitter(delayMs: Long, random: Random): Long {
+            if (delayMs <= 0) return 0
+            val half = delayMs / 2
+            return half + random.nextLong(delayMs - half + 1)
+        }
 
         fun backoffMs(failures: Int, initialMs: Long, maxMs: Long): Long {
             val shift = failures.coerceIn(0, 30)
