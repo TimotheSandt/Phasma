@@ -123,3 +123,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement. À l'inverse, un ajout de widget (Android ou JSON) qui vise une page retirée entre-temps est refusé (`WidgetPageBounds`, Toast « Cette page n'existe plus : widget non ajouté ») ; non vérifié sur appareil.
 - Le dock reste les 5 premières apps alphabétiques, non configurable (T-05).
 
+
+## Remarques de revue reportées (#37)
+- Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
+- R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).
