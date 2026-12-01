@@ -2,6 +2,7 @@ package com.phasma.launcher.launcher
 
 import android.graphics.Bitmap
 import android.net.Uri
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.HomeAppEntity
@@ -13,6 +14,7 @@ import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import com.phasma.launcher.widgets.GridRect
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +30,8 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.IOException
 import javax.inject.Inject
 
 /**
@@ -42,6 +46,7 @@ class HomeViewModel @Inject constructor(
     private val wallpaperRepository: WallpaperRepository,
     private val modelDownloadManager: ModelDownloadManager,
     private val homeAppsRepository: HomeAppsRepository,
+    private val dockSettings: DockSettings,
     val parallaxController: ParallaxController,
 ) : ViewModel() {
 
@@ -51,10 +56,15 @@ class HomeViewModel @Inject constructor(
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
 
-    /** First 5 apps shown in the dock. Replaced by persisted dock config in v0.5. */
-    val dockApps: StateFlow<List<AppInfo>> = _apps
-        .map { it.take(5) }
-        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+    /**
+     * Apps of the dock (T-05, Q-23), in order, the same on every page. Until a dock is saved
+     * (first launch after the v0.4 update) it is [DockApps.initial]: what the dock showed before.
+     * Saved apps that are not launchable right now (disabled) are hidden, not removed.
+     */
+    val dockApps: StateFlow<List<AppInfo>> = combine(_apps, dockSettings.dock) { apps, dock ->
+        val byKey = apps.associateBy { it.key }
+        (dock ?: DockApps.initial(apps.map { it.key })).mapNotNull { byKey[it] }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     /**
      * Number of home pages (T-69, DataStore, 1 to 9, default 3). Since the v0.4 fixes the pager
@@ -94,7 +104,9 @@ class HomeViewModel @Inject constructor(
                 _apps.value = appList
                 // Uninstalled apps leave the home pages (T-69); refreshed on every package change.
                 // A disabled activity keeps its place, hidden until it is enabled again.
-                homeAppsRepository.removeUninstalled(appList.mapTo(HashSet()) { it.key }, appRepository::componentExists)
+                val launchable = appList.mapTo(HashSet()) { it.key }
+                homeAppsRepository.removeUninstalled(launchable, appRepository::componentExists)
+                if (appList.isNotEmpty()) updateDockForApps(appList, launchable)
             }
         }
 
@@ -148,6 +160,67 @@ class HomeViewModel @Inject constructor(
      */
     fun onDownloadDepthModel() {
         viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
+    }
+
+    // ── Dock (T-05, Q-23) ───────────────────────────────────────────────────
+
+    /** Keeps the v0.4 dock on the first launch after the update, then drops uninstalled apps. */
+    private suspend fun updateDockForApps(appList: List<AppInfo>, launchable: Set<ComponentKey>) {
+        try {
+            dockSettings.seedIfAbsent(DockApps.initial(appList.map { it.key }))
+            val saved = dockSettings.dock.first() ?: return
+            // PackageManager queries (only for apps missing from the launcher list) run on IO.
+            val kept = withContext(Dispatchers.IO) { DockApps.prune(saved, launchable, appRepository::componentExists) }
+            val gone = saved.toSet() - kept.toSet()
+            if (gone.isNotEmpty()) dockSettings.update(::defaultDock) { (it - gone) to Unit }
+        } catch (e: IOException) {
+            Log.w(TAG, "Dock not saved", e) // shown from memory meanwhile; retried on the next package change
+        }
+    }
+
+    /** Dock shown before one is saved ([DockApps.initial] of the current apps). */
+    private fun defaultDock(): List<ComponentKey> = DockApps.initial(_apps.value.map { it.key })
+
+    /** "Ajouter au dock" from the drawer. */
+    fun addToDock(app: AppInfo) {
+        viewModelScope.launch {
+            val result = try {
+                dockSettings.update(::defaultDock) { dock ->
+                    val added = DockApps.add(dock, app.key)
+                    ((added as? DockAdd.Added)?.dock ?: dock) to added
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Dock not saved", e)
+                null
+            }
+            _messages.tryEmit(
+                when (result) {
+                    is DockAdd.Added -> "« ${app.label} » ajoutée au dock"
+                    DockAdd.AlreadyIn -> "« ${app.label} » est déjà dans le dock"
+                    DockAdd.Full -> "Le dock est plein (${DockApps.MAX} apps) : retirez-en une d'abord"
+                    null -> "Dock non enregistré (erreur de stockage) : réessayez"
+                }
+            )
+        }
+    }
+
+    fun removeFromDock(app: AppInfo) = editDock { DockApps.remove(it, app.key) }
+
+    /** [toIndex] is an index of the dock as shown ([dockApps]), which hides disabled apps. */
+    fun moveInDock(app: AppInfo, toIndex: Int) {
+        val visible = dockApps.value.map { it.key }
+        editDock { DockApps.moveVisible(it, visible, app.key, toIndex) }
+    }
+
+    private fun editDock(change: (List<ComponentKey>) -> List<ComponentKey>) {
+        viewModelScope.launch {
+            try {
+                dockSettings.update(::defaultDock) { change(it) to Unit }
+            } catch (e: IOException) {
+                Log.w(TAG, "Dock not saved", e)
+                _messages.tryEmit("Dock non enregistré (erreur de stockage) : réessayez")
+            }
+        }
     }
 
     // ── Home pages (T-69) ───────────────────────────────────────────────────
@@ -252,6 +325,10 @@ class HomeViewModel @Inject constructor(
                     "une page vide reste à la fin, supprimez-la pour finir"
         }
         _messages.tryEmit(message)
+    }
+
+    private companion object {
+        const val TAG = "HomeViewModel"
     }
 }
 

@@ -125,6 +125,10 @@ fun HomeScreen(
         )
     }
 
+    val dockActions = remember(viewModel) {
+        DockActions(onRemove = viewModel::removeFromDock, onMove = viewModel::moveInDock)
+    }
+
     val wallpaperPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri: Uri? ->
@@ -258,6 +262,8 @@ fun HomeScreen(
         } else {
             Dock(
                 apps = dockApps,
+                // Hidden in edit mode (the edit bar takes its place): editable outside it (Q-23).
+                actions = dockActions,
                 onSwipeUp = {
                     // The dock is in the bottom zone (Q-21).
                     currentOnSwipeUp(
@@ -320,6 +326,7 @@ fun HomeScreen(
                         showDrawer = false
                     },
                     onAddToHome = { app -> viewModel.addToHome(app, targetPage()) },
+                    onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
                 )
             }
@@ -343,6 +350,7 @@ fun AppDrawerOverlay(
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
     onAddToHome: ((AppInfo) -> Unit)? = null,
+    onAddToDock: ((AppInfo) -> Unit)? = null,
 ) {
     Box(
         modifier = modifier
@@ -361,6 +369,7 @@ fun AppDrawerOverlay(
             apps = apps,
             onAppClick = onAppClick,
             onAddToHome = onAddToHome,
+            onAddToDock = onAddToDock,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 24.dp) // leave a small scrim strip at top
@@ -379,68 +388,6 @@ fun AppDrawerOverlay(
                     )
                 }
         )
-    }
-}
-
-/**
- * Fixed dock at the bottom.
- *
- * @param onSwipeUp Called when the user swipes up on the dock — opens AppDrawer.
- */
-@Composable
-fun Dock(
-    apps: List<AppInfo>,
-    onSwipeUp: () -> Unit = {},
-    modifier: Modifier = Modifier
-) {
-    val context = LocalContext.current
-
-    Surface(
-        modifier = modifier
-            .padding(horizontal = 16.dp)
-            .pointerInput(Unit) {
-                var dockDrag = 0f // plain var — no State, no recomposition
-                detectVerticalDragGestures(
-                    onDragEnd = { dockDrag = 0f },
-                    onDragCancel = { dockDrag = 0f },
-                    onVerticalDrag = { _, dragAmount ->
-                        dockDrag += dragAmount
-                        if (dockDrag < -80f) {
-                            onSwipeUp()
-                            dockDrag = 0f
-                        }
-                    }
-                )
-            },
-        color = Color.White.copy(alpha = 0.15f),
-        shape = RoundedCornerShape(24.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            apps.forEach { app ->
-                val iconBitmap = app.icon
-                Box(
-                    modifier = Modifier
-                        .size(52.dp)
-                        .clickable { launchSafely(context, app.launchIntent) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    if (iconBitmap != null) {
-                        Image(
-                            bitmap = iconBitmap,
-                            contentDescription = app.label,
-                            modifier = Modifier.size(44.dp),
-                            contentScale = ContentScale.Fit,
-                        )
-                    }
-                }
-            }
-        }
     }
 }
 
