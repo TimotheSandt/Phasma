@@ -225,16 +225,32 @@ class ScreenStateEditor(
     /** "Activer maintenant": user activation (sticky until the user deactivates it). */
     fun activateNow(state: ScreenState) {
         scope.launch {
-            val message = when (val result = manager.activate(state.id)) {
-                is TransitionResult.Applied, TransitionResult.Unchanged -> "État « ${state.name} » activé"
-                is TransitionResult.Rejected -> "Activation refusée (${result.reason})"
+            val message = try {
+                when (val result = manager.activate(state.id)) {
+                    is TransitionResult.Applied, TransitionResult.Unchanged -> "État « ${state.name} » activé"
+                    is TransitionResult.Rejected -> "Activation refusée (${result.reason})"
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Screen State not activated", e)
+                "Activation impossible : ${e.message}"
             }
             _messages.tryEmit(message)
         }
     }
 
     fun deactivate() {
-        scope.launch { manager.deactivate(DeactivationReason.MANUAL) }
+        scope.launch {
+            try {
+                manager.deactivate(DeactivationReason.MANUAL)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Screen State not deactivated", e)
+                _messages.tryEmit("Désactivation impossible : ${e.message}")
+            }
+        }
     }
 
     private var sessions = 0L

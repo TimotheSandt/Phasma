@@ -1,5 +1,6 @@
 package com.phasma.launcher.screenstates.ui
 
+import android.util.Log
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -38,6 +39,7 @@ import com.phasma.launcher.screenstates.StateTransitionEngine
 import com.phasma.launcher.widgets.JsonWidgetStatus
 import com.phasma.launcher.widgets.JsonWidgetUi
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -52,7 +54,16 @@ class ActiveScreenStateViewModel @Inject constructor(
     val display: StateFlow<ScreenStateDisplay?> = engine.homeDisplay
 
     fun deactivate() {
-        viewModelScope.launch { manager.deactivate(DeactivationReason.MANUAL) }
+        viewModelScope.launch {
+            try {
+                manager.deactivate(DeactivationReason.MANUAL)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // The state stays shown: the user can try again.
+                Log.w("ActiveScreenState", "Screen State not deactivated", e)
+            }
+        }
     }
 }
 
