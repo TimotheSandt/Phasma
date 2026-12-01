@@ -52,8 +52,11 @@ sealed interface JsonWidgetImportState {
         val pageId: String,
         val grid: GridSize,
     ) : JsonWidgetImportState
-    /** End of an import, success or failure: [message] is shown once, then [dismiss][JsonWidgetImportViewModel.dismiss]. */
-    data class Finished(val message: String) : JsonWidgetImportState
+    /**
+     * End of an import, success or failure: [message] is shown once, then [dismiss][JsonWidgetImportViewModel.dismiss].
+     * [hasScreenStateTrigger]: the imported file has a `screenStateTrigger` (the caller may propose the state).
+     */
+    data class Finished(val message: String, val hasScreenStateTrigger: Boolean = false) : JsonWidgetImportState
 }
 
 @HiltViewModel
@@ -146,7 +149,10 @@ class JsonWidgetImportViewModel @Inject constructor(
         _state.value = try {
             importer.commit(ready, tokens, File(context.filesDir, "widgets"), pageId, grid, approvedTokens)
             requestFirstData()
-            JsonWidgetImportState.Finished("Widget « ${ready.config.label} » importé")
+            JsonWidgetImportState.Finished(
+                "Widget « ${ready.config.label} » importé",
+                hasScreenStateTrigger = ready.config.screenStateTrigger != null,
+            )
         } catch (e: CancellationException) {
             throw e
         } catch (e: NoRoomForWidgetException) {
@@ -173,10 +179,12 @@ class JsonWidgetImportViewModel @Inject constructor(
 /**
  * Wires the JSON widget import: document picker, token dialog and result Toast.
  * Returns the action to start an import for home page `pageIndex`.
+ * [onScreenStateTrigger] runs after a successful import of a file with a `screenStateTrigger`.
  */
 @Composable
 fun rememberJsonWidgetImport(
     viewModel: JsonWidgetImportViewModel = hiltViewModel(),
+    onScreenStateTrigger: () -> Unit = {},
 ): (pageIndex: Int) -> Unit {
     val state by viewModel.state.collectAsStateWithLifecycle()
     val context = LocalContext.current
@@ -193,6 +201,7 @@ fun rememberJsonWidgetImport(
         is JsonWidgetImportState.Finished -> LaunchedEffect(current) {
             Toast.makeText(context, current.message, Toast.LENGTH_LONG).show()
             viewModel.dismiss()
+            if (current.hasScreenStateTrigger) onScreenStateTrigger()
         }
         else -> Unit
     }

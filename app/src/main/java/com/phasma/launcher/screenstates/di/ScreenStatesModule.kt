@@ -1,13 +1,21 @@
 package com.phasma.launcher.screenstates.di
 
 import android.os.SystemClock
+import android.util.Log
 import com.phasma.launcher.core.AppStartupTask
+import com.phasma.launcher.screenstates.DefaultStateManager
 import com.phasma.launcher.screenstates.ScreenStateTriggerEvaluator
+import com.phasma.launcher.screenstates.StateTransitionEngine
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
 import dagger.multibindings.IntoSet
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import java.time.Clock
 import java.time.Instant
 import java.time.ZoneId
@@ -42,6 +50,27 @@ object ScreenStatesModule {
     @IntoSet
     fun provideEvaluatorStartup(evaluator: ScreenStateTriggerEvaluator): AppStartupTask =
         AppStartupTask { evaluator.start() }
+
+    /** Surfaces (home, lock screen, AOD) follow the engine from the app start (T-46). */
+    @Provides
+    @IntoSet
+    fun provideTransitionStartup(engine: StateTransitionEngine): AppStartupTask =
+        AppStartupTask { engine.start() }
+
+    /** Makes sure one Default State exists and is active (« Principal » on a new install, T-50). */
+    @Provides
+    @IntoSet
+    fun provideDefaultStatesStartup(manager: DefaultStateManager): AppStartupTask = AppStartupTask {
+        CoroutineScope(SupervisorJob() + Dispatchers.IO).launch {
+            try {
+                manager.initialize()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w("ScreenStates", "Default State not initialised", e)
+            }
+        }
+    }
 }
 
 /** System clock that follows time zone changes (schedules use local time). */

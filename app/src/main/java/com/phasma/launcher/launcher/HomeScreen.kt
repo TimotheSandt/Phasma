@@ -66,6 +66,10 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
+import androidx.compose.foundation.gestures.detectTapGestures
+import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
+import com.phasma.launcher.screenstates.ui.ActiveScreenStateLayer
+import com.phasma.launcher.screenstates.ui.DefaultStatePicker
 import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import java.io.File
@@ -105,6 +109,8 @@ fun HomeScreen(
     var showWallpaperMenu by remember { mutableStateOf(false) }
     var showPageCountDialog by remember { mutableStateOf(false) }
     var showTransitionDialog by remember { mutableStateOf(false) }
+    var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
+    var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
     // Home pages, then the "all apps" page (T-69).
     val pagerState = rememberPagerState(
@@ -132,7 +138,8 @@ fun HomeScreen(
     ) { uri: Uri? ->
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
-    val importJsonWidget = rememberJsonWidgetImport() // T-37: picker + token dialog
+    // T-37: picker + token dialog; a file with a screenStateTrigger opens the editor, which proposes the state.
+    val importJsonWidget = rememberJsonWidgetImport(onScreenStateTrigger = { showScreenStates = true })
 
     val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = { pagerState.currentPage })
 
@@ -242,6 +249,9 @@ fun HomeScreen(
             }
         }
 
+        // ── Active Screen State (T-46): replaces the pages, animated ────────
+        ActiveScreenStateLayer(modifier = Modifier.fillMaxSize())
+
         // ── Dock ────────────────────────────────────────────────────────────
         Dock(
             apps = dockApps,
@@ -258,7 +268,10 @@ fun HomeScreen(
             homePageCount = pageCount,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 80.dp)
+                .padding(bottom = 68.dp)
+                // T-50: long press → Default State picker; 12 dp around the dots to hit it.
+                .pointerInput(Unit) { detectTapGestures(onLongPress = { showDefaultStates = true }) }
+                .padding(12.dp)
         )
 
         // ── Depth model download status (T-22) ──────────────────────────────
@@ -292,6 +305,13 @@ fun HomeScreen(
                 text = { Text("Transition des pages (${pageTransition.label})") },
                 onClick = {
                     showTransitionDialog = true
+                    showWallpaperMenu = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Screen States…") },
+                onClick = {
+                    showScreenStates = true
                     showWallpaperMenu = false
                 }
             )
@@ -348,6 +368,15 @@ fun HomeScreen(
                 onDismiss = { showTransitionDialog = false },
             )
         }
+
+        if (showScreenStates) {
+            ScreenStatesEditorDialog(onDismiss = { showScreenStates = false })
+        }
+        DefaultStatePicker(
+            visible = showDefaultStates,
+            currentPage = pagerState.currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
+            onDismiss = { showDefaultStates = false },
+        )
 
         // ── AppDrawer overlay ───────────────────────────────────────────────
         AnimatedVisibility(

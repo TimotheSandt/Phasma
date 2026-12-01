@@ -109,10 +109,12 @@ class LockScreenOverlayService : Service() {
                 // Observe wallpaper inside the Compose tree so it updates live
                 val activeWallpaper by wallpaperRepository.activeWallpaper
                     .collectAsState(initial = null)
+                val screenState by lockScreenManager.screenState.collectAsState()
                 PhasmaTheme {
                     LockScreenUI(
                         onUnlock = ::removeOverlay,
                         wallpaperPath = activeWallpaper?.originalImagePath,
+                        screenState = screenState,
                     )
                 }
             }

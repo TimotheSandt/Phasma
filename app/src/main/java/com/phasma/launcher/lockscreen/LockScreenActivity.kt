@@ -26,15 +26,20 @@ class LockScreenActivity : ComponentActivity() {
     @Inject
     lateinit var wallpaperRepository: WallpaperRepository
 
+    @Inject
+    lateinit var lockScreenManager: LockScreenManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
             val activeWallpaper by wallpaperRepository.activeWallpaper.collectAsState(initial = null)
+            val screenState by lockScreenManager.screenState.collectAsState()
             PhasmaTheme {
                 LockScreenUI(
                     onUnlock = { finish() },
                     wallpaperPath = activeWallpaper?.originalImagePath,
+                    screenState = screenState,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

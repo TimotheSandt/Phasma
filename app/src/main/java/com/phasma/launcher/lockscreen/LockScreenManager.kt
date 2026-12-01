@@ -9,6 +9,9 @@ import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -20,8 +23,8 @@ import javax.inject.Singleton
  *  - Overlay (TYPE_APPLICATION_OVERLAY): LockScreenOverlayService + WindowManager.
  *  - Device Admin (DevicePolicyManager): LockScreenActivity + lockNow() — v0.7.
  *
- * Observes ScreenStateManager.activeState to push Screen State visuals
- * to the lock screen (wired in v0.5 via StateTransitionEngine).
+ * Screen State visuals reach the lock screen through [applyScreenState], called by
+ * `StateTransitionEngine` (v0.5, T-49); the overlay and the Device Admin activity read [screenState].
  */
 @Singleton
 class LockScreenManager @Inject constructor(
@@ -63,13 +66,19 @@ class LockScreenManager @Inject constructor(
         context.stopService(Intent(context, LockScreenOverlayService::class.java))
     }
 
+    private val _screenState = MutableStateFlow<LockScreenStateDisplay?>(null)
+
+    /** Screen State shown on the lock screen (name, compact widgets); null = Default State. */
+    val screenState: StateFlow<LockScreenStateDisplay?> = _screenState.asStateFlow()
+
     /**
-     * Apply a Screen State's visuals to the lock screen.
-     * Called by StateTransitionEngine (v0.5).
-     * Pass null to revert to the active Default State visuals.
+     * Apply a Screen State's visuals to the lock screen: its name and compact widgets, shown live
+     * by [LockScreenUI] (the overlay is recomposed, not rebuilt). Called by StateTransitionEngine.
+     * Pass null to revert to the active Default State visuals. The state's wallpaper is not applied
+     * yet (docs/GAPS.md).
      */
-    fun applyScreenState(stateId: String?) {
-        // TODO (v0.5): Update lock screen wallpaper and widgets via overlay service
+    fun applyScreenState(display: LockScreenStateDisplay?) {
+        _screenState.value = display
     }
 
     /**
