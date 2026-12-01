@@ -167,6 +167,22 @@ class WebSocketEventSessionTest {
     }
 
     @Test
+    fun `repeated failed connections end the session and fall back until the state ends`() = runTest {
+        val refreshed = mutableListOf<String>()
+        val failing = flow<String> { throw WidgetWebSocketClient.ConnectionsFailed(3) }
+        val session = session(WidgetWebSocketClient.Opening.Ready(failing))
+        assertEquals(WebSocketEnd("3 failed connections in a row"), session.run("score"))
+
+        val job = launch { loop(session, refreshed).run(listOf(WebSocketTarget("score", EventPollingTarget("score", 5)))) }
+        runCurrent()
+        advanceTimeBy(10_001)
+        assertEquals(listOf("score", "score", "score"), refreshed)
+        assertEquals(listOf("WebSocket of score ended (3 failed connections in a row), event polling every 5 s instead"), notices)
+        assertEquals(2, opened.size) // not reopened while the state lasts
+        job.cancel()
+    }
+
+    @Test
     fun `cancelling the loop closes the socket`() = runTest {
         var closed = false
         val messages = flow<String> { awaitCancellation() }.onCompletion { closed = true }

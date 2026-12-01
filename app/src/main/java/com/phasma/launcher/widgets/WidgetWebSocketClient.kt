@@ -67,7 +67,15 @@ class WidgetWebSocketClient internal constructor(
         val maxBackoffMs: Long = 60_000L,
         val maxMessageBytes: Long = MAX_MESSAGE_BYTES,
         val pingIntervalMs: Long = 30_000L,
+        /**
+         * Connections failed in a row, none opened in between, after which the message flow fails
+         * with [ConnectionsFailed] (Q-28); null retries forever.
+         */
+        val maxConsecutiveFailures: Int? = MAX_CONSECUTIVE_FAILURES,
     )
+
+    /** The message flow gave up after [failures] connections failed in a row (Q-28). No token value. */
+    class ConnectionsFailed(val failures: Int) : Exception("$failures failed connections in a row")
 
     /** Result of [open]: a refusal with a message that contains no token value, or the messages. */
     sealed interface Opening {
@@ -214,6 +222,7 @@ class WidgetWebSocketClient internal constructor(
     companion object {
         private const val TAG = "WidgetWebSocket"
         const val MAX_MESSAGE_BYTES = WidgetDataFetcher.MAX_BODY_BYTES
+        const val MAX_CONSECUTIVE_FAILURES = 3
         private const val MESSAGE_BUFFER = 64
         private const val CLOSE_NORMAL = 1000
         private const val CLOSE_TOO_BIG = 1009

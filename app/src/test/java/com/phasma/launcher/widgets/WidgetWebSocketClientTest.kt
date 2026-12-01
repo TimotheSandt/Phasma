@@ -124,6 +124,32 @@ class WidgetWebSocketClientTest {
     }
 
     @Test
+    fun `gives up after 3 failed connections in a row`() = runBlocking {
+        repeat(3) { server.enqueue(MockResponse().setResponseCode(503)) }
+        server.enqueue(upgrade("""{"lap":9}"""))
+
+        val error = withTimeout(5_000) { runCatching { ready(socketClient()).messages.toList() }.exceptionOrNull() }
+
+        assertTrue(error.toString(), error is WidgetWebSocketClient.ConnectionsFailed)
+        assertEquals(3, (error as WidgetWebSocketClient.ConnectionsFailed).failures)
+        assertEquals(3, server.requestCount)
+        assertFalse(error.message.orEmpty().contains("secret-ws"))
+    }
+
+    @Test
+    fun `an opened connection resets the failure count`() = runBlocking {
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(503)) }
+        server.enqueue(upgrade("""{"lap":1}""", closeAfter = true))
+        repeat(2) { server.enqueue(MockResponse().setResponseCode(503)) }
+        server.enqueue(upgrade("""{"lap":2}"""))
+
+        val received = withTimeout(5_000) { ready(socketClient()).messages.take(2).toList() }
+
+        assertEquals(listOf("""{"lap":1}""", """{"lap":2}"""), received)
+        assertEquals(6, server.requestCount)
+    }
+
+    @Test
     fun `closes the socket when the collector stops`() = runBlocking {
         val closing = CompletableFuture<Int>()
         server.enqueue(upgrade("""{"lap":1}""", closing = closing))
@@ -257,7 +283,9 @@ class WidgetWebSocketClientTest {
             server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", other.url("/steal").toString()))
 
             val received = withTimeoutOrNull(500) {
-                ready(socketClient(), config(headers = mapOf("X-Api-Key" to "{{WS_TOKEN}}"))).messages.first()
+                // Gives up after 3 failed handshakes (Q-28): no message either way.
+                runCatching { ready(socketClient(), config(headers = mapOf("X-Api-Key" to "{{WS_TOKEN}}"))).messages.first() }
+                    .getOrNull()
             }
 
             assertNull(received)
