@@ -35,6 +35,9 @@ import javax.inject.Singleton
  *  - Combined: schedule opens a window, API confirms activation
  *  - Manual: user-initiated (no evaluation needed)
  *
+ * Delays are measured with [ElapsedRealtime] (monotonic); [clock] only gives the local time of the
+ * schedule slots, so changing the device time cannot shorten the debounce.
+ *
  * Each evaluation: raw signals → [TriggerDebouncer] → [TriggerDecider] → manager commands. Suspended
  * states are never re-activated automatically: their `eventStillActive` follows the trigger (badge,
  * T-48), and their page goes away when the event ends (rules in docs/QUESTIONS.md Q-16).
@@ -86,7 +89,8 @@ class ScreenStateTriggerEvaluator @Inject constructor(
     /** One evaluation round; [values] is widgetId → field id → value. */
     suspend fun evaluate(states: List<ScreenState>, values: Map<String, Map<String, String?>>) {
         manager.refreshConfigurations(states)
-        val now = clock.millis()
+        // Durations (debounce, grace) on monotonic time; the wall clock only places the schedule slots.
+        val now = elapsed.millis()
         val local = LocalDateTime.now(clock)
         debouncer.retain(states.mapTo(HashSet(), ScreenState::id))
         val signals = buildMap {
