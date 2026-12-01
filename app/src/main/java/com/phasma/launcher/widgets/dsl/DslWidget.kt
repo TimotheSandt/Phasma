@@ -19,6 +19,7 @@ object DslWidget {
         fieldIds: Set<String>,
         compact: Boolean = false,
         limits: DslLimits = DslLimits(),
+        checkCancelled: () -> Unit = {},
     ): DslView = try {
         val program = DslParser.parse(source, limits)
         DslView.Rendered(DslEvaluator(values, fieldIds, limits, compact).render(program))

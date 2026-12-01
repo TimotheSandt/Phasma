@@ -29,6 +29,14 @@ data class DslLimits(
     val maxValueDepth: Int = 16,
     /** Characters of one displayed text (longer texts end with `…`). */
     val maxTextChars: Int = 500,
+    /** Characters of all the texts built by one evaluation. */
+    val maxTotalChars: Int = 100_000,
+    /** Points of all the paths of one evaluation. */
+    val maxTotalPathPoints: Int = 5_000,
+    /** Evaluation steps (expressions, calls, and each array item a function goes through). */
+    val maxSteps: Int = 200_000,
+    /** Wall-clock time of one evaluation, in milliseconds. */
+    val maxMillis: Long = 500,
 )
 
 /** Error of the DSL, with its position in the source (1-based). Its message is shown on the card, in French. */
