@@ -469,8 +469,9 @@ private fun JsonWidgetItem(widget: WidgetEntity, viewModel: JsonWidgetsViewModel
     }
 }
 
+/** Content of a JSON widget card; also used by the Screen State pages (T-44). */
 @Composable
-private fun JsonWidgetContent(ui: JsonWidgetUi) {
+internal fun JsonWidgetContent(ui: JsonWidgetUi) {
     Text(ui.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     ui.rows.forEach { row ->
         Text(

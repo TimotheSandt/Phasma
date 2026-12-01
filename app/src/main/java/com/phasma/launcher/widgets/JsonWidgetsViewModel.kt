@@ -33,15 +33,16 @@ class JsonWidgetsViewModel @Inject constructor(
 
     /**
      * Config read once off the main thread, combined with the polled data as it changes, and
-     * presented again at midnight so that yesterday's time gets its date.
+     * presented again at midnight so that yesterday's time gets its date. [compact]: fields of
+     * `layouts.compact` (left page of a suspended Screen State, T-44).
      */
-    fun display(widget: WidgetEntity): Flow<JsonWidgetUi> =
+    fun display(widget: WidgetEntity, compact: Boolean = false): Flow<JsonWidgetUi> =
         combine(
             flow { emit(repository.loadConfig(widget)) },
             repository.observeData(widget.widgetId),
             dayChanges(),
         ) { load, data, _ ->
-            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault())
+            JsonWidgetDisplay.present(load, data, System.currentTimeMillis(), ZoneId.systemDefault(), compact)
         }
 
     /**
