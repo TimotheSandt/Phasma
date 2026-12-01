@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.withContext
 import okhttp3.Headers
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
@@ -28,9 +29,9 @@ import kotlin.random.Random
 import javax.inject.Singleton
 
 /**
- * WebSocket client for JSON widgets that declare an `api.webSocketUrl` (T-55). Not wired yet: the
- * polling decision tree (`ApiPollingManager`, T-54) will call [open] while a Screen State is
- * active (integration lot, see GAPS).
+ * WebSocket client for JSON widgets that declare an `api.webSocketUrl` (T-55). [WebSocketEventSession]
+ * calls [open] while a Screen State showing the widget is active (decision tree of T-54,
+ * `screenstates/EventPolling.kt`).
  *
  * Same protections as [WidgetDataFetcher] (Q-15, Q-27):
  *  - `wss://` only (`ws://` is refused, see Q-27); no userinfo; no placeholder in the scheme, host
@@ -67,7 +68,15 @@ class WidgetWebSocketClient internal constructor(
         val maxBackoffMs: Long = 60_000L,
         val maxMessageBytes: Long = MAX_MESSAGE_BYTES,
         val pingIntervalMs: Long = 30_000L,
+        /**
+         * Connections failed in a row, none opened in between, after which the message flow fails
+         * with [ConnectionsFailed] (Q-28); null retries forever.
+         */
+        val maxConsecutiveFailures: Int? = MAX_CONSECUTIVE_FAILURES,
     )
+
+    /** The message flow gave up after [failures] connections failed in a row (Q-28). No token value. */
+    class ConnectionsFailed(val failures: Int) : Exception("$failures failed connections in a row")
 
     /** Result of [open]: a refusal with a message that contains no token value, or the messages. */
     sealed interface Opening {
@@ -77,7 +86,8 @@ class WidgetWebSocketClient internal constructor(
          * JSON bodies received, in order. Cold: collecting connects, reconnects with backoff after a
          * failure or a close by the server, and stops (closing the socket, code 1000) when the
          * collector is cancelled. Completes if the configuration becomes refused (token removed or
-         * unbound) before a reconnection. Non-JSON and binary messages are logged and skipped.
+         * unbound), checked before each connection and on each message (the open socket is then closed); fails with [ConnectionsFailed] after
+         * [Policy.maxConsecutiveFailures] connections failed in a row without one opening. Non-JSON and binary messages are logged and skipped.
          */
         data class Ready(val messages: Flow<String>) : Opening
     }
@@ -106,7 +116,8 @@ class WidgetWebSocketClient internal constructor(
     }
 
     private fun messages(config: ApiWidgetConfig): Flow<String> = flow {
-        var failures = 0
+        var failures = 0 // backoff step
+        var unopened = 0 // connections failed in a row, none opened in between (Q-28)
         while (true) {
             // Checked again before every connection: a token removed or unbound is not sent.
             val request = when (val endpoint = endpoint(config)) {
@@ -117,15 +128,38 @@ class WidgetWebSocketClient internal constructor(
                 is Endpoint.Ready -> endpoint.request
             }
             val opened = AtomicBoolean(false)
+            var revoked: String? = null
             try {
-                session(request) { opened.set(true) }.collect { text ->
-                    if (isJson(text)) emit(text) else log("WebSocket of ${config.id}: non-JSON message ignored")
+                session(request) { opened.set(true) }
+                    // Checked on every message too: a token removed or unbound closes an open socket (revue #56).
+                    .takeWhile { _ ->
+                        when (val check = endpoint(config)) {
+                            is Endpoint.Refused -> { revoked = check.message; false }
+                            is Endpoint.Ready -> true
+                        }
+                    }
+                    .collect { text ->
+                        if (isJson(text)) emit(text) else log("WebSocket of ${config.id}: non-JSON message ignored")
+                    }
+                revoked?.let { reason ->
+                    log("WebSocket of ${config.id} stopped: $reason")
+                    return@flow
                 }
                 log("WebSocket of ${config.id} closed by the server")
             } catch (e: SessionError) {
                 log("WebSocket of ${config.id}: ${e.message}")
             }
-            if (opened.get()) failures = 0
+            if (opened.get()) {
+                failures = 0
+                unopened = 0
+            } else {
+                unopened++
+                val max = policy.maxConsecutiveFailures
+                if (max != null && unopened >= max) {
+                    log("WebSocket of ${config.id} stopped: $unopened failed connections in a row")
+                    throw ConnectionsFailed(unopened)
+                }
+            }
             delay(withJitter(backoffMs(failures++, policy.initialBackoffMs, policy.maxBackoffMs), Random.Default))
         }
     }.flowOn(Dispatchers.IO)
@@ -214,6 +248,7 @@ class WidgetWebSocketClient internal constructor(
     companion object {
         private const val TAG = "WidgetWebSocket"
         const val MAX_MESSAGE_BYTES = WidgetDataFetcher.MAX_BODY_BYTES
+        const val MAX_CONSECUTIVE_FAILURES = 3
         private const val MESSAGE_BUFFER = 64
         private const val CLOSE_NORMAL = 1000
         private const val CLOSE_TOO_BIG = 1009

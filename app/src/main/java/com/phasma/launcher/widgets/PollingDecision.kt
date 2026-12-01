@@ -8,12 +8,24 @@ enum class PollingMode {
     /** Event mode: coroutine loop every `eventIntervalSec` (1–60 s) while the Screen State is active. */
     COROUTINE,
 
-    /** Event mode by push. Not wired yet (T-55, integration lot): [PollingDecision.eventTarget] falls back to [COROUTINE]. */
+    /** Event mode by push: [WebSocketTarget], run by [EventPollingLoop] with the T-55 client. */
     WEBSOCKET,
 }
 
+/** A widget run by [EventPollingLoop] while its Screen State is active. */
+sealed interface EventTarget {
+    val widgetId: String
+}
+
 /** One widget refreshed by the event loop every [intervalSec] seconds. */
-data class EventPollingTarget(val widgetId: String, val intervalSec: Int)
+data class EventPollingTarget(override val widgetId: String, val intervalSec: Int) : EventTarget
+
+/**
+ * One widget fed by its `webSocketUrl` (T-54, T-55). If the socket is refused or ends, the loop
+ * falls back to [fallback] (the coroutine loop, when `eventIntervalSec` is valid) or, when null,
+ * leaves the widget to standby polling (docs/QUESTIONS.md Q-28).
+ */
+data class WebSocketTarget(override val widgetId: String, val fallback: EventPollingTarget?) : EventTarget
 
 /**
  * Decision tree of spec 02 §5.4 (T-54) and the standby « due » rule (pure, tested on the JVM).
@@ -50,15 +62,21 @@ object PollingDecision {
 
     /**
      * What the event loop runs for this widget, or null when it stays on WorkManager.
-     * [PollingMode.WEBSOCKET] falls back to the coroutine loop until the WebSocket client is wired
-     * (integration lot, docs/GAPS.md); without a valid `eventIntervalSec` it stays on WorkManager.
+     * [PollingMode.WEBSOCKET] gives a [WebSocketTarget] whose fallback is the coroutine loop when
+     * `eventIntervalSec` is valid, and null otherwise (standby after the socket, Q-28).
      */
-    fun eventTarget(widgetId: String, stateActive: Boolean, api: ApiConfig): EventPollingTarget? =
-        when (decide(stateActive, api.eventIntervalSec, api.webSocketUrl)) {
+    fun eventTarget(widgetId: String, stateActive: Boolean, api: ApiConfig): EventTarget? {
+        val polling = fallbackTarget(widgetId, api)
+        return when (decide(stateActive, api.eventIntervalSec, api.webSocketUrl)) {
             PollingMode.WORK_MANAGER -> null
-            PollingMode.COROUTINE, PollingMode.WEBSOCKET ->
-                api.eventIntervalSec?.takeIf(::hasEventInterval)?.let { EventPollingTarget(widgetId, it) }
+            PollingMode.COROUTINE -> polling
+            PollingMode.WEBSOCKET -> WebSocketTarget(widgetId, fallback = polling)
         }
+    }
+
+    /** Coroutine loop used when a widget's WebSocket ends: its `eventIntervalSec` if valid, else null (standby, Q-28). */
+    fun fallbackTarget(widgetId: String, api: ApiConfig): EventPollingTarget? =
+        api.eventIntervalSec?.takeIf(::hasEventInterval)?.let { EventPollingTarget(widgetId, it) }
 
     /** Standby interval actually applied: `pollingIntervalSec`, at least 15 min. */
     fun standbyIntervalMillis(pollingIntervalSec: Int): Long =
