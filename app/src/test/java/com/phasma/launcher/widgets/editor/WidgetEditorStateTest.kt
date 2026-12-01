@@ -22,6 +22,7 @@ class WidgetEditorStateTest {
         test = loaded,
         expanded = setOf(listOf(PathStep.Key("current"))),
         session = 3,
+        needsSource = WidgetEditorUi.sourceOf(draft),
     )
 
     @Test
@@ -48,6 +49,15 @@ class WidgetEditorStateTest {
         val renamed = ui.withDraft(draft.copy(name = "Autre"))
         assertSame(loaded, renamed.test)
         assertEquals(ui.expanded, renamed.expanded)
+    }
+
+    @Test
+    fun `headers that print the same are still another source`() {
+        val one = ui.withDraft(draft.copy(headers = listOf(HeaderDraft("X", "a, Y=b"))))
+            .withTestResult(3, loaded, WidgetEditorUi.sourceOf(draft.copy(headers = listOf(HeaderDraft("X", "a, Y=b")))))
+        assertSame(loaded, one.test)
+        val two = one.withDraft(one.draft.copy(headers = listOf(HeaderDraft("X", "a"), HeaderDraft("Y", "b"))))
+        assertEquals(ApiTest.Idle, two.test)
     }
 
     @Test

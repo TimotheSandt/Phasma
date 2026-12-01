@@ -230,4 +230,13 @@ class WidgetDraftsTest {
         assertEquals("meteo_paris.json", first.name)
         assertEquals("meteo_paris.json", second.name)
     }
+
+    @Test
+    fun `a one-word secret followed by a space is refused as prefix`() {
+        val secret = HeaderDraft("Authorization", "s3cretword ", "API_KEY")
+        assertTrue(WidgetDrafts.build(meteo.copy(headers = listOf(secret)), parser) is DraftBuild.Invalid)
+        for (scheme in listOf("", "Bearer ", "Token ", "Basic ", "Bot ", "ApiKey ")) {
+            assertTrue(scheme, WidgetDrafts.build(meteo.copy(headers = listOf(secret.copy(value = scheme))), parser) is DraftBuild.Valid)
+        }
+    }
 }
