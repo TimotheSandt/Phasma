@@ -5,7 +5,8 @@ package com.phasma.launcher.screenstates
  *
  * A badge appears on a suspended state when its `eventStillActive` goes back from false to true
  * between two consecutive stacks, unless its page is the one on screen. It disappears when the
- * user shows its page ([seen]) or when the state leaves the stack. Kept in memory only (docs/GAPS.md).
+ * user shows its page ([seen]) or when the state leaves the stack. Persisted by `NavigationEngine`
+ * in `suspended_states.badgePending` (schema v5).
  */
 object SuspendedBadges {
 

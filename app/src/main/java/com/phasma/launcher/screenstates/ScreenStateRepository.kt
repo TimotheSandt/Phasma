@@ -36,6 +36,13 @@ class ScreenStateRepository @Inject constructor(
         rows.map { SuspendedScreenState(it.screenStateId, it.suspendedAt, it.eventStillActive) }
     }
 
+    /** Suspended states whose badge has not been seen yet (`suspended_states.badgePending`, T-48). */
+    suspend fun loadPendingBadges(): Set<String> =
+        dao.getAllSuspendedOnce().filter { it.badgePending }.mapTo(LinkedHashSet()) { it.screenStateId }
+
+    /** Saves the badge flag of a suspended state (no effect if it left the stack). */
+    suspend fun setBadgePending(stateId: String, pending: Boolean) = dao.setBadgePending(stateId, pending)
+
     /** Replaces the persisted stack with [stack] (oldest first), in one transaction. */
     suspend fun saveSuspendedStack(stack: List<SuspendedScreenState>) = dao.replaceSuspended(
         stack.mapIndexed { index, s ->

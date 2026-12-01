@@ -1,5 +1,7 @@
 package com.phasma.launcher.screenstates
 
+import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,7 +74,40 @@ class NavigationEngine @Inject constructor(
         if (job?.isActive == true) return
         job = scope.launch {
             manager.initialize()
+            val restored = restoreBadges()
+            launch { persistBadges(restored) }
             manager.engineState.collect(::onEngineState)
+        }
+    }
+
+    /** Badges not seen before the last restart (`suspended_states.badgePending`, schema v5). */
+    private suspend fun restoreBadges(): Set<String> {
+        val pending = try {
+            repository.loadPendingBadges()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Pending badges not read", e)
+            emptySet()
+        }
+        synchronized(lock) { _badges.value = _badges.value + pending }
+        return pending
+    }
+
+    /** Writes each badge change to Room, so an unseen badge survives a restart. */
+    private suspend fun persistBadges(initial: Set<String>) {
+        var saved = initial
+        badges.collect { now ->
+            try {
+                (now - saved).forEach { repository.setBadgePending(it, true) }
+                (saved - now).forEach { repository.setBadgePending(it, false) }
+                saved = now
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Kept in memory; written again with the next change.
+                Log.w(TAG, "Badge not saved", e)
+            }
         }
     }
 
@@ -136,5 +171,9 @@ class NavigationEngine @Inject constructor(
     suspend fun applyDefaultState(stateId: String) {
         // TODO: Load page definitions from DefaultStateRepository
         //  (right pages of a Default State: Default States lot, docs/GAPS.md)
+    }
+
+    private companion object {
+        const val TAG = "Navigation"
     }
 }
