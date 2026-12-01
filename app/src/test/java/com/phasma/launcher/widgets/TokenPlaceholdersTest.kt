@@ -1,6 +1,6 @@
 package com.phasma.launcher.widgets
 
-import com.phasma.launcher.testing.InMemorySharedPreferences
+import com.phasma.launcher.testing.tokenRepositoryOf
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -45,7 +45,7 @@ class TokenPlaceholdersTest {
 
     @Test
     fun `TokenRepository resolveTokens uses stored tokens and keeps the others`() {
-        val repo = TokenRepository(InMemorySharedPreferences())
+        val repo = tokenRepositoryOf()
         repo.setToken("TOKEN_F1", "abc123")
         assertEquals("abc123|abc123|{{OTHER}}", repo.resolveTokens("{{TOKEN_F1}}|{{TOKEN_F1}}|{{OTHER}}"))
         repo.removeToken("TOKEN_F1")

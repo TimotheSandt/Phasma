@@ -26,3 +26,10 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 |---|---|---|
 | Parseur schéma v1 | `./gradlew :app:testDebugUnitTest` | `JsonWidgetParserTest` : 6 tests, 0 échec (avant correction : 3 échecs — `method` nul au lieu de `"GET"`, NPE et JsonSyntaxException au lieu d'IllegalArgumentException) |
 | Build release minifié | `./gradlew :app:assembleRelease` | BUILD SUCCESSFUL ; `mapping.txt` confirme que les champs lus par Gson ne sont pas renommés. Le parsing en release n'est pas testé à l'exécution (appareil requis). |
+
+## 2026-11-30 — stockage chiffré des tokens (T-34)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Chiffrement, stockage et migration | `./gradlew :app:testDebugUnitTest` | 154 tests, 0 échec, dont `AesGcmSecretCipherTest` 4 (format IV 12 octets + texte chiffré + tag, IV neuf à chaque chiffrement, altération / autre nom / autre clé refusés), `PreferencesSecretStoreTest` 4, `LegacyTokenMigrationTest` 10 (idempotence, échec de lecture, d'écriture partielle, de vérification et de suppression : ancien fichier gardé, aucun token dans le résultat) — clé AES logicielle sur JVM |
+| Build + lint de `chore/t34-chiffrement-tokens` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, **0 avertissement Kotlin** (les 4 dépréciations `security-crypto` ont disparu), lint 0 erreur. Keystore réel et migration réelle non vérifiés (appareil requis, recette R-17) |

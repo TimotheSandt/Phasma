@@ -55,7 +55,8 @@ class JsonWidgetImporter @Inject constructor(
     /**
      * Stores [tokens] (every missing token must have a non-blank value), copies the file to
      * [widgetsDir] and inserts the entity on page [pageId], in the first free area of [grid] high
-     * enough for its fields: full width if possible, otherwise narrower ([WidgetGrid.findJsonSpot]). The copy is removed if the insert fails or is cancelled.
+     * enough for its fields: full width if possible, otherwise narrower ([WidgetGrid.findJsonSpot]).
+     * The copy is removed if a token write or the insert fails, or on cancellation.
      * The free area is looked up and taken under [WidgetPlacementLock], shared with the other
      * placement paths, so a concurrent add cannot take it in between.
      * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
@@ -89,15 +90,16 @@ class JsonWidgetImporter @Inject constructor(
 
         val widgetId = "json-${safeFileStem(ready.config.id)}-${UUID.randomUUID().toString().take(8)}"
         val file = File(widgetsDir, "$widgetId.json")
-        withContext(Dispatchers.IO) {
-            if (!widgetsDir.isDirectory && !widgetsDir.mkdirs()) {
-                throw IOException("Impossible de créer ${widgetsDir.path}")
-            }
-            file.writeText(ready.jsonText)
-        }
-        ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
-
         try {
+            withContext(Dispatchers.IO) {
+                if (!widgetsDir.isDirectory && !widgetsDir.mkdirs()) {
+                    throw IOException("Impossible de créer ${widgetsDir.path}")
+                }
+                file.writeText(ready.jsonText)
+                // Disk + Keystore work: off the main thread. A failure removes the copy (catch below).
+                ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
+            }
+
             val entity = WidgetEntity(
                 widgetId = widgetId,
                 type = WidgetType.JSON,

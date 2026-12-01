@@ -3,7 +3,12 @@ package com.phasma.launcher.widgets
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
-import com.phasma.launcher.testing.InMemorySharedPreferences
+import com.phasma.launcher.core.security.AesGcmSecretCipher
+import com.phasma.launcher.core.security.PreferencesSecretStore
+import com.phasma.launcher.testing.DiskFailingSharedPreferences
+import com.phasma.launcher.testing.noLegacyMigration
+import com.phasma.launcher.testing.tokenRepositoryOf
+import javax.crypto.KeyGenerator
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitCancellation
@@ -62,7 +67,7 @@ class JsonWidgetImporterTest {
         override suspend fun deleteDataOf(widgetId: String) = Unit
     }
 
-    private val tokens = TokenRepository(InMemorySharedPreferences())
+    private val tokens = tokenRepositoryOf()
     private val dao = FakeWidgetDao()
     private val importer = JsonWidgetImporter(JsonWidgetParser(), tokens, dao, WidgetPlacementLock())
 
@@ -79,6 +84,8 @@ class JsonWidgetImporterTest {
     private fun widgetsDir() = File(tmp.root, "widgets")
 
     private val grid = GridSize(4, 5)
+
+    private val aesKey = KeyGenerator.getInstance("AES").apply { init(256) }.generateKey()
 
     @Test
     fun `invalid json gives a message and no file nor entity`() {
@@ -106,6 +113,35 @@ class JsonWidgetImporterTest {
         assertEquals(listOf("API_KEY"), first.missingTokens)
         tokens.setToken("API_KEY", "secret")
         assertEquals(emptyList<String>(), (importer.check(withToken) as JsonWidgetCheck.Ready).missingTokens)
+    }
+
+    @Test
+    fun `a token whose disk write failed is asked again at the next import`() = runBlocking {
+        val disk = DiskFailingSharedPreferences()
+        val store = PreferencesSecretStore(disk, AesGcmSecretCipher { aesKey })
+        val importer = JsonWidgetImporter(JsonWidgetParser(), TokenRepository(store, noLegacyMigration(store)), dao, WidgetPlacementLock())
+        val ready = importer.check(withToken) as JsonWidgetCheck.Ready
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), "home:0", grid) }
+        }
+
+        assertEquals(listOf("API_KEY"), (importer.check(withToken) as JsonWidgetCheck.Ready).missingTokens)
+        assertTrue(dao.inserted.isEmpty())
+    }
+
+    @Test
+    fun `failed token write removes the copied file`() = runBlocking {
+        val store = PreferencesSecretStore(DiskFailingSharedPreferences(), AesGcmSecretCipher { aesKey })
+        val importer = JsonWidgetImporter(JsonWidgetParser(), TokenRepository(store, noLegacyMigration(store)), dao, WidgetPlacementLock())
+        val ready = importer.check(withToken) as JsonWidgetCheck.Ready
+
+        assertThrows(IllegalStateException::class.java) {
+            runBlocking { importer.commit(ready, mapOf("API_KEY" to "secret"), widgetsDir(), "home:0", grid) }
+        }
+
+        assertEquals(emptyList<String>(), widgetsDir().list().orEmpty().toList())
+        assertTrue(dao.inserted.isEmpty())
     }
 
     @Test
