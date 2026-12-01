@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.phasma.launcher.core.data.entity.DefaultStateEntity
 import kotlinx.coroutines.flow.Flow
@@ -52,4 +53,21 @@ interface DefaultStateDao {
 
     @Query("SELECT COUNT(*) FROM default_states")
     suspend fun count(): Int
+
+    /** Inserts [state] and makes it the only active one: all or nothing. */
+    @Transaction
+    suspend fun insertAsOnlyActive(state: DefaultStateEntity) {
+        insert(state)
+        setOnlyActive(state.id)
+    }
+
+    /**
+     * Deletes [state]; if it was active, the first remaining one (by `orderIndex`) becomes active.
+     * All or nothing: an interruption keeps the deleted state, still active.
+     */
+    @Transaction
+    suspend fun deleteAndKeepOneActive(state: DefaultStateEntity) {
+        delete(state)
+        if (state.isActive) getAllOnceOrdered().firstOrNull()?.let { setOnlyActive(it.id) }
+    }
 }

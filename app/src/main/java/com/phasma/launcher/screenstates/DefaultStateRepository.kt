@@ -30,9 +30,9 @@ class DefaultStateRepository @Inject constructor(
     /** Returns the active Default State, creating and activating [initialName] if there is none. */
     suspend fun ensureActive(initialName: String = "Default"): DefaultStateEntity = mutex.withLock {
         dao.getActiveOnce()?.let { return@withLock it }
-        val id = insertNew(initialName)
-        dao.setOnlyActive(id)
-        requireNotNull(dao.getById(id))
+        val state = newState(initialName)
+        dao.insertAsOnlyActive(state)
+        state.copy(isActive = true)
     }
 
     suspend fun create(name: String): String = mutex.withLock { insertNew(name) }
@@ -51,8 +51,7 @@ class DefaultStateRepository @Inject constructor(
     suspend fun delete(id: String): Boolean = mutex.withLock {
         val state = dao.getById(id) ?: return@withLock false
         if (dao.count() <= 1) return@withLock false
-        dao.delete(state)
-        if (state.isActive) dao.getAllOnceOrdered().firstOrNull()?.let { dao.setOnlyActive(it.id) }
+        dao.deleteAndKeepOneActive(state)
         true
     }
 
@@ -64,9 +63,8 @@ class DefaultStateRepository @Inject constructor(
         id
     }
 
-    private suspend fun insertNew(name: String): String {
-        val id = UUID.randomUUID().toString()
-        dao.insert(DefaultStateEntity(id = id, name = name, isActive = false, orderIndex = dao.nextOrderIndex()))
-        return id
-    }
+    private suspend fun insertNew(name: String): String = newState(name).also { dao.insert(it) }.id
+
+    private suspend fun newState(name: String) =
+        DefaultStateEntity(id = UUID.randomUUID().toString(), name = name, isActive = false, orderIndex = dao.nextOrderIndex())
 }
