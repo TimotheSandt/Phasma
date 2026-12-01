@@ -200,12 +200,21 @@ object HomeAppGrid {
         val moved = relocate(toMove, remaining, count, grid, blocked, keepSize = true)
             ?: relocate(toMove, remaining, count, grid, blocked, keepSize = false)
         if (moved == null) {
-            val free = (0 until count).sumOf { page ->
-                grid.columns * grid.rows - occupied(remaining, page, blocked = blocked).sumOf { it.width * it.height }
-            }
-            return PageCountPlan.RefusedNoRoom(toMove.size, free.coerceAtLeast(0))
+            val free = (0 until count).sumOf { page -> freeCellCount(occupied(remaining, page, blocked = blocked), grid) }
+            return PageCountPlan.RefusedNoRoom(toMove.size, free)
         }
         return PageCountPlan.Apply(count, moved)
+    }
+
+    /** Cells of [grid] covered by none of [taken]: a cell covered by several areas counts once. */
+    private fun freeCellCount(taken: Collection<GridRect>, grid: GridSize): Int {
+        val covered = HashSet<Int>()
+        for (r in taken) {
+            for (y in r.y.coerceAtLeast(0) until (r.y + r.height).coerceAtMost(grid.rows)) {
+                for (x in r.x.coerceAtLeast(0) until (r.x + r.width).coerceAtMost(grid.columns)) covered += y * grid.columns + x
+            }
+        }
+        return grid.columns * grid.rows - covered.size
     }
 
     /** [toMove] placed on pages 0 until [count], from the last one backwards; null if one has no room. */

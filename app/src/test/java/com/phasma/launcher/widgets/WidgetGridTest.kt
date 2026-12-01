@@ -196,6 +196,13 @@ class SystemWidgetRepositoryTest {
     private val repository = SystemWidgetRepository(dao, WidgetPlacementLock(), WidgetPageBounds { 9 }, PageApps { page -> apps.filter { it.page == page } })
 
     @Test
+    fun `a system widget is stored only once its add went through`() = runBlocking {
+        assertFalse(repository.isStored(42))
+        repository.add(42, 1, 110f, 40f, grid)
+        assertTrue(repository.isStored(42))
+    }
+
+    @Test
     fun `valid placement is stored`() = runBlocking {
         assertTrue(repository.updatePlacement(a, GridRect(0, 2, 4, 1), grid))
         assertEquals(WidgetEntity("a", pageId = "home:0", x = 0f, y = 2f, width = 4, height = 1), dao.getById("a"))

@@ -10,10 +10,12 @@ import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 
 /**
@@ -64,6 +66,17 @@ class SystemWidgetsViewModel @Inject constructor(
             try {
                 repository.add(appWidgetId, pageIndex, minWidthDp, minHeightDp, grid)
             } catch (e: CancellationException) {
+                // Cancelled (screen closed) before or during the insert: the id is released only if
+                // no row holds it, otherwise the stored widget would lose its host id.
+                withContext(NonCancellable) {
+                    val stored = try {
+                        repository.isStored(appWidgetId)
+                    } catch (check: Exception) {
+                        Log.w(TAG, "Widget $appWidgetId: storage check failed, id kept", check)
+                        true
+                    }
+                    if (!stored) hostManager.deleteWidget(appWidgetId)
+                }
                 throw e
             } catch (e: NoRoomForWidgetException) {
                 hostManager.deleteWidget(appWidgetId)

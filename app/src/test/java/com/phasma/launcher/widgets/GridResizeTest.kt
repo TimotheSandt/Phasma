@@ -131,6 +131,36 @@ class WidgetSizingTest {
     }
 
     @Test
+    fun `the host view padding counts in the spans and in the measured size`() {
+        // Accepted minimum 92 dp wide: 1 cell of 100 dp without padding, 2 with 16 dp of padding.
+        val spec = WidgetSizeSpec(minWidthDp = 92f, minHeightDp = 40f, paddingWidthDp = 16f, paddingHeightDp = 0f)
+        assertEquals(SpanLimits(2, 1), WidgetSizing.minSpans(spec, 100f, 100f))
+        // Measured with room for the padding: never 92 dp for the whole view.
+        val render = WidgetSizing.renderFor(spec, GridRect(0, 0, 1, 1), 100f, 100f)
+        assertTrue(render.widthDp >= 108f)
+        // A declared max holds the content, the padding comes on top of it.
+        val resizable = spec.copy(resizeHorizontal = true, maxResizeWidthDp = 150f)
+        assertEquals(WidgetRender(166f, 92f, 1f), WidgetSizing.renderFor(resizable, GridRect(0, 0, 2, 1), 87f, 100f))
+    }
+
+    @Test
+    fun `an area below the accepted minimum is laid out at the minimum and drawn smaller`() {
+        // Cells narrowed after the resize: area 100 × 100 dp, min 150 × 50, no max.
+        val inf = Float.POSITIVE_INFINITY
+        val render = WidgetSizing.render(100f, 100f, 150f, 50f, inf, inf)
+        assertEquals(150f, render.widthDp, 0.01f)
+        assertEquals(100f, render.heightDp, 0.01f)
+        assertEquals(100f / 150f, render.scale, 0.001f)
+        assertFalse(render.scaled)
+        // Too narrow and past the max height: min width, max height, drawn to fit the area.
+        val tall = WidgetSizing.render(100f, 400f, 150f, 50f, inf, 200f)
+        assertEquals(WidgetRender(150f, 200f, 100f / 150f), tall)
+        // Through renderFor: a 1 × 1 area on 60 dp cells for a widget of at least 110 × 40 dp.
+        val narrow = WidgetSizing.renderFor(clock.copy(resizeHorizontal = false), GridRect(0, 0, 1, 1), 60f, 100f)
+        assertTrue(narrow.widthDp >= 110f)
+    }
+
+    @Test
     fun `a size held at its max without scaling is still measured at that size, not the area`() {
         // 4 × 1 cells of 66 × 80 dp: area 256 × 72. Max width 128, min height 72: laid out at
         // 128 × 72 with a scale of 1 — the view must not fill the 256 dp it is given.

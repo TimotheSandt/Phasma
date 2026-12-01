@@ -46,6 +46,10 @@ class SystemWidgetRepository @Inject constructor(
         widgetDao.insert(widget)
     }
 
+    /** True when the row of system widget [appWidgetId] is stored (its [add] went through). */
+    suspend fun isStored(appWidgetId: Int): Boolean =
+        widgetDao.getById(SystemWidgetPlacement.widgetIdFor(appWidgetId)) != null
+
     /**
      * Stores [rect] as the position and size of [widget], after checking it again against the
      * page's displayed layout ([WidgetGrid.resolveHome] of the whole page, widgets and pinned

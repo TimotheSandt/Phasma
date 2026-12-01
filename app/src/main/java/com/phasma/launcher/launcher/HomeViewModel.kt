@@ -276,13 +276,25 @@ class HomeViewModel @Inject constructor(
     // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
 
     fun setHideAppLabels(hide: Boolean) {
-        viewModelScope.launch { homeAppsRepository.setHideAppLabels(hide) }
+        viewModelScope.launch {
+            try {
+                homeAppsRepository.setHideAppLabels(hide)
+            } catch (e: IOException) {
+                // The switch follows the saved value, which did not change.
+                Log.w(TAG, "Hide app labels not saved", e)
+                _messages.tryEmit("Réglage non enregistré (erreur de stockage) : réessayez")
+            }
+        }
     }
 
     /** Page "+": one more empty page at the end. */
     fun addPage() {
         viewModelScope.launch {
-            if (!homeAppsRepository.addPage()) _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
+            when (homeAppsRepository.addPage()) {
+                AddPageResult.Added -> Unit
+                AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
+                AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
+            }
         }
     }
 

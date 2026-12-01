@@ -130,4 +130,16 @@ class DockLayoutTest {
         assertEquals(0, DockLayout.dropIndex(0, 90f, xs, 50f, rtl = true))
         assertEquals(2, DockLayout.dropIndex(3, 90f, xs, 50f, rtl = true))
     }
+
+    @Test
+    fun `left and right commands follow the screen, mirrored in right to left`() {
+        assertEquals(DockLayout.SideTargets(left = 0, right = 2), DockLayout.sideTargets(1, 4, rtl = false))
+        assertEquals(DockLayout.SideTargets(left = null, right = 1), DockLayout.sideTargets(0, 4, rtl = false))
+        assertEquals(DockLayout.SideTargets(left = 2, right = null), DockLayout.sideTargets(3, 4, rtl = false))
+        // Right to left: index 0 is on the right of the screen.
+        assertEquals(DockLayout.SideTargets(left = 2, right = 0), DockLayout.sideTargets(1, 4, rtl = true))
+        assertEquals(DockLayout.SideTargets(left = 1, right = null), DockLayout.sideTargets(0, 4, rtl = true))
+        assertEquals(DockLayout.SideTargets(left = null, right = 2), DockLayout.sideTargets(3, 4, rtl = true))
+        assertEquals(DockLayout.SideTargets(left = null, right = null), DockLayout.sideTargets(0, 1, rtl = true))
+    }
 }

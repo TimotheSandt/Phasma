@@ -1,6 +1,7 @@
 package com.phasma.launcher.widgets
 
 import android.widget.Toast
+import android.view.ViewGroup
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
 import androidx.compose.foundation.border
@@ -25,6 +26,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateMapOf
@@ -273,7 +275,9 @@ private fun GridWidget(
                         add(CustomAccessibilityAction(SHRINK_LABEL) { onPlace(target); true })
                     }
                     moves.forEach { (label, dx, dy) ->
-                        WidgetGrid.moveBy(rect, dx, dy, others, grid)?.let { target ->
+                        // Left/right are on screen: the grid is mirrored in RTL, as for the drag.
+                        val column = GridResize.alongLayout(dx.toFloat(), rtl).toInt()
+                        WidgetGrid.moveBy(rect, column, dy, others, grid)?.let { target ->
                             add(CustomAccessibilityAction(label) { onPlace(target); true })
                         }
                     }
@@ -448,6 +452,20 @@ private fun SystemWidgetItem(
     if (spec != null) {
         val context = LocalContext.current
         val hostView = remember(widget.appWidgetId) { viewModel.createHostView(context, widget.appWidgetId) }
+        // One AndroidView node, moved (not rebuilt) between the scaled and the direct branch: two
+        // nodes would attach the same host view twice when the widget is resized across them.
+        val hosted = remember(hostView) {
+            movableContentOf {
+                AndroidView(
+                    factory = {
+                        // Never two parents, whatever composition does.
+                        (hostView.parent as? ViewGroup)?.removeView(hostView)
+                        hostView
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
         val render = WidgetSizing.renderFor(spec, rect, cellWidth.value, cellHeight.value)
         LaunchedEffect(hostView, render.widthDp, render.heightDp) {
             viewModel.reportSize(hostView, render.widthDp, render.heightDp)
@@ -460,10 +478,10 @@ private fun SystemWidgetItem(
                 baseHeight = render.heightDp.dp,
                 modifier = Modifier.fillMaxSize(),
             ) {
-                AndroidView(factory = { hostView }, modifier = Modifier.fillMaxSize())
+                hosted()
             }
         } else {
-            AndroidView(factory = { hostView }, modifier = Modifier.fillMaxSize())
+            hosted()
         }
     } else {
         Surface(
