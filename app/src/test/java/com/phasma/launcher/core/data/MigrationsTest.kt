@@ -104,6 +104,28 @@ class MigrationsTest {
         }
     }
 
+    @Test
+    fun `migration 3 to 4 keeps screen states and numbers the suspended stack in its old order`() {
+        val db = createFromSchema(3)
+        db.createStatement().use {
+            it.execute(
+                "INSERT INTO screen_states (id, name, wallpaperId, lockScreenOnSuspend, accentColor, triggerJson, pagesJson, widgetsJson) " +
+                    "VALUES ('f1', 'F1', 0, 'REVERT_TO_DEFAULT', 0, '{}', '[]', '[]')",
+            )
+            it.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('c', 300, 1)")
+            it.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('b', 100, 0)")
+            it.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('a', 100, 1)")
+        }
+
+        db.run(Migrations.MIGRATION_3_4)
+
+        assertEquals(listOf(listOf("f1", "FULL_REPLACE", "0")), db.query("SELECT id, displayMode, priority FROM screen_states"))
+        assertEquals(
+            listOf(listOf("a", "0", "1"), listOf("b", "1", "0"), listOf("c", "2", "1")),
+            db.query("SELECT screenStateId, position, eventStillActive FROM suspended_states ORDER BY position"),
+        )
+    }
+
     private fun schema(version: Int): JsonObject =
         JsonParser.parseString(File(schemaDir, "$version.json").readText()).asJsonObject.getAsJsonObject("database")
 

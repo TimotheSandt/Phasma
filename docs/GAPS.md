@@ -72,7 +72,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Une mise à jour de l'APK pendant une connexion ouverte n'est pas surveillée par un récepteur de paquets : la signature est revérifiée quand Android coupe le canal (`onServiceDisconnected` ou `onBindingDied`, ce que la mise à jour provoque normalement), jamais avant. Une réinstallation avec une autre clé passe par une désinstallation, qui coupe le canal.
 
 ## Comportements discutables figés par des tests
-- `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
+- ~~`ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0.~~ Tranché en v0.5 (Q-16) : la condition est fausse. Test : `TriggerConditionsTest`.
 
 ## TODO présents dans le code (`main`, 2026-11-30)
 - `aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer
@@ -93,15 +93,9 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
 - `screenstates/NavigationEngine.kt:113` : Load page definitions from DefaultStateRepository
-- `screenstates/DefaultStateManager.kt:56` : Notify NavigationEngine.applyDefaultState(stateId)
-- `screenstates/DefaultStateManager.kt:57` : Notify GlobalPageRegistry.update(stateId)
 - `lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode
 - `wallpaper/LayerSplitter.kt:33` : Implement layer splitting
 - `settings/SettingsScreen.kt:40` : Settings sections
-- `screenstates/ScreenStateTriggerEvaluator.kt:47` : For each configured Screen State:
-- `screenstates/ScreenStateManager.kt:42` : Notify StateTransitionEngine to animate the transition
-- `screenstates/ScreenStateManager.kt:53` : Delegate to NavigationEngine.suspendScreenState()
-- `screenstates/ScreenStateManager.kt:62` : Notify StateTransitionEngine
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
 - `wallpaper/WallpaperRenderer.kt:41` : Draw the layer bitmap
 
@@ -127,6 +121,21 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 ## Remarques de revue reportées (#37)
 - Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
 - R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).
+
+## Moteur des Screen States (v0.5, T-41 / T-45 / T-51 / T-52, `feat/t41-moteur-screen-states`)
+- **Aucune UI** dans ce lot : rien ne crée de Screen State (pas d'éditeur), rien n'affiche `activeState` ni la pile gauche. Le moteur tourne au démarrage mais n'a rien à évaluer sur un téléphone. Tout le comportement n'est prouvé que par des tests JVM (DAO factices, horloge fixe).
+- `NavigationEngine` écrit encore directement dans `suspended_states` (`suspendScreenState`, `reactivateFromSuspended`, `autoDeactivateSuspended`) sans passer par `ScreenStateManager` : il n'est appelé nulle part, mais le lot navigation doit le rebrancher sur `ScreenStateManager.engineState` (sinon deux écrivains de la même table). Ses TODO restent listés plus haut.
+- `StateTransitionEngine` n'est pas appelé par `ScreenStateManager` (animations, lock screen, AOD) ; `DefaultStateManager.switchTo` ne notifie ni `NavigationEngine` ni `GlobalPageRegistry` : lot navigation.
+- `displayMode = OVERLAY_LEFT` existe dans le modèle (colonne v4) mais se comporte comme `FULL_REPLACE` : la page overlay de l'extension v1.4 (`overlayPages`, `compactWidgetIds`) est hors lot.
+- L'état **actif** n'est pas persisté : après un redémarrage, seul un état dont le déclencheur est encore rempli revient (après l'anti-rebond, 30 s) ; une activation manuelle est perdue. La liste des états « désactivés définitivement » (pour ne pas les relancer tant que la condition tient) est aussi en mémoire seulement : après redémarrage, un état désactivé à la main pendant que sa condition tient revient.
+- Le `screenStateTrigger` d'un fichier de widget JSON (`stateId` + `condition` sans `widgetId`) n'est pas recopié dans le Screen State : il faudra le faire à l'import ou dans l'éditeur. Le moteur ne lit que `ScreenStateEntity.triggerJson`.
+- Données périmées : si le polling échoue, `widget_data` garde les dernières valeurs et la condition reste évaluée dessus (un état peut rester actif indéfiniment). Option à trancher avec Q-16 : ignorer les valeurs plus vieilles qu'un délai.
+- Limite recommandée de 3 états suspendus (spec 02 §9.2) : seulement la constante `ScreenStateManager.MAX_RECOMMENDED_SUSPENDED`, aucune alerte.
+- Badge T-48 : `eventStillActive` est tenu à jour, mais il n'y a pas d'indicateur « badge déjà vu » ; à ajouter avec le badge (colonne ou mémoire).
+- Le format de `pagesJson` (pages internes d'un Screen State) n'est pas défini par la spec : gardé tel quel.
+- Le tick de 30 s tourne tant que le processus vit (calcul en mémoire, aucune lecture de base) ; en Doze il est gelé avec le processus, donc un créneau horaire peut s'ouvrir avec du retard. Pas de réveil `AlarmManager` (à voir avec l'énergie, v0.6).
+- `MigrationInstrumentedTest.migrate3To4` écrit mais non exécuté (appareil requis).
+
 
 ## Finitions de l'accueil (T-13, T-15, T-16, `feat/t16-finitions-accueil`)
 - **Menu Screen State absent** : un glissement vers le haut parti des 20 % du bas appelle `HomeViewModel.onBottomZoneSwipeUp`, qui ne fait rien, qu'un Screen State soit actif ou non. Le menu arrive avec T-47 (autre lot) ; rien de factice n'est affiché d'ici là.

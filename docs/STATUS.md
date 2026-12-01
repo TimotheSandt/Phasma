@@ -65,6 +65,15 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 | Logique de profondeur et enregistrement | `./gradlew :app:testDebugUnitTest` | `WidgetDepthTest` 9 (ordre de dessin, profondeur bornée au nombre de couches, facteur de parallax, choix proposés, géométrie des couches), `SystemWidgetRepositoryTest` 11 dont 3 nouveaux. Test rouge en commit séparé (`0a533a1`) : un déplacement depuis une copie périmée réécrivait l'ancienne profondeur |
 | Build + tests + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 306 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun nouvel avertissement (79 avant et après). Rendu, gestes et parallax non vérifiés sur appareil (recette R-22, GAPS) |
 
+## 2026-11-30 — moteur des Screen States (T-41, T-45, T-51, T-52, `feat/t41-moteur-screen-states`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Migration v3 → v4 et moteur | `./gradlew :app:testDebugUnitTest` | 347 tests, 0 échec, dont `MigrationsTest` 5 (schéma v4 identique à l'export, ordre de la pile conservé), `ScreenStateMachineTest` 10, `ScreenStateManagerTest` 8 (pile persistée et relue par un nouveau gestionnaire, écriture ratée = rien de publié), `TriggerConditionsTest` 11, `StateTriggerCodecTest` 4, `TriggerDecisionsTest` 11, `ScreenStateTriggerEvaluatorTest` 5 (anti-rebond, priorité, `eventStillActive`, boucle sur les `Flow`), `DefaultStateRepositoryTest` 5, `ScreenStateModelTest` 3 — DAO factices, horloge fixe |
+| Build + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, aucun avertissement Kotlin, lint 0 erreur. Non vérifiés : `migrate3To4` instrumenté et démarrage sur téléphone (recette R-21) ; aucun comportement visible (pas d'UI) |
+| Revue CodeRabbit de #41 (7 remarques) et fusion de `milestone/v0.5` (#40) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL, 366 tests, 0 échec (nouveaux : position après suppressions, `switchTo` concurrents, lecture ratée après écriture de la pile, changement d'heure pendant l'anti-rebond, déclencheur modifié, commande sur un ancien instantané, `IfActive`), aucun avertissement Kotlin, lint 0 erreur, build release OK. Chaque test a d'abord échoué (commit séparé). Atomicité des transactions Default State non testable sur JVM (Room) |
+
+
 ## 2026-12-01 — finitions de l'accueil (T-13, T-15, T-16, `feat/t16-finitions-accueil`)
 
 | Vérification | Commande | Résultat |

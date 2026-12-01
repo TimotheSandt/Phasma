@@ -5,6 +5,7 @@ import androidx.room.Delete
 import androidx.room.Insert
 import androidx.room.OnConflictStrategy
 import androidx.room.Query
+import androidx.room.Transaction
 import androidx.room.Update
 import com.phasma.launcher.core.data.entity.ScreenStateEntity
 import com.phasma.launcher.core.data.entity.SuspendedStateEntity
@@ -15,7 +16,7 @@ interface ScreenStateDao {
 
     // --- Screen States ---
 
-    @Query("SELECT * FROM screen_states")
+    @Query("SELECT * FROM screen_states ORDER BY priority DESC, id ASC")
     fun getAllScreenStates(): Flow<List<ScreenStateEntity>>
 
     @Query("SELECT * FROM screen_states WHERE id = :id")
@@ -30,10 +31,24 @@ interface ScreenStateDao {
     @Delete
     suspend fun deleteScreenState(state: ScreenStateEntity)
 
+    @Query("DELETE FROM screen_states WHERE id = :id")
+    suspend fun deleteScreenStateById(id: String)
+
+    /** Deletes a Screen State and its left page, together. */
+    @Transaction
+    suspend fun deleteScreenStateAndSuspension(id: String) {
+        removeSuspended(id)
+        deleteScreenStateById(id)
+    }
+
     // --- Suspended States (left pages) ---
 
-    @Query("SELECT * FROM suspended_states ORDER BY suspendedAt ASC")
+    /** Left stack, oldest first: the last one is right next to Home (index -1). */
+    @Query("SELECT * FROM suspended_states ORDER BY position ASC, suspendedAt ASC, screenStateId ASC")
     fun getAllSuspended(): Flow<List<SuspendedStateEntity>>
+
+    @Query("SELECT * FROM suspended_states ORDER BY position ASC, suspendedAt ASC, screenStateId ASC")
+    suspend fun getAllSuspendedOnce(): List<SuspendedStateEntity>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertSuspended(suspended: SuspendedStateEntity)
@@ -43,4 +58,11 @@ interface ScreenStateDao {
 
     @Query("DELETE FROM suspended_states")
     suspend fun clearAllSuspended()
+
+    /** Replaces the whole left stack: all or nothing (T-52). */
+    @Transaction
+    suspend fun replaceSuspended(stack: List<SuspendedStateEntity>) {
+        clearAllSuspended()
+        stack.forEach { insertSuspended(it) }
+    }
 }
