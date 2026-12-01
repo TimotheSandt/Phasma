@@ -111,7 +111,15 @@ class AppCategoryRepository @Inject constructor(
         val rows = current()
         when (val result = CategoryNames.validate(name, rows)) {
             is CategoryNames.Result.Valid -> {
-                dao.insertCategory(AppCategoryEntity(name = result.name, position = (rows.maxOfOrNull { it.position } ?: -1) + 1))
+                // The name of a deleted default category brings it back, rules included (review #70).
+                val folded = AppCategoryRules.fold(result.name)
+                val restored = BuiltInCategory.entries.firstOrNull { builtIn ->
+                    AppCategoryRules.fold(builtIn.defaultName) == folded && rows.none { it.builtInKey == builtIn.key }
+                }
+                val position = restored?.ordinal ?: ((rows.maxOfOrNull { it.position } ?: -1) + 1)
+                dao.insertCategory(
+                    AppCategoryEntity(name = restored?.defaultName ?: result.name, position = position, builtInKey = restored?.key),
+                )
                 CategoryEdit.Done
             }
             else -> CategoryEdit.Refused(CategoryNames.message(result).orEmpty())
