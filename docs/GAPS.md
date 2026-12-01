@@ -56,6 +56,15 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Les noms des tokens (ex. `API_KEY`) sont en clair dans `phasma_secrets` (seules les valeurs sont chiffrées) ; l'ancien format chiffrait aussi les noms.
 - Si la clé Keystore est perdue (effacement des données de sécurité, restauration sur un autre appareil), les tokens deviennent illisibles : `SecretStore.get` renvoie null et l'import redemande le token ; aucun nettoyage des entrées illisibles.
 
+## Widgets SDK (v0.4, T-39, `feat/t39-widgets-sdk`)
+- `WidgetSdkBridge` n'est appelé par aucun écran : rien n'est visible sur téléphone, pas de recette possible pour l'instant.
+- **Pas d'APK SDK d'exemple** (hors lot) : bind, `Messenger`, reconnexion et lecture des signatures n'ont jamais tourné. Seules la décision de signature, la machine d'états, la liste d'autorisation et le filtrage des champs sont testés (JVM). À faire : un petit module ou APK de test qui implémente `docs/SDK_WIDGETS.md`, puis une recette.
+- Pas d'interface pour autoriser une signature (`SdkAllowlistRepository.allow` existe) ni d'entrée « Ajouter un widget SDK… » : proposé en Q-11 (lister les paquets qui déclarent l'action, afficher l'empreinte, « Faire confiance »).
+- Pas d'affichage : `SdkRenderResult` (`RemoteViews` ou champs) n'est rendu nulle part ; `WidgetEntity` n'a pas de colonne pour le paquet SDK (migration Room à prévoir) ; `requestRender` n'est jamais appelé (ni à la connexion, ni au changement de Screen State ou de thème).
+- Le protocole v1 (action, numéros de messages, clés) est un choix de T-39 non validé (Q-11). Pas de négociation de version : le SDK reçoit `protocolVersion` et doit refuser lui-même une version inconnue.
+- Pas de permission de signature sur le service SDK ni de vérification de l'appelant côté SDK : c'est au SDK de vérifier que l'appelant est PHASMA (`Binder.getCallingUid` + signature), à documenter avec l'APK d'exemple.
+- Une mise à jour de l'APK pendant une connexion ouverte n'est pas surveillée par un récepteur de paquets : la signature est revérifiée quand Android coupe le canal (`onServiceDisconnected` ou `onBindingDied`, ce que la mise à jour provoque normalement), jamais avant. Une réinstallation avec une autre clé passe par une désinstallation, qui coupe le canal.
+
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
 
@@ -89,10 +98,12 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/ScreenStateManager.kt:62` : Notify StateTransitionEngine
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
 - `wallpaper/WallpaperRenderer.kt:41` : Draw the layer bitmap
-- `widgets/WidgetSdkBridge.kt:28` : Verify APK signature before binding
-- `widgets/WidgetSdkBridge.kt:45` : Establish communication with the SDK widget
-- `widgets/WidgetSdkBridge.kt:49` : Handle disconnection
 
 ## Remarques de revue reportées (v0.4)
 - `JsonWidgetImporter` : si l'écriture de la copie `.json` échoue à mi-chemin, le fichier partiel n'est pas supprimé (remarque CodeRabbit #18). Sans effet sur la base (aucune entité créée).
 - R-12b : l'observation d'une exécution du worker ne prouve pas la période de 15 min (remarque CodeRabbit #20) ; il faudrait deux exécutions espacées.
+
+## Remarques de revue reportées (v0.4, suite)
+- Widgets SDK (#29), robustesse sans impact de sécurité : crédit de reconnexion après une connexion stable, publication de `Connected` après activation du canal, délai maximal après un bind accepté, test de redémarrage avec un ancien `Allowed`. À traiter avec la première UI / le premier APK SDK.
+- Grille (#31) : autoriser un redimensionnement qui rend visible un widget en débordement ; R-15 à revoir sur une grille de 4 lignes.
+- Tokens (#30) : deux écritures concurrentes sur une même clé peuvent se perdre (dernier écrit gagne) — sans effet tant que l'import est séquentiel.

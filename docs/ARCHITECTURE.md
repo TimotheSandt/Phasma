@@ -83,7 +83,7 @@ Pipeline: user photo → `DepthEstimator` (TFLite MiDaS, ~30 MB model downloaded
 Three widget types:
 1. **Android standard widgets** — managed by `WidgetHostManager` (`AppWidgetHost`).
 2. **JSON widgets** — `.json` files parsed by `JsonWidgetParser` (schema v1: `api.url`, `api.headers` with `{{TOKEN}}` references, `fields[]`, `screenStateTrigger`, `layouts.compact/full`). Tokens stored via `TokenRepository` in `SecretStore` (Keystore AES-GCM).
-3. **SDK widgets** — external APKs bound via `WidgetSdkBridge.bindWidget()`; signature verification is required before binding.
+3. **SDK widgets** — external APKs bound via `WidgetSdkBridge.connect()`; the signing certificate SHA-256 must be in the DataStore allowlist before every bind. Messenger protocol v1: `docs/SDK_WIDGETS.md`.
 
 `ApiPollingManager` switches between WorkManager (idle, 15 min) and coroutines + partial WakeLock (event mode, 1–60 s) based on whether a Screen State is active. WebSocket support via OkHttp.
 
