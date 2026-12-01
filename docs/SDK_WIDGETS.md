@@ -11,6 +11,7 @@
   - plusieurs signataires simultanés : **tous** doivent être autorisés ;
   - un seul signataire : la clé actuelle est autorisée, **ou** une clé plus ancienne de la lignée de rotation l'est (accès marqué `viaRotation`, journalisé) ;
   - sinon `NOT_ALLOWLISTED`.
+  - erreur de lecture (PackageManager, DataStore) → `CHECK_FAILED` : la vérification échoue fermée, sans planter le launcher (`SdkAccessCheck.run`).
 - Liste persistée dans DataStore (`phasma_prefs`, clé `sdk_widget_allowed_sha256`) par `SdkAllowlistRepository` (`allow`, `revoke`). Pas encore d'interface pour la remplir (GAPS).
 - Obtenir l'empreinte d'un APK : `apksigner verify --print-certs mon-widget.apk` (ligne « SHA-256 digest »).
 

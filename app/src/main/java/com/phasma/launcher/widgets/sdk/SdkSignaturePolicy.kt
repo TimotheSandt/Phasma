@@ -35,6 +35,8 @@ enum class RefusalReason {
     NULL_BINDING,
     /** The binding died more often than [ReconnectPolicy] allows. */
     RECONNECT_EXHAUSTED,
+    /** Reading the signers or the allowlist failed (PackageManager or DataStore error). */
+    CHECK_FAILED,
 }
 
 sealed interface SignatureDecision {

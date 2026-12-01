@@ -16,6 +16,7 @@ import android.util.Log
 import android.widget.RemoteViews
 import androidx.core.os.BundleCompat
 import androidx.core.os.bundleOf
+import com.phasma.launcher.widgets.sdk.SdkAccessCheck
 import com.phasma.launcher.widgets.sdk.SdkAction
 import com.phasma.launcher.widgets.sdk.SdkAllowlistRepository
 import com.phasma.launcher.widgets.sdk.SdkBindingMachine
@@ -25,7 +26,6 @@ import com.phasma.launcher.widgets.sdk.SdkPackageInspector
 import com.phasma.launcher.widgets.sdk.SdkRenderRequest
 import com.phasma.launcher.widgets.sdk.SdkReplyFields
 import com.phasma.launcher.widgets.sdk.SdkServiceRef
-import com.phasma.launcher.widgets.sdk.SdkSignaturePolicy
 import com.phasma.launcher.widgets.sdk.SdkWidgetContract
 import com.phasma.launcher.widgets.sdk.SignatureDecision
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -159,22 +159,22 @@ class WidgetSdkBridge @Inject constructor(
         }
 
         private suspend fun check() {
-            val event = withContext(Dispatchers.IO) {
-                val signers = inspector.readSigners(packageName)
-                val decision = SdkSignaturePolicy.decide(signers, allowlist.current())
-                if (decision is SignatureDecision.Allowed && signers != null) {
-                    expectedUid = signers.uid
+            val outcome = withContext(Dispatchers.IO) {
+                SdkAccessCheck.run(
+                    packageName,
+                    readSigners = inspector::readSigners,
+                    currentAllowlist = allowlist::current,
+                    resolveService = inspector::resolveService,
+                )
+            }
+            expectedUid = outcome.allowedUid ?: -1
+            when (val decision = outcome.event.decision) {
+                is SignatureDecision.Refused ->
+                    Log.w(TAG, "$packageName refused: ${decision.reason}", outcome.error)
+                is SignatureDecision.Allowed ->
                     if (decision.viaRotation) Log.i(TAG, "$packageName allowed through key rotation")
-                    SdkEvent.Checked(decision, inspector.resolveService(packageName))
-                } else {
-                    SdkEvent.Checked(decision, null)
-                }
             }
-            val decision = event.decision
-            if (decision is SignatureDecision.Refused) {
-                Log.w(TAG, "$packageName refused: ${decision.reason}")
-            }
-            dispatch(event)
+            dispatch(outcome.event)
         }
 
         private fun bind(ref: SdkServiceRef) {
