@@ -15,7 +15,7 @@ L'APK debug s'installe à côté d'une éventuelle version release (`com.phasma.
 | R-01 | T-03 launcher par défaut | Appui sur Home, choisir PHASMA « Toujours » | PHASMA s'ouvre à chaque appui sur Home ; le retour ne ferme pas le launcher | |
 | R-02 | T-04 / T-06 grille d'apps | Regarder la page d'accueil | Icônes et noms des apps épinglées (depuis T-69, voir R-19), 4 colonnes ; un tap lance l'app | |
 | R-03 | T-05 dock | Regarder le bas de l'écran | 5 apps fixes, un tap lance l'app | |
-| R-04 | T-12 / T-13 pages | Glisser à gauche / droite | 3 pages avec arrêt net sur chaque page ; l'indicateur suit la page | |
+| R-04 | T-12 / T-13 pages | Glisser à gauche / droite | Par défaut 4 pages : 3 pages d'accueil puis la page « Toutes les apps » (T-69, nombre de pages d'accueil réglable, voir R-19), avec arrêt net sur chaque page ; l'indicateur suit la page | |
 | R-05 | T-14 / T-15 tiroir | Glisser vers le haut depuis le haut ou le milieu de l'écran, taper une recherche | Tiroir trié par ordre alphabétique, filtré par la recherche | |
 | R-06 | T-08 / T-09 lock screen | Éteindre puis rallumer l'écran | Overlay avec heure et date ; glisser vers le haut déverrouille avec une vibration | |
 | R-07 | T-10 redémarrage | Redémarrer le téléphone, puis éteindre / rallumer l'écran | L'overlay réapparaît | |
