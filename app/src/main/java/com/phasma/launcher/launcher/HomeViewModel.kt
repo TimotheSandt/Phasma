@@ -11,7 +11,7 @@ import com.phasma.launcher.screenstates.NavigationEngine
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScrollRequest
-import com.phasma.launcher.screenstates.TransitionResult
+import com.phasma.launcher.screenstates.ui.ScreenStateActions
 import com.phasma.launcher.screenstates.ui.ScreenStateMenu
 import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
 import com.phasma.launcher.wallpaper.DownloadState
@@ -210,14 +210,14 @@ class HomeViewModel @Inject constructor(
     fun onScreenStateMenuAction(action: ScreenStateMenuAction) {
         screenStateMenuOpenFor.value = null
         viewModelScope.launch {
-            val result = when (action) {
-                ScreenStateMenuAction.SUSPEND -> navigationEngine.suspendActive()
-                ScreenStateMenuAction.QUIT -> navigationEngine.quitActive()
-                ScreenStateMenuAction.GO_HOME -> { navigationEngine.goHome(); null }
+            val message = ScreenStateActions.run(action.label) {
+                when (action) {
+                    ScreenStateMenuAction.SUSPEND -> navigationEngine.suspendActive()
+                    ScreenStateMenuAction.QUIT -> navigationEngine.quitActive()
+                    ScreenStateMenuAction.GO_HOME -> { navigationEngine.goHome(); null }
+                }
             }
-            if (result is TransitionResult.Rejected) {
-                _messages.tryEmit("« ${action.label} » refusé (${result.reason})")
-            }
+            message?.let { _messages.tryEmit(it) }
         }
     }
 

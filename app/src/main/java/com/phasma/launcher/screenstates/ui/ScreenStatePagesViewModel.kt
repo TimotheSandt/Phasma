@@ -61,8 +61,7 @@ class ScreenStatePagesViewModel @Inject constructor(
 
     private fun run(label: String, action: suspend () -> TransitionResult) {
         viewModelScope.launch {
-            val result = action()
-            if (result is TransitionResult.Rejected) _errors.trySend("« $label » refusé (${result.reason})")
+            ScreenStateActions.run(label, action)?.let { _errors.trySend(it) }
         }
     }
 }
