@@ -69,7 +69,6 @@ import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import androidx.compose.runtime.snapshotFlow
-import com.phasma.launcher.core.data.entity.DisplayMode
 import com.phasma.launcher.screenstates.AxisPage
 import com.phasma.launcher.screenstates.NavigationAxis
 import com.phasma.launcher.screenstates.ui.ActiveScreenStatePage
@@ -241,12 +240,13 @@ fun HomeScreen(
         ) { page ->
             val axisPage = axis.pageAt(page)
             val homeIndex = (axisPage as? AxisPage.Home)?.index
-            val shownState = activeScreenState?.takeIf { homeIndex == 0 && it.displayMode == DisplayMode.FULL_REPLACE }
+            // OVERLAY_LEFT is not implemented: it shows the same page as FULL_REPLACE (docs/GAPS.md).
+            val shownState = activeScreenState?.takeIf { homeIndex == 0 }
             if (axisPage is AxisPage.Suspended) {
                 // T-44: left page of a suspended Screen State.
                 SuspendedStatePage(axisPage.stateId, modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl))
             } else if (shownState != null) {
-                // T-43: an active FULL_REPLACE Screen State replaces home.
+                // T-43: an active Screen State replaces home.
                 Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) {
                     ActiveScreenStatePage(shownState)
                     HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
