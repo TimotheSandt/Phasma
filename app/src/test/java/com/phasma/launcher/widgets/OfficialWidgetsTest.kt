@@ -51,6 +51,7 @@ class OfficialWidgetsTest {
             WidgetEntity("a", WidgetType.OFFICIAL),
             WidgetEntity("b", WidgetType.SDK),
             WidgetEntity("c", WidgetType.JSON),
+            WidgetEntity("d", WidgetType.UNKNOWN), // written by a newer version: ignored
         )
         assertEquals(listOf("a", "c"), SystemWidgetPlacement.drawable(widgets).map { it.widgetId })
     }

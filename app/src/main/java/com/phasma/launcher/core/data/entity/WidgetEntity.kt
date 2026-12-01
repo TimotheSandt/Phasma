@@ -27,4 +27,7 @@ enum class WidgetType {
     JSON,     // Imported from .json file
     SDK,      // Custom SDK widget (APK)
     OFFICIAL, // Official PHASMA widget drawn natively in Compose (T-74: F1); kind in the widgetId
+
+    /** Read from a type this version does not know (row written by a newer version): never drawn nor polled. */
+    UNKNOWN,
 }

@@ -84,6 +84,29 @@ class F1ReplayTest {
         assertNull(F1Frames.interpolate(0L, emptyList()))
     }
 
+    @Test
+    fun `a gap longer than the hold limit is not bridged by a straight line`() {
+        val samples = listOf(F1Sample(1, 0L, 0f, 0f), F1Sample(1, 19_000L, 100f, 0f))
+        // Middle of a 19 s gap: no sample within 5 s, the car is not drawn.
+        assertNull(F1Frames.interpolate(10_000L, samples))
+        // Near either end of the gap, the nearest sample is held.
+        assertEquals(TrackPoint(0f, 0f), F1Frames.interpolate(3_000L, samples))
+        assertEquals(TrackPoint(100f, 0f), F1Frames.interpolate(16_000L, samples))
+        // A short gap is still interpolated.
+        assertEquals(TrackPoint(50f, 0f), F1Frames.interpolate(2_000L, listOf(F1Sample(1, 0L, 0f, 0f), F1Sample(1, 4_000L, 100f, 0f))))
+    }
+
+    @Test
+    fun `buffer keeps a silent car for the whole hold time`() {
+        val buffer = LocationBuffer()
+        buffer.add(listOf(F1Sample(7, 10_000L, 1f, 2f), F1Sample(8, 10_000L, 0f, 0f)), to = 10_500L, keepFrom = 0L)
+        // Next chunk at frame time 12 200 has no sample of car 7.
+        val time = 12_200L
+        buffer.add(listOf(F1Sample(8, 12_000L, 0f, 0f)), to = 30_000L, keepFrom = time - F1Cadence.KEEP_BEHIND_MILLIS)
+        assertEquals(TrackPoint(1f, 2f), F1Frames.carsAt(time, buffer.samples)[7])
+        assertTrue(F1Cadence.KEEP_BEHIND_MILLIS >= F1Frames.MAX_HOLD_MILLIS)
+    }
+
     // ── Classification and track status ────────────────────────────────
 
     @Test
@@ -105,6 +128,18 @@ class F1ReplayTest {
         val sc = F1RaceControl(millis("2026-11-29T16:40:00Z"), "SafetyCar", null, "SAFETY CAR DEPLOYED")
         val blue = F1RaceControl(millis("2026-11-29T16:41:00Z"), "Flag", "BLUE", "WAVED BLUE FLAG FOR CAR 1")
         assertEquals(sc, F1Frames.statusAt(millis("2026-11-29T16:45:00Z"), messages + sc + blue))
+    }
+
+    @Test
+    fun `driver or sector flags do not replace the track status`() {
+        val sc = F1RaceControl(millis("2026-11-29T16:40:00Z"), "SafetyCar", null, "SAFETY CAR DEPLOYED", scope = "Track")
+        val bw = F1RaceControl(millis("2026-11-29T16:41:00Z"), "Flag", "BLACK AND WHITE", "BLACK AND WHITE FLAG FOR CAR 1", scope = "Driver")
+        val yellow = F1RaceControl(millis("2026-11-29T16:42:00Z"), "Flag", "YELLOW", "YELLOW IN TRACK SECTOR 3", scope = "Sector")
+        assertEquals(sc, F1Frames.statusAt(millis("2026-11-29T16:45:00Z"), listOf(sc, bw, yellow)))
+        val red = F1RaceControl(millis("2026-11-29T16:43:00Z"), "Flag", "RED", "RED FLAG", scope = "Track")
+        assertEquals(red, F1Frames.statusAt(millis("2026-11-29T16:45:00Z"), listOf(sc, bw, yellow, red)))
+        // The recorded message keeps its scope.
+        assertEquals("Track", OpenF1Parser.raceControl(OpenF1Fixtures.text("race_control.json")).first().scope)
     }
 
     @Test

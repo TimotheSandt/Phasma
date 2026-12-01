@@ -41,7 +41,14 @@ data class F1PositionChange(val driver: Int, val timeMillis: Long, val position:
 data class F1Lap(val driver: Int, val lapNumber: Int, val startMillis: Long?, val durationSec: Double?)
 
 /** One `/v1/race_control` message (flags, safety car, penalties…). */
-data class F1RaceControl(val timeMillis: Long, val category: String, val flag: String?, val message: String)
+data class F1RaceControl(
+    val timeMillis: Long,
+    val category: String,
+    val flag: String?,
+    val message: String,
+    /** `Track`, `Sector` or `Driver` for a flag; null when OpenF1 gives none. */
+    val scope: String? = null,
+)
 
 /**
  * Parsing of OpenF1 JSON bodies (Gson, as the rest of the app), pure and tested on recorded responses.

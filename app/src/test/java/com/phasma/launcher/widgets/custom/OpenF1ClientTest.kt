@@ -2,9 +2,11 @@ package com.phasma.launcher.widgets.custom
 
 import com.phasma.launcher.widgets.custom.OpenF1Fixtures.millis
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 import okhttp3.OkHttpClient
 import okhttp3.mockwebserver.MockResponse
 import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.SocketPolicy
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -86,6 +88,29 @@ class OpenF1ClientTest {
             assertEquals(422, e.httpCode)
             assertTrue(!e.rateLimited)
         }
+    }
+
+    @Test
+    fun `redirects are not followed`() = runBlocking {
+        server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", "https://example.com/elsewhere"))
+        try {
+            client.drivers(1)
+            fail()
+        } catch (e: OpenF1Exception) {
+            assertEquals(302, e.httpCode)
+        }
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test
+    fun `cancelling the caller cancels the HTTP call at once`() = runBlocking {
+        server.enqueue(MockResponse().setSocketPolicy(SocketPolicy.NO_RESPONSE))
+        val started = System.nanoTime()
+        val result = withTimeoutOrNull(300L) { client.drivers(1) }
+        val elapsedMs = (System.nanoTime() - started) / 1_000_000
+        assertNull(result)
+        // A blocking execute() would only return after the 2 s read timeout.
+        assertTrue("$elapsedMs ms", elapsedMs < 1_500L)
     }
 
     @Test
