@@ -138,7 +138,7 @@ class HomeAppsRepository @Inject constructor(
     /**
      * Deletes home page [page] ([HomePages.planDelete]): its apps are moved to the other pages
      * ([keepApps]) or removed from home, the pages after it move back by one with their apps and
-     * widgets, then the count is saved. Same locks and same storage rule as [setPageCount]: a
+     * widgets (one Room transaction, [HomeAppDao.deletePage]), then the count is saved. Same locks and same storage rule as [setPageCount]: a
      * refusal changes nothing; if the count cannot be saved, an empty last page is left
      * ([PageDeletePlan.SaveFailed]).
      */
@@ -146,13 +146,13 @@ class HomeAppsRepository @Inject constructor(
         val count = settings.pageCount.first()
         val plan = HomePages.planDelete(dao.getAll(), page, count, widgetPages(page..page), keepApps)
         if (plan is PageDeletePlan.Apply) {
-            if (plan.removedIds.isNotEmpty() || plan.rewritten.isNotEmpty()) dao.rewrite(plan.removedIds, plan.rewritten)
-            val widgets = plan.widgetPageMoves.keys.flatMap { old ->
+            val widgetPages = plan.widgetPageMoves.keys.flatMap { old ->
                 widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(old)).first()
             }.mapNotNull { widget ->
-                HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.copy(pageId = it) }
-            }
-            if (widgets.isNotEmpty()) widgetDao.updateAll(widgets)
+                HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.widgetId to it }
+            }.toMap()
+            // Apps and widgets together: all or nothing (one Room transaction).
+            dao.deletePage(plan.removedIds, plan.rewritten, widgetPages)
             try {
                 settings.setPageCount(plan.pageCount)
             } catch (e: IOException) {

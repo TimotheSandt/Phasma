@@ -45,8 +45,8 @@ class HomeAppsRepositoryTest {
     private val settings by lazy {
         HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
     }
-    private val dao = FakeHomeAppDao()
     private val widgets = FakeWidgetDao()
+    private val dao = FakeHomeAppDao(widgets)
     private val placementLock = WidgetPlacementLock()
     private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock) }
 
@@ -213,6 +213,19 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `a failure on the widgets leaves the apps where they were`() = runBlocking {
+        val app = repository.add(maps, 1)!!
+        widgets.rows += WidgetEntity("w", pageId = "home:1")
+        dao.failWidgetWrites = true
+
+        assertTrue(runCatching { repository.deletePage(0, keepApps = true) }.isFailure)
+
+        assertEquals(1, dao.rows.single { it.id == app.id }.page) // app still with its widget
+        assertEquals("home:1", widgets.rows.single().pageId)
+        assertEquals(3, repository.pageCount.first())
+    }
+
+    @Test
     fun `deleting a page can remove its apps from home instead`() = runBlocking {
         val onDeleted = repository.add(maps, 0)!!
         val other = repository.add(mail, 1)!!
@@ -243,7 +256,7 @@ class HomeAppsRepositoryTest {
     }
 
     /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
-    private class FakeHomeAppDao : HomeAppDao {
+    private class FakeHomeAppDao(private val widgets: FakeWidgetDao) : HomeAppDao {
         val rows = mutableListOf<HomeAppEntity>()
         private val flow = MutableStateFlow<List<HomeAppEntity>>(emptyList())
         private var nextId = 1L
@@ -263,6 +276,24 @@ class HomeAppsRepositoryTest {
             check(rows.none { it.id != app.id && it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
             rows.replaceAll { if (it.id == app.id) app else it }
             publish()
+        }
+        var failWidgetWrites = false
+        override suspend fun setWidgetPage(widgetId: String, pageId: String) {
+            if (failWidgetWrites) throw IllegalStateException("disk I/O error")
+            synchronized(widgets.rows) { widgets.rows.replaceAll { if (it.widgetId == widgetId) it.copy(pageId = pageId) else it } }
+        }
+
+        /** Like Room's @Transaction: on failure, both tables go back to their state before the call. */
+        override suspend fun deletePage(removedIds: List<Long>, rewritten: List<HomeAppEntity>, widgetPages: Map<String, String>) {
+            val appsBefore = synchronized(rows) { rows.toList() }
+            val widgetsBefore = synchronized(widgets.rows) { widgets.rows.toList() }
+            try {
+                super.deletePage(removedIds, rewritten, widgetPages)
+            } catch (e: Exception) {
+                synchronized(rows) { rows.clear(); rows += appsBefore; publish() }
+                synchronized(widgets.rows) { widgets.rows.clear(); widgets.rows += widgetsBefore }
+                throw e
+            }
         }
         override suspend fun deleteById(id: Long) = synchronized(rows) { rows.removeAll { it.id == id }; publish() }
         override suspend fun deleteByIds(ids: List<Long>) = synchronized(rows) { rows.removeAll { it.id in ids }; publish() }

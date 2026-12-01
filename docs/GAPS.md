@@ -130,7 +130,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 
 ## Accueil après la recette v0.4 (`fix/v04-pages-edition`, Q-21)
 - Jamais exécuté sur appareil (recette R-26) : mode édition, barre d'icônes, « Supprimer la page », page « + », dialogue « Réglages de l'accueil », glissement vers le haut depuis le dock et la zone basse, nom des apps masqué.
-- Suppression d'une page : les apps (une transaction `HomeAppDao.rewrite`), puis les widgets des pages suivantes (une transaction `WidgetDao.updateAll`), puis le nombre de pages (DataStore) sont écrits l'un après l'autre. Si l'écriture des widgets échoue après celle des apps, les widgets des pages suivantes restent sur leur ancien numéro (décalés d'une page) ; il faudrait une seule transaction Room (`withTransaction`) pour les deux tables. Si seul le nombre de pages échoue, une page vide reste à la fin (message affiché).
+- Suppression d'une page : apps et widgets sont écrits dans une seule transaction Room (`HomeAppDao.deletePage`), puis le nombre de pages (DataStore) ; si seul ce dernier échoue, une page vide reste à la fin (message affiché). L'annulation en cas d'échec n'est testée que sur un DAO factice qui imite `@Transaction` (pas de Room réel dans les tests JVM).
 - Une page qui contient des widgets ne peut pas être supprimée : les widgets ne sont pas déplacés (même règle que la réduction du nombre de pages, T-69).
 - « Screen States » n'est pas dans la barre du mode édition : aucune entrée n'existe encore (`HomeScreen.kt`, `onScreenStates = null`). `onBottomZoneSwipeUp` n'est fourni par personne (T-47, v0.5).
 - « Masquer le nom des apps » ne change rien au dock aujourd'hui : le dock n'affiche pas de noms. Un dock qui en afficherait doit lire `LocalHideAppLabels`.
