@@ -1,0 +1,170 @@
+package com.phasma.launcher.widgets
+
+import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class WidgetGridTest {
+
+    private val grid = GridSize(4, 5)
+
+    @Test
+    fun `grid rows come from half of the screen height, at least one`() {
+        assertEquals(GridSize(4, 5), WidgetGrid.sizeFor(800f)) // 400 dp / 80
+        assertEquals(GridSize(4, 4), WidgetGrid.sizeFor(799f))
+        assertEquals(GridSize(4, 1), WidgetGrid.sizeFor(10f))
+    }
+
+    @Test
+    fun `pixel to cell rounds to the nearest cell and back`() {
+        assertEquals(0, WidgetGrid.cellAt(49f, 100f))
+        assertEquals(1, WidgetGrid.cellAt(50f, 100f))
+        assertEquals(3, WidgetGrid.cellAt(310f, 100f))
+        assertEquals(-1, WidgetGrid.cellAt(-60f, 100f))
+        assertEquals(0, WidgetGrid.cellAt(500f, 0f))
+        assertEquals(300f, WidgetGrid.pixelOf(3, 100f))
+    }
+
+    @Test
+    fun `snap moves to the nearest cell of the dragged position`() {
+        val rect = GridRect(1, 1, 2, 2)
+        assertEquals(GridRect(2, 0, 2, 2), WidgetGrid.snap(rect, 140f, -45f, 100f, 80f))
+        assertEquals(rect, WidgetGrid.snap(rect, 20f, 30f, 100f, 80f))
+    }
+
+    @Test
+    fun `overlap is strict, touching edges do not overlap`() {
+        val a = GridRect(0, 0, 2, 2)
+        assertTrue(a.overlaps(GridRect(1, 1, 2, 2)))
+        assertFalse(a.overlaps(GridRect(2, 0, 2, 2)))
+        assertFalse(a.overlaps(GridRect(0, 2, 4, 1)))
+        assertTrue(a.overlaps(GridRect(0, 0, 1, 1)))
+    }
+
+    @Test
+    fun `placement must stay inside the grid and avoid other widgets`() {
+        val others = listOf(GridRect(0, 0, 2, 2))
+        assertTrue(WidgetGrid.canPlace(GridRect(2, 0, 2, 2), others, grid))
+        assertFalse(WidgetGrid.canPlace(GridRect(1, 0, 2, 2), others, grid))
+        assertFalse(WidgetGrid.canPlace(GridRect(3, 0, 2, 1), others, grid))
+        assertFalse(WidgetGrid.canPlace(GridRect(0, 4, 1, 2), others, grid))
+        assertFalse(WidgetGrid.canPlace(GridRect(-1, 3, 1, 1), others, grid))
+        assertFalse(WidgetGrid.canPlace(GridRect(2, 2, 0, 1), others, grid))
+    }
+
+    @Test
+    fun `drop keeps a valid snapped position, otherwise the last valid one`() {
+        val rect = GridRect(0, 2, 2, 1)
+        val others = listOf(GridRect(0, 0, 2, 2))
+        assertEquals(GridRect(2, 3, 2, 1), WidgetGrid.drop(rect, 210f, 70f, 100f, 80f, others, grid))
+        assertEquals(rect, WidgetGrid.drop(rect, 0f, -80f, 100f, 80f, others, grid)) // overlap
+        assertEquals(rect, WidgetGrid.drop(rect, 300f, 0f, 100f, 80f, others, grid)) // out of the grid
+    }
+
+    @Test
+    fun `move by one cell, refused when invalid`() {
+        val rect = GridRect(0, 0, 1, 1)
+        assertEquals(GridRect(1, 0, 1, 1), WidgetGrid.moveBy(rect, 1, 0, emptyList(), grid))
+        assertNull(WidgetGrid.moveBy(rect, -1, 0, emptyList(), grid))
+        assertNull(WidgetGrid.moveBy(rect, 0, 1, listOf(GridRect(0, 1, 4, 1)), grid))
+    }
+
+    @Test
+    fun `free spot is the first area scanning rows then columns`() {
+        val occupied = listOf(GridRect(0, 0, 2, 2), GridRect(2, 0, 1, 1))
+        assertEquals(GridRect(0, 0, 4, 1), WidgetGrid.findFreeSpot(4, 1, emptyList(), grid))
+        assertEquals(GridRect(3, 0, 1, 1), WidgetGrid.findFreeSpot(1, 1, occupied, grid))
+        assertEquals(GridRect(2, 1, 2, 1), WidgetGrid.findFreeSpot(2, 1, occupied, grid))
+        assertEquals(GridRect(0, 2, 4, 3), WidgetGrid.findFreeSpot(4, 3, occupied, grid))
+        assertNull(WidgetGrid.findFreeSpot(4, 4, occupied, grid))
+        assertNull(WidgetGrid.findFreeSpot(5, 1, emptyList(), grid))
+    }
+
+    @Test
+    fun `valid sizes keep the top-left cell and fit`() {
+        val rect = GridRect(2, 3, 1, 1)
+        val sizes = WidgetGrid.validSizes(rect, listOf(GridRect(0, 4, 4, 1)), grid)
+        assertEquals(listOf(GridRect(2, 3, 1, 1), GridRect(2, 3, 2, 1)), sizes)
+        assertTrue(WidgetGrid.validSizes(GridRect(0, 0, 2, 2), emptyList(), grid).contains(GridRect(0, 0, 4, 5)))
+    }
+
+    @Test
+    fun `resolve keeps valid positions and moves misplaced widgets to free areas`() {
+        val widgets = listOf(
+            WidgetEntity("b", x = 0f, y = 0f, width = 2, height = 2),
+            WidgetEntity("legacy", type = WidgetType.JSON, x = 1f, y = 1f, width = 2, height = 2), // overlaps b
+            WidgetEntity("out", x = 3f, y = 0f, width = 2, height = 1), // past the right edge
+            WidgetEntity("huge", x = 0f, y = 9f, width = 4, height = 5),
+        )
+        val layout = WidgetGrid.resolve(widgets, grid)
+        assertEquals(GridRect(0, 0, 2, 2), layout.placed["b"])
+        // Misplaced widgets are relocated in position order: "out" (row 0) before "legacy" (row 1).
+        assertEquals(GridRect(2, 0, 2, 1), layout.placed["out"])
+        assertEquals(GridRect(2, 1, 2, 2), layout.placed["legacy"])
+        assertEquals(listOf("huge"), layout.overflow)
+        assertEquals(3, layout.usedRows)
+    }
+
+    @Test
+    fun `json widget height follows its field count`() {
+        assertEquals(1, WidgetGrid.jsonWidgetHeight(0, grid))
+        assertEquals(2, WidgetGrid.jsonWidgetHeight(1, grid))
+        assertEquals(3, WidgetGrid.jsonWidgetHeight(3, grid))
+        assertEquals(5, WidgetGrid.jsonWidgetHeight(40, grid))
+    }
+}
+
+class SystemWidgetRepositoryTest {
+
+    private class FakeWidgetDao(val rows: MutableList<WidgetEntity>) : WidgetDao {
+        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> =
+            flowOf(rows.filter { it.pageId == pageId })
+        override suspend fun getJsonWidgets() = rows.filter { it.type == WidgetType.JSON }
+        override suspend fun getById(id: String) = rows.firstOrNull { it.widgetId == id }
+        override suspend fun insert(widget: WidgetEntity) {
+            rows.removeAll { it.widgetId == widget.widgetId }
+            rows += widget
+        }
+        override suspend fun update(widget: WidgetEntity) = insert(widget)
+        override suspend fun delete(widget: WidgetEntity) {
+            rows.removeAll { it.widgetId == widget.widgetId }
+        }
+        override suspend fun deleteDataOf(widgetId: String) = Unit
+        override suspend fun deleteAllForPage(pageId: String) = Unit
+    }
+
+    private val grid = GridSize(4, 5)
+    private val a = WidgetEntity("a", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
+    private val b = WidgetEntity("b", pageId = "home:0", x = 2f, y = 0f, width = 2, height = 2)
+    private val dao = FakeWidgetDao(mutableListOf(a, b))
+    private val repository = SystemWidgetRepository(dao)
+
+    @Test
+    fun `valid placement is stored`() = runBlocking {
+        assertTrue(repository.updatePlacement(a, GridRect(0, 2, 4, 1), grid))
+        assertEquals(WidgetEntity("a", pageId = "home:0", x = 0f, y = 2f, width = 4, height = 1), dao.getById("a"))
+    }
+
+    @Test
+    fun `overlapping or out-of-grid placement is refused and nothing is written`() = runBlocking {
+        assertFalse(repository.updatePlacement(a, GridRect(1, 0, 2, 2), grid))
+        assertFalse(repository.updatePlacement(a, GridRect(0, 4, 1, 2), grid))
+        assertEquals(a, dao.getById("a"))
+    }
+
+    @Test
+    fun `adding on a full page throws NoRoomForWidgetException`() {
+        dao.rows += WidgetEntity("c", pageId = "home:0", y = 2f, width = 4, height = 3)
+        val error = runCatching { runBlocking { repository.add(9, 0, 40f, 40f, grid) } }.exceptionOrNull()
+        assertTrue(error is NoRoomForWidgetException)
+        assertEquals(3, dao.rows.size)
+    }
+}

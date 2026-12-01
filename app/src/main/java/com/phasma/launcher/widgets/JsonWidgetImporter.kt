@@ -53,16 +53,26 @@ class JsonWidgetImporter @Inject constructor(
 
     /**
      * Stores [tokens] (every missing token must have a non-blank value), copies the file to
-     * [widgetsDir] and inserts the entity on page [pageId], below its other widgets. The copy is removed if the insert fails or is cancelled.
+     * [widgetsDir] and inserts the entity on page [pageId], full width, in the first free area of
+     * [grid] high enough for its fields. The copy is removed if the insert fails or is cancelled.
+     * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
      */
     suspend fun commit(
         ready: JsonWidgetCheck.Ready,
         tokens: Map<String, String>,
         widgetsDir: File,
         pageId: String,
+        grid: GridSize,
     ): WidgetEntity {
         val absent = ready.missingTokens.filter { tokens[it].isNullOrBlank() }
         require(absent.isEmpty()) { "Tokens manquants : ${absent.joinToString()}" }
+        val shownFields = ready.config.layouts?.full?.takeIf { it.isNotEmpty() }?.size ?: ready.config.fields.size
+        val occupied = WidgetGrid.resolve(
+            SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(pageId).first()),
+            grid,
+        ).placed.values
+        val spot = WidgetGrid.findFreeSpot(grid.columns, WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)
+            ?: throw NoRoomForWidgetException()
 
         val widgetId = "json-${safeFileStem(ready.config.id)}-${UUID.randomUUID().toString().take(8)}"
         val file = File(widgetsDir, "$widgetId.json")
@@ -75,14 +85,15 @@ class JsonWidgetImporter @Inject constructor(
         ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
 
         try {
-            // Full width, stacked below the widgets already on the page (same rule as system widgets).
             val entity = WidgetEntity(
                 widgetId = widgetId,
                 type = WidgetType.JSON,
                 jsonConfigPath = file.absolutePath,
                 pageId = pageId,
-                y = SystemWidgetPlacement.nextRow(widgetDao.getWidgetsForPage(pageId).first(), pageId),
-                width = SystemWidgetPlacement.GRID_COLUMNS,
+                x = spot.x.toFloat(),
+                y = spot.y.toFloat(),
+                width = spot.width,
+                height = spot.height,
             )
             widgetDao.insert(entity)
             return entity

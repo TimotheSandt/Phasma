@@ -9,24 +9,44 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Persistence of Android system widgets (type SYSTEM) in the existing `widgets` table.
- * Releasing the appWidgetId is the caller's job ([SystemWidgetsViewModel]), on the main thread.
+ * Persistence of the home widget grid in the existing `widgets` table: Android system widgets
+ * (type SYSTEM) and the position / size of every drawn widget (T-33). Room runs the suspend
+ * queries off the main thread. Releasing the appWidgetId is the caller's job ([SystemWidgetsViewModel]).
  */
 @Singleton
 class SystemWidgetRepository @Inject constructor(
     private val widgetDao: WidgetDao,
 ) {
 
-    /** Widgets of a home page's stack (system and JSON), top to bottom. */
-    fun observeStack(pageIndex: Int): Flow<List<WidgetEntity>> =
+    /** Widgets drawn on a home page's grid (system and JSON). */
+    fun observePage(pageIndex: Int): Flow<List<WidgetEntity>> =
         widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex))
-            .map(SystemWidgetPlacement::stackOrder)
+            .map(SystemWidgetPlacement::drawable)
 
-    suspend fun add(appWidgetId: Int, pageIndex: Int, minWidthDp: Float, minHeightDp: Float) {
+    /** @throws NoRoomForWidgetException if no free area of the page holds the widget. */
+    suspend fun add(appWidgetId: Int, pageIndex: Int, minWidthDp: Float, minHeightDp: Float, grid: GridSize) {
         val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
-        widgetDao.insert(
-            SystemWidgetPlacement.newWidget(appWidgetId, pageIndex, existing, minWidthDp, minHeightDp)
+        val widget = SystemWidgetPlacement.newWidget(appWidgetId, pageIndex, existing, minWidthDp, minHeightDp, grid)
+            ?: throw NoRoomForWidgetException()
+        widgetDao.insert(widget)
+    }
+
+    /**
+     * Stores [rect] as the position and size of [widget], after checking it again against the
+     * page as stored (another change may have happened since the UI checked it).
+     * @return false, with nothing written, if [rect] is out of the grid or overlaps another widget.
+     */
+    suspend fun updatePlacement(widget: WidgetEntity, rect: GridRect, grid: GridSize): Boolean {
+        val others = WidgetGrid.resolve(
+            SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first())
+                .filter { it.widgetId != widget.widgetId },
+            grid,
+        ).placed.values
+        if (!WidgetGrid.canPlace(rect, others, grid)) return false
+        widgetDao.update(
+            widget.copy(x = rect.x.toFloat(), y = rect.y.toFloat(), width = rect.width, height = rect.height)
         )
+        return true
     }
 
     suspend fun remove(widget: WidgetEntity) {
