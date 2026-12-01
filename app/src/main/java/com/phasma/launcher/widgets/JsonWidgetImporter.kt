@@ -47,6 +47,7 @@ class JsonWidgetImporter @Inject constructor(
     private val widgetDao: WidgetDao,
     private val placementLock: WidgetPlacementLock,
     private val originMigration: TokenOriginMigration,
+    private val pageBounds: WidgetPageBounds,
 ) {
 
     /**
@@ -96,6 +97,7 @@ class JsonWidgetImporter @Inject constructor(
      * The free area is looked up and taken under [WidgetPlacementLock], shared with the other
      * placement paths, so a concurrent add cannot take it in between.
      * @throws IllegalArgumentException (before anything is written) if a token is missing or not approved.
+     * @throws WidgetPageGoneException (before anything is written) if [pageId] is not a home page that exists.
      * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
      */
     suspend fun commit(
@@ -129,6 +131,8 @@ class JsonWidgetImporter @Inject constructor(
         pageId: String,
         grid: GridSize,
     ): WidgetEntity {
+        val pageIndex = SystemWidgetPlacement.pageIndexOf(pageId)
+        if (pageIndex == null || pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
         val shownFields = JsonWidgetDisplay.shownFields(ready.config).size // same rows as the card
         val occupied = WidgetGrid.resolve(
             SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(pageId).first()),

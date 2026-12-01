@@ -75,6 +75,9 @@ object SystemWidgetPlacement {
     /** Stable id of a home page until pages get their own identity (see QUESTIONS.md Q-06). */
     fun pageIdFor(pageIndex: Int): String = "home:$pageIndex"
 
+    /** Index of a home page id made by [pageIdFor], or null for another format. */
+    fun pageIndexOf(pageId: String): Int? = pageId.removePrefix("home:").takeIf { it != pageId }?.toIntOrNull()
+
     fun widgetIdFor(appWidgetId: Int): String = "system:$appWidgetId"
 
     /**

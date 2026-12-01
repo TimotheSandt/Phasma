@@ -81,6 +81,7 @@ class JsonWidgetImporterTest {
     ) = JsonWidgetImporter(
         JsonWidgetParser(), tokens, dao, WidgetPlacementLock(),
         TokenOriginMigration(dao, JsonWidgetParser(), FileWidgetConfigReader(tmp.root), tokens),
+        WidgetPageBounds { 3 },
     )
 
     private val importer by lazy { importerFor() }
@@ -352,6 +353,18 @@ class JsonWidgetImporterTest {
     }
 
     @Test
+    fun `import on a page that no longer exists is refused before anything is written`() {
+        val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
+        for (pageId in listOf("home:3", "home:-1", "autre")) {
+            assertThrows(pageId, WidgetPageGoneException::class.java) {
+                runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), pageId, grid) }
+            }
+        }
+        assertTrue(dao.inserted.isEmpty())
+        assertTrue(!widgetsDir().exists())
+    }
+
+    @Test
     fun `import on a full page is refused before anything is written`() {
         dao.inserted += WidgetEntity("system:1", pageId = "home:0", width = 4, height = 4)
         val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
@@ -366,7 +379,7 @@ class JsonWidgetImporterTest {
     fun `commit without required token is refused and writes nothing`() {
         val ready = importer.checkNow(withToken) as JsonWidgetCheck.Ready
         assertThrows(IllegalArgumentException::class.java) {
-            runBlocking { importer.commit(ready, mapOf("API_KEY" to "  "), widgetsDir(), "home-0", grid) }
+            runBlocking { importer.commit(ready, mapOf("API_KEY" to "  "), widgetsDir(), "home:0", grid) }
         }
         assertNull(tokens.getToken("API_KEY"))
         assertTrue(dao.inserted.isEmpty())
@@ -378,7 +391,7 @@ class JsonWidgetImporterTest {
         val failing = importerFor(dao = FakeWidgetDao(failInsert = true))
         val ready = failing.checkNow(noToken) as JsonWidgetCheck.Ready
         assertThrows(IllegalStateException::class.java) {
-            runBlocking { failing.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) }
+            runBlocking { failing.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) }
         }
         assertEquals(0, widgetsDir().listFiles()!!.size)
     }
@@ -388,7 +401,7 @@ class JsonWidgetImporterTest {
         val hangingDao = FakeWidgetDao(hangInsert = true)
         val importer = importerFor(dao = hangingDao)
         val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
-        val job = launch(Dispatchers.Default) { importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) }
+        val job = launch(Dispatchers.Default) { importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) }
         hangingDao.insertStarted.await()
         assertEquals(1, widgetsDir().listFiles()!!.size)
         job.cancelAndJoin()
@@ -400,7 +413,7 @@ class JsonWidgetImporterTest {
         val committingDao = FakeWidgetDao(cancelAfterCommit = true)
         val importer = importerFor(dao = committingDao)
         val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
-        runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) } }
+        runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) } }
         assertEquals(1, committingDao.inserted.size)
         assertEquals(1, widgetsDir().listFiles()!!.size) // the row points to an existing file
     }
@@ -410,7 +423,7 @@ class JsonWidgetImporterTest {
         val unreadable = FakeWidgetDao(cancelAfterCommit = true, failGetById = true)
         val importer = importerFor(dao = unreadable)
         val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
-        val error = runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) } }
+        val error = runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) } }
             .exceptionOrNull()
         assertEquals("cancelled after commit", error?.message) // the first error, not the cleanup's
         assertEquals(1, unreadable.inserted.size)
@@ -420,8 +433,8 @@ class JsonWidgetImporterTest {
     @Test
     fun `two imports of the same file get distinct ids`() = runBlocking {
         val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
-        val a = importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid)
-        val b = importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid)
+        val a = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid)
+        val b = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid)
         assertTrue(a.widgetId != b.widgetId)
         assertEquals(2, widgetsDir().listFiles()!!.size)
     }

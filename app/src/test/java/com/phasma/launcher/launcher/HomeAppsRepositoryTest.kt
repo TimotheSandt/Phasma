@@ -147,7 +147,7 @@ class HomeAppsRepositoryTest {
         val checking = CompletableDeferred<Unit>()
         widgets.onRead = { checking.complete(Unit); delay(100) } // reduction is reading the widgets
         // The real producer (SystemWidgetRepository.add), with its own final checks.
-        val producer = SystemWidgetRepository(widgets, placementLock)
+        val producer = SystemWidgetRepository(widgets, placementLock, settings)
         val add = async(Dispatchers.Default) {
             checking.await()
             widgets.onRead = {}

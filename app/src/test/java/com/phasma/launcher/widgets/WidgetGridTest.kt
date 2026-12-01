@@ -162,7 +162,7 @@ class SystemWidgetRepositoryTest {
     private val a = WidgetEntity("a", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
     private val b = WidgetEntity("b", pageId = "home:0", x = 2f, y = 0f, width = 2, height = 2)
     private val dao = FakeWidgetDao(mutableListOf(a, b))
-    private val repository = SystemWidgetRepository(dao, WidgetPlacementLock())
+    private val repository = SystemWidgetRepository(dao, WidgetPlacementLock(), WidgetPageBounds { 9 })
 
     @Test
     fun `valid placement is stored`() = runBlocking {
@@ -237,5 +237,13 @@ class SystemWidgetRepositoryTest {
         val error = runCatching { runBlocking { repository.add(9, 0, 40f, 40f, grid) } }.exceptionOrNull()
         assertTrue(error is NoRoomForWidgetException)
         assertEquals(3, dao.rows.size)
+    }
+
+    @Test
+    fun `adding on a page that no longer exists is refused with nothing inserted`() {
+        val before = dao.rows.size
+        val error = runCatching { runBlocking { repository.add(9, 9, 40f, 40f, grid) } }.exceptionOrNull()
+        assertTrue(error.toString(), error is WidgetPageGoneException)
+        assertEquals(before, dao.rows.size)
     }
 }

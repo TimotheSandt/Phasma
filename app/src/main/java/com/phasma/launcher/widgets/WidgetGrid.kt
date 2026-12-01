@@ -154,4 +154,9 @@ object WidgetGrid {
 }
 
 /** A new widget does not fit anywhere on its page: shown to the user as is. */
-class NoRoomForWidgetException : IllegalStateException("Plus de place sur cette page pour ce widget")
+open class NoRoomForWidgetException(
+    message: String = "Plus de place sur cette page pour ce widget",
+) : IllegalStateException(message)
+
+/** The target page no longer exists (the number of home pages was reduced meanwhile): nothing is added. */
+class WidgetPageGoneException : NoRoomForWidgetException("Cette page n'existe plus : widget non ajouté")

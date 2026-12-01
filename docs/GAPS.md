@@ -118,6 +118,6 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Jamais exécuté sur appareil (recette R-19) : glisser une app (`HomeAppsPage.kt` `appGestures`), menus, actions TalkBack, page « Toutes les apps », dialogue « Nombre de pages », récepteur `PACKAGE_*` de `AppRepository`, `MigrationInstrumentedTest.migrate2To3` (écrit et compilé ; la migration 2 → 3 n'est validée que sur JVM par `MigrationsTest`, SQLite JDBC comparé au schéma exporté ; exécution sur appareil : R-19 étape 10).
 - Pas de glisser d'une app vers une autre page par le bord de l'écran : seulement « Déplacer vers la page N » (Q-13). Pas d'échange de deux apps : un dépôt sur une cellule occupée revient en arrière. Pas d'animation pendant l'aimantation (seul le retour est animé).
 - Pas de dossiers, pas de raccourcis d'app (`LauncherApps.getShortcuts`), pas de profil professionnel (seules les activités du profil principal sont listées).
-- Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement.
+- Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement. À l'inverse, un ajout de widget (Android ou JSON) qui vise une page retirée entre-temps est refusé (`WidgetPageBounds`, Toast « Cette page n'existe plus : widget non ajouté ») ; non vérifié sur appareil.
 - Le dock reste les 5 premières apps alphabétiques, non configurable (T-05).
 
