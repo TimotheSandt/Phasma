@@ -66,6 +66,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -139,8 +140,8 @@ private data class AppSelection(val id: Long, val mode: AppMode)
  * same gesture drags it, and it snaps to the nearest free area at the end ([HomeAppGrid.drop])
  * or goes back. "Redimensionner" shows a corner handle: the icon grows over several cells
  * ([HomeAppGrid.resize]). Every action is also a TalkBack custom action ("Agrandir" / "Réduire"
- * included). Long press on an empty area opens the page menu ([HomeAppActions.onPageLongPress]);
- * a tap there ends the selection.
+ * included). Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress],
+ * R-26); a tap there ends the selection. Names are hidden with [LocalHideAppLabels].
  */
 @Composable
 fun HomeAppsGrid(
@@ -179,8 +180,8 @@ fun HomeAppsGrid(
 
     Box(
         modifier = modifier
-            // Long press on an empty area, also just above the dock: page menu. A tap ends the
-            // selection. Icons consume their own presses.
+            // Long press on an empty area, also just above the dock: edit mode (R-26). A tap ends
+            // the selection. Icons consume their own presses.
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
@@ -191,7 +192,7 @@ fun HomeAppsGrid(
                 )
             }
             .semantics {
-                onLongClick(label = "Menu de la page") { onPageLongPress(); true }
+                onLongClick(label = "Modifier l'accueil") { onPageLongPress(); true }
             },
     ) {
         BoxWithConstraints(
@@ -264,7 +265,7 @@ fun HomeAppsGrid(
 private fun EmptyPageHint(modifier: Modifier = Modifier) {
     Text(
         "Cette page est vide.\nAppui long sur une app du tiroir > « Ajouter à l'accueil ».\n" +
-            "Toutes vos apps sont sur la dernière page.",
+            "Glissez vers le haut pour voir toutes vos apps.",
         color = Color.White.copy(alpha = 0.8f),
         fontSize = 13.sp,
         textAlign = TextAlign.Center,
@@ -428,11 +429,13 @@ private fun PinnedAppCell(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        // A larger square shows a larger icon and label (Q-22).
+        val hideLabel = LocalHideAppLabels.current
+        // A larger square shows a larger icon and label (Q-22); a hidden name stays TalkBack's description (R-26).
         ScaledContent(scale = WidgetSizing.appScale(rect), modifier = Modifier.fillMaxSize()) {
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
+                modifier = if (hideLabel) Modifier.semantics { contentDescription = app.label } else Modifier,
             ) {
                 if (iconBitmap != null) {
                     Image(
@@ -444,7 +447,7 @@ private fun PinnedAppCell(
                 } else {
                     Box(modifier = Modifier.size(48.dp).background(Color.Gray, RoundedCornerShape(8.dp)))
                 }
-                Text(
+                if (!hideLabel) Text(
                     text = app.label,
                     fontSize = 11.sp,
                     maxLines = 1,

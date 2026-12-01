@@ -53,6 +53,16 @@ class HomeAppsRepository @Inject constructor(
         private val blockedByPage: Map<Int, List<GridRect>>,
     ) {
         fun blocked(page: Int): List<GridRect> = blockedByPage[page].orEmpty()
+
+        /** Every stored app, at its displayed area when it has one (those in overflow keep their stored area). */
+        fun asDrawn(): List<HomeAppEntity> {
+            val drawn = shown.associateBy { it.id }
+            return stored.map { drawn[it.id] ?: it }
+        }
+
+        /** [blocked] by page index once page [deleted] is gone: the pages after it move back by one. */
+        fun blockedAfterDeleting(deleted: Int): (Int) -> Collection<GridRect> =
+            { page -> blocked(if (page < deleted) page else page + 1) }
     }
 
     private suspend fun readPages(pageCount: Int, grid: GridSize): Pages {
@@ -200,4 +210,63 @@ class HomeAppsRepository @Inject constructor(
 
     private fun HomeAppEntity.at(area: GridRect) =
         copy(cellX = area.x, cellY = area.y, spanX = area.width, spanY = area.height)
+
+    /** "Masquer le nom des apps" (R-26). */
+    val hideAppLabels: Flow<Boolean> = settings.hideAppLabels
+
+    suspend fun setHideAppLabels(hide: Boolean) = settings.setHideAppLabels(hide)
+
+    /** Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]; false when already at the maximum. */
+    suspend fun addPage(): Boolean {
+        val count = settings.pageCount.first()
+        if (count >= HomeAppGrid.MAX_PAGES) return false
+        return setPageCount(count + 1) is PageCountPlan.Apply
+    }
+
+    /** What "Supprimer la page" must ask for [page] ([HomePages.deleteCheck]). Read only. */
+    suspend fun pageDeleteCheck(page: Int): PageDeleteCheck = placementLock.withLock {
+        val count = settings.pageCount.first()
+        val grid = gridSize.current()
+        val pages = readPages(count, grid)
+        HomePages.deleteCheck(pages.asDrawn(), page, count, widgetPages(page..page), grid, pages.blockedAfterDeleting(page))
+    }
+
+    /**
+     * Deletes home page [page] ([HomePages.planDelete]): its apps are moved to the other pages
+     * ([keepApps], around their widgets, keeping their size if possible) or removed from home,
+     * the pages after it move back by one with their apps (same cells and sizes) and widgets (one
+     * Room transaction, [HomeAppDao.deletePage]), then the count is saved. Same lock and same
+     * storage rule as [setPageCount]: a refusal changes nothing, and so does a page that no
+     * longer matches [expected] (the state the user confirmed, [PageDeletePlan.Stale]); if the
+     * count cannot be saved, an empty last page is left ([PageDeletePlan.SaveFailed]).
+     */
+    suspend fun deletePage(page: Int, keepApps: Boolean, expected: PageSnapshot): PageDeletePlan = placementLock.withLock {
+        val count = settings.pageCount.first()
+        val grid = gridSize.current()
+        val pages = readPages(count, grid)
+        // The confirmation was given for this page as it was then: refused if anything moved since.
+        if (HomePages.snapshot(pages.stored, page, count) != expected) return@withLock PageDeletePlan.Stale
+        val plan = HomePages.planDelete(
+            pages.asDrawn(), page, count, widgetPages(page..page), keepApps, grid, pages.blockedAfterDeleting(page),
+        )
+        if (plan is PageDeletePlan.Apply) {
+            val widgetPages = plan.widgetPageMoves.keys.flatMap { old ->
+                widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(old)).first()
+            }.mapNotNull { widget ->
+                HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.widgetId to it }
+            }.toMap()
+            // Apps and widgets together: all or nothing (one Room transaction).
+            dao.deletePage(plan.removedIds, plan.rewritten, widgetPages)
+            try {
+                settings.setPageCount(plan.pageCount)
+            } catch (e: IOException) {
+                return@withLock PageDeletePlan.SaveFailed(plan.removedIds.size)
+            }
+        }
+        plan
+    }
+
+    private suspend fun widgetPages(pages: IntRange): Set<Int> = pages.filter { page ->
+        widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()
+    }.toSet()
 }

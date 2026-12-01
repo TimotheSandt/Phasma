@@ -31,6 +31,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - T-33 : la hauteur par défaut d'un widget JSON est estimée depuis son nombre de champs (`WidgetGrid.jsonWidgetHeight`) ; un contenu plus haut est coupé (pas de défilement dans la carte).
 - T-30 : `depthLayerIndex` ignoré : tous les widgets sont dessinés devant toutes les couches du fond d'écran. Passer un widget derrière la couche 0 demande de découper `WallpaperRenderer` (couches arrière / couche 0) et de dessiner la grille de widgets entre les deux, hors du pager des icônes.
 - Grille commune et redimensionnement (Q-10, Q-22, `fix/v04-grille-unifiee`) jamais exécutés sur appareil (recette R-27) ; `MigrationInstrumentedTest.migrate3To4` écrit et compilé mais jamais lancé (migration validée sur JVM par `MigrationsTest`, R-27 étape 10) : poignée de coin (`ResizeHandle`, frère de l'élément pour que ses gestes ne la voient pas), mise à l'échelle d'un `AppWidgetHostView` par `ScaledContent` (`placeWithLayer`) et transmission des touchers à la vue agrandie, `updateAppWidgetSize` (`WidgetHostManager.reportSize`, taille de mise en page en dp, pas la taille agrandie), sens de la poignée et des dépôts en RTL (`GridResize.alongLayout`), barre d'icônes des apps dans une `Popup` non focalisable (accessible à TalkBack ? à vérifier), mode « Déplacer » (l'app suit le doigt sans appui long). Pas d'animation pendant le redimensionnement : un contour montre la taille visée, l'élément change de taille au relâcher.
+- Grille commune et mode édition (#45) : le bouton « Supprimer la page » est posé par-dessus la grille, en haut de la page, car les lignes de la grille viennent de la hauteur de l'écran ; il couvre le milieu de la première ligne en mode édition (les éléments de cette ligne restent atteignables sur les côtés et par TalkBack). Non vérifié sur appareil (R-26, R-27).
 - Grille commune : une app enregistrée par-dessus un autre élément (cas d'une ancienne mise en page) est affichée ailleurs, mais sa cellule enregistrée reste réservée aux nouvelles apps (index unique de `home_apps`) : elle peut paraître vide. Le déplacer ou le redimensionner l'enregistre à sa nouvelle place. Les widgets restent prioritaires : un widget enregistré sur une app valide la déplace à l'affichage.
 - Migration 3 → 4 : sur un écran court, une page pleine avant la v0.4 (zone de widgets haute + 20 apps) ne tient plus dans la grille commune ; les apps en trop sont « hors de la grille » (listées, à déplacer ou retirer), rien n'est supprimé. Le décalage suppose que la zone des widgets était aussi haute que le widget le plus bas enregistré (un widget alors hors de la grille compte aussi).
 - Carte JSON : le facteur d'échelle (`WidgetSizing.jsonCardScale`) suppose une taille d'import de 2 colonnes au moins et `jsonWidgetHeight` lignes ; une carte importée sur une grille plus petite (moins de lignes) peut apparaître un peu réduite.
@@ -124,9 +125,27 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Pas de glisser d'une app vers une autre page par le bord de l'écran : seulement « Déplacer vers la page N » (Q-13). Pas d'échange de deux apps : un dépôt sur une cellule occupée revient en arrière. Pas d'animation pendant l'aimantation (seul le retour est animé).
 - Pas de dossiers, pas de raccourcis d'app (`LauncherApps.getShortcuts`), pas de profil professionnel (seules les activités du profil principal sont listées).
 - Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement. À l'inverse, un ajout de widget (Android ou JSON) qui vise une page retirée entre-temps est refusé (`WidgetPageBounds`, Toast « Cette page n'existe plus : widget non ajouté ») ; non vérifié sur appareil.
-- Le dock reste les 5 premières apps alphabétiques, non configurable (T-05).
 
 
 ## Remarques de revue reportées (#37)
 - Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
 - R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).
+
+## Accueil après la recette v0.4 (`fix/v04-pages-edition`, Q-21)
+- Jamais exécuté sur appareil (recette R-26) : mode édition, barre d'icônes, « Supprimer la page », page « + », dialogue « Réglages de l'accueil », glissement vers le haut depuis le dock et la zone basse, nom des apps masqué.
+- Suppression d'une page : apps et widgets sont écrits dans une seule transaction Room (`HomeAppDao.deletePage`), puis le nombre de pages (DataStore) ; si seul ce dernier échoue, une page vide reste à la fin (message affiché). L'annulation en cas d'échec n'est testée que sur un DAO factice qui imite `@Transaction` (pas de Room réel dans les tests JVM).
+- Une page qui contient des widgets ne peut pas être supprimée : les widgets ne sont pas déplacés (même règle que la réduction du nombre de pages, T-69).
+- « Screen States » n'est pas dans la barre du mode édition : aucune entrée n'existe encore (`HomeScreen.kt`, `onScreenStates = null`). `onBottomZoneSwipeUp` n'est fourni par personne (T-47, v0.5).
+- « Masquer le nom des apps » ne change rien au dock : le dock n'affiche pas de noms (y compris après Q-23 ; le nom reste annoncé par TalkBack). Un dock qui en afficherait doit lire `LocalHideAppLabels`.
+- Pas d'animation d'entrée en mode édition (pas de tremblement des icônes), pas de réordonnancement des pages par glisser.
+- `HomeAppGrid.kt` parle encore de la page « Toutes les apps » dans ses commentaires (fichier d'un autre lot, non modifié ici).
+
+## Sélecteur de widgets et dock (Q-23, `fix/v04-selecteur-widgets-dock`)
+- Jamais exécuté sur appareil (recette R-28) : `WidgetPickerDialog` (tuiles, retour, aperçus `loadPreviewImage` et `previewLayout` dans un `AppWidgetHostView` sans id, touches ignorées par `PreviewHostView`), `WidgetPickerRepository` (`getInstalledProvidersForProfile`, caches d'icônes et d'aperçus), gestes du dock (`Dock.kt` `dockGestureLoop`), menus et actions TalkBack du dock, « Ajouter au dock ».
+- Onglets « Widgets PHASMA » (widgets JSON et SDK) et « Widgets supplémentaires » : seulement prévus (`WidgetPickerTab`, hors de `WidgetPickerTab.visible`), rien n'est affiché. À faire : leur contenu, puis les ajouter à `visible` (la barre d'onglets et le glissement gauche / droite apparaissent alors).
+- Seul le profil principal est listé (`Process.myUserHandle()`) : pas de widgets du profil professionnel.
+- Pas de glisser d'une app du tiroir vers le dock : l'ajout passe par « Ajouter au dock ». Pas d'échange entre le dock et la grille de la page. Pendant le glisser dans le dock, les autres icônes ne s'écartent pas (seule l'icône déplacée suit le doigt).
+- En mode édition, la barre remplace le dock : le dock se modifie hors mode édition, par appui long (Q-23, point 3).
+- Accessibilité clavier du dock : même limite que les apps de l'accueil (`pointerInput`, pas de focus au clavier ni au D-pad) ; les actions TalkBack marchent.
+- Le sélecteur ne se met pas à jour s'il reste ouvert pendant l'installation d'une app : la liste est relue à chaque ouverture.
+

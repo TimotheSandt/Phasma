@@ -2,6 +2,7 @@ package com.phasma.launcher.launcher
 
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import com.phasma.launcher.widgets.WidgetPageBounds
@@ -13,9 +14,10 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Number of home pages (T-69), kept in DataStore: [HomeAppGrid.MIN_PAGES] to
- * [HomeAppGrid.MAX_PAGES], [HomeAppGrid.DEFAULT_PAGES] until the user changes it.
- * The "all apps" page comes after them and is not counted. Only [HomeAppsRepository] writes it
+ * Home page settings in DataStore: the number of home pages (T-69): [HomeAppGrid.MIN_PAGES] to
+ * [HomeAppGrid.MAX_PAGES], [HomeAppGrid.DEFAULT_PAGES] until the user changes it, and
+ * "Masquer le nom des apps" ([hideAppLabels]). Since the v0.4 fixes there is no "all apps"
+ * page any more (the drawer opens with a swipe up). Only [HomeAppsRepository] writes the count
  * (a reduction must first move the apps of the removed pages). Widgets read it through
  * [WidgetPageBounds] before every add.
  */
@@ -33,7 +35,17 @@ class HomePageSettings @Inject constructor(
         dataStore.edit { it[KEY] = HomeAppGrid.clampPageCount(count) }
     }
 
+    /** "Masquer le nom des apps" (R-26): home pages and dock only, never the drawer. Off by default. */
+    val hideAppLabels: Flow<Boolean> = dataStore.data
+        .map { it[HIDE_LABELS_KEY] ?: false }
+        .distinctUntilChanged()
+
+    suspend fun setHideAppLabels(hide: Boolean) {
+        dataStore.edit { it[HIDE_LABELS_KEY] = hide }
+    }
+
     private companion object {
         val KEY = intPreferencesKey("home_page_count")
+        val HIDE_LABELS_KEY = booleanPreferencesKey("home_hide_app_labels")
     }
 }
