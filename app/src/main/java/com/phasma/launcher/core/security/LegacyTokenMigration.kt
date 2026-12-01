@@ -89,10 +89,10 @@ class LegacyTokenMigration internal constructor(
 
     private class EncryptedPrefsSource(private val context: Context) : LegacyTokenSource {
 
-        private val file: File
-            get() = File(context.dataDir, "shared_prefs/$FILE_NAME.xml")
+        private val sharedPrefsDir: File
+            get() = File(context.dataDir, "shared_prefs")
 
-        override fun exists(): Boolean = file.exists()
+        override fun exists(): Boolean = legacyPrefsExist(sharedPrefsDir, FILE_NAME)
 
         // security-crypto is deprecated: only read here, to migrate. Fully qualified names (no
         // import) so the suppression covers every use.
@@ -109,7 +109,7 @@ class LegacyTokenMigration internal constructor(
         }
 
         override fun delete(): Boolean {
-            val gone = context.deleteSharedPreferences(FILE_NAME) || !file.exists()
+            val gone = context.deleteSharedPreferences(FILE_NAME) || !legacyPrefsExist(sharedPrefsDir, FILE_NAME)
             if (gone) {
                 // The old master key served only this file; failing to remove it loses nothing.
                 runCatching {
@@ -136,3 +136,10 @@ class LegacyTokenMigration internal constructor(
         }
     }
 }
+
+/**
+ * True if preferences file [name] exists in [sharedPrefsDir], or only its `.bak` backup: Android
+ * leaves just the backup after a failed or interrupted write, and restores it when the file is opened.
+ */
+internal fun legacyPrefsExist(sharedPrefsDir: File, name: String): Boolean =
+    File(sharedPrefsDir, "$name.xml").exists() || File(sharedPrefsDir, "$name.xml.bak").exists()
