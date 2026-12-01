@@ -100,3 +100,14 @@ T-15 branche `GestureZoneHandler` sur le `pointerInput` du `HorizontalPager` de 
 3. **Grille d'apps et widgets** : enfants des pages ; leurs gestes (appui long puis glisser d'une app, édition des widgets) consomment le mouvement et passent avant ceux du pager. Avant l'appui long, `appGestures` (`HomeAppsPage.kt`) ne consomme que l'appui initial : un glissement vertical parti d'une icône devrait donc remonter au pager et suivre la règle des zones selon son point de départ (non vérifié sur appareil, R-19 étape 9 et R-23).
 4. **Page « Toutes les apps »** : aucune des deux actions (sa liste défile).
 Options : garder (proposé) ; mesurer les 20 % au-dessus du dock seulement ; faire ouvrir le menu Screen State aussi depuis le dock quand un état est actif. À trancher avec T-47.
+
+## Q-19 — Navigation et pages des Screen States (T-43 / T-44 / T-47 / T-48) (2026-12-01, choix provisoires)
+Choix faits pendant la réalisation, tous réversibles :
+1. **Position dans le pager** : les pages ont une clé stable (`NavigationAxis.keyAt`) ; quand la pile gauche ou le nombre de pages change, le pager garde la même page à l'écran (même état suspendu, même page d'accueil, « Toutes les apps »). Une page gauche qui disparaît sous l'utilisateur (« Réactiver », « Fermer », fin d'événement) le laisse sur la page voisine ; « Suspendre », « Quitter » et « Réactiver » ramènent en plus à l'accueil (animé).
+2. **Badge « vu »** : en mémoire seulement (pas de changement de schéma Room dans ce lot). Un champ manque pour le persister : une colonne `suspended_states.badgePending` (booléen, défaut faux) ou équivalent, à ajouter par le lot qui a le droit de migrer. Pas de badge si la page de l'état est à l'écran au moment de la reprise.
+3. **Widgets compacts** : champs de `layouts.compact` dans l'ordre ; si absent ou sans champ connu, les deux premiers champs de la disposition complète. Seuls les widgets JSON liés (`ScreenState.widgetIds`) sont affichés.
+4. **`OVERLAY_LEFT`** : même page que `FULL_REPLACE` tant que l'overlay n'existe pas (cohérent avec GAPS du moteur).
+5. **« Aller à l'accueil »** (menu de zone basse) : défile vers l'index 0 de l'axe, qui montre la page de l'état actif ; il ne désactive rien. Autre lecture possible : revenir au Default State (= « Suspendre »).
+6. **Injection de test** : récepteur `ScreenStateDebugReceiver` présent dans le build debug seulement, protégé par la permission `DUMP` (tenue par `adb shell`, jamais accordée aux apps tierces).
+Options : garder (proposé) ; persister le badge dès qu'une migration est possible ; afficher aussi les widgets Android liés.
+
