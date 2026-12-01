@@ -134,7 +134,7 @@ fun HomeScreen(
     }
     // T-43: scroll after a transition; T-48: a shown left page clears its badge, a new badge vibrates.
     LaunchedEffect(viewModel, pagerState) {
-        collectScrollRequests(viewModel.scrollRequests, { currentAxis.pagerIndexOf(it) }) { pagerState.animateScrollToPage(it) }
+        collectScrollRequests(viewModel.scrollRequests, snapshotFlow { currentAxis }) { pagerState.animateScrollToPage(it) }
     }
     LaunchedEffect(viewModel, pagerState) {
         snapshotFlow { currentAxis to pagerState.settledPage }.collect { (shownAxis, page) ->

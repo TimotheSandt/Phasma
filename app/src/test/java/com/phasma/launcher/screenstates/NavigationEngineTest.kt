@@ -49,7 +49,7 @@ class NavigationEngineTest {
         seeded()
         manager.activate("f1")
         val request = launch(start = CoroutineStart.UNDISPATCHED) {
-            assertEquals(NavigationAxis.HOME, withTimeout(1_000) { engine.scrollRequests.first() })
+            assertEquals(ScrollRequest(NavigationAxis.HOME, listOf("f1")), withTimeout(1_000) { engine.scrollRequests.first() })
         }
         engine.suspendActive()
         request.join()

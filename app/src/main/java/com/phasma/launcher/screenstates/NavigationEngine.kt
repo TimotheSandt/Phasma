@@ -15,6 +15,12 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
+ * Scroll of the pager to [axisIndex], to convert with the axis whose left stack is [suspendedIds]
+ * (the stack after the transition that asked for it, which the UI may not show yet).
+ */
+data class ScrollRequest(val axisIndex: Int, val suspendedIds: List<String>)
+
+/**
  * Unified horizontal navigation axis (T-43), on top of [ScreenStateManager].
  *
  * ```
@@ -49,10 +55,10 @@ class NavigationEngine @Inject constructor(
     /** One event per badge that appears: the UI vibrates once (EFFECT_CLICK). */
     val badgeRaised: SharedFlow<String> = _badgeRaised.asSharedFlow()
 
-    private val _scrollRequests = MutableSharedFlow<Int>(extraBufferCapacity = 1)
+    private val _scrollRequests = MutableSharedFlow<ScrollRequest>(extraBufferCapacity = 1)
 
-    /** Axis index the pager should scroll to (animated), e.g. home after a suspension. */
-    val scrollRequests: SharedFlow<Int> = _scrollRequests.asSharedFlow()
+    /** Where the pager should scroll to (animated), e.g. home after a suspension. */
+    val scrollRequests: SharedFlow<ScrollRequest> = _scrollRequests.asSharedFlow()
 
     private val _currentPageIndex = MutableStateFlow(NavigationAxis.HOME)
 
@@ -106,13 +112,20 @@ class NavigationEngine @Inject constructor(
     /** Scrolls to home (axis index 0). */
     fun goHome() = scrollTo(NavigationAxis.HOME)
 
-    /** Asks the pager to scroll to [axisIndex] (animated). */
+    /** Asks the pager to scroll to [axisIndex] (animated), on the current left stack. */
     fun scrollTo(axisIndex: Int) {
-        _scrollRequests.tryEmit(axisIndex)
+        _scrollRequests.tryEmit(ScrollRequest(axisIndex, _suspendedPages.value.map { it.stateId }))
     }
 
+    /**
+     * After an applied transition: the new stack is taken first (without waiting for [start]'s
+     * collector), so the home request carries the stack it must be converted with.
+     */
     private fun TransitionResult.alsoGoHome(): TransitionResult = also {
-        if (it is TransitionResult.Applied) goHome()
+        if (it is TransitionResult.Applied) {
+            onEngineState(manager.engineState.value)
+            goHome()
+        }
     }
 
     /**

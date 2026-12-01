@@ -10,6 +10,7 @@ import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.screenstates.NavigationEngine
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
+import com.phasma.launcher.screenstates.ScrollRequest
 import com.phasma.launcher.screenstates.TransitionResult
 import com.phasma.launcher.screenstates.ui.ScreenStateMenu
 import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
@@ -100,7 +101,7 @@ class HomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, navigationEngine.suspendedPages.value.map { it.stateId })
 
     /** Axis index to scroll to after a transition (home after "Suspendre", "Réactiver"…). */
-    val scrollRequests: SharedFlow<Int> = navigationEngine.scrollRequests
+    val scrollRequests: SharedFlow<ScrollRequest> = navigationEngine.scrollRequests
 
     /** A badge just appeared on a left page: vibrate once (T-48). */
     val badgeRaised: SharedFlow<String> = navigationEngine.badgeRaised
