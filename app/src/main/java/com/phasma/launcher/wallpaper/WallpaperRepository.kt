@@ -20,6 +20,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
@@ -53,6 +55,9 @@ class WallpaperRepository @Inject constructor(
         /** Longest side, in px, of any bitmap decoded for depth processing or display. */
         const val MAX_DECODE_DIMENSION = 2048
 
+        /** Longest side, in px, of the copy blurred behind glass surfaces ([activeBackdrop]): a blur needs no detail. */
+        const val BACKDROP_MAX_DIMENSION = 512
+
         /** Smallest power-of-two `inSampleSize` that brings the longest side down to at most [maxDimension]. */
         fun sampleSizeFor(width: Int, height: Int, maxDimension: Int): Int {
             var sample = 1
@@ -77,6 +82,16 @@ class WallpaperRepository @Inject constructor(
         if (activeId == null) null
         else wallpapers.firstOrNull { it.id == activeId }
     }
+
+    /**
+     * Small copy of the active wallpaper (longest side at most [BACKDROP_MAX_DIMENSION] px,
+     * EXIF applied), blurred behind the glass surfaces of the launcher (T-71); null without one.
+     */
+    val activeBackdrop: Flow<Bitmap?> = activeWallpaper
+        .map { it?.originalImagePath }
+        .distinctUntilChanged()
+        .map { path -> path?.let { decodeBounded(it, applyExif = true, maxDimension = BACKDROP_MAX_DIMENSION) } }
+        .flowOn(Dispatchers.IO)
 
     /** Whether the lock screen shares the home screen wallpaper (default: true). */
     val isLockScreenWallpaperShared: Flow<Boolean> = dataStore.data.map {
@@ -243,12 +258,12 @@ class WallpaperRepository @Inject constructor(
     }
 
     /** Decode an image no larger than [MAX_DECODE_DIMENSION] on its longest side. */
-    private fun decodeBounded(path: String, applyExif: Boolean = false): Bitmap? {
+    private fun decodeBounded(path: String, applyExif: Boolean = false, maxDimension: Int = MAX_DECODE_DIMENSION): Bitmap? {
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         BitmapFactory.decodeFile(path, bounds)
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
         val options = BitmapFactory.Options().apply {
-            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, MAX_DECODE_DIMENSION)
+            inSampleSize = sampleSizeFor(bounds.outWidth, bounds.outHeight, maxDimension)
         }
         val bitmap = BitmapFactory.decodeFile(path, options) ?: return null
         return if (applyExif) applyExifOrientation(path, bitmap) else bitmap
