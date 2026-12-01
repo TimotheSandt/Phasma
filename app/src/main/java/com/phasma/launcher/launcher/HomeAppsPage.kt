@@ -77,6 +77,9 @@ class HomeAppActions(
 
 private val CELL_HEIGHT = HomeAppGrid.CELL_HEIGHT_DP.dp
 
+/** Space kept under the grid for the dock and the page indicator. */
+private val BOTTOM_RESERVE = 120.dp
+
 /**
  * App grid of home page [page] (T-69): [HomeAppGrid.COLUMNS] × [HomeAppGrid.ROWS] cells under
  * the widget zone, scrollable when the page is too short. Only pinned apps are shown; an empty
@@ -106,45 +109,55 @@ fun HomeAppsGrid(
     }
     val onPageLongPress by rememberUpdatedState(actions.onPageLongPress)
 
-    Column(
+    BoxWithConstraints(
         modifier = modifier
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 8.dp)
-            .padding(bottom = 120.dp) // room for the dock and page indicator
+            // Long press on an empty area, also below the grid just above the dock: page menu
+            // (icons consume their own presses).
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { onPageLongPress() }) }
+            .semantics {
+                onLongClick(label = "Menu de la page") { onPageLongPress(); true }
+            },
     ) {
-        BoxWithConstraints(
+        // Scroll only when the grid does not fit: a scrollable area would take the swipe up
+        // that opens the drawer.
+        val gridHeight = CELL_HEIGHT * HomeAppGrid.ROWS
+        val needsScroll = maxHeight < gridHeight + BOTTOM_RESERVE
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(CELL_HEIGHT * HomeAppGrid.ROWS)
-                // Long press on an empty cell: page menu (icons consume their own presses).
-                .pointerInput(Unit) { detectTapGestures(onLongPress = { onPageLongPress() }) }
-                .semantics {
-                    onLongClick(label = "Menu de la page") { onPageLongPress(); true }
-                },
+                .then(if (needsScroll) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .padding(horizontal = 8.dp)
+                .padding(bottom = BOTTOM_RESERVE)
         ) {
-            val cellWidth = maxWidth / HomeAppGrid.COLUMNS
-            if (pinned.isEmpty()) {
-                EmptyPageHint(Modifier.align(Alignment.Center))
-            }
-            pinned.forEach { item ->
-                val id = item.entity.id
-                val shownRect = pending[id] ?: HomeAppGrid.rectOf(item.entity)
-                key(id) {
-                    PinnedAppCell(
-                        item = item,
-                        rect = shownRect,
-                        cellWidth = cellWidth,
-                        page = page,
-                        pageCount = pageCount,
-                        allPinned = allPinned,
-                        menuOpen = menuFor == id,
-                        onMenu = { open -> menuFor = if (open) id else null },
-                        onPlace = { target ->
-                            pending[id] = target
-                            actions.onMove(item.entity, page, target) { pending.remove(id) }
-                        },
-                        actions = actions,
-                    )
+            BoxWithConstraints(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(gridHeight),
+            ) {
+                val cellWidth = maxWidth / HomeAppGrid.COLUMNS
+                if (pinned.isEmpty()) {
+                    EmptyPageHint(Modifier.align(Alignment.Center))
+                }
+                pinned.forEach { item ->
+                    val id = item.entity.id
+                    val shownRect = pending[id] ?: HomeAppGrid.rectOf(item.entity)
+                    key(id) {
+                        PinnedAppCell(
+                            item = item,
+                            rect = shownRect,
+                            cellWidth = cellWidth,
+                            page = page,
+                            pageCount = pageCount,
+                            allPinned = allPinned,
+                            menuOpen = menuFor == id,
+                            onMenu = { open -> menuFor = if (open) id else null },
+                            onPlace = { target ->
+                                pending[id] = target
+                                actions.onMove(item.entity, page, target) { pending.remove(id) }
+                            },
+                            actions = actions,
+                        )
+                    }
                 }
             }
         }
