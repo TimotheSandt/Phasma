@@ -3,6 +3,8 @@ package com.phasma.launcher.widgets.di
 import android.content.Context
 import com.phasma.launcher.core.AppStartupTask
 import com.phasma.launcher.widgets.ApiPollingManager
+import com.phasma.launcher.widgets.DisplayHomeGridSize
+import com.phasma.launcher.widgets.HomeGridSize
 import com.phasma.launcher.widgets.FileWidgetConfigReader
 import com.phasma.launcher.widgets.WidgetConfigReader
 import dagger.Module
@@ -21,6 +23,10 @@ object WidgetsModule {
     @Singleton
     fun provideWidgetConfigReader(@ApplicationContext context: Context): WidgetConfigReader =
         FileWidgetConfigReader(context.filesDir)
+
+    /** Grid of the home pages, from the display (Q-10). */
+    @Provides
+    fun provideHomeGridSize(@ApplicationContext context: Context): HomeGridSize = DisplayHomeGridSize(context)
 
     /** Standby polling of JSON widgets (T-38). Unique work with KEEP: re-enqueueing is a no-op. */
     @Provides

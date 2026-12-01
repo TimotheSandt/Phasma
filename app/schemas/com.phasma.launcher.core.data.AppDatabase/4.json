@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 4,
-    "identityHash": "7470abaf22bf03e5bc4609e8e848b311",
+    "identityHash": "830e010e2872a6f99b876e23e8905cf7",
     "entities": [
       {
         "tableName": "default_states",
@@ -68,7 +68,7 @@
       },
       {
         "tableName": "screen_states",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `wallpaperId` INTEGER NOT NULL, `lockScreenOnSuspend` TEXT NOT NULL, `accentColor` INTEGER NOT NULL, `triggerJson` TEXT NOT NULL, `pagesJson` TEXT NOT NULL, `widgetsJson` TEXT NOT NULL, `displayMode` TEXT NOT NULL DEFAULT 'FULL_REPLACE', `priority` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`id`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` TEXT NOT NULL, `name` TEXT NOT NULL, `wallpaperId` INTEGER NOT NULL, `lockScreenOnSuspend` TEXT NOT NULL, `accentColor` INTEGER NOT NULL, `triggerJson` TEXT NOT NULL, `pagesJson` TEXT NOT NULL, `widgetsJson` TEXT NOT NULL, PRIMARY KEY(`id`))",
         "fields": [
           {
             "fieldPath": "id",
@@ -117,20 +117,6 @@
             "columnName": "widgetsJson",
             "affinity": "TEXT",
             "notNull": true
-          },
-          {
-            "fieldPath": "displayMode",
-            "columnName": "displayMode",
-            "affinity": "TEXT",
-            "notNull": true,
-            "defaultValue": "'FULL_REPLACE'"
-          },
-          {
-            "fieldPath": "priority",
-            "columnName": "priority",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -144,7 +130,7 @@
       },
       {
         "tableName": "suspended_states",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`screenStateId` TEXT NOT NULL, `suspendedAt` INTEGER NOT NULL, `eventStillActive` INTEGER NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`screenStateId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`screenStateId` TEXT NOT NULL, `suspendedAt` INTEGER NOT NULL, `eventStillActive` INTEGER NOT NULL, PRIMARY KEY(`screenStateId`))",
         "fields": [
           {
             "fieldPath": "screenStateId",
@@ -163,13 +149,6 @@
             "columnName": "eventStillActive",
             "affinity": "INTEGER",
             "notNull": true
-          },
-          {
-            "fieldPath": "position",
-            "columnName": "position",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
           }
         ],
         "primaryKey": {
@@ -351,7 +330,7 @@
       },
       {
         "tableName": "home_apps",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `page` INTEGER NOT NULL, `packageName` TEXT NOT NULL, `className` TEXT NOT NULL, `cellX` INTEGER NOT NULL, `cellY` INTEGER NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `page` INTEGER NOT NULL, `packageName` TEXT NOT NULL, `className` TEXT NOT NULL, `cellX` INTEGER NOT NULL, `cellY` INTEGER NOT NULL, `spanX` INTEGER NOT NULL DEFAULT 1, `spanY` INTEGER NOT NULL DEFAULT 1)",
         "fields": [
           {
             "fieldPath": "id",
@@ -388,6 +367,20 @@
             "columnName": "cellY",
             "affinity": "INTEGER",
             "notNull": true
+          },
+          {
+            "fieldPath": "spanX",
+            "columnName": "spanX",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "spanY",
+            "columnName": "spanY",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
           }
         ],
         "primaryKey": {
@@ -415,7 +408,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '7470abaf22bf03e5bc4609e8e848b311')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '830e010e2872a6f99b876e23e8905cf7')"
     ]
   }
 }

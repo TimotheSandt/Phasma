@@ -105,8 +105,56 @@ class MigrationsTest {
     }
 
     @Test
-    fun `migration 3 to 4 keeps screen states and numbers the suspended stack in its old order`() {
+    fun `migration 3 to 4 adds 1 x 1 spans and moves apps under the rows their page's widgets used`() {
         val db = createFromSchema(3)
+        db.createStatement().use { st ->
+            fun widget(id: String, type: String, page: String, y: Double, height: Int) = st.execute(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('$id', '$type', 1, NULL, 0, '$page', 0.0, $y, 2, $height)",
+            )
+            widget("w1", "SYSTEM", "home:0", 0.0, 2)
+            widget("w2", "JSON", "home:0", 2.0, 1) // lowest widget of page 0: rows 0 to 2 used
+            widget("w3", "JSON", "home:1", 0.0, 3)
+            widget("sdk", "SDK", "home:2", 0.0, 4) // SDK widgets were not drawn: no shift
+            fun app(id: Int, page: Int, x: Int, y: Int) = st.execute(
+                "INSERT INTO home_apps (id, page, packageName, className, cellX, cellY) VALUES ($id, $page, 'p$id', 'p$id.Main', $x, $y)",
+            )
+            // Rows 0 to 3 on page 0: a shift by 3 passes over occupied cells (index dropped meanwhile).
+            app(1, 0, 0, 0); app(2, 0, 1, 0); app(3, 0, 0, 3); app(4, 0, 3, 4)
+            app(5, 1, 2, 1)
+            app(6, 2, 0, 0)
+            app(7, 5, 1, 1) // page without widgets
+        }
+
+        db.run(Migrations.MIGRATION_3_4)
+
+        val rows = db.query("SELECT id, page, cellX, cellY, spanX, spanY FROM home_apps ORDER BY id")
+        assertEquals(
+            listOf(
+                listOf("1", "0", "0", "3", "1", "1"),
+                listOf("2", "0", "1", "3", "1", "1"),
+                listOf("3", "0", "0", "6", "1", "1"),
+                listOf("4", "0", "3", "7", "1", "1"),
+                listOf("5", "1", "2", "4", "1", "1"),
+                listOf("6", "2", "0", "0", "1", "1"),
+                listOf("7", "5", "1", "1", "1", "1"),
+            ),
+            rows,
+        )
+        db.createStatement().use { st ->
+            st.executeQuery("SELECT COUNT(*) FROM widgets").use { rs -> rs.next(); assertEquals(4, rs.getInt(1)) }
+            val duplicate = runCatching {
+                st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'b', 'b.Main', 0, 3)")
+            }
+            assertTrue("the unique cell index is back", duplicate.isFailure)
+            st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'b', 'b.Main', 2, 0)")
+        }
+        assertEquals(listOf(listOf("1", "1")), db.query("SELECT spanX, spanY FROM home_apps WHERE packageName = 'b'"))
+    }
+
+    @Test
+    fun `migration 4 to 5 keeps screen states and numbers the suspended stack in its old order`() {
+        val db = createFromSchema(4)
         db.createStatement().use {
             it.execute(
                 "INSERT INTO screen_states (id, name, wallpaperId, lockScreenOnSuspend, accentColor, triggerJson, pagesJson, widgetsJson) " +
@@ -117,7 +165,7 @@ class MigrationsTest {
             it.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('a', 100, 1)")
         }
 
-        db.run(Migrations.MIGRATION_3_4)
+        db.run(Migrations.MIGRATION_4_5)
 
         assertEquals(listOf(listOf("f1", "FULL_REPLACE", "0")), db.query("SELECT id, displayMode, priority FROM screen_states"))
         assertEquals(
@@ -127,22 +175,27 @@ class MigrationsTest {
     }
 
     @Test
-    fun `migration 4 to 5 creates Principal and gives it every existing app`() {
-        val db = createFromSchema(4)
+    fun `migration 5 to 6 creates Principal and gives it every existing app with its size`() {
+        val db = createFromSchema(5)
         db.createStatement().use {
             it.execute("INSERT INTO home_apps (id, page, packageName, className, cellX, cellY) VALUES (1, 0, 'maps', 'maps.Main', 0, 0)")
-            it.execute("INSERT INTO home_apps (id, page, packageName, className, cellX, cellY) VALUES (5, 2, 'mail', 'mail.Main', 3, 4)")
+            it.execute(
+                "INSERT INTO home_apps (id, page, packageName, className, cellX, cellY, spanX, spanY) VALUES (5, 2, 'mail', 'mail.Main', 3, 4, 2, 2)",
+            )
         }
 
-        db.run(Migrations.MIGRATION_4_5)
+        db.run(Migrations.MIGRATION_5_6)
 
         assertEquals(
             listOf(listOf("principal", "Principal", "1", "0")),
             db.query("SELECT id, name, isActive, orderIndex FROM default_states"),
         )
         assertEquals(
-            listOf(listOf("1", "0", "maps", "0", "0", "principal"), listOf("5", "2", "mail", "3", "4", "principal")),
-            db.query("SELECT id, page, packageName, cellX, cellY, defaultStateId FROM home_apps ORDER BY id"),
+            listOf(
+                listOf("1", "0", "maps", "0", "0", "1", "1", "principal"),
+                listOf("5", "2", "mail", "3", "4", "2", "2", "principal"),
+            ),
+            db.query("SELECT id, page, packageName, cellX, cellY, spanX, spanY, defaultStateId FROM home_apps ORDER BY id"),
         )
         db.createStatement().use { st ->
             // Same cell in another Default State is allowed, twice in the same one is not.
@@ -154,16 +207,18 @@ class MigrationsTest {
             // New ids keep going after the old ones (AUTOINCREMENT kept).
             assertEquals(listOf(listOf("6")), db.query("SELECT MAX(id) FROM home_apps"))
         }
+        // A new row without a size is 1 × 1 (column default kept by the rebuild).
+        assertEquals(listOf(listOf("1", "1")), db.query("SELECT spanX, spanY FROM home_apps WHERE packageName = 'b'"))
     }
 
     @Test
-    fun `migration 4 to 5 keeps the suspended stack with no badge pending`() {
-        val db = createFromSchema(4)
+    fun `migration 5 to 6 keeps the suspended stack with no badge pending`() {
+        val db = createFromSchema(5)
         db.createStatement().use {
             it.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive, position) VALUES ('f1', 100, 1, 0)")
         }
 
-        db.run(Migrations.MIGRATION_4_5)
+        db.run(Migrations.MIGRATION_5_6)
 
         assertEquals(
             listOf(listOf("f1", "100", "1", "0", "0")),
@@ -174,33 +229,90 @@ class MigrationsTest {
     }
 
     @Test
-    fun `migration 4 to 5 keeps existing Default States and gives the apps to the active one`() {
-        val db = createFromSchema(4)
+    fun `migration 5 to 6 keeps existing Default States and gives the apps to the active one`() {
+        val db = createFromSchema(5)
         db.createStatement().use {
             it.execute("INSERT INTO default_states (id, name, wallpaperId, isActive, pageLayoutJson, dockAppsJson, globalPageIds, orderIndex) VALUES ('a', 'A', 0, 0, '[]', '[]', '[]', 0)")
             it.execute("INSERT INTO default_states (id, name, wallpaperId, isActive, pageLayoutJson, dockAppsJson, globalPageIds, orderIndex) VALUES ('b', 'B', 0, 1, '[]', '[]', '[]', 1)")
             it.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (1, 'maps', 'maps.Main', 2, 3)")
         }
 
-        db.run(Migrations.MIGRATION_4_5)
+        db.run(Migrations.MIGRATION_5_6)
 
         assertEquals(listOf(listOf("a", "0"), listOf("b", "1")), db.query("SELECT id, isActive FROM default_states ORDER BY id"))
         assertEquals(listOf(listOf("maps", "b")), db.query("SELECT packageName, defaultStateId FROM home_apps"))
     }
 
     @Test
-    fun `migration 4 to 5 activates the first Default State when none is active`() {
-        val db = createFromSchema(4)
+    fun `migration 5 to 6 activates the first Default State when none is active`() {
+        val db = createFromSchema(5)
         db.createStatement().use {
             it.execute("INSERT INTO default_states (id, name, wallpaperId, isActive, pageLayoutJson, dockAppsJson, globalPageIds, orderIndex) VALUES ('z', 'Z', 0, 0, '[]', '[]', '[]', 3)")
             it.execute("INSERT INTO default_states (id, name, wallpaperId, isActive, pageLayoutJson, dockAppsJson, globalPageIds, orderIndex) VALUES ('y', 'Y', 0, 0, '[]', '[]', '[]', 1)")
             it.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'maps', 'maps.Main', 0, 0)")
         }
 
-        db.run(Migrations.MIGRATION_4_5)
+        db.run(Migrations.MIGRATION_5_6)
 
         assertEquals(listOf(listOf("y", "1"), listOf("z", "0")), db.query("SELECT id, isActive FROM default_states ORDER BY id"))
         assertEquals(listOf(listOf("y")), db.query("SELECT defaultStateId FROM home_apps"))
+    }
+
+    @Test
+    fun `chain 1 to 6 ends on the exported v6 schema`() {
+        val migrated = createFromSchema(1)
+        Migrations.ALL.forEach { migrated.run(it) }
+        val expected = createFromSchema(6)
+
+        assertEquals(expected.tables(), migrated.tables())
+        for (table in expected.tables()) {
+            assertEquals("columns of $table", expected.columns(table), migrated.columns(table))
+            assertEquals("indices of $table", expected.indices(table), migrated.indices(table))
+        }
+    }
+
+    @Test
+    fun `chain 3 to 6 keeps the apps, their grid shift and their state stack`() {
+        val db = createFromSchema(3)
+        db.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('w1', 'SYSTEM', 1, NULL, 0, 'home:0', 0.0, 0.0, 2, 2)",
+            )
+            st.execute("INSERT INTO home_apps (id, page, packageName, className, cellX, cellY) VALUES (1, 0, 'maps', 'maps.Main', 1, 0)")
+            st.execute("INSERT INTO home_apps (id, page, packageName, className, cellX, cellY) VALUES (2, 1, 'mail', 'mail.Main', 0, 0)")
+            st.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('b', 200, 1)")
+            st.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('a', 100, 0)")
+        }
+
+        listOf(Migrations.MIGRATION_3_4, Migrations.MIGRATION_4_5, Migrations.MIGRATION_5_6).forEach { db.run(it) }
+
+        assertEquals(
+            listOf(listOf("1", "0", "1", "2", "1", "1", "principal"), listOf("2", "1", "0", "0", "1", "1", "principal")),
+            db.query("SELECT id, page, cellX, cellY, spanX, spanY, defaultStateId FROM home_apps ORDER BY id"),
+        )
+        assertEquals(
+            listOf(listOf("a", "0", "0"), listOf("b", "1", "0")),
+            db.query("SELECT screenStateId, position, badgePending FROM suspended_states ORDER BY position"),
+        )
+    }
+
+    @Test
+    fun `chain 4 to 6 keeps the size of a resized app in the active Default State`() {
+        val db = createFromSchema(4)
+        db.createStatement().use {
+            it.execute(
+                "INSERT INTO home_apps (id, page, packageName, className, cellX, cellY, spanX, spanY) VALUES (3, 0, 'maps', 'maps.Main', 1, 2, 3, 3)",
+            )
+        }
+
+        db.run(Migrations.MIGRATION_4_5)
+        db.run(Migrations.MIGRATION_5_6)
+
+        assertEquals(
+            listOf(listOf("3", "1", "2", "3", "3", "principal")),
+            db.query("SELECT id, cellX, cellY, spanX, spanY, defaultStateId FROM home_apps"),
+        )
     }
 
     private fun schema(version: Int): JsonObject =

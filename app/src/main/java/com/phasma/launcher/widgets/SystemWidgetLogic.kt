@@ -1,10 +1,11 @@
 package com.phasma.launcher.widgets
 
+import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import kotlin.math.ceil
 
-/** Next step of the "add a system widget" flow (pick → bind → configure → commit). */
+/** Next step of the "add a system widget" flow (choose → bind → configure → commit). */
 enum class AddWidgetNext {
     /** Ask the user to allow PHASMA to bind this provider (ACTION_APPWIDGET_BIND). */
     BIND,
@@ -43,6 +44,20 @@ object AddWidgetFlow {
         bindIfAllowed() -> configureOrCommit(needsConfigure)
         else -> AddWidgetNext.BIND
     }
+
+    /**
+     * After a widget is chosen in PHASMA's own picker ([WidgetPickerDialog], Q-23): the new id is
+     * not bound yet and the provider is known, so it is the case of a successful pick without a
+     * system bind: bound silently if allowed, otherwise the user is asked.
+     */
+    fun afterChoose(bindIfAllowed: () -> Boolean, needsConfigure: () -> Boolean): AddWidgetNext =
+        afterPick(
+            resultOk = true,
+            isBound = { false },
+            hasProvider = { true },
+            bindIfAllowed = bindIfAllowed,
+            needsConfigure = needsConfigure,
+        )
 
     /** After ACTION_APPWIDGET_BIND (the user's permission dialog). */
     fun afterBind(resultOk: Boolean, needsConfigure: () -> Boolean): AddWidgetNext =
@@ -91,8 +106,8 @@ object SystemWidgetPlacement {
 
     /**
      * New widget for [appWidgetId] in the first free area of page [pageIndex] that holds the
-     * provider's minimum size, or null if the page has no such area (or the grid is smaller
-     * than that minimum).
+     * provider's minimum size, around the page's widgets and pinned [apps] (one grid, Q-10), or
+     * null if the page has no such area (or the grid is smaller than that minimum).
      */
     fun newWidget(
         appWidgetId: Int,
@@ -101,9 +116,14 @@ object SystemWidgetPlacement {
         minWidthDp: Float,
         minHeightDp: Float,
         grid: GridSize,
+        apps: List<HomeAppEntity> = emptyList(),
     ): WidgetEntity? {
         val pageId = pageIdFor(pageIndex)
-        val occupied = WidgetGrid.resolve(drawable(existing.filter { it.pageId == pageId }), grid).placed.values
+        val occupied = WidgetGrid.resolveHome(
+            drawable(existing.filter { it.pageId == pageId }),
+            apps.filter { it.page == pageIndex },
+            grid,
+        ).placed.values
         val spot = WidgetGrid.findFreeSpot(
             cellsFor(minWidthDp, grid.columns) ?: return null,
             cellsFor(minHeightDp, grid.rows) ?: return null,

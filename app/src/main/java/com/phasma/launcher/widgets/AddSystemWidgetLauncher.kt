@@ -4,10 +4,8 @@ import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.appwidget.AppWidgetProviderInfo
 import android.content.ActivityNotFoundException
-import android.content.ComponentName
 import android.content.Intent
 import android.os.Build
-import android.os.Bundle
 import android.util.Log
 import android.widget.Toast
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -16,12 +14,12 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
-import androidx.core.content.IntentCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 
 private const val TAG = "AddSystemWidget"
@@ -33,7 +31,7 @@ fun interface AddSystemWidgetLauncher {
 }
 
 /**
- * Add-widget flow (T-31): ACTION_APPWIDGET_PICK → silent bind or ACTION_APPWIDGET_BIND →
+ * Add-widget flow (T-31): PHASMA's picker ([WidgetPickerDialog], Q-23) → silent bind or ACTION_APPWIDGET_BIND →
  * provider configuration activity (if any) → persisted on [currentPage]. Any cancellation or
  * failure releases the allocated appWidgetId, also when the page has no free area for it. The pending id survives activity recreation.
  * Step decisions are in [AddWidgetFlow] (unit tested).
@@ -47,6 +45,8 @@ fun rememberAddSystemWidgetLauncher(
     val page by rememberUpdatedState(currentPage)
     var pendingId by rememberSaveable { mutableIntStateOf(NO_ID) }
     var pendingPage by rememberSaveable { mutableIntStateOf(0) }
+    var showPicker by rememberSaveable { mutableStateOf(false) }
+    var pickerPage by rememberSaveable { mutableIntStateOf(0) }
 
     // Add / remove failures reported by the ViewModel (single collector: this launcher).
     LaunchedEffect(viewModel) {
@@ -69,7 +69,7 @@ fun rememberAddSystemWidgetLauncher(
             return
         }
         val density = context.resources.displayMetrics.density
-        viewModel.commit(id, pendingPage, info.minWidth / density, info.minHeight / density, widgetGridSize(context))
+        viewModel.commit(id, pendingPage, info.minWidth / density, info.minHeight / density, homeGridSize(context))
         reset()
     }
 
@@ -129,25 +129,20 @@ fun rememberAddSystemWidgetLauncher(
         proceed(next, id) { cancel(id) }
     }
 
-    val pickLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.StartActivityForResult()
-    ) { result ->
-        val id = pendingId
-        if (id == NO_ID) return@rememberLauncherForActivityResult
-        val provider = result.data?.let {
-            IntentCompat.getParcelableExtra(it, AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, ComponentName::class.java)
-        }
-        val next = AddWidgetFlow.afterPick(
-            resultOk = result.resultCode == Activity.RESULT_OK,
-            isBound = { viewModel.isBound(id) },
-            hasProvider = { provider != null },
-            bindIfAllowed = { provider != null && viewModel.bindIfAllowed(id, provider) },
+    fun choose(info: AppWidgetProviderInfo) {
+        if (pendingId != NO_ID) viewModel.discard(pendingId) // stale flow, never finished
+        val id = viewModel.allocateWidgetId()
+        pendingId = id
+        pendingPage = pickerPage
+        val next = AddWidgetFlow.afterChoose(
+            bindIfAllowed = { viewModel.bindIfAllowed(id, info.provider) },
             needsConfigure = { needsConfigure(id) },
         )
         proceed(next, id) {
             val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_BIND)
                 .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, provider)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
+                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER_PROFILE, info.profile)
             try {
                 bindLauncher.launch(intent)
             } catch (e: ActivityNotFoundException) {
@@ -157,24 +152,21 @@ fun rememberAddSystemWidgetLauncher(
         }
     }
 
-    return remember(pickLauncher) {
+    // The picker is a window of its own (Dialog): composed here so the home screen only calls launch().
+    if (showPicker) {
+        WidgetPickerDialog(
+            onDismiss = { showPicker = false },
+            onChoose = { info ->
+                showPicker = false
+                choose(info)
+            },
+        )
+    }
+
+    return remember {
         AddSystemWidgetLauncher {
-            if (pendingId != NO_ID) viewModel.discard(pendingId) // stale flow, never finished
-            val id = viewModel.allocateWidgetId()
-            pendingId = id
-            pendingPage = page()
-            val intent = Intent(AppWidgetManager.ACTION_APPWIDGET_PICK)
-                .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, id)
-                // Some older pickers crash without these (empty) custom lists.
-                .putParcelableArrayListExtra(AppWidgetManager.EXTRA_CUSTOM_INFO, ArrayList<AppWidgetProviderInfo>())
-                .putParcelableArrayListExtra(AppWidgetManager.EXTRA_CUSTOM_EXTRAS, ArrayList<Bundle>())
-            try {
-                pickLauncher.launch(intent)
-            } catch (e: ActivityNotFoundException) {
-                Log.w(TAG, "No widget picker on this device", e)
-                cancel(id)
-                Toast.makeText(context, "Aucun sélecteur de widgets sur cet appareil", Toast.LENGTH_LONG).show()
-            }
+            pickerPage = page()
+            showPicker = true
         }
     }
 }

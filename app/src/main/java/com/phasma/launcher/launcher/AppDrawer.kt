@@ -42,9 +42,9 @@ import com.phasma.launcher.R
 
 /**
  * Full-screen app drawer with search, sorted by label.
- * Shown by the swipe up from the top 80% of the screen, and as the last page of the pager
- * ("Toutes les apps", T-69). With [onAddToHome], a long press on an app (or the TalkBack
- * action) offers "Ajouter à l'accueil".
+ * Shown full screen by a swipe up from anywhere on the home screen, dock included (Q-21; it
+ * was also the last page of the pager until the v0.4 fixes). With [onAddToHome] / [onAddToDock],
+ * a long press on an app (or the TalkBack action) offers "Ajouter à l'accueil" / "Ajouter au dock" (T-05).
  */
 @Composable
 fun AppDrawer(
@@ -52,6 +52,7 @@ fun AppDrawer(
     onAppClick: (AppInfo) -> Unit,
     modifier: Modifier = Modifier,
     onAddToHome: ((AppInfo) -> Unit)? = null,
+    onAddToDock: ((AppInfo) -> Unit)? = null,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val filteredApps = remember(apps, searchQuery) {
@@ -81,6 +82,7 @@ fun AppDrawer(
                     app = app,
                     onClick = { onAppClick(app) },
                     onAddToHome = onAddToHome?.let { add -> { add(app) } },
+                    onAddToDock = onAddToDock?.let { add -> { add(app) } },
                 )
             }
         }
@@ -89,7 +91,8 @@ fun AppDrawer(
 
 /**
  * Single app item of the drawer: icon (48 dp) above a truncated label.
- * With [onAddToHome], a long press opens a menu with "Ajouter à l'accueil" (also a TalkBack action).
+ * With [onAddToHome] or [onAddToDock], a long press opens a menu with "Ajouter à l'accueil" /
+ * "Ajouter au dock" (also TalkBack actions).
  */
 @Composable
 fun AppGridItem(
@@ -97,12 +100,13 @@ fun AppGridItem(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     onAddToHome: (() -> Unit)? = null,
+    onAddToDock: (() -> Unit)? = null,
 ) {
     val iconBitmap = app.icon
     var showMenu by remember { mutableStateOf(false) }
     val currentOnClick by rememberUpdatedState(onClick)
 
-    val gestures = if (onAddToHome == null) {
+    val gestures = if (onAddToHome == null && onAddToDock == null) {
         Modifier.clickable(onClick = onClick)
     } else {
         Modifier
@@ -112,8 +116,11 @@ fun AppGridItem(
             // Same actions for TalkBack, which cannot perform the raw gestures.
             .semantics(mergeDescendants = true) {
                 onClick(label = "Ouvrir") { onClick(); true }
-                onLongClick(label = ADD_TO_HOME_LABEL) { showMenu = true; true }
-                customActions = listOf(CustomAccessibilityAction(ADD_TO_HOME_LABEL) { onAddToHome(); true })
+                onLongClick(label = "Actions de l'app") { showMenu = true; true }
+                customActions = listOfNotNull(
+                    onAddToHome?.let { add -> CustomAccessibilityAction(ADD_TO_HOME_LABEL) { add(); true } },
+                    onAddToDock?.let { add -> CustomAccessibilityAction(ADD_TO_DOCK_LABEL) { add(); true } },
+                )
             }
     }
 
@@ -148,18 +155,30 @@ fun AppGridItem(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        if (onAddToHome != null) {
+        if (onAddToHome != null || onAddToDock != null) {
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                DropdownMenuItem(
-                    text = { Text(ADD_TO_HOME_LABEL) },
-                    onClick = {
-                        showMenu = false
-                        onAddToHome()
-                    },
-                )
+                if (onAddToHome != null) {
+                    DropdownMenuItem(
+                        text = { Text(ADD_TO_HOME_LABEL) },
+                        onClick = {
+                            showMenu = false
+                            onAddToHome()
+                        },
+                    )
+                }
+                if (onAddToDock != null) {
+                    DropdownMenuItem(
+                        text = { Text(ADD_TO_DOCK_LABEL) },
+                        onClick = {
+                            showMenu = false
+                            onAddToDock()
+                        },
+                    )
+                }
             }
         }
     }
 }
 
 private const val ADD_TO_HOME_LABEL = "Ajouter à l'accueil"
+private const val ADD_TO_DOCK_LABEL = "Ajouter au dock"

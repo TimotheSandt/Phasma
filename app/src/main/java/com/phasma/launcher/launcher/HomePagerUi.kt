@@ -29,9 +29,9 @@ import androidx.compose.ui.unit.dp
 /**
  * Page indicator (T-13): dots that grow and brighten as the pager moves, following
  * `currentPageOffsetFraction` during the drag. The pager is read in the draw phase only, so a
- * drag redraws the indicator without recomposing it. The "Toutes les apps" page (after the
- * [homePageCount] home pages) is a small 2 × 2 grid instead of a dot. The [leftPageCount] left pages
- * of the suspended Screen States (T-43) come first, as dots.
+ * drag redraws the indicator without recomposing it. The "+" page of edit mode (after the
+ * [homePageCount] home pages, R-26) is a small "+" instead of a dot. The [leftPageCount] left
+ * pages of the suspended Screen States (T-43) come first, as dots.
  */
 @Composable
 fun PageIndicator(
@@ -44,7 +44,7 @@ fun PageIndicator(
     val homeIndex = pagerState.currentPage - leftPageCount
     val description = when {
         homeIndex < 0 -> "Screen State suspendu ${-homeIndex} sur $leftPageCount"
-        homeIndex >= homePageCount -> "Toutes les apps"
+        homeIndex >= homePageCount -> "Ajouter une page"
         else -> "Page ${homeIndex + 1} sur $homePageCount"
     }
     Canvas(
@@ -58,26 +58,27 @@ fun PageIndicator(
             val sizePx = PageIndicatorMath.dotSizeDp(selection).dp.toPx()
             val color = Color(PageIndicatorMath.dotColor(selection))
             val center = Offset(PageIndicatorMath.centerXDp(index).dp.toPx(), size.height / 2f)
-            if (index >= leftPageCount + homePageCount) drawAllAppsGlyph(center, sizePx, color)
+            if (index >= leftPageCount + homePageCount) drawAddPageGlyph(center, sizePx, color)
             else drawCircle(color = color, radius = sizePx / 2f, center = center)
         }
     }
 }
 
-/** 2 × 2 grid of rounded squares, [sizePx] wide, centred on [center]. */
-private fun DrawScope.drawAllAppsGlyph(center: Offset, sizePx: Float, color: Color) {
-    val gap = sizePx * 0.2f
-    val cell = (sizePx - gap) / 2f
-    val left = center.x - sizePx / 2f
-    val top = center.y - sizePx / 2f
-    for (row in 0..1) for (col in 0..1) {
-        drawRoundRect(
-            color = color,
-            topLeft = Offset(left + col * (cell + gap), top + row * (cell + gap)),
-            size = Size(cell, cell),
-            cornerRadius = CornerRadius(cell * 0.3f),
-        )
-    }
+/** "+" of the add page, [sizePx] wide, centred on [center]. */
+private fun DrawScope.drawAddPageGlyph(center: Offset, sizePx: Float, color: Color) {
+    val stroke = sizePx * 0.28f
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(center.x - sizePx / 2f, center.y - stroke / 2f),
+        size = Size(sizePx, stroke),
+        cornerRadius = CornerRadius(stroke / 2f),
+    )
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(center.x - stroke / 2f, center.y - sizePx / 2f),
+        size = Size(stroke, sizePx),
+        cornerRadius = CornerRadius(stroke / 2f),
+    )
 }
 
 /**

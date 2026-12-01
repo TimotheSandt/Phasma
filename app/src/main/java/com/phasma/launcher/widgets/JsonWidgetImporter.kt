@@ -48,6 +48,7 @@ class JsonWidgetImporter @Inject constructor(
     private val placementLock: WidgetPlacementLock,
     private val originMigration: TokenOriginMigration,
     private val pageBounds: WidgetPageBounds,
+    private val pageApps: PageApps,
 ) {
 
     /**
@@ -89,7 +90,7 @@ class JsonWidgetImporter @Inject constructor(
      * Stores [tokens] bound to the widget's origin (every missing token must have a non-blank
      * value), adds that origin to the stored tokens listed in [approvedTokens] (every token to
      * confirm must be there), copies the file to [widgetsDir] and inserts the entity on page
-     * [pageId], in the first free area of [grid] high enough for its fields: full width if
+     * [pageId], in the first free area of [grid] (around its widgets and pinned apps) high enough for its fields: full width if
      * possible, otherwise narrower ([WidgetGrid.findJsonSpot]).
      * The token needs are checked again here (they may have changed since [check]).
      * The copy is removed, and the origins added to approved tokens are taken back, if a token
@@ -134,8 +135,10 @@ class JsonWidgetImporter @Inject constructor(
         val pageIndex = SystemWidgetPlacement.pageIndexOf(pageId)
         if (pageIndex == null || pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
         val shownFields = JsonWidgetDisplay.shownFields(ready.config).size // same rows as the card
-        val occupied = WidgetGrid.resolve(
+        // One grid for widgets and pinned apps (Q-10): the card goes around both.
+        val occupied = WidgetGrid.resolveHome(
             SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(pageId).first()),
+            pageApps.appsOn(pageIndex),
             grid,
         ).placed.values
         val spot = WidgetGrid.findJsonSpot(WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)

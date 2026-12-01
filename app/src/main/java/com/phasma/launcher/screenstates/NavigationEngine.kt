@@ -26,7 +26,7 @@ data class ScrollRequest(val axisIndex: Int, val suspendedIds: List<String>)
  * Unified horizontal navigation axis (T-43), on top of [ScreenStateManager].
  *
  * ```
- * [SS_Bourse] <- [SS_F1] <- [Home] -> [Page 2] -> [Page 3] -> [Toutes les apps]
+ * [SS_Bourse] <- [SS_F1] <- [Home] -> [Page 2] -> [Page 3] (-> [+] in edit mode)
  *   index -2     index -1   index 0    index 1     index 2
  * ```
  * The left stack is the manager's `engineState.suspended` (the only writer of `suspended_states`);

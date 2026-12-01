@@ -57,12 +57,14 @@ private const val DEFAULT_ACCENT = 0xFFBB86FC
 
 /**
  * Home (axis index 0) while a `FULL_REPLACE` Screen State is active (T-43): its name, its JSON
- * widgets (`layouts.full`), "Suspendre" and "Quitter".
+ * widgets (`layouts.full`), "Suspendre", "Quitter" and, with [onOpenMenu], "Menu de l'état",
+ * which opens the menu of the state (T-47; a swipe up always opens the drawer, Q-21).
  */
 @Composable
 fun ActiveScreenStatePage(
     state: ScreenState,
     modifier: Modifier = Modifier,
+    onOpenMenu: (() -> Unit)? = null,
     viewModel: ScreenStatePagesViewModel = hiltViewModel(),
 ) {
     ShowErrors(viewModel)
@@ -83,6 +85,9 @@ fun ActiveScreenStatePage(
                 colors = ButtonDefaults.buttonColors(containerColor = accent),
             ) { Text("Suspendre") }
             OutlinedButton(onClick = viewModel::quitActive) { Text("Quitter", color = Color.White) }
+        }
+        if (onOpenMenu != null) {
+            TextButton(onClick = onOpenMenu) { Text("Menu de l'état", color = Color.White) }
         }
     }
 }
@@ -181,7 +186,7 @@ fun PulsingBadge(color: Color, modifier: Modifier = Modifier) {
     )
 }
 
-/** Menu of the bottom zone (T-47): one entry per [actions], in a bottom sheet. */
+/** Menu of the active state (T-47), opened by "Menu de l'état" on its page (Q-21): one entry per [actions], in a bottom sheet. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ScreenStateMenuSheet(

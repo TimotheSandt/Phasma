@@ -46,6 +46,13 @@ class SystemWidgetsViewModel @Inject constructor(
     fun createHostView(context: Context, appWidgetId: Int): AppWidgetHostView =
         hostManager.createHostView(context, appWidgetId)
 
+    /** Sizes the provider accepts (dp), null when the widget is not bound. */
+    fun sizeSpec(appWidgetId: Int): WidgetSizeSpec? = hostManager.sizeSpec(appWidgetId)
+
+    /** Tells the provider the size its widget is laid out at (dp), on every size change. */
+    fun reportSize(hostView: AppWidgetHostView, widthDp: Float, heightDp: Float) =
+        hostManager.reportSize(hostView, widthDp, heightDp)
+
     /** Add flow cancelled at any step: give the id back to the system. */
     fun discard(appWidgetId: Int) {
         hostManager.deleteWidget(appWidgetId)

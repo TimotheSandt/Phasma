@@ -55,7 +55,7 @@ class ScrollRequestsTest {
         val job = launch(start = CoroutineStart.UNDISPATCHED) { collectScrollRequests(requests, axes) { scrolled += it } }
         requests.emit(ScrollRequest(NavigationAxis.HOME, emptyList()))
         yield()
-        assertEquals(emptyList<Int>(), scrolled) // on the old axis home would be pager 1 ("Toutes les apps" after)
+        assertEquals(emptyList<Int>(), scrolled) // on the old axis home would be pager 1
         axes.value = NavigationAxis(emptyList(), 1)
         yield()
         assertEquals(listOf(0), scrolled)
