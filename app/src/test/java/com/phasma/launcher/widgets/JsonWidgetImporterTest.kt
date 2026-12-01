@@ -83,6 +83,7 @@ class JsonWidgetImporterTest {
         JsonWidgetParser(), tokens, dao, WidgetPlacementLock(),
         TokenOriginMigration(dao, JsonWidgetParser(), FileWidgetConfigReader(tmp.root), tokens),
         WidgetPageBounds { 3 },
+        PageApps { emptyList() },
     )
 
     private val importer by lazy { importerFor() }

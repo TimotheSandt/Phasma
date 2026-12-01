@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "4b975d9879d05acf501a54d895284a42",
+    "identityHash": "ef97da862c76aacf05b0681ffc1fef5c",
     "entities": [
       {
         "tableName": "default_states",
@@ -144,7 +144,7 @@
       },
       {
         "tableName": "suspended_states",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`screenStateId` TEXT NOT NULL, `suspendedAt` INTEGER NOT NULL, `eventStillActive` INTEGER NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, `badgePending` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`screenStateId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`screenStateId` TEXT NOT NULL, `suspendedAt` INTEGER NOT NULL, `eventStillActive` INTEGER NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`screenStateId`))",
         "fields": [
           {
             "fieldPath": "screenStateId",
@@ -167,13 +167,6 @@
           {
             "fieldPath": "position",
             "columnName": "position",
-            "affinity": "INTEGER",
-            "notNull": true,
-            "defaultValue": "0"
-          },
-          {
-            "fieldPath": "badgePending",
-            "columnName": "badgePending",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -358,7 +351,7 @@
       },
       {
         "tableName": "home_apps",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `page` INTEGER NOT NULL, `packageName` TEXT NOT NULL, `className` TEXT NOT NULL, `cellX` INTEGER NOT NULL, `cellY` INTEGER NOT NULL, `defaultStateId` TEXT NOT NULL)",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `page` INTEGER NOT NULL, `packageName` TEXT NOT NULL, `className` TEXT NOT NULL, `cellX` INTEGER NOT NULL, `cellY` INTEGER NOT NULL, `spanX` INTEGER NOT NULL DEFAULT 1, `spanY` INTEGER NOT NULL DEFAULT 1)",
         "fields": [
           {
             "fieldPath": "id",
@@ -397,10 +390,18 @@
             "notNull": true
           },
           {
-            "fieldPath": "defaultStateId",
-            "columnName": "defaultStateId",
-            "affinity": "TEXT",
-            "notNull": true
+            "fieldPath": "spanX",
+            "columnName": "spanX",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
+          },
+          {
+            "fieldPath": "spanY",
+            "columnName": "spanY",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "1"
           }
         ],
         "primaryKey": {
@@ -411,16 +412,15 @@
         },
         "indices": [
           {
-            "name": "index_home_apps_defaultStateId_page_cellX_cellY",
+            "name": "index_home_apps_page_cellX_cellY",
             "unique": true,
             "columnNames": [
-              "defaultStateId",
               "page",
               "cellX",
               "cellY"
             ],
             "orders": [],
-            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_home_apps_defaultStateId_page_cellX_cellY` ON `${TABLE_NAME}` (`defaultStateId`, `page`, `cellX`, `cellY`)"
+            "createSql": "CREATE UNIQUE INDEX IF NOT EXISTS `index_home_apps_page_cellX_cellY` ON `${TABLE_NAME}` (`page`, `cellX`, `cellY`)"
           }
         ],
         "foreignKeys": []
@@ -429,7 +429,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4b975d9879d05acf501a54d895284a42')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, 'ef97da862c76aacf05b0681ffc1fef5c')"
     ]
   }
 }

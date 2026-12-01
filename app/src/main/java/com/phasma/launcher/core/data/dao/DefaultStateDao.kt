@@ -61,14 +61,14 @@ interface DefaultStateDao {
         setOnlyActive(state.id)
     }
 
-    /** Apps pinned on the home pages of Default State [id] (schema v5, T-50). */
+    /** Apps pinned on the home pages of Default State [id] (schema v6, T-50). */
     @Query("DELETE FROM home_apps WHERE defaultStateId = :id")
     suspend fun deleteHomeAppsOf(id: String)
 
     /** Copies the apps of page [page] of [sourceId] to the same page and cells of [targetId]. */
     @Query(
-        "INSERT INTO home_apps (defaultStateId, page, packageName, className, cellX, cellY) " +
-            "SELECT :targetId, page, packageName, className, cellX, cellY FROM home_apps " +
+        "INSERT INTO home_apps (defaultStateId, page, packageName, className, cellX, cellY, spanX, spanY) " +
+            "SELECT :targetId, page, packageName, className, cellX, cellY, spanX, spanY FROM home_apps " +
             "WHERE defaultStateId = :sourceId AND page = :page",
     )
     suspend fun copyHomeAppsOfPage(sourceId: String, page: Int, targetId: String)

@@ -2,7 +2,7 @@ package com.phasma.launcher.screenstates.ui
 
 import com.phasma.launcher.screenstates.ScreenState
 
-/** Entries of the menu opened by a swipe up from the bottom zone (T-47). */
+/** Entries of the menu of the active state (T-47), opened by "Menu de l'état" on its page (Q-21). */
 enum class ScreenStateMenuAction(val label: String) {
     /** "Désactiver temporairement": the state goes to the left stack. */
     SUSPEND("Suspendre"),

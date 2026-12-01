@@ -1,6 +1,5 @@
 package com.phasma.launcher.widgets
 
-import android.content.Context
 import android.widget.Toast
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
@@ -10,12 +9,11 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -38,16 +36,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onLongClick
@@ -55,6 +50,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -90,7 +86,7 @@ fun WidgetCanvas(
             .forEach { widget ->
                 // TODO: Render each widget at its position
                 //  - System widgets: AndroidView wrapping AppWidgetHostView
-                //  - System and JSON widgets: drawn by HomeWidgetGrid (magnetic grid, T-33)
+                //  - System and JSON widgets: drawn by HomeWidgetLayer (shared page grid, T-33, Q-10)
                 //  - SDK widgets: Bridge to external APK rendering
             }
     }
@@ -108,32 +104,24 @@ data class WidgetPlacement(
     val height: Int,  // Grid units
 )
 
-private val CELL_HEIGHT = WidgetGrid.CELL_HEIGHT_DP.dp
 private const val REMOVE_LABEL = "Retirer le widget"
-private const val RESIZE_LABEL = "Redimensionner le widget"
-private const val EDIT_LABEL = "Déplacer ou redimensionner le widget"
+private const val EDIT_LABEL = "Modifier le widget"
 private const val DEPTH_LABEL = "Changer la profondeur du widget"
 
 /**
- * Grid of this device's home pages. Rows come from the screen height (not the measured page),
- * so the add flows, which have no layout at hand, and the display use the same grid.
- */
-internal fun widgetGridSize(context: Context): GridSize {
-    val metrics = context.resources.displayMetrics
-    return WidgetGrid.sizeFor(metrics.heightPixels / metrics.density)
-}
-
-/**
- * Widget zone of one home page (T-33): Android system widgets and imported JSON widgets on a
- * magnetic grid of [WidgetGrid.COLUMNS] columns, at the top of the page; the app grid uses the
- * rest of the page below (Q-10). Outside edit mode the zone is as high as its lowest widget;
- * in edit mode it shows every row of the grid.
+ * Widgets of one home page (T-33), drawn in the page's grid shared with the pinned apps (Q-10):
+ * Android system widgets and imported JSON widgets at the areas of [layout] (the whole page,
+ * [WidgetGrid.resolveHome]), on cells of [cellWidth] × [cellHeight]. Called inside the page's
+ * grid box, which draws the pinned apps too.
  *
- * Long-press on a widget selects it (edit mode) and the same gesture can drag it; at the end of
- * the drag it snaps to the nearest cell ([WidgetGrid.drop]). A valid position is shown at once
- * and saved off the main thread; an invalid one (out of the grid, overlap) or a failed save
- * goes back to the last valid position. Remove, resize (sizes that fit, [WidgetGrid.validSizes])
- * and moves by one cell are also TalkBack custom actions.
+ * Long-press on a widget selects it ([selectedId], [onSelect]) and the same gesture can drag it;
+ * at the end of the drag it snaps to the nearest cell ([WidgetGrid.drop]). A selected widget
+ * shows a corner handle ([ResizeHandle]): dragging it resizes the widget, snapped to the sizes
+ * the provider accepts ([WidgetSizing.minSpans]; past its largest accepted size the widget is
+ * drawn larger, [WidgetSizing.renderFor]). A valid position is shown at once and saved off the
+ * main thread; an invalid one (out of the grid, over another widget or an app) or a failed save
+ * goes back to the last valid position. Remove, "Agrandir" / "Réduire" and moves by one cell are
+ * also TalkBack custom actions.
  *
  * Depth (T-30): with [depthScene] (wallpaper cut into at least two layers), a widget can be put
  * behind the nearest layers ("Profondeur" in the edit bar, or a TalkBack action); those layers
@@ -141,9 +129,14 @@ internal fun widgetGridSize(context: Context): GridSize {
  * it, every widget stays in front of the wallpaper.
  */
 @Composable
-fun HomeWidgetGrid(
-    pageIndex: Int,
-    modifier: Modifier = Modifier,
+fun BoxScope.HomeWidgetLayer(
+    widgets: List<WidgetEntity>,
+    layout: GridLayout,
+    grid: GridSize,
+    cellWidth: Dp,
+    cellHeight: Dp,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
     depthScene: WallpaperDepthScene? = null,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
@@ -152,116 +145,127 @@ fun HomeWidgetGrid(
     LaunchedEffect(jsonViewModel) {
         jsonViewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
-    val flow = remember(viewModel, pageIndex) { viewModel.widgetsForPage(pageIndex) }
-    val widgets by flow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val grid = remember(context) { widgetGridSize(context) }
     // Positions chosen by the user, shown until the database confirms them (or the save fails).
     val pending = remember { PendingPlacements(mutableStateMapOf()) }
-    var editingId by remember { mutableStateOf<String?>(null) }
-    var resizeMenuFor by remember { mutableStateOf<String?>(null) }
+    val currentOnSelect by rememberUpdatedState(onSelect)
     var depthMenuFor by remember { mutableStateOf<String?>(null) }
     val depthChoices = WidgetDepth.choices(depthScene?.layerCount ?: 0)
     val canChangeDepth = depthChoices.size > 1
-
     LaunchedEffect(widgets) {
         val stored = widgets.associate { it.widgetId to WidgetGrid.rectOf(it) }
         pending.confirm(stored)
-        if (editingId != null && editingId !in stored) editingId = null
+        if (selectedId != null && selectedId !in stored) currentOnSelect(null)
     }
     if (widgets.isEmpty()) return
 
-    val layout = remember(widgets, grid) { WidgetGrid.resolve(widgets, grid) }
-    val shown = layout.placed + pending.areas().filterKeys { it in layout.placed }
-    val editing = editingId != null
-    val rows = if (editing) grid.rows else shown.values.maxOfOrNull { it.bottom } ?: 0
+    val widgetAreas = layout.placed.filterKeys { !WidgetGrid.isAppKey(it) }
+    val appAreas = layout.placed.filterKeys(WidgetGrid::isAppKey).values.toList()
+    val shown = widgetAreas + pending.areas().filterKeys { it in widgetAreas }
 
     fun remove(widget: WidgetEntity) {
-        if (editingId == widget.widgetId) editingId = null
-        resizeMenuFor = null
+        if (selectedId == widget.widgetId) onSelect(null)
         depthMenuFor = null
         if (widget.type == WidgetType.JSON) jsonViewModel.remove(widget) else viewModel.remove(widget)
     }
 
-    Column(modifier = modifier.padding(horizontal = 8.dp)) {
-        BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(CELL_HEIGHT * rows)
-                .then(if (editing) Modifier.cellGuides(grid.columns) else Modifier)
-        ) {
-            val cellWidth = maxWidth / grid.columns
-            widgets.forEach { widget ->
-                val id = widget.widgetId
-                val rect = shown[id] ?: return@forEach
-                key(id) {
-                    GridWidget(
+    widgets.forEach { widget ->
+        val id = widget.widgetId
+        val rect = shown[id] ?: return@forEach
+        key(id) {
+            val spec = remember(widget.appWidgetId, widget.type) {
+                if (widget.type == WidgetType.SYSTEM) viewModel.sizeSpec(widget.appWidgetId) else null
+            }
+            val limits = spec?.let { WidgetSizing.minSpans(it, cellWidth.value, cellHeight.value) } ?: SpanLimits()
+            val others = shown.filterKeys { it != id }.values.toList() + appAreas
+            val place: (GridRect) -> Unit = { target ->
+                val token = pending.put(id, target)
+                viewModel.updatePlacement(widget, target, grid) { pending.failed(id, token) }
+            }
+            GridWidget(
+                rect = rect,
+                cellWidth = cellWidth,
+                cellHeight = cellHeight,
+                selected = selectedId == id,
+                others = others,
+                grid = grid,
+                limits = limits,
+                onSelect = { onSelect(id) },
+                onPlace = place,
+                onRemove = { remove(widget) },
+                depth = DepthSetting(
+                    scene = depthScene,
+                    stored = widget.depthLayerIndex,
+                    choices = if (canChangeDepth) depthChoices else emptyList(),
+                    showMenu = depthMenuFor == id,
+                    onRequest = { depthMenuFor = id },
+                    onDismiss = { depthMenuFor = null },
+                    onChoose = { depth -> viewModel.updateDepth(widget, depth) },
+                ),
+            ) {
+                when (widget.type) {
+                    WidgetType.JSON -> JsonWidgetItem(widget = widget, rect = rect, grid = grid, viewModel = jsonViewModel)
+                    else -> SystemWidgetItem(
+                        widget = widget,
+                        spec = spec,
                         rect = rect,
                         cellWidth = cellWidth,
-                        selected = editingId == id,
-                        others = shown.filterKeys { it != id }.values.toList(),
-                        grid = grid,
-                        onSelect = { editingId = id },
-                        onPlace = { target ->
-                            val token = pending.put(id, target)
-                            viewModel.updatePlacement(widget, target, grid) { pending.failed(id, token) }
-                        },
-                        onRemove = { remove(widget) },
-                        showResizeMenu = resizeMenuFor == id,
-                        onResizeRequest = { resizeMenuFor = id },
-                        onResizeDismiss = { resizeMenuFor = null },
-                        depth = DepthSetting(
-                            scene = depthScene,
-                            stored = widget.depthLayerIndex,
-                            choices = if (canChangeDepth) depthChoices else emptyList(),
-                            showMenu = depthMenuFor == id,
-                            onRequest = { depthMenuFor = id },
-                            onDismiss = { depthMenuFor = null },
-                            onChoose = { depth -> viewModel.updateDepth(widget, depth) },
-                        ),
-                    ) {
-                        when (widget.type) {
-                            WidgetType.JSON -> JsonWidgetItem(widget = widget, viewModel = jsonViewModel)
-                            else -> SystemWidgetItem(widget = widget, viewModel = viewModel)
-                        }
-                    }
+                        cellHeight = cellHeight,
+                        viewModel = viewModel,
+                    )
                 }
             }
+            if (selectedId == id) {
+                val density = LocalDensity.current
+                val cellWidthPx = with(density) { cellWidth.toPx() }
+                val cellHeightPx = with(density) { cellHeight.toPx() }
+                ResizeHandle(
+                    rect = rect,
+                    cellWidth = cellWidth,
+                    cellHeight = cellHeight,
+                    others = others,
+                    grid = grid,
+                    resize = { dx, dy -> GridResize.resize(rect, dx, dy, cellWidthPx, cellHeightPx, limits, grid) },
+                    onResize = place,
+                    grow = GridResize.grow(rect, limits, others, grid),
+                    shrink = GridResize.shrink(rect, limits),
+                )
+            }
         }
-        if (layout.overflow.isNotEmpty()) {
-            OverflowNotice(
-                widgets = widgets.filter { it.widgetId in layout.overflow },
-                onRemove = ::remove,
-            )
-        }
-        if (editing) {
-            EditToolbar(
-                onResize = { resizeMenuFor = editingId },
-                onDepth = if (canChangeDepth) ({ depthMenuFor = editingId }) else null,
-                onRemove = { widgets.firstOrNull { it.widgetId == editingId }?.let(::remove) },
-                onDone = {
-                    editingId = null
-                    resizeMenuFor = null
-                    depthMenuFor = null
-                },
-            )
-        }
+    }
+    val overflow = layout.overflow.filterNot(WidgetGrid::isAppKey)
+    if (overflow.isNotEmpty()) {
+        OverflowNotice(
+            widgets = widgets.filter { it.widgetId in overflow },
+            onRemove = ::remove,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+    }
+    if (selectedId != null && selectedId in shown) {
+        EditToolbar(
+            onDepth = if (canChangeDepth) ({ depthMenuFor = selectedId }) else null,
+            onRemove = { widgets.firstOrNull { it.widgetId == selectedId }?.let(::remove) },
+            onDone = {
+                depthMenuFor = null
+                onSelect(null)
+            },
+            modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f),
+        )
     }
 }
 
-/** One widget at its cell, with the drag, the resize menu and the TalkBack actions. */
+/** One widget at its area, with the drag and the TalkBack actions. */
 @Composable
 private fun GridWidget(
     rect: GridRect,
     cellWidth: Dp,
+    cellHeight: Dp,
     selected: Boolean,
     others: List<GridRect>,
     grid: GridSize,
+    limits: SpanLimits,
     onSelect: () -> Unit,
     onPlace: (GridRect) -> Unit,
     onRemove: () -> Unit,
-    showResizeMenu: Boolean,
-    onResizeRequest: () -> Unit,
-    onResizeDismiss: () -> Unit,
     depth: DepthSetting,
     content: @Composable () -> Unit,
 ) {
@@ -273,7 +277,8 @@ private fun GridWidget(
     // The gesture coroutine lives as long as the widget: it reads the latest values through these.
     val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace))
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
-    val cellHeightPx = with(density) { CELL_HEIGHT.toPx() }
+    val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
+    val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val anchor = remember { DepthAnchor() }
     val moves = listOf(
         Triple("Déplacer le widget vers la gauche", -1, 0),
@@ -283,16 +288,21 @@ private fun GridWidget(
     )
     Box(
         modifier = Modifier
-            .offset(x = cellWidth * rect.x, y = CELL_HEIGHT * rect.y)
-            .size(width = cellWidth * rect.width, height = CELL_HEIGHT * rect.height)
+            .offset(x = cellWidth * rect.x, y = cellHeight * rect.y)
+            .size(width = cellWidth * rect.width, height = cellHeight * rect.height)
             .zIndex(if (selected) 1f else 0f)
             .semantics {
                 onLongClick(label = EDIT_LABEL) { onSelect(); true }
                 customActions = buildList {
                     add(CustomAccessibilityAction(REMOVE_LABEL) { onRemove(); true })
-                    add(CustomAccessibilityAction(RESIZE_LABEL) { onSelect(); onResizeRequest(); true })
                     if (depth.choices.isNotEmpty()) {
                         add(CustomAccessibilityAction(DEPTH_LABEL) { onSelect(); depth.onRequest(); true })
+                    }
+                    GridResize.grow(rect, limits, others, grid)?.let { target ->
+                        add(CustomAccessibilityAction(GROW_LABEL) { onPlace(target); true })
+                    }
+                    GridResize.shrink(rect, limits)?.let { target ->
+                        add(CustomAccessibilityAction(SHRINK_LABEL) { onPlace(target); true })
                     }
                     moves.forEach { (label, dx, dy) ->
                         WidgetGrid.moveBy(rect, dx, dy, others, grid)?.let { target ->
@@ -313,7 +323,7 @@ private fun GridWidget(
                 onDrag = { delta -> drag += delta },
                 onDragEnd = {
                     val ctx = current
-                    val target = WidgetGrid.drop(ctx.rect, drag.x, drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
+                    val target = WidgetGrid.drop(ctx.rect, GridResize.alongLayout(drag.x, rtl), drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
                     if (target != ctx.rect) {
                         ctx.onPlace(target)
                         drag = Offset.Zero
@@ -332,19 +342,6 @@ private fun GridWidget(
             )
     ) {
         content()
-        DropdownMenu(expanded = showResizeMenu, onDismissRequest = onResizeDismiss) {
-            WidgetGrid.validSizes(rect, others, grid).forEach { size ->
-                DropdownMenuItem(
-                    text = {
-                        Text("${size.width} × ${size.height}" + if (size == rect) " (taille actuelle)" else "")
-                    },
-                    onClick = {
-                        onResizeDismiss()
-                        if (size != rect) onPlace(size)
-                    },
-                )
-            }
-        }
         DropdownMenu(expanded = depth.showMenu, onDismissRequest = depth.onDismiss) {
             val current = WidgetDepth.effectiveDepth(depth.stored, depth.scene?.layerCount ?: 0)
             depth.choices.forEach { choice ->
@@ -384,36 +381,16 @@ private class DragContext(
     val onPlace: (GridRect) -> Unit,
 )
 
-/** Faint outline of every cell, shown in edit mode. */
-private fun Modifier.cellGuides(columns: Int): Modifier = drawBehind {
-    val cellWidth = size.width / columns
-    val cellHeight = CELL_HEIGHT.toPx()
-    val inset = 4.dp.toPx()
-    val rows = (size.height / cellHeight).toInt()
-    for (row in 0 until rows) {
-        for (column in 0 until columns) {
-            drawRoundRect(
-                color = Color.White.copy(alpha = 0.25f),
-                topLeft = Offset(column * cellWidth + inset, row * cellHeight + inset),
-                size = Size(cellWidth - 2 * inset, cellHeight - 2 * inset),
-                cornerRadius = CornerRadius(12.dp.toPx()),
-                style = Stroke(width = 1.dp.toPx()),
-            )
-        }
-    }
-}
-
 @Composable
-private fun EditToolbar(onResize: () -> Unit, onDepth: (() -> Unit)?, onRemove: () -> Unit, onDone: () -> Unit) {
+private fun EditToolbar(onDepth: (() -> Unit)?, onRemove: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
     Surface(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
             .padding(vertical = 4.dp),
         color = Color.Black.copy(alpha = 0.6f),
         shape = RoundedCornerShape(16.dp),
     ) {
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-            TextButton(onClick = onResize) { Text("Redimensionner", color = Color.White) }
             if (onDepth != null) TextButton(onClick = onDepth) { Text("Profondeur", color = Color.White) }
             TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
             TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
@@ -423,9 +400,9 @@ private fun EditToolbar(onResize: () -> Unit, onDepth: (() -> Unit)?, onRemove: 
 
 /** Widgets with no room left on the grid (e.g. stacked by an older version): listed so they can be removed. */
 @Composable
-private fun OverflowNotice(widgets: List<WidgetEntity>, onRemove: (WidgetEntity) -> Unit) {
+private fun OverflowNotice(widgets: List<WidgetEntity>, onRemove: (WidgetEntity) -> Unit, modifier: Modifier = Modifier) {
     var showMenu by remember { mutableStateOf(false) }
-    Box {
+    Box(modifier = modifier) {
         Text(
             "${widgets.size} widget(s) hors de la grille",
             color = Color.White,
@@ -448,22 +425,28 @@ private fun OverflowNotice(widgets: List<WidgetEntity>, onRemove: (WidgetEntity)
     }
 }
 
-/** Imported JSON widget: label, fields of `layouts.full`, then last update, waiting state or error. */
+/**
+ * Imported JSON widget: label, fields of `layouts.full`, then last update, waiting state or
+ * error. The card fills its area; its content grows or shrinks with it ([WidgetSizing.jsonCardScale]).
+ */
 @Composable
-private fun JsonWidgetItem(widget: WidgetEntity, viewModel: JsonWidgetsViewModel) {
-    val flow = remember(viewModel, widget) { viewModel.display(widget) }
+private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize, viewModel: JsonWidgetsViewModel) {
+    val flow = remember(viewModel, widget.widgetId, widget.jsonConfigPath) { viewModel.display(widget) }
     val ui by flow.collectAsStateWithLifecycle(initialValue = null)
+    val current = ui
+    val scale = if (current == null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color.Black.copy(alpha = 0.4f),
         shape = RoundedCornerShape(12.dp),
     ) {
-        Column(modifier = Modifier.clipToBounds().padding(12.dp)) {
-            val current = ui
-            if (current == null) {
-                Text("Chargement…", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-            } else {
-                JsonWidgetContent(current)
+        ScaledContent(scale = scale, modifier = Modifier.fillMaxSize().clipToBounds()) {
+            Column(modifier = Modifier.clipToBounds().padding(12.dp)) {
+                if (current == null) {
+                    Text("Chargement…", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                } else {
+                    JsonWidgetContent(current)
+                }
             }
         }
     }
@@ -505,14 +488,41 @@ internal fun JsonWidgetContent(ui: JsonWidgetUi) {
     )
 }
 
+/**
+ * Android widget: its host view laid out at the size given to the provider, told to it through
+ * `updateAppWidgetSize` ([SystemWidgetsViewModel.reportSize]); past its largest accepted size,
+ * that size is drawn larger ([WidgetSizing.renderFor], Q-22), centred. It fills its area only
+ * when that size is the area ([WidgetSizing.fillsArea]).
+ */
 @Composable
-private fun SystemWidgetItem(widget: WidgetEntity, viewModel: SystemWidgetsViewModel) {
-    val available = remember(widget.appWidgetId) { viewModel.widgetInfo(widget.appWidgetId) != null }
-    if (available) {
-        AndroidView(
-            factory = { ctx -> viewModel.createHostView(ctx, widget.appWidgetId) },
-            modifier = Modifier.fillMaxSize(),
-        )
+private fun SystemWidgetItem(
+    widget: WidgetEntity,
+    spec: WidgetSizeSpec?,
+    rect: GridRect,
+    cellWidth: Dp,
+    cellHeight: Dp,
+    viewModel: SystemWidgetsViewModel,
+) {
+    if (spec != null) {
+        val context = LocalContext.current
+        val hostView = remember(widget.appWidgetId) { viewModel.createHostView(context, widget.appWidgetId) }
+        val render = WidgetSizing.renderFor(spec, rect, cellWidth.value, cellHeight.value)
+        LaunchedEffect(hostView, render.widthDp, render.heightDp) {
+            viewModel.reportSize(hostView, render.widthDp, render.heightDp)
+        }
+        // Measured at the size told to the provider whenever it differs from the area, scaled or not.
+        if (render.scaled || !WidgetSizing.fillsArea(render, rect, cellWidth.value, cellHeight.value)) {
+            ScaledContent(
+                scale = render.scale,
+                baseWidth = render.widthDp.dp,
+                baseHeight = render.heightDp.dp,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                AndroidView(factory = { hostView }, modifier = Modifier.fillMaxSize())
+            }
+        } else {
+            AndroidView(factory = { hostView }, modifier = Modifier.fillMaxSize())
+        }
     } else {
         Surface(
             modifier = Modifier.fillMaxSize(),

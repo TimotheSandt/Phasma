@@ -3,53 +3,57 @@ package com.phasma.launcher.launcher
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 
+/** Where a swipe up on the home screen leads ([GestureZoneHandler.swipeUpTarget]). */
+enum class SwipeUpTarget {
+    /** Not far enough up yet. */
+    None,
+
+    /** Full-screen app drawer (every app, search, "Ajouter à l'accueil"). */
+    AppDrawer,
+
+    /** `onBottomZoneSwipeUp` of `HomeScreen`, only when it is set (nothing sets it, Q-21). */
+    BottomZoneHandler,
+}
+
 /**
  * Determines gesture zones based on screen position.
  *
- * Zone layout:
- *  - Top 80% of screen: swipe up opens AppDrawer / global pages
- *  - Bottom 20% of screen: swipe up opens Screen State menu (if active)
+ * Zone layout (Q-21, since the v0.4 fixes):
+ *  - Swipe up anywhere, the dock and the area just above it included: opens the AppDrawer.
+ *  - Bottom 20% of the screen: still recognised ([isBottomZone]) and handed to
+ *    `onBottomZoneSwipeUp` when that callback is set. Nothing sets it: the menu of the active
+ *    Screen State (T-47) opens from a button on its page (Q-21), so the drawer opens.
  *  - Full width: swipe left/right for page navigation
  */
 object GestureZoneHandler {
 
     private const val BOTTOM_ZONE_RATIO = 0.20f
 
-    /** Upward drag (px, negative = up) needed before a swipe up does anything. */
+    /** Upward travel (px) before a swipe up counts on the pages. */
     const val SWIPE_UP_THRESHOLD_PX = 150f
 
-    enum class Zone { TOP, BOTTOM }
-
-    /** What a swipe up does, depending on where it started (T-15). */
-    enum class SwipeUpTarget {
-        /** Started in the top 80 %: opens the app drawer. */
-        APP_DRAWER,
-
-        /** Started in the bottom 20 %: the Screen State menu (T-47, not built yet). */
-        SCREEN_STATE_MENU,
-    }
-
-    /** Zone of a touch at [y] in an area [height] tall: the bottom 20 % (line included) is [Zone.BOTTOM]. */
-    fun zoneOf(y: Float, height: Float): Zone =
-        if (y < height * (1f - BOTTOM_ZONE_RATIO)) Zone.TOP else Zone.BOTTOM
-
     /**
-     * Target of a vertical drag that started at [startY] in an area [height] tall and has moved
-     * [cumulativeDy] px so far (negative = up), or null while it is below the threshold.
+     * Classifies a swipe up that has travelled [upwardDragPx] (negative = up) and started at
+     * [startY] on a screen [height] high. [bottomZoneHandlerSet] is true when `HomeScreen` got an
+     * `onBottomZoneSwipeUp` callback; without it (always, Q-21), every zone opens the drawer.
      */
-    fun swipeUpTarget(startY: Float, height: Float, cumulativeDy: Float): SwipeUpTarget? {
-        if (cumulativeDy >= -SWIPE_UP_THRESHOLD_PX) return null
-        return when (zoneOf(startY, height)) {
-            Zone.TOP -> SwipeUpTarget.APP_DRAWER
-            Zone.BOTTOM -> SwipeUpTarget.SCREEN_STATE_MENU
-        }
+    fun swipeUpTarget(
+        startY: Float,
+        height: Float,
+        upwardDragPx: Float,
+        bottomZoneHandlerSet: Boolean,
+        threshold: Float = SWIPE_UP_THRESHOLD_PX,
+    ): SwipeUpTarget = when {
+        upwardDragPx > -threshold -> SwipeUpTarget.None
+        bottomZoneHandlerSet && startY > height * (1f - BOTTOM_ZONE_RATIO) -> SwipeUpTarget.BottomZoneHandler
+        else -> SwipeUpTarget.AppDrawer
     }
 
     /**
      * Returns true if the touch point is in the bottom 20% zone.
      */
     fun isBottomZone(touchPosition: Offset, screenSize: IntSize): Boolean {
-        return zoneOf(touchPosition.y, screenSize.height.toFloat()) == Zone.BOTTOM
+        return touchPosition.y > screenSize.height * (1f - BOTTOM_ZONE_RATIO)
     }
 
     /**

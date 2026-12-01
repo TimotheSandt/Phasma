@@ -11,6 +11,8 @@ import com.phasma.launcher.screenstates.MutableClock
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScreenStateRepository
+import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.HomeGridSize
 import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -42,7 +44,7 @@ class DefaultStateSwitchTest {
     private val settings by lazy {
         HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
     }
-    private val apps by lazy { HomeAppsRepository(homeDao, settings, unusedWidgetDao(), WidgetPlacementLock(), defaults) }
+    private val apps by lazy { HomeAppsRepository(homeDao, settings, unusedWidgetDao(), WidgetPlacementLock(), HomeGridSize { GridSize(4, 5) }, defaults) }
     private val screenDao = FakeScreenStateDao()
     private val screenStates = ScreenStateRepository(screenDao)
     private val screenManager = ScreenStateManager(screenStates, MutableClock(Instant.parse("2026-12-01T10:00:00Z")))

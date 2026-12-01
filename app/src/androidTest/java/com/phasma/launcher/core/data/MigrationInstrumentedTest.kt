@@ -53,13 +53,35 @@ class MigrationInstrumentedTest {
     fun migrate3To4() {
         helper.createDatabase(DB_NAME, 3).use { db ->
             db.execSQL(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('w1', 'SYSTEM', 7, NULL, 0, 'home:0', 0.0, 0.0, 2, 2)",
+            )
+            db.execSQL("INSERT INTO home_apps (id, page, packageName, className, cellX, cellY) VALUES (1, 0, 'a', 'a.Main', 0, 0)")
+            db.execSQL("INSERT INTO home_apps (id, page, packageName, className, cellX, cellY) VALUES (2, 0, 'b', 'b.Main', 0, 2)")
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 4, true, Migrations.MIGRATION_3_4).use { db ->
+            db.query("SELECT cellY, spanX, spanY FROM home_apps ORDER BY id").use { cursor ->
+                assertEquals(2, cursor.count)
+                cursor.moveToFirst()
+                assertEquals(listOf(2, 1, 1), listOf(cursor.getInt(0), cursor.getInt(1), cursor.getInt(2)))
+                cursor.moveToNext()
+                assertEquals(4, cursor.getInt(0))
+            }
+        }
+    }
+
+    @Test
+    fun migrate4To5() {
+        helper.createDatabase(DB_NAME, 4).use { db ->
+            db.execSQL(
                 "INSERT INTO screen_states (id, name, wallpaperId, lockScreenOnSuspend, accentColor, triggerJson, pagesJson, widgetsJson) " +
                     "VALUES ('f1', 'F1', 0, 'REVERT_TO_DEFAULT', 0, '{}', '[]', '[]')",
             )
             db.execSQL("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive) VALUES ('f1', 100, 1)")
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 4, true, Migrations.MIGRATION_3_4).use { db ->
+        helper.runMigrationsAndValidate(DB_NAME, 5, true, Migrations.MIGRATION_4_5).use { db ->
             db.query("SELECT displayMode, priority FROM screen_states").use { cursor ->
                 cursor.moveToFirst()
                 assertEquals("FULL_REPLACE", cursor.getString(0))
@@ -70,16 +92,19 @@ class MigrationInstrumentedTest {
     }
 
     @Test
-    fun migrate4To5() {
-        helper.createDatabase(DB_NAME, 4).use { db ->
-            db.execSQL("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'maps', 'maps.Main', 0, 0)")
+    fun migrate5To6() {
+        helper.createDatabase(DB_NAME, 5).use { db ->
+            db.execSQL(
+                "INSERT INTO home_apps (page, packageName, className, cellX, cellY, spanX, spanY) VALUES (0, 'maps', 'maps.Main', 0, 0, 2, 2)",
+            )
             db.execSQL("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive, position) VALUES ('f1', 100, 1, 0)")
         }
 
-        helper.runMigrationsAndValidate(DB_NAME, 5, true, Migrations.MIGRATION_4_5).use { db ->
-            db.query("SELECT defaultStateId FROM home_apps").use { cursor ->
+        helper.runMigrationsAndValidate(DB_NAME, 6, true, Migrations.MIGRATION_5_6).use { db ->
+            db.query("SELECT defaultStateId, spanX, spanY FROM home_apps").use { cursor ->
                 cursor.moveToFirst()
                 assertEquals(Migrations.PRINCIPAL_DEFAULT_STATE_ID, cursor.getString(0))
+                assertEquals(listOf(2, 2), listOf(cursor.getInt(1), cursor.getInt(2)))
             }
             db.query("SELECT badgePending FROM suspended_states").use { cursor ->
                 cursor.moveToFirst()
@@ -90,6 +115,13 @@ class MigrationInstrumentedTest {
                 assertEquals("Principal", cursor.getString(0))
             }
         }
+    }
+
+    @Test
+    fun migrate1To6() {
+        helper.createDatabase(DB_NAME, 1).close()
+
+        helper.runMigrationsAndValidate(DB_NAME, 6, true, *Migrations.ALL).close()
     }
 
     private companion object {

@@ -4,67 +4,82 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
 
-/** T-43: pager index <-> axis index. */
+/** T-43: pager index <-> axis index. No "Toutes les apps" page (Q-21); "+" page in edit mode (R-26). */
 class NavigationAxisTest {
 
     // Spec 01 §2.5: [SS_Bourse] <- [SS_F1] <- [Home] -> [Page 2] -> [Page 3], F1 suspended last.
     private val axis = NavigationAxis(listOf("bourse", "f1"), homePageCount = 3)
+    private val editing = NavigationAxis(listOf("bourse", "f1"), homePageCount = 3, showAddPage = true)
 
     @Test
-    fun `without suspended states the pager index is the old page index and home is first`() {
+    fun `without suspended states the pager index is the page index and home is first`() {
         val plain = NavigationAxis(emptyList(), 3)
-        assertEquals(4, plain.pagerPageCount)
+        assertEquals(3, plain.pagerPageCount)
         assertEquals(0, plain.homePagerIndex)
-        assertEquals(listOf(AxisPage.Home(0), AxisPage.Home(1), AxisPage.Home(2), AxisPage.AllApps), (0..3).map(plain::pageAt))
-        assertEquals((0..3).toList(), (0..3).map(plain::homeActionPage))
+        assertEquals(listOf(AxisPage.Home(0), AxisPage.Home(1), AxisPage.Home(2)), (0..2).map(plain::pageAt))
+        assertEquals((0..2).toList(), (0..2).map(plain::homeActionPage))
     }
 
     @Test
     fun `suspended states are negative, the most recent at -1, and home stays the initial page`() {
-        assertEquals(6, axis.pagerPageCount)
+        assertEquals(5, axis.pagerPageCount)
         assertEquals(2, axis.homePagerIndex)
         assertEquals(
             listOf(
                 AxisPage.Suspended("bourse"), AxisPage.Suspended("f1"),
-                AxisPage.Home(0), AxisPage.Home(1), AxisPage.Home(2), AxisPage.AllApps,
+                AxisPage.Home(0), AxisPage.Home(1), AxisPage.Home(2),
             ),
             (0 until axis.pagerPageCount).map(axis::pageAt),
         )
-        assertEquals(listOf(-2, -1, 0, 1, 2, 3), (0 until axis.pagerPageCount).map(axis::axisIndexOf))
+        assertEquals(listOf(-2, -1, 0, 1, 2), (0 until axis.pagerPageCount).map(axis::axisIndexOf))
         assertEquals(-1, axis.axisIndexOfState("f1"))
         assertEquals(-2, axis.axisIndexOfState("bourse"))
         assertNull(axis.axisIndexOfState("nope"))
     }
 
     @Test
-    fun `axis to pager is the inverse and is clamped`() {
-        for (pager in 0 until axis.pagerPageCount) assertEquals(pager, axis.pagerIndexOf(axis.axisIndexOf(pager)))
-        assertEquals(0, axis.pagerIndexOf(-10))
-        assertEquals(5, axis.pagerIndexOf(10))
-        assertEquals(AxisPage.AllApps, axis.pageAt(99))
+    fun `in edit mode the add page comes after the last home page`() {
+        assertEquals(6, editing.pagerPageCount)
+        assertEquals(2, editing.homePagerIndex)
+        assertEquals(AxisPage.Home(2), editing.pageAt(4))
+        assertEquals(AxisPage.AddPage, editing.pageAt(5))
+        assertEquals(3, editing.axisIndexOf(5))
     }
 
     @Test
-    fun `home actions never get a negative page`() {
-        assertEquals(listOf(0, 0, 0, 1, 2, 3), (0 until axis.pagerPageCount).map(axis::homeActionPage))
+    fun `axis to pager is the inverse and is clamped`() {
+        for (pager in 0 until axis.pagerPageCount) assertEquals(pager, axis.pagerIndexOf(axis.axisIndexOf(pager)))
+        assertEquals(0, axis.pagerIndexOf(-10))
+        assertEquals(4, axis.pagerIndexOf(10))
+        assertEquals(AxisPage.Home(2), axis.pageAt(99))
+        assertEquals(AxisPage.AddPage, editing.pageAt(99))
+    }
+
+    @Test
+    fun `home actions never get a negative page, the add page targets the last home page`() {
+        assertEquals(listOf(0, 0, 0, 1, 2), (0 until axis.pagerPageCount).map(axis::homeActionPage))
+        assertEquals(2, editing.homeActionPage(5))
     }
 
     @Test
     fun `keys are unique and follow the page, not the index`() {
-        val keys = (0 until axis.pagerPageCount).map(axis::keyAt)
+        val keys = (0 until editing.pagerPageCount).map(editing::keyAt)
         assertEquals(keys.size, keys.toSet().size)
         val oneMore = NavigationAxis(listOf("bourse", "f1", "meteo"), 3)
         // Home keeps its key when a state is suspended: the pager keeps it on screen.
         assertEquals(axis.keyAt(axis.homePagerIndex), oneMore.keyAt(oneMore.homePagerIndex))
         assertEquals(axis.keyAt(1), oneMore.keyAt(1))
-        assertEquals(axis.keyAt(axis.pagerPageCount - 1), NavigationAxis(listOf("f1"), 5).keyAt(6))
+        assertEquals(
+            editing.keyAt(editing.pagerPageCount - 1),
+            NavigationAxis(listOf("f1"), 5, showAddPage = true).keyAt(6),
+        )
     }
 
     @Test
     fun `a page count below one is treated as one`() {
         val axis = NavigationAxis(listOf("f1"), 0)
-        assertEquals(3, axis.pagerPageCount)
+        assertEquals(2, axis.pagerPageCount)
         assertEquals(AxisPage.Home(0), axis.pageAt(1))
-        assertEquals(AxisPage.AllApps, axis.pageAt(2))
+        assertEquals(AxisPage.AddPage, NavigationAxis(listOf("f1"), 0, showAddPage = true).pageAt(2))
     }
 }

@@ -1,6 +1,7 @@
 package com.phasma.launcher.widgets
 
 import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import kotlinx.coroutines.flow.Flow
@@ -20,9 +21,10 @@ class WidgetGridTest {
     private val grid = GridSize(4, 5)
 
     @Test
-    fun `grid rows come from half of the screen height, at least one`() {
-        assertEquals(GridSize(4, 5), WidgetGrid.sizeFor(800f)) // 400 dp / 80
-        assertEquals(GridSize(4, 4), WidgetGrid.sizeFor(799f))
+    fun `grid rows come from the whole screen height minus status bar and dock, at least one`() {
+        assertEquals(GridSize(4, 8), WidgetGrid.sizeFor(800f)) // (800 - 32 - 120) dp / 80
+        assertEquals(GridSize(4, 7), WidgetGrid.sizeFor(791f))
+        assertEquals(GridSize(4, 6), WidgetGrid.sizeFor(640f))
         assertEquals(GridSize(4, 1), WidgetGrid.sizeFor(10f))
     }
 
@@ -101,14 +103,6 @@ class WidgetGridTest {
     }
 
     @Test
-    fun `valid sizes keep the top-left cell and fit`() {
-        val rect = GridRect(2, 3, 1, 1)
-        val sizes = WidgetGrid.validSizes(rect, listOf(GridRect(0, 4, 4, 1)), grid)
-        assertEquals(listOf(GridRect(2, 3, 1, 1), GridRect(2, 3, 2, 1)), sizes)
-        assertTrue(WidgetGrid.validSizes(GridRect(0, 0, 2, 2), emptyList(), grid).contains(GridRect(0, 0, 4, 5)))
-    }
-
-    @Test
     fun `resolve keeps valid positions and moves misplaced widgets to free areas`() {
         val widgets = listOf(
             WidgetEntity("b", x = 0f, y = 0f, width = 2, height = 2),
@@ -132,6 +126,42 @@ class WidgetGridTest {
         assertEquals(3, WidgetGrid.jsonWidgetHeight(3, grid))
         assertEquals(5, WidgetGrid.jsonWidgetHeight(40, grid))
     }
+    @Test
+    fun `one page layout keeps valid widgets and apps, a cell holds one item`() {
+        val widgets = listOf(
+            WidgetEntity("w", x = 0f, y = 0f, width = 2, height = 2),
+            WidgetEntity("out", type = WidgetType.JSON, x = 3f, y = 4f, width = 2, height = 1), // past the right edge
+        )
+        val apps = listOf(
+            HomeAppEntity(id = 1, page = 0, packageName = "a", className = "a.Main", cellX = 2, cellY = 0),
+            HomeAppEntity(id = 2, page = 0, packageName = "b", className = "b.Main", cellX = 1, cellY = 1), // under w
+            HomeAppEntity(id = 3, page = 0, packageName = "c", className = "c.Main", cellX = 0, cellY = 4, spanX = 2, spanY = 2), // past the bottom
+        )
+        val layout = WidgetGrid.resolveHome(widgets, apps, grid)
+        assertEquals(GridRect(0, 0, 2, 2), layout.placed["w"])
+        // A valid app keeps its cell: the misplaced widget, relocated afterwards, goes around it.
+        assertEquals(GridRect(2, 0, 1, 1), layout.placed[WidgetGrid.appKey(1)])
+        assertEquals(GridRect(2, 1, 2, 1), layout.placed["out"])
+        // Misplaced apps go to the first free area of their size, after the widgets.
+        assertEquals(GridRect(3, 0, 1, 1), layout.placed[WidgetGrid.appKey(2)])
+        assertEquals(GridRect(0, 2, 2, 2), layout.placed[WidgetGrid.appKey(3)])
+        assertTrue(layout.overflow.isEmpty())
+        val areas = layout.placed.values.toList()
+        areas.forEachIndexed { i, r -> areas.drop(i + 1).forEach { assertFalse("$r overlaps $it", r.overlaps(it)) } }
+        assertTrue(WidgetGrid.isAppKey(WidgetGrid.appKey(3)))
+        assertFalse(WidgetGrid.isAppKey("system:3"))
+    }
+
+    @Test
+    fun `items that fit nowhere on the shared grid overflow, the widgets layout alone is unchanged`() {
+        val tiny = GridSize(2, 1)
+        val widgets = listOf(WidgetEntity("w", x = 0f, y = 0f, width = 2, height = 1))
+        val apps = listOf(HomeAppEntity(id = 7, page = 0, packageName = "a", className = "a.Main", cellX = 0, cellY = 0))
+        val layout = WidgetGrid.resolveHome(widgets, apps, tiny)
+        assertEquals(listOf(WidgetGrid.appKey(7)), layout.overflow)
+        assertEquals(WidgetGrid.resolve(widgets, tiny), GridLayout(layout.placed, emptyList()))
+    }
+
 }
 
 class SystemWidgetRepositoryTest {
@@ -163,7 +193,8 @@ class SystemWidgetRepositoryTest {
     private val a = WidgetEntity("a", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
     private val b = WidgetEntity("b", pageId = "home:0", x = 2f, y = 0f, width = 2, height = 2)
     private val dao = FakeWidgetDao(mutableListOf(a, b))
-    private val repository = SystemWidgetRepository(dao, WidgetPlacementLock(), WidgetPageBounds { 9 })
+    private val apps = mutableListOf<HomeAppEntity>()
+    private val repository = SystemWidgetRepository(dao, WidgetPlacementLock(), WidgetPageBounds { 9 }, PageApps { page -> apps.filter { it.page == page } })
 
     @Test
     fun `valid placement is stored`() = runBlocking {
@@ -271,5 +302,34 @@ class SystemWidgetRepositoryTest {
         val error = runCatching { runBlocking { repository.add(9, 9, 40f, 40f, grid) } }.exceptionOrNull()
         assertTrue(error.toString(), error is WidgetPageGoneException)
         assertEquals(before, dao.rows.size)
+    }
+
+    @Test
+    fun `a widget cannot be moved, resized or added over a pinned app`() = runBlocking {
+        apps += HomeAppEntity(id = 1, page = 0, packageName = "p", className = "p.Main", cellX = 0, cellY = 2)
+        assertFalse(repository.updatePlacement(a, GridRect(0, 2, 2, 2), grid))
+        assertFalse(repository.updatePlacement(a, GridRect(0, 0, 2, 3), grid)) // resize onto the app
+        assertTrue(repository.updatePlacement(a, GridRect(0, 0, 1, 2), grid))
+        // Rows 2 to 4 have 3 × 3 cells right of the app: a 3 × 3 widget fits there, a 4 × 3 one does not.
+        assertTrue(runCatching { repository.add(5, 0, 180f, 180f, grid) }.isSuccess)
+        assertEquals(GridRect(1, 2, 3, 3), WidgetGrid.rectOf(dao.getById("system:5")!!))
+        // Column 1 of rows 0 and 1 is the only free area left: a widget 2 rows high fits, 3 does not.
+        val error = runCatching { repository.add(6, 0, 40f, 180f, grid) }.exceptionOrNull()
+        assertTrue(error.toString(), error is NoRoomForWidgetException)
+        assertTrue(runCatching { repository.add(7, 0, 40f, 110f, grid) }.isSuccess)
+        assertEquals(GridRect(1, 0, 1, 2), WidgetGrid.rectOf(dao.getById("system:7")!!))
+    }
+
+    @Test
+    fun `a widget move is refused when, once stored, a pinned app would be drawn elsewhere`() = runBlocking {
+        // App stored at (0,0) under widget w, drawn at (1,0). If w leaves (0,0), the app goes back there.
+        val w = WidgetEntity("w", pageId = "home:0", x = 0f, y = 0f, width = 1, height = 1)
+        dao.rows.clear()
+        dao.rows += w
+        apps += HomeAppEntity(id = 1, page = 0, packageName = "p", className = "p.Main", cellX = 0, cellY = 0)
+        assertFalse(repository.updatePlacement(w, GridRect(0, 1, 1, 1), grid))
+        assertEquals(w, dao.getById("w"))
+        // Moving it where the app keeps being drawn at (1,0) is fine.
+        assertTrue(repository.updatePlacement(w, GridRect(0, 0, 1, 2), grid))
     }
 }

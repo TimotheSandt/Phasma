@@ -8,31 +8,37 @@ sealed interface AxisPage {
     /** Home page [index] of the Default State (0 = home, then the next pages). */
     data class Home(val index: Int) : AxisPage
 
-    /** "Toutes les apps", after the last home page. */
-    data object AllApps : AxisPage
+    /** "+" page of edit mode (R-26), after the last home page, only while a page can be added. */
+    data object AddPage : AxisPage
 }
 
 /**
  * Pure mapping between the pager index (0 … [pagerPageCount] - 1) and the navigation axis (T-43):
  *
  * ```
- * [suspended oldest] … [suspended newest] [home 0] [home 1] … [home n-1] [all apps]
+ * [suspended oldest] … [suspended newest] [home 0] [home 1] … [home n-1] ([+])
  *  axis -k              axis -1           axis 0   axis 1      axis n-1   axis n
  *  pager 0              pager k-1         pager k  …
  * ```
  *
  * [suspendedIds] is oldest first (as `EngineState.suspended`): the most recent one is next to home.
- * [homePageCount] is at least 1 (smaller values are treated as 1).
+ * [homePageCount] is at least 1 (smaller values are treated as 1). Every app is in the drawer
+ * (Q-21): there is no "Toutes les apps" page. [showAddPage] adds the "+" page of edit mode after
+ * the home pages (the caller decides, `HomePages.canAddPage`).
  */
-data class NavigationAxis(val suspendedIds: List<String>, val homePageCount: Int) {
+data class NavigationAxis(
+    val suspendedIds: List<String>,
+    val homePageCount: Int,
+    val showAddPage: Boolean = false,
+) {
 
     private val homes = homePageCount.coerceAtLeast(1)
 
     /** Number of left (suspended) pages. */
     val leftCount: Int get() = suspendedIds.size
 
-    /** Pages of the pager: left pages, home pages, then "Toutes les apps". */
-    val pagerPageCount: Int get() = leftCount + homes + 1
+    /** Pages of the pager: left pages, home pages, then the "+" page when shown. */
+    val pagerPageCount: Int get() = leftCount + homes + if (showAddPage) 1 else 0
 
     /** Pager index of home (axis 0): the initial page. */
     val homePagerIndex: Int get() = leftCount
@@ -47,7 +53,7 @@ data class NavigationAxis(val suspendedIds: List<String>, val homePageCount: Int
         return when {
             axis < 0 -> AxisPage.Suspended(suspendedIds[axis + leftCount])
             axis < homes -> AxisPage.Home(axis)
-            else -> AxisPage.AllApps
+            else -> AxisPage.AddPage
         }
     }
 
@@ -59,17 +65,17 @@ data class NavigationAxis(val suspendedIds: List<String>, val homePageCount: Int
      * Home page index used by the home actions (add an app, a widget) for the page at [pagerIndex]:
      * the axis index, never negative. Without left pages it is the pager index, as before T-43.
      */
-    fun homeActionPage(pagerIndex: Int): Int = axisIndexOf(pagerIndex).coerceAtLeast(0)
+    fun homeActionPage(pagerIndex: Int): Int = axisIndexOf(pagerIndex).coerceIn(0, homes - 1)
 
     /**
      * Stable key of the page at [pagerIndex], for `HorizontalPager(key = …)`: when the left stack or
      * the page count changes, the pager keeps the page with the same key on screen (same suspended
-     * state, same home page, "Toutes les apps") instead of the same index.
+     * state, same home page, "+" page) instead of the same index.
      */
     fun keyAt(pagerIndex: Int): String = when (val page = pageAt(pagerIndex)) {
         is AxisPage.Suspended -> "suspended:${page.stateId}"
         is AxisPage.Home -> "home:${page.index}"
-        AxisPage.AllApps -> "all-apps"
+        AxisPage.AddPage -> "add-page"
     }
 
     companion object {
