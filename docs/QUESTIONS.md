@@ -48,3 +48,11 @@ Les specs ne disent que « bindService vers un APK SDK, vérification de signatu
 
 ## Q-12 — Quand retirer `security-crypto` ? (2026-11-30, ouverte)
 T-34 remplace EncryptedSharedPreferences par `SecretStore` (Keystore AES-GCM). La dépendance reste pour `LegacyTokenMigration`, qui relit l'ancien fichier `phasma_secure_tokens` au premier démarrage après mise à jour. Choix provisoire : la garder tant qu'un téléphone peut encore avoir l'ancien fichier. Proposé : la retirer (avec `LegacyTokenMigration`) une version après la v0.4, une fois la recette R-17 validée sur le téléphone de Timothe ; un téléphone qui saute cette version devra ressaisir ses tokens.
+
+## Q-14 — Tri intelligent des apps (T-70) (2026-12-01, ouverte)
+Idée de Timothe : regrouper les apps en catégories pour les retrouver, « un truc d'IA », corrigeable, qui apprend des corrections.
+Proposition par étapes, tout sur l'appareil (aucune donnée envoyée) :
+1. Base : `ApplicationInfo.category` (Android 8+, renseignée par le développeur : jeux, audio, vidéo, image, social, actualités, cartes, productivité…) + règles sur le nom de paquet.
+2. Correction : l'utilisateur change la catégorie d'une app ; la correction est mémorisée et prioritaire.
+3. Apprentissage : un petit classifieur local (ex. naïf bayésien sur les mots du nom, du paquet et de la catégorie Android) réentraîné avec les corrections, pour classer les nouvelles apps.
+À trancher : liste des catégories (fixe ou personnalisable), où les afficher (dossiers dans le tiroir, onglets, page dédiée), et à quel jalon.
