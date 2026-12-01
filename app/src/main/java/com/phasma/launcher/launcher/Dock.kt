@@ -38,6 +38,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -139,6 +140,8 @@ fun Dock(
                                     else Modifier
                                 )
                                 .semantics(mergeDescendants = true) {
+                                    // On the container: the name stays even when the icon is missing.
+                                    contentDescription = app.label
                                     onClick(label = "Ouvrir") { launch(); true }
                                     if (actions != null) {
                                         onLongClick(label = "Actions du dock") { menuFor = app.key; true }
@@ -180,7 +183,7 @@ fun Dock(
                             if (iconBitmap != null) {
                                 Image(
                                     bitmap = iconBitmap,
-                                    contentDescription = app.label,
+                                    contentDescription = null,
                                     modifier = Modifier.size(ICON_SIZE),
                                     contentScale = ContentScale.Fit,
                                 )
