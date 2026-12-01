@@ -9,6 +9,8 @@ import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.screenstates.NavigationEngine
+import com.phasma.launcher.settings.BottomZoneIndicator
+import com.phasma.launcher.settings.BottomZoneIndicatorSettings
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScrollRequest
@@ -18,6 +20,8 @@ import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
+import com.phasma.launcher.wallpaper.ParallaxPreferences
+import com.phasma.launcher.wallpaper.ParallaxSettings
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import com.phasma.launcher.widgets.GridRect
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,7 +62,21 @@ class HomeViewModel @Inject constructor(
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     val parallaxController: ParallaxController,
+    parallaxSettings: ParallaxSettings,
+    bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
 ) : ViewModel() {
+
+    /** Parallax on/off and amplitude (settings, T-64), applied by `HomeScreen`. */
+    val parallax: StateFlow<ParallaxPreferences> = parallaxSettings.preferences
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ParallaxPreferences())
+
+    /** Small copy of the wallpaper, blurred behind the glass surfaces (T-71). */
+    val backdrop: StateFlow<Bitmap?> = wallpaperRepository.activeBackdrop
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Indicator of the bottom zone while a Screen State is active (T-68). */
+    val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
     /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
@@ -206,14 +224,6 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
     }
 
-    fun setPageTransition(transition: PageTransition) {
-        viewModelScope.launch {
-            if (!pageTransitionSettings.setTransition(transition)) {
-                _messages.tryEmit("Transition non enregistrée (erreur de stockage) : réessayez")
-            }
-        }
-    }
-
     /**
      * "Menu de l'état" button on the page of the active Screen State (T-47, Q-21): opens its menu
      * while a state is active; does nothing otherwise. A swipe up always opens the drawer.
@@ -359,18 +369,6 @@ class HomeViewModel @Inject constructor(
     }
 
     // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
-
-    fun setHideAppLabels(hide: Boolean) {
-        viewModelScope.launch {
-            try {
-                homeAppsRepository.setHideAppLabels(hide)
-            } catch (e: IOException) {
-                // The switch follows the saved value, which did not change.
-                Log.w(TAG, "Hide app labels not saved", e)
-                _messages.tryEmit("Réglage non enregistré (erreur de stockage) : réessayez")
-            }
-        }
-    }
 
     /** Page "+": one more empty page at the end. */
     fun addPage() {
