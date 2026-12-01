@@ -47,7 +47,8 @@ class AppCategoriesViewModel @Inject constructor(
 
     /** Category of each installed app, by package name. */
     val assignment: StateFlow<Map<String, CategoryAssignment>> =
-        combine(apps.filterNotNull(), categories, corrections, repository.model) { apps, categories, corrections, model ->
+        // Room flows, not the StateFlows above: their empty initial values would flash wrong categories.
+        combine(apps.filterNotNull(), repository.categories, repository.corrections, repository.model) { apps, categories, corrections, model ->
             AppCategorizer.assign(apps, categories, corrections, model)
         }
             .flowOn(Dispatchers.Default)
@@ -61,7 +62,8 @@ class AppCategoriesViewModel @Inject constructor(
     init {
         viewModelScope.launch { repository.ensureDefaults() }
         viewModelScope.launch {
-            combine(apps.filterNotNull(), categories, corrections) { apps, categories, corrections ->
+            // Room flows: no training on the empty initial values (it would replace the saved model for nothing).
+            combine(apps.filterNotNull(), repository.categories, repository.corrections) { apps, categories, corrections ->
                 if (categories.isEmpty()) null else AppCategorizer.trainingExamples(apps, categories, corrections)
             }
                 .filterNotNull()
