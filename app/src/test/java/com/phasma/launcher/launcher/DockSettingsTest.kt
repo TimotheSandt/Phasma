@@ -1,6 +1,11 @@
 package com.phasma.launcher.launcher
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
+import java.io.IOException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -61,5 +66,15 @@ class DockSettingsTest {
         assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3))), added)
         settings.update { DockApps.move(it, k(3), 0) to Unit }
         assertEquals(listOf(k(3), k(1), k(2)), settings.dock.first())
+    }
+
+    @Test
+    fun `unreadable preferences give the default dock instead of crashing`() = runBlocking {
+        val broken = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow { throw IOException("disque illisible") }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("disque illisible")
+        }
+        assertNull(DockSettings(broken).dock.first())
     }
 }
