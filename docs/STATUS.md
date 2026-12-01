@@ -88,5 +88,6 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 |---|---|---|
 | Axe, badge, menu, moteur de navigation, widgets compacts | `./gradlew clean` puis `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 404 tests, 0 échec, dont `NavigationAxisTest` 6, `SuspendedBadgesTest` 4, `NavigationEngineTest` 3 (passe par `ScreenStateManager`, pile persistée), `ScreenStateMenuTest` 2, `JsonWidgetDisplayTest` 10 (+1 compact) ; aucun avertissement Kotlin ; lint 0 erreur |
 | Récepteur de test réservé au debug | `aapt2 dump xmltree app-debug.apk --file AndroidManifest.xml` | `ScreenStateDebugReceiver` exporté, protégé par `android.permission.DUMP` ; absent de `src/main` (pas dans la release) |
+| Revue CodeRabbit de #42 (5 remarques : défilement interrompu, menu après fin d'état, axe périmé après Réactiver, erreur d'écriture, recette) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 412 tests, 0 échec, dont `ScrollRequestsTest` 3, `ScreenStateActionsTest` 3, `ScreenStateMenuTest` 3, `NavigationEngineTest` 4 ; aucun avertissement Kotlin ; lint 0 erreur |
 
 Non vérifié : tout ce qui est visible (pager, pages, menu, badge, vibration) ; aucun appareil branché. Recette R-24.
