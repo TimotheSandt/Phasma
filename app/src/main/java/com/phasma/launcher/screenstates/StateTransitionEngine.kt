@@ -40,7 +40,7 @@ enum class StateTransitionStyle {
  *    `rememberScreenStateTransition`);
  *  - lock screen: [lockScreenState], pushed to [LockScreenManager.applyScreenState] with compact widgets
  *    (T-49, `lockScreenOnSuspend` rule in [SurfaceStates.resolve]);
- *  - AOD: [aodState], published only: the AOD draws nothing of it yet (docs/GAPS.md).
+ *  - AOD: [aodState], read by `ScreenStateAodWidgetSource` (name and compact widgets, T-60).
  *
  * Started once with the app ([start]); everything runs off the main thread. Widget values follow
  * `widget_data` live.
@@ -66,7 +66,7 @@ class StateTransitionEngine @Inject constructor(
 
     private val _aodState = MutableStateFlow<ScreenState?>(null)
 
-    /** State the AOD should mirror (shared mode). Not drawn yet. */
+    /** State of the AOD (its name and compact widgets are drawn by the minimal AOD, T-60). */
     val aodState: StateFlow<ScreenState?> = _aodState.asStateFlow()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)

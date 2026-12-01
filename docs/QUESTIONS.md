@@ -197,6 +197,14 @@ Choix faits dans `feat/t54-websocket-integration` (réversibles, `widgets/WebSoc
 6. **Revue #56** : la session suit le `jsonConfigPath` du widget (`WidgetDao.observeById`) et se rouvre avec le nouveau fichier quand l'éditeur le remplace ; l'écriture vérifie dans la même transaction que le chemin est toujours celui de la session (`WidgetDao.upsertDataIfConfig`). Le client revérifie les tokens à chaque message et ferme le socket s'ils ne sont plus autorisés. Choix le plus simple (pas d'observation du magasin de tokens), réversible. Le repli relit l'`eventIntervalSec` courant du widget quand le socket se termine (point 2).
 Point 1 tranché (3 échecs consécutifs, réversible) ; points 2 à 6 provisoires.
 
+## Q-30 — Widgets de l'AOD (T-60) : choix sans réglage (2026-12-01, provisoire, réversible)
+Choix fait dans `feat/t59-aod` (`aod/AodWidgets.kt` `AodWidgetChoice.choose`), sans aucun réglage :
+1. Si un Screen State est affiché sur l'AOD (`StateTransitionEngine.aodState` : l'état actif, ou le dernier suspendu avec `KEEP_SCREEN_STATE`) et qu'il a des widgets JSON : ses **2 premiers**, dans son ordre, et son nom au-dessus.
+2. Sinon : les **2 premiers widgets JSON des pages d'accueil**, dans l'ordre de lecture (page, puis ligne, puis colonne). Le nom de l'état reste affiché s'il y en a un.
+3. Sinon : rien sous l'heure et la date.
+Widgets Android et SDK exclus (pas de vue compacte). Autre option : choisir les widgets de l'AOD dans les réglages (T-64), ou un drapeau « afficher sur l'AOD » par widget, ce qui demande un champ en base ou dans DataStore.
+À trancher : garder ce choix automatique, ou ajouter un réglage avec T-64 ?
+
 ## Q-32 — Écran de verrouillage et onboarding (T-62 / T-63) : choix provisoires (2026-12-01, à valider)
 Choix faits dans `feat/t63-onboarding` (réversibles) :
 1. **Device Admin n'est pas demandé.** Audit de T-62 : le mode « Device Admin » du cahier des charges ne servait qu'à afficher `LockScreenActivity` par-dessus le keyguard, ce qui ne demande pas Device Admin (`setShowWhenLocked`, drapeau de fenêtre sur API 26 ; sans `turnScreenOn`, qui rallumerait l'écran puisque l'activité est lancée à l'extinction, revue #61). Device Admin n'apporte que `DevicePolicyManager.lockNow()` (verrouiller l'écran tout de suite), qu'aucune fonction n'appelle (pas de geste « double appui pour verrouiller »). Le demander ajouterait une étape inquiétante (« administrateur de l'appareil ») et obligerait à le désactiver avant de désinstaller PHASMA. `LockScreenManager.lockNow()` est écrit (rend `false` si PHASMA n'est pas administrateur) et `CustomDeviceAdminReceiver` reste déclaré. Pour l'ajouter plus tard (ex. geste de verrouillage) : une valeur `DEVICE_ADMIN` dans `OnboardingStep` (après `WIDGETS`) et un écran qui lance `DevicePolicyManager.ACTION_ADD_DEVICE_ADMIN`. **À trancher : un geste de verrouillage est-il voulu ?**
