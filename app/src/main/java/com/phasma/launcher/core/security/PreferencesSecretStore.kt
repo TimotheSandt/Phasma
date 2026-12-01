@@ -48,7 +48,8 @@ class PreferencesSecretStore(
     private fun writeOrRollBack(key: String, change: SharedPreferences.Editor.() -> Unit) {
         val previous = prefs.getString(key, null)
         if (prefs.edit().apply(change).commit()) return
-        prefs.edit().apply { if (previous == null) remove(key) else putString(key, previous) }.commit()
+        // apply(): the memory is restored at once; the disk already holds the previous value.
+        prefs.edit().apply { if (previous == null) remove(key) else putString(key, previous) }.apply()
         throw IllegalStateException("Secret store write failed")
     }
 
