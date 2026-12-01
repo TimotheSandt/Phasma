@@ -1,0 +1,71 @@
+package com.phasma.launcher.screenstates
+
+import com.google.gson.JsonParseException
+import com.google.gson.JsonParser
+import com.phasma.launcher.core.data.entity.DisplayMode
+import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
+import com.phasma.launcher.core.data.entity.ScreenStateEntity
+
+/**
+ * A Screen State as the engine sees it (T-51): the Room row with its trigger and widget list read.
+ *
+ * [pagesJson] has no format in the spec yet (internal pages of the state, navigation lot): kept as is.
+ * [widgetIds] are the `widgets.widgetId` shown by the state, read from `widgetsJson` (a JSON array of
+ * strings; anything else gives an empty list).
+ */
+data class ScreenState(
+    val id: String,
+    val name: String,
+    val trigger: StateTrigger = StateTrigger.Manual,
+    val priority: Int = 0,
+    val displayMode: DisplayMode = DisplayMode.FULL_REPLACE,
+    val wallpaperId: Int = 0,
+    val accentColor: Long = 0xFFBB86FC,
+    val lockScreenOnSuspend: LockScreenSuspendBehavior = LockScreenSuspendBehavior.REVERT_TO_DEFAULT,
+    val widgetIds: List<String> = emptyList(),
+    val pagesJson: String = "[]",
+) {
+    fun toEntity(): ScreenStateEntity = ScreenStateEntity(
+        id = id,
+        name = name,
+        wallpaperId = wallpaperId,
+        lockScreenOnSuspend = lockScreenOnSuspend,
+        accentColor = accentColor,
+        triggerJson = StateTriggerCodec.encode(trigger),
+        pagesJson = pagesJson,
+        widgetsJson = JsonArrayOfStrings.encode(widgetIds),
+        displayMode = displayMode,
+        priority = priority,
+    )
+
+    companion object {
+        fun fromEntity(entity: ScreenStateEntity): ScreenState = ScreenState(
+            id = entity.id,
+            name = entity.name,
+            trigger = StateTriggerCodec.decode(entity.triggerJson),
+            priority = entity.priority,
+            displayMode = entity.displayMode,
+            wallpaperId = entity.wallpaperId,
+            accentColor = entity.accentColor,
+            lockScreenOnSuspend = entity.lockScreenOnSuspend,
+            widgetIds = JsonArrayOfStrings.decode(entity.widgetsJson),
+            pagesJson = entity.pagesJson,
+        )
+    }
+}
+
+internal object JsonArrayOfStrings {
+    fun encode(values: List<String>): String =
+        com.google.gson.JsonArray().apply { values.forEach(::add) }.toString()
+
+    fun decode(json: String): List<String> = try {
+        val root = JsonParser.parseString(json)
+        if (!root.isJsonArray) {
+            emptyList()
+        } else {
+            root.asJsonArray.mapNotNull { e -> e.takeIf { it.isJsonPrimitive && it.asJsonPrimitive.isString }?.asString }
+        }
+    } catch (e: JsonParseException) {
+        emptyList()
+    }
+}

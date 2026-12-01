@@ -36,6 +36,16 @@ interface DefaultStateDao {
     @Query("UPDATE default_states SET isActive = 1 WHERE id = :id")
     suspend fun activate(id: String)
 
+    @Query("SELECT * FROM default_states ORDER BY orderIndex ASC")
+    suspend fun getAllOnceOrdered(): List<DefaultStateEntity>
+
+    @Query("SELECT * FROM default_states WHERE isActive = 1 LIMIT 1")
+    suspend fun getActiveOnce(): DefaultStateEntity?
+
+    /** Makes [id] the only active Default State, in one statement. */
+    @Query("UPDATE default_states SET isActive = CASE WHEN id = :id THEN 1 ELSE 0 END")
+    suspend fun setOnlyActive(id: String)
+
     @Query("SELECT COUNT(*) FROM default_states")
     suspend fun count(): Int
 }
