@@ -44,7 +44,8 @@ class SystemWidgetRepository @Inject constructor(
      * change may have happened since the UI checked it). The widgets that layout had relocated
      * are stored at their displayed area in the same transaction, so stored and displayed
      * positions agree and the move cannot shift them on the next resolution.
-     * @return false, with nothing written, if [rect] is out of the grid or overlaps another widget.
+     * @return false, with nothing written, if [rect] is out of the grid or overlaps another widget,
+     *   or if a widget in overflow would then take an area back (the page would change under the user).
      */
     suspend fun updatePlacement(widget: WidgetEntity, rect: GridRect, grid: GridSize): Boolean = placementLock.withLock {
         val page = SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first())
@@ -55,7 +56,13 @@ class SystemWidgetRepository @Inject constructor(
             val shown = others[other.widgetId] ?: return@mapNotNull null
             if (shown == WidgetGrid.rectOf(other)) null else other.at(shown)
         }
-        widgetDao.updateAll(normalised + widget.at(rect))
+        val updates = normalised + widget.at(rect)
+        // Widgets in overflow keep their stored area and are resolved again: refuse a move after
+        // which the page would not be displayed as checked (e.g. one of them taking the area back).
+        val updated = updates.associateBy { it.widgetId }
+        val after = WidgetGrid.resolve(page.map { updated[it.widgetId] ?: it }, grid).placed
+        if (after != others + (widget.widgetId to rect)) return@withLock false
+        widgetDao.updateAll(updates)
         true
     }
 
