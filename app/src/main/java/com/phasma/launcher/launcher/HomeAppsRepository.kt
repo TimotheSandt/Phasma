@@ -142,7 +142,7 @@ class HomeAppsRepository @Inject constructor(
      * refusal changes nothing; if the count cannot be saved, an empty last page is left
      * ([PageDeletePlan.SaveFailed]).
      */
-    suspend fun deletePage(page: Int, keepApps: Boolean): PageDeletePlan = widgetPlacementLock.withLock { mutex.withLock {
+    suspend fun deletePage(page: Int, keepApps: Boolean, expected: PageSnapshot): PageDeletePlan = widgetPlacementLock.withLock { mutex.withLock {
         val count = settings.pageCount.first()
         val plan = HomePages.planDelete(dao.getAll(), page, count, widgetPages(page..page), keepApps)
         if (plan is PageDeletePlan.Apply) {

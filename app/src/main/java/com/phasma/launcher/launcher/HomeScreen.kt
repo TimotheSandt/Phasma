@@ -291,8 +291,8 @@ fun HomeScreen(
         pageDeletePrompt?.let { prompt ->
             PageDeleteDialog(
                 prompt = prompt,
-                onMove = { viewModel.deletePage(prompt.page, keepApps = true) },
-                onRemove = { viewModel.deletePage(prompt.page, keepApps = false) },
+                onMove = { viewModel.confirmDeletePage(prompt, keepApps = true) },
+                onRemove = { viewModel.confirmDeletePage(prompt, keepApps = false) },
                 onDismiss = viewModel::dismissDeletePage,
             )
         }

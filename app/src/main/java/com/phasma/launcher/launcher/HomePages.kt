@@ -4,16 +4,22 @@ import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.SystemWidgetPlacement
 
+/**
+ * State of home page [page] when "Supprimer la page" checked it: the confirmation applies to
+ * this state only (the page count and the apps on it), not to whatever page has that index later.
+ */
+data class PageSnapshot(val page: Int, val pageCount: Int, val appIds: Set<Long>)
+
 /** What "Supprimer la page" must ask before deleting a home page ([HomePages.deleteCheck]). */
 sealed interface PageDeleteCheck {
     /** Nothing on the page: deleted at once, no confirmation. */
-    data object Empty : PageDeleteCheck
+    data class Empty(val snapshot: PageSnapshot) : PageDeleteCheck
 
     /**
      * The page holds [apps] apps: confirmation, with the choice "move them" (only offered when
      * [canMove], every app fits in the free cells of the other pages) or "remove them from home".
      */
-    data class HasApps(val apps: Int, val canMove: Boolean) : PageDeleteCheck
+    data class HasApps(val apps: Int, val canMove: Boolean, val snapshot: PageSnapshot) : PageDeleteCheck
 
     /** The page still holds widgets: refused, like a page count reduction (they are not moved). */
     data object RefusedWidgets : PageDeleteCheck
@@ -37,6 +43,9 @@ sealed interface PageDeletePlan {
 
     data object RefusedWidgets : PageDeletePlan
     data object RefusedLastPage : PageDeletePlan
+
+    /** The pages changed since the confirmation was asked ([PageSnapshot]): nothing is deleted, ask again. */
+    data object Stale : PageDeletePlan
 
     /** "Move" chosen but the [appsToMove] apps no longer fit in the [freeCells] free cells: nothing changes. */
     data class RefusedNoRoom(val appsToMove: Int, val freeCells: Int) : PageDeletePlan
@@ -75,6 +84,9 @@ object HomePages {
         else -> pageCount - 1
     }
 
+    fun snapshot(apps: Collection<HomeAppEntity>, page: Int, pageCount: Int) =
+        PageSnapshot(page, pageCount, apps.filter { it.page == page }.mapTo(HashSet()) { it.id })
+
     /** Confirmation needed to delete [page] (see [PageDeleteCheck]). */
     fun deleteCheck(
         apps: Collection<HomeAppEntity>,
@@ -85,10 +97,10 @@ object HomePages {
     ): PageDeleteCheck {
         if (pageCount <= HomeAppGrid.MIN_PAGES) return PageDeleteCheck.RefusedLastPage
         if (page in pagesWithWidgets) return PageDeleteCheck.RefusedWidgets
-        val onPage = apps.count { it.page == page }
-        if (onPage == 0) return PageDeleteCheck.Empty
+        val snapshot = snapshot(apps, page, pageCount)
+        if (snapshot.appIds.isEmpty()) return PageDeleteCheck.Empty(snapshot)
         val canMove = planDelete(apps, page, pageCount, pagesWithWidgets, keepApps = true, grid = grid) is PageDeletePlan.Apply
-        return PageDeleteCheck.HasApps(onPage, canMove)
+        return PageDeleteCheck.HasApps(snapshot.appIds.size, canMove, snapshot)
     }
 
     /**

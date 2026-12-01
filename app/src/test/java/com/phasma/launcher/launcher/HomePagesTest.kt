@@ -46,15 +46,16 @@ class HomePagesTest {
     @Test
     fun `an empty page is deleted without confirmation`() {
         val apps = listOf(app(0), app(2))
-        assertEquals(PageDeleteCheck.Empty, HomePages.deleteCheck(apps, 1, 3, emptySet()))
+        assertEquals(PageDeleteCheck.Empty(PageSnapshot(1, 3, emptySet())), HomePages.deleteCheck(apps, 1, 3, emptySet()))
     }
 
     @Test
     fun `a page with apps asks, and offers moving only when they fit`() {
         val onPage = listOf(app(1), app(1, 1))
-        assertEquals(PageDeleteCheck.HasApps(2, canMove = true), HomePages.deleteCheck(onPage, 1, 3, emptySet()))
+        val snapshot = PageSnapshot(1, 3, onPage.map { it.id }.toSet())
+        assertEquals(PageDeleteCheck.HasApps(2, canMove = true, snapshot), HomePages.deleteCheck(onPage, 1, 3, emptySet()))
         val crowded = onPage + fullPage(0) + fullPage(2)
-        assertEquals(PageDeleteCheck.HasApps(2, canMove = false), HomePages.deleteCheck(crowded, 1, 3, emptySet()))
+        assertEquals(PageDeleteCheck.HasApps(2, canMove = false, snapshot), HomePages.deleteCheck(crowded, 1, 3, emptySet()))
     }
 
     @Test
@@ -62,7 +63,7 @@ class HomePagesTest {
         assertEquals(PageDeleteCheck.RefusedWidgets, HomePages.deleteCheck(emptyList(), 1, 3, setOf(1)))
         assertEquals(PageDeleteCheck.RefusedLastPage, HomePages.deleteCheck(listOf(app(0)), 0, 1, emptySet()))
         // Widgets on another page do not matter.
-        assertEquals(PageDeleteCheck.Empty, HomePages.deleteCheck(emptyList(), 1, 3, setOf(2)))
+        assertEquals(PageDeleteCheck.Empty(PageSnapshot(1, 3, emptySet())), HomePages.deleteCheck(emptyList(), 1, 3, setOf(2)))
     }
 
     // ── Deletion ────────────────────────────────────────────────────────────

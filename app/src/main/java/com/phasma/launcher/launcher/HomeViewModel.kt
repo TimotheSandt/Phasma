@@ -217,8 +217,8 @@ class HomeViewModel @Inject constructor(
     fun requestDeletePage(page: Int) {
         viewModelScope.launch {
             when (val check = homeAppsRepository.pageDeleteCheck(page)) {
-                PageDeleteCheck.Empty -> deletePage(page, keepApps = true)
-                is PageDeleteCheck.HasApps -> _pageDeletePrompt.value = PageDeletePrompt(page, check.apps, check.canMove)
+                is PageDeleteCheck.Empty -> applyDelete(page, keepApps = true, check.snapshot)
+                is PageDeleteCheck.HasApps -> _pageDeletePrompt.value = PageDeletePrompt(page, check.apps, check.canMove, check.snapshot)
                 PageDeleteCheck.RefusedWidgets ->
                     _messages.tryEmit("Impossible : retirez d'abord les widgets de la page ${page + 1}")
                 PageDeleteCheck.RefusedLastPage -> _messages.tryEmit("Impossible de supprimer la seule page d'accueil")
@@ -230,27 +230,30 @@ class HomeViewModel @Inject constructor(
         _pageDeletePrompt.value = null
     }
 
-    /** Answer of the [pageDeletePrompt] dialog, or direct deletion of an empty page. */
-    fun deletePage(page: Int, keepApps: Boolean) {
+    /** Answer of the [pageDeletePrompt] dialog: applies to the page as it was checked ([PageSnapshot]). */
+    fun confirmDeletePage(prompt: PageDeletePrompt, keepApps: Boolean) {
         _pageDeletePrompt.value = null
-        viewModelScope.launch {
-            val message = when (val plan = homeAppsRepository.deletePage(page, keepApps)) {
-                is PageDeletePlan.Apply -> when {
-                    plan.removedIds.isNotEmpty() -> "Page ${page + 1} supprimée, ${plan.removedIds.size} app(s) retirée(s) de l'accueil"
-                    else -> "Page ${page + 1} supprimée"
-                }
-                PageDeletePlan.RefusedWidgets -> "Impossible : retirez d'abord les widgets de la page ${page + 1}"
-                PageDeletePlan.RefusedLastPage -> "Impossible de supprimer la seule page d'accueil"
-                is PageDeletePlan.RefusedNoRoom ->
-                    "Impossible : ${plan.appsToMove} app(s) à déplacer, seulement ${plan.freeCells} place(s) libre(s) ailleurs"
-                is PageDeletePlan.SaveFailed ->
-                    "Page supprimée, mais le nombre de pages n'a pas été enregistré (erreur de stockage) : " +
-                        "une page vide reste à la fin, supprimez-la pour finir"
+        viewModelScope.launch { applyDelete(prompt.page, keepApps, prompt.snapshot) }
+    }
+
+    private suspend fun applyDelete(page: Int, keepApps: Boolean, expected: PageSnapshot) {
+        val message = when (val plan = homeAppsRepository.deletePage(page, keepApps, expected)) {
+            is PageDeletePlan.Apply -> when {
+                plan.removedIds.isNotEmpty() -> "Page ${page + 1} supprimée, ${plan.removedIds.size} app(s) retirée(s) de l'accueil"
+                else -> "Page ${page + 1} supprimée"
             }
-            _messages.tryEmit(message)
+            PageDeletePlan.RefusedWidgets -> "Impossible : retirez d'abord les widgets de la page ${page + 1}"
+            PageDeletePlan.RefusedLastPage -> "Impossible de supprimer la seule page d'accueil"
+            is PageDeletePlan.RefusedNoRoom ->
+                "Impossible : ${plan.appsToMove} app(s) à déplacer, seulement ${plan.freeCells} place(s) libre(s) ailleurs"
+            PageDeletePlan.Stale -> "Les pages ont changé entre-temps : rien n'est supprimé, recommencez"
+            is PageDeletePlan.SaveFailed ->
+                "Page supprimée, mais le nombre de pages n'a pas été enregistré (erreur de stockage) : " +
+                    "une page vide reste à la fin, supprimez-la pour finir"
         }
+        _messages.tryEmit(message)
     }
 }
 
 /** Confirmation before deleting home page [page], which holds [apps] apps; "move" offered only when [canMove]. */
-data class PageDeletePrompt(val page: Int, val apps: Int, val canMove: Boolean)
+data class PageDeletePrompt(val page: Int, val apps: Int, val canMove: Boolean, val snapshot: PageSnapshot)

@@ -200,9 +200,11 @@ class HomeAppsRepositoryTest {
         val onDeleted = repository.add(maps, 1)!!
         val after = repository.add(mail, 2)!!
         widgets.rows += WidgetEntity("w", pageId = "home:2")
-        assertEquals(PageDeleteCheck.HasApps(1, canMove = true), repository.pageDeleteCheck(1))
+        val check = repository.pageDeleteCheck(1) as PageDeleteCheck.HasApps
+        assertEquals(1, check.apps)
+        assertTrue(check.canMove)
 
-        val plan = repository.deletePage(1, keepApps = true)
+        val plan = repository.deletePage(1, keepApps = true, check.snapshot)
 
         assertTrue(plan is PageDeletePlan.Apply)
         assertEquals(2, repository.pageCount.first())
@@ -218,7 +220,8 @@ class HomeAppsRepositoryTest {
         widgets.rows += WidgetEntity("w", pageId = "home:1")
         dao.failWidgetWrites = true
 
-        assertTrue(runCatching { repository.deletePage(0, keepApps = true) }.isFailure)
+        val empty = repository.pageDeleteCheck(0) as PageDeleteCheck.Empty
+        assertTrue(runCatching { repository.deletePage(0, keepApps = true, empty.snapshot) }.isFailure)
 
         assertEquals(1, dao.rows.single { it.id == app.id }.page) // app still with its widget
         assertEquals("home:1", widgets.rows.single().pageId)
@@ -226,10 +229,28 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `a confirmation never applies to another page that took the same index`() = runBlocking {
+        repository.addPage() // 4 pages
+        val confirmed = repository.add(maps, 2)!!
+        val other = repository.add(mail, 3)!!
+        val check = repository.pageDeleteCheck(2) as PageDeleteCheck.HasApps // dialog open for page 3 (maps)
+        // Meanwhile an empty page before it is deleted: mail's page now has index 2.
+        val empty = repository.pageDeleteCheck(0) as PageDeleteCheck.Empty
+        assertTrue(repository.deletePage(0, keepApps = true, empty.snapshot) is PageDeletePlan.Apply)
+
+        val result = repository.deletePage(2, keepApps = false, check.snapshot)
+
+        assertEquals(PageDeletePlan.Stale, result)
+        assertEquals(setOf(confirmed.id, other.id), dao.rows.map { it.id }.toSet()) // nothing removed
+        assertEquals(3, repository.pageCount.first())
+    }
+
+    @Test
     fun `deleting a page can remove its apps from home instead`() = runBlocking {
         val onDeleted = repository.add(maps, 0)!!
         val other = repository.add(mail, 1)!!
-        val plan = repository.deletePage(0, keepApps = false) as PageDeletePlan.Apply
+        val check = repository.pageDeleteCheck(0) as PageDeleteCheck.HasApps
+        val plan = repository.deletePage(0, keepApps = false, check.snapshot) as PageDeletePlan.Apply
         assertEquals(listOf(onDeleted.id), plan.removedIds)
         assertEquals(listOf(other.id), dao.rows.map { it.id })
         assertEquals(0, dao.rows.single().page)
@@ -238,10 +259,10 @@ class HomeAppsRepositoryTest {
 
     @Test
     fun `an empty page needs no confirmation, a page with widgets or the only page is refused`() = runBlocking {
-        assertEquals(PageDeleteCheck.Empty, repository.pageDeleteCheck(2))
+        val empty = repository.pageDeleteCheck(2) as PageDeleteCheck.Empty
         widgets.rows += WidgetEntity("w", pageId = "home:2")
         assertEquals(PageDeleteCheck.RefusedWidgets, repository.pageDeleteCheck(2))
-        assertEquals(PageDeletePlan.RefusedWidgets, repository.deletePage(2, keepApps = true))
+        assertEquals(PageDeletePlan.RefusedWidgets, repository.deletePage(2, keepApps = true, empty.snapshot))
         assertEquals(3, repository.pageCount.first())
         widgets.rows.clear()
         repository.setPageCount(1)
