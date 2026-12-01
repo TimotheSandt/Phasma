@@ -176,13 +176,16 @@ class HomeAppsRepository @Inject constructor(
      * Runs under [WidgetPlacementLock], so no widget can be added on a removed page between the
      * check and the save.
      */
-    suspend fun setPageCount(count: Int): PageCountPlan = placementLock.withLock {
+    suspend fun setPageCount(count: Int): PageCountPlan = placementLock.withLock { setPageCountLocked(count) }
+
+    /** [setPageCount], for a caller already under [WidgetPlacementLock]. */
+    private suspend fun setPageCountLocked(count: Int): PageCountPlan {
         val newCount = HomeAppGrid.clampPageCount(count)
         val oldCount = settings.pageCount.first()
         val widgetPages = (newCount until oldCount).filter { page ->
             widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()
         }
-        if (widgetPages.isNotEmpty()) return@withLock PageCountPlan.RefusedWidgets(widgetPages)
+        if (widgetPages.isNotEmpty()) return PageCountPlan.RefusedWidgets(widgetPages)
         val grid = gridSize.current()
         val pages = readPages(newCount, grid)
         // Kept pages as drawn; every app of a removed page moves, even one that was not drawn.
@@ -193,10 +196,10 @@ class HomeAppsRepository @Inject constructor(
             try {
                 settings.setPageCount(plan.pageCount)
             } catch (e: IOException) {
-                return@withLock PageCountPlan.SaveFailed(plan.moved)
+                return PageCountPlan.SaveFailed(plan.moved)
             }
         }
-        plan
+        return plan
     }
 
     /** Runs a write; null if the database refused it (e.g. the unique cell index): nothing is saved. */
@@ -216,11 +219,15 @@ class HomeAppsRepository @Inject constructor(
 
     suspend fun setHideAppLabels(hide: Boolean) = settings.setHideAppLabels(hide)
 
-    /** Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]; false when already at the maximum. */
-    suspend fun addPage(): Boolean {
+    /**
+     * Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]; false
+     * when already at the maximum. The count is read and raised under [WidgetPlacementLock]: two
+     * calls at once add two pages.
+     */
+    suspend fun addPage(): Boolean = placementLock.withLock {
         val count = settings.pageCount.first()
-        if (count >= HomeAppGrid.MAX_PAGES) return false
-        return setPageCount(count + 1) is PageCountPlan.Apply
+        if (count >= HomeAppGrid.MAX_PAGES) return@withLock false
+        setPageCountLocked(count + 1) is PageCountPlan.Apply
     }
 
     /** What "Supprimer la page" must ask for [page] ([HomePages.deleteCheck]). Read only. */
