@@ -216,13 +216,16 @@ class HomeAppsRepository @Inject constructor(
      * Runs under [WidgetPlacementLock], so no widget can be added on a removed page between the
      * check and the save.
      */
-    suspend fun setPageCount(count: Int): PageCountPlan = placementLock.withLock {
+    suspend fun setPageCount(count: Int): PageCountPlan = placementLock.withLock { setPageCountLocked(count) }
+
+    /** [setPageCount], for a caller already under [WidgetPlacementLock]. */
+    private suspend fun setPageCountLocked(count: Int): PageCountPlan {
         val newCount = HomeAppGrid.clampPageCount(count)
         val oldCount = settings.pageCount.first()
         val widgetPages = (newCount until oldCount).filter { page ->
             widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()
         }
-        if (widgetPages.isNotEmpty()) return@withLock PageCountPlan.RefusedWidgets(widgetPages)
+        if (widgetPages.isNotEmpty()) return PageCountPlan.RefusedWidgets(widgetPages)
         val grid = gridSize.current()
         val moves = mutableListOf<HomeAppEntity>()
         for (pages in readAllPages(newCount, grid)) {
@@ -230,16 +233,16 @@ class HomeAppsRepository @Inject constructor(
             val apps = pages.shown.filter { it.page < newCount } + pages.stored.filter { it.page >= newCount }
             when (val one = HomeAppGrid.planPageCount(apps, newCount, emptySet(), grid, pages::blocked)) {
                 is PageCountPlan.Apply -> moves += one.moved
-                else -> return@withLock one
+                else -> return one
             }
         }
         if (moves.isNotEmpty()) dao.updateAll(moves)
         try {
             settings.setPageCount(newCount)
         } catch (e: IOException) {
-            return@withLock PageCountPlan.SaveFailed(moves)
+            return PageCountPlan.SaveFailed(moves)
         }
-        PageCountPlan.Apply(newCount, moves)
+        return PageCountPlan.Apply(newCount, moves)
     }
 
     /** Runs a write; null if the database refused it (e.g. the unique cell index): nothing is saved. */
@@ -259,11 +262,23 @@ class HomeAppsRepository @Inject constructor(
 
     suspend fun setHideAppLabels(hide: Boolean) = settings.setHideAppLabels(hide)
 
-    /** Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]; false when already at the maximum. */
-    suspend fun addPage(): Boolean {
-        val count = settings.pageCount.first()
-        if (count >= HomeAppGrid.MAX_PAGES) return false
-        return setPageCount(count + 1) is PageCountPlan.Apply
+    /**
+     * Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]
+     * ([AddPageResult.LimitReached] when already at the maximum). The count is read and raised under [WidgetPlacementLock]: two
+     * calls at once add two pages.
+     */
+    suspend fun addPage(): AddPageResult = placementLock.withLock {
+        try {
+            val count = settings.pageCount.first()
+            if (count >= HomeAppGrid.MAX_PAGES) return@withLock AddPageResult.LimitReached
+            // A new last page moves no app and holds no widget: anything but Apply is a storage failure.
+            if (setPageCountLocked(count + 1) is PageCountPlan.Apply) AddPageResult.Added else AddPageResult.SaveFailed
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            // DataStore read (IOException) or Room write refused: nothing was changed.
+            AddPageResult.SaveFailed
+        }
     }
 
     /**
@@ -295,7 +310,7 @@ class HomeAppsRepository @Inject constructor(
     /**
      * Deletes home page [page] ([HomePages.planDelete]): its apps are moved to the other pages
      * ([keepApps], around their widgets, keeping their size if possible) or removed from home,
-     * the pages after it move back by one with their apps (same cells and sizes) and widgets (one
+     * the pages after it move back by one with their apps (same stored cells and sizes) and widgets (one
      * Room transaction, [HomeAppDao.deletePage]), then the count is saved. Same lock and same
      * storage rule as [setPageCount]: a refusal changes nothing, and so does a page that no
      * longer matches [expected] (the state the user confirmed, [PageDeletePlan.Stale]); if the
@@ -325,8 +340,16 @@ class HomeAppsRepository @Inject constructor(
         }.mapNotNull { widget ->
             HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.widgetId to it }
         }.toMap()
+        // The plan works on the pages as drawn. An app it does not relocate only changes page:
+        // its stored cell and size are kept (an app drawn elsewhere keeps its stored place).
+        val stored = groups.flatMap { it.stored }.associateBy { it.id }
+        val rewritten = plan.rewritten.map { app ->
+            val before = stored[app.id] ?: return@map app
+            val renumbered = HomePages.renumber(before.page, page, count)
+            if (renumbered >= plan.pageCount) app else before.copy(page = renumbered)
+        }
         // Apps and widgets together: all or nothing (one Room transaction).
-        dao.deletePage(plan.removedIds, plan.rewritten, widgetPages)
+        dao.deletePage(plan.removedIds, rewritten, widgetPages)
         try {
             settings.setPageCount(plan.pageCount)
         } catch (e: IOException) {
@@ -346,4 +369,15 @@ class HomeAppsRepository @Inject constructor(
         /** Returned by the insert when the Default State is gone (the placement is redone). */
         const val STATE_GONE = -1L
     }
+}
+
+/** Outcome of [HomeAppsRepository.addPage]. */
+enum class AddPageResult {
+    Added,
+
+    /** Already [HomeAppGrid.MAX_PAGES] pages: nothing changed. */
+    LimitReached,
+
+    /** The count could not be read or saved (storage error): nothing changed, a retry may work. */
+    SaveFailed,
 }

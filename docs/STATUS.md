@@ -132,3 +132,17 @@ Non vérifié : tout ce qui est visible (pager, pages, menu, badge, vibration) ;
 | Build complet | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; aucun avertissement Kotlin (recompilation `--rerun-tasks` de main, tests JVM et tests instrumentés) ; lint 0 erreur, 77 avertissements ; release OK. `4.json` identique à `dev`, `5.json` / `6.json` générés par KSP |
 
 Non vérifié : tout l'affichage (aucun appareil branché), `MigrationInstrumentedTest` (compilé, non lancé). Recettes R-24 à R-27.
+
+## 2026-12-01 — revue CodeRabbit complémentaire de la PR #48 sur le code de `dev` (`fix/v04-revue-complementaire`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Corrections de la revue #48 (dock en RTL et relecture après erreur, comptage des cellules libres, `addPage` sous verrou et `AddPageResult`, coordonnées stockées gardées par `deletePage`, barre d'édition étroite, carte de téléchargement, masquage des noms, ID de widget sur annulation, vue hôte unique, padding de la vue hôte, minimum accepté, aperçus hors thread principal) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 386 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement sur les fichiers touchés. Tests rouges avant correction (commits séparés) : `DockLayoutTest` (gauche / droite en RTL), `DockSettingsTest` (erreur passagère), `HomeAppGridTest` (cellule couverte deux fois), `HomeAppsRepositoryTest` (ajouts simultanés, coordonnées stockées, échec ≠ limite), `WidgetSizingTest` (minimum accepté, padding). Le reste (UI, ViewModel, vue hôte) est à vérifier sur appareil : R-29 |
+
+## 2026-12-01 — fusion de `dev` (#49) dans le jalon v0.5 (`chore/sync-dev-v0.5-b`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Fusion (conflits `HomeAppsRepository`, `HomeEditMode`, docs) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 539 tests, 0 échec ; aucun avertissement Kotlin (recompilation `--rerun-tasks` de main, tests JVM et instrumentés) ; lint 0 erreur, 77 avertissements ; release OK. `addPage` (sous verrou, `AddPageResult`) et `deletePage` (cellules stockées gardées) de `dev` appliqués aux apps de tous les Default States ; profondeur T-30 gardée dans `HomeWidgetLayer`, `movableContentOf` de la vue hôte dans `SystemWidgetItem`. R-29 gardée avec son numéro |
+
+Non vérifié : affichage sur appareil (recette R-29 et suivantes), tests instrumentés.

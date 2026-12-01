@@ -390,7 +390,9 @@ fun HomeScreen(
             state = depthModelState,
             modifier = Modifier
                 .align(Alignment.TopCenter)
-                .padding(top = 48.dp, start = 16.dp, end = 16.dp)
+                // In edit mode, below "Supprimer la page" (top 40 dp, about 44 dp high): the card
+                // must neither hide that button nor take its taps.
+                .padding(top = if (editing) 96.dp else 48.dp, start = 16.dp, end = 16.dp)
         )
 
         pageDeletePrompt?.let { prompt ->

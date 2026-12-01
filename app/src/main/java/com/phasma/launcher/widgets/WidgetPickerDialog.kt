@@ -61,7 +61,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.LauncherShapes
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
+import java.util.concurrent.Executor
 
 /**
  * PHASMA's own widget picker (T-31, Q-23), in place of the system `ACTION_APPWIDGET_PICK`:
@@ -281,6 +284,9 @@ private fun WidgetPreview(info: AppWidgetProviderInfo, appIcon: ImageBitmap?, vi
                         PreviewHostView(ctx).apply {
                             // Preview only: no appWidgetId is allocated or bound.
                             setAppWidget(AppWidgetManager.INVALID_APPWIDGET_ID, info)
+                            // Inflation and image loading off the main thread; the result is
+                            // applied on it (only Android 12+ has preview layouts).
+                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) setExecutor(PREVIEW_EXECUTOR)
                             try {
                                 updateAppWidget(RemoteViews(info.provider.packageName, previewLayout))
                             } catch (e: RuntimeException) {
@@ -303,6 +309,9 @@ private fun AppIcon(icon: ImageBitmap?, modifier: Modifier) {
         Box(modifier.clip(LauncherShapes.tile).background(MaterialTheme.colorScheme.outlineVariant))
     }
 }
+
+/** Shared by every preview layout of the picker: RemoteViews are inflated on the IO pool. */
+private val PREVIEW_EXECUTOR: Executor = Dispatchers.IO.asExecutor()
 
 /** Host view of a preview layout that ignores touches: a tap reaches the tile and adds the widget. */
 private class PreviewHostView(context: Context) : AppWidgetHostView(context) {

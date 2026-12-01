@@ -211,6 +211,16 @@ class HomeAppGridTest {
     }
 
     @Test
+    fun `free cells of a refusal count a cell covered twice only once`() {
+        // The app at (0, 0) sits under a widget (data left over from an older layout).
+        val widgetOnPage0: (Int) -> Collection<GridRect> = { page -> if (page == 0) listOf(GridRect(0, 0, 1, 1)) else emptyList() }
+        val page0 = listOf(app(1, 0, 0, 0), app(2, 0, 1, 0))
+        val toMove = (3L..5L).map { app(it, 1, (it % 2).toInt(), 0) }
+        val plan = HomeAppGrid.planPageCount(page0 + toMove, 1, emptySet(), small, widgetOnPage0)
+        assertEquals(PageCountPlan.RefusedNoRoom(appsToMove = 3, freeCells = 2), plan)
+    }
+
+    @Test
     fun `reducing pages moves apps around the widgets of the remaining pages, large apps as 1 x 1 if needed`() {
         val widgetOnPage0: (Int) -> Collection<GridRect> = { page -> if (page == 0) listOf(GridRect(0, 0, 2, 1)) else emptyList() }
         val big = app(1, 1, 0, 0).copy(spanX = 2, spanY = 2)

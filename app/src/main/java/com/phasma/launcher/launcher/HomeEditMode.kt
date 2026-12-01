@@ -4,12 +4,16 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
@@ -48,8 +52,9 @@ val LocalHideAppLabels = compositionLocalOf { false }
 class HomeEditAction(val icon: ImageVector, val description: String, val onClick: () -> Unit)
 
 /**
- * Actions of the edit bar, in order. [onDepth] is null when the depth model needs no action
- * (downloading or ready); [onScreenStates] opens the Screen States editor (v0.5), none when null.
+ * Actions of the edit bar, in order; "Terminé" is always the last one ([HomeEditBar] keeps it
+ * visible). [onDepth] is null when the depth model needs no action (downloading or ready);
+ * [onScreenStates] opens the Screen States editor (v0.5), none when null.
  */
 fun homeEditActions(
     onWallpaper: () -> Unit,
@@ -70,7 +75,11 @@ fun homeEditActions(
     add(HomeEditAction(Icons.Filled.Check, "Terminé", onDone))
 }
 
-/** Edit mode bar: icons only, each with its TalkBack description. */
+/**
+ * Edit mode bar: icons only, each with its TalkBack description. The last action ("Terminé",
+ * see [homeEditActions]) is always visible at the end; the others share the rest of the width,
+ * evenly spread, and scroll sideways when the window is too narrow for all of them.
+ */
 @Composable
 fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier) {
     Surface(
@@ -80,15 +89,27 @@ fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier) {
     ) {
         Row(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
-            horizontalArrangement = Arrangement.SpaceEvenly,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            actions.forEach { action ->
-                IconButton(onClick = action.onClick) {
-                    Icon(action.icon, contentDescription = action.description, tint = Color.White)
+            BoxWithConstraints(modifier = Modifier.weight(1f)) {
+                Row(
+                    // At least the visible width, so that the icons stay spread when they all fit.
+                    modifier = Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
+                    horizontalArrangement = Arrangement.SpaceEvenly,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    actions.dropLast(1).forEach { EditBarButton(it) }
                 }
             }
+            actions.lastOrNull()?.let { EditBarButton(it) }
         }
+    }
+}
+
+@Composable
+private fun EditBarButton(action: HomeEditAction) {
+    IconButton(onClick = action.onClick) {
+        Icon(action.icon, contentDescription = action.description, tint = Color.White)
     }
 }
 
