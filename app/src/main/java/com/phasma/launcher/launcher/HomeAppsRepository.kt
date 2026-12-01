@@ -241,7 +241,7 @@ class HomeAppsRepository @Inject constructor(
     /**
      * Deletes home page [page] ([HomePages.planDelete]): its apps are moved to the other pages
      * ([keepApps], around their widgets, keeping their size if possible) or removed from home,
-     * the pages after it move back by one with their apps (same cells and sizes) and widgets (one
+     * the pages after it move back by one with their apps (same stored cells and sizes) and widgets (one
      * Room transaction, [HomeAppDao.deletePage]), then the count is saved. Same lock and same
      * storage rule as [setPageCount]: a refusal changes nothing, and so does a page that no
      * longer matches [expected] (the state the user confirmed, [PageDeletePlan.Stale]); if the
@@ -262,8 +262,16 @@ class HomeAppsRepository @Inject constructor(
             }.mapNotNull { widget ->
                 HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.widgetId to it }
             }.toMap()
+            // The plan works on the pages as drawn. An app it does not relocate only changes page:
+            // its stored cell and size are kept (an app drawn elsewhere keeps its stored place).
+            val stored = pages.stored.associateBy { it.id }
+            val rewritten = plan.rewritten.map { app ->
+                val before = stored[app.id] ?: return@map app
+                val renumbered = HomePages.renumber(before.page, page, count)
+                if (renumbered >= plan.pageCount) app else before.copy(page = renumbered)
+            }
             // Apps and widgets together: all or nothing (one Room transaction).
-            dao.deletePage(plan.removedIds, plan.rewritten, widgetPages)
+            dao.deletePage(plan.removedIds, rewritten, widgetPages)
             try {
                 settings.setPageCount(plan.pageCount)
             } catch (e: IOException) {
