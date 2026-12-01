@@ -28,6 +28,7 @@ import com.phasma.launcher.widgets.sdk.SdkReplyFields
 import com.phasma.launcher.widgets.sdk.SdkServiceRef
 import com.phasma.launcher.widgets.sdk.SdkWidgetContract
 import com.phasma.launcher.widgets.sdk.SignatureDecision
+import com.phasma.launcher.widgets.sdk.recheckSignals
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -37,8 +38,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -77,12 +76,12 @@ class WidgetSdkBridge @Inject constructor(
     private val bindings = ConcurrentHashMap<String, Binding>()
 
     init {
-        // A fingerprint added or revoked: every open channel is verified again (a revoked package
-        // is unbound). The first value is the current list: nothing is bound yet, so it is a no-op.
+        // A fingerprint added or revoked, or the allowlist unreadable: every open channel (and any
+        // check in flight) is verified again; a revoked package is unbound. The watch survives read
+        // errors (recheckSignals). The first value is the current list: nothing is bound yet.
         scope.launch {
             allowlist.allowlist
-                .distinctUntilChanged()
-                .catch { Log.w(TAG, "Allowlist unreadable", it) }
+                .recheckSignals(onError = { Log.w(TAG, "Allowlist unreadable, re-checking", it) })
                 .collect { bindings.values.forEach { it.dispatch(SdkEvent.RecheckRequested) } }
         }
     }
