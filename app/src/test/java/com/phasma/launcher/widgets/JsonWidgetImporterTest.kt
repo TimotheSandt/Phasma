@@ -41,6 +41,7 @@ class JsonWidgetImporterTest {
         private val hangInsert: Boolean = false,
         private val cancelAfterCommit: Boolean = false,
         private val yieldOnRead: Boolean = false,
+        private val failGetById: Boolean = false,
     ) : WidgetDao {
         val inserted = mutableListOf<WidgetEntity>()
         val insertStarted = CompletableDeferred<Unit>()
@@ -49,7 +50,10 @@ class JsonWidgetImporterTest {
             if (yieldOnRead) yield() // lets a concurrent import read the same state
             emit(snapshot)
         }
-        override suspend fun getById(id: String) = inserted.firstOrNull { it.widgetId == id }
+        override suspend fun getById(id: String): WidgetEntity? {
+            if (failGetById) throw IllegalStateException("db unreadable")
+            return inserted.firstOrNull { it.widgetId == id }
+        }
         override suspend fun getJsonWidgets() = inserted.filter { it.type == WidgetType.JSON }
         override suspend fun insert(widget: WidgetEntity) {
             if (failInsert) throw IllegalStateException("db down")
@@ -399,6 +403,18 @@ class JsonWidgetImporterTest {
         runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) } }
         assertEquals(1, committingDao.inserted.size)
         assertEquals(1, widgetsDir().listFiles()!!.size) // the row points to an existing file
+    }
+
+    @Test
+    fun `the copy is kept when the cleanup cannot tell whether the row was committed`() {
+        val unreadable = FakeWidgetDao(cancelAfterCommit = true, failGetById = true)
+        val importer = importerFor(dao = unreadable)
+        val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
+        val error = runCatching { runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home-0", grid) } }
+            .exceptionOrNull()
+        assertEquals("cancelled after commit", error?.message) // the first error, not the cleanup's
+        assertEquals(1, unreadable.inserted.size)
+        assertEquals(1, widgetsDir().listFiles()!!.size)
     }
 
     @Test
