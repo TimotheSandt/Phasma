@@ -67,6 +67,15 @@ import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
 import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
 import com.phasma.launcher.screenstates.ui.ActiveScreenStateLayer
 import com.phasma.launcher.screenstates.ui.DefaultStatePicker
@@ -269,8 +278,12 @@ fun HomeScreen(
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .padding(bottom = 68.dp)
-                // T-50: long press → Default State picker; 12 dp around the dots to hit it.
+                // T-50: long press → Default State picker; 12 dp around the dots to hit it. Also a
+                // TalkBack long-click action, and Enter / D-pad centre once focused (keyboard).
                 .pointerInput(Unit) { detectTapGestures(onLongPress = { showDefaultStates = true }) }
+                .semantics { onLongClick(label = "Choisir un Default State") { showDefaultStates = true; true } }
+                .onKeyEvent { event -> openPickerOnKey(event) { showDefaultStates = true } }
+                .focusable()
                 .padding(12.dp)
         )
 
@@ -395,6 +408,17 @@ fun HomeScreen(
             )
         }
     }
+}
+
+/** Enter, numpad Enter or D-pad centre released: [open] runs (Default State picker, T-50). */
+private fun openPickerOnKey(event: KeyEvent, open: () -> Unit): Boolean {
+    val key = event.key
+    val activates = key == Key.Enter ||
+        key == Key.NumPadEnter ||
+        key == Key.DirectionCenter
+    if (!activates) return false
+    if (event.type == KeyEventType.KeyUp) open()
+    return true
 }
 
 /** Black veil over the wallpaper for icon readability (also applied to layers drawn over widgets, T-30). */
