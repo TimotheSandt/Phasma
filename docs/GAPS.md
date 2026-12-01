@@ -149,3 +149,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Accessibilité clavier du dock : même limite que les apps de l'accueil (`pointerInput`, pas de focus au clavier ni au D-pad) ; les actions TalkBack marchent.
 - Le sélecteur ne se met pas à jour s'il reste ouvert pendant l'installation d'une app : la liste est relue à chaque ouverture.
 
+## Revue complémentaire v0.4 (PR #48, `fix/v04-revue-complementaire`)
+- Jamais exécuté sur appareil (recette R-29) : barre d'édition défilante avec « Terminé » fixe (`HomeEditBar`), place de la carte de téléchargement en mode édition, actions TalkBack gauche / droite en RTL (dock, apps, widgets), libération de l'ID d'un widget sur annulation (`SystemWidgetsViewModel.commit`), `movableContentOf` de la vue hôte (`SystemWidgetItem`), padding lu par `AppWidgetHostView.getDefaultPaddingForWidget`, `setExecutor` des aperçus. Le message d'échec de « Masquer le nom des apps » (`HomeViewModel.setHideAppLabels`) n'a pas de test JVM (ViewModel Android).
+- Un widget dont la zone est sous son minimum accepté (cellules rétrécies) est dessiné plus petit (échelle < 1), pas agrandi : sa zone stockée n'est pas modifiée.
+
