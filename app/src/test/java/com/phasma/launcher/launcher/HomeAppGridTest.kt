@@ -119,4 +119,17 @@ class HomeAppGridTest {
         val launchable = setOf(ComponentKey("kept", "kept.Main"), ComponentKey("renamed", "renamed.Other"))
         assertEquals(listOf(gone, renamed), HomeAppGrid.uninstalled(listOf(kept, gone, renamed), launchable))
     }
+
+    @Test
+    fun `a normal release launches, a cancelled or moved press does not`() {
+        assertEquals(PressStep.Tap, HomeAppGrid.pressStep(pressed = false, consumed = false, movedBeyondSlop = false))
+        assertEquals(PressStep.Continue, HomeAppGrid.pressStep(pressed = true, consumed = false, movedBeyondSlop = false))
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = true, consumed = false, movedBeyondSlop = true))
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = true, consumed = true, movedBeyondSlop = false))
+    }
+
+    @Test
+    fun `a release synthesised to cancel the gesture does not launch the app`() {
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = false, consumed = true, movedBeyondSlop = false))
+    }
 }

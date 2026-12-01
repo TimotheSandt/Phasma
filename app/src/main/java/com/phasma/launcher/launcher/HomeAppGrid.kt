@@ -11,6 +11,18 @@ data class ComponentKey(val packageName: String, val className: String)
 /** Cell of a home page: page index, column, row. */
 data class HomeCell(val page: Int, val x: Int, val y: Int)
 
+/** One pointer event of a press on a home app, before the long-press delay ([HomeAppGrid.pressStep]). */
+enum class PressStep {
+    /** Still pressed, not moved: keep waiting for the long press. */
+    Continue,
+
+    /** Released normally: launch the app. */
+    Tap,
+
+    /** Moved, or taken by another gesture (pager, drawer swipe): nothing to do. */
+    Cancel,
+}
+
 /** Outcome of [HomeAppGrid.planPageCount]. */
 sealed interface PageCountPlan {
     /** The new count can be applied once [moved] (apps of the removed pages, relocated) are saved. */
@@ -128,6 +140,13 @@ object HomeAppGrid {
             moved += relocated
         }
         return PageCountPlan.Apply(count, moved)
+    }
+
+    /** Decision for one pointer event of a press on a home app (see [PressStep]). */
+    fun pressStep(pressed: Boolean, consumed: Boolean, movedBeyondSlop: Boolean): PressStep = when {
+        !pressed -> PressStep.Tap
+        consumed || movedBeyondSlop -> PressStep.Cancel
+        else -> PressStep.Continue
     }
 
     /** Pinned apps whose launcher activity is no longer among [launchable] (app uninstalled or activity gone). */

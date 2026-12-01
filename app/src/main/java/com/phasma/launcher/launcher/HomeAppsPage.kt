@@ -356,12 +356,16 @@ private fun Modifier.appGestures(
         val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
-                if (!change.pressed) {
+                val step = HomeAppGrid.pressStep(
+                    pressed = change.pressed,
+                    consumed = change.isConsumed,
+                    movedBeyondSlop = (change.position - down.position).getDistance() > viewConfiguration.touchSlop,
+                )
+                if (step == PressStep.Tap) {
                     change.consume()
                     tapped = true
-                    break
                 }
-                if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                if (step != PressStep.Continue) break
             }
             false
         } == null
