@@ -121,9 +121,18 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Pas de glisser d'une app vers une autre page par le bord de l'écran : seulement « Déplacer vers la page N » (Q-13). Pas d'échange de deux apps : un dépôt sur une cellule occupée revient en arrière. Pas d'animation pendant l'aimantation (seul le retour est animé).
 - Pas de dossiers, pas de raccourcis d'app (`LauncherApps.getShortcuts`), pas de profil professionnel (seules les activités du profil principal sont listées).
 - Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement. À l'inverse, un ajout de widget (Android ou JSON) qui vise une page retirée entre-temps est refusé (`WidgetPageBounds`, Toast « Cette page n'existe plus : widget non ajouté ») ; non vérifié sur appareil.
-- Le dock reste les 5 premières apps alphabétiques, non configurable (T-05).
 
 
 ## Remarques de revue reportées (#37)
 - Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
 - R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).
+
+## Sélecteur de widgets et dock (Q-23, `fix/v04-selecteur-widgets-dock`)
+- Jamais exécuté sur appareil (recette R-28) : `WidgetPickerDialog` (tuiles, retour, aperçus `loadPreviewImage` et `previewLayout` dans un `AppWidgetHostView` sans id, touches ignorées par `PreviewHostView`), `WidgetPickerRepository` (`getInstalledProvidersForProfile`, caches d'icônes et d'aperçus), gestes du dock (`Dock.kt` `dockGestureLoop`), menus et actions TalkBack du dock, « Ajouter au dock ».
+- Onglets « Widgets PHASMA » (widgets JSON et SDK) et « Widgets supplémentaires » : seulement prévus (`WidgetPickerTab`, hors de `WidgetPickerTab.visible`), rien n'est affiché. À faire : leur contenu, puis les ajouter à `visible` (la barre d'onglets et le glissement gauche / droite apparaissent alors).
+- Seul le profil principal est listé (`Process.myUserHandle()`) : pas de widgets du profil professionnel.
+- Pas de glisser d'une app du tiroir vers le dock : l'ajout passe par « Ajouter au dock ». Pas d'échange entre le dock et la grille de la page. Pendant le glisser dans le dock, les autres icônes ne s'écartent pas (seule l'icône déplacée suit le doigt).
+- Pas de mode édition global sur `dev` : le menu du dock s'ouvre par appui long à tout moment (Q-23, point 3).
+- Accessibilité clavier du dock : même limite que les apps de l'accueil (`pointerInput`, pas de focus au clavier ni au D-pad) ; les actions TalkBack marchent.
+- Le sélecteur ne se met pas à jour s'il reste ouvert pendant l'installation d'une app : la liste est relue à chaque ouverture.
+
