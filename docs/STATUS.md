@@ -199,7 +199,7 @@ Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (rec
 | Vérification | Commande | Résultat |
 |---|---|---|
 | Décalage anti-marquage pur (±8 dp, période 60 s, glissement 5 s, pas de saut, déterminisme) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.aod.*'` | `BurnInShiftTest` : 5 tests, 0 échec |
-| Heure et date selon la locale (24 h / 12 h, fuseau, fr / en-US / de / es / ja sans l'année, tic à la minute) | idem | `AodTimeFormatTest` : 3 tests, 0 échec |
+| Heure et date selon la locale (24 h / 12 h, fuseau, fr / en-US / de / es / ja / ru / uk / lt / kk sans l'année ni son mot, tic à la minute) | idem | `AodTimeFormatTest` : 4 tests, 0 échec (revue #60 : le cas ru / uk / lt / kk échouait avant la correction, « вторник, 1 декабря  г. ») |
 | Choix des 2 widgets (état de l'AOD, sinon accueil en ordre de lecture, Q-30) et couches (`aod` n'importe ni `widgets` ni `screenstates`) | idem | `AodWidgetChoiceTest` : 5 tests, `AodLayeringTest` : 1 test, 0 échec |
 | Cycle de vie du DreamService (attaché / rêve / arrêt / détaché, ViewModels effacés, appels hors ordre ignorés) | idem | `DreamHostOwnerTest` : 3 tests, 0 échec |
 | Build, tests, lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 666 tests JVM, 0 échec ; 0 erreur lint ; aucun avertissement Kotlin (`w:`) |

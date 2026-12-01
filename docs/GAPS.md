@@ -82,7 +82,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 ## TODO présents dans le code (`main`, 2026-11-30)
 - ~~`aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer~~ (fait, `feat/t59-aod`)
 - ~~`aod/AodMinimalScreen.kt:61` : Up to 2 compact widgets~~ (fait, `feat/t59-aod`)
-- `aod/AodViewModel.kt:18` : Read AOD mode from DataStore
+- ~~`aod/AodViewModel.kt:18` : Read AOD mode from DataStore~~ (TODO retiré par `feat/t59-aod` ; le manque est dans la section « AOD / économiseur d'écran »)
 - `screenstates/GlobalPageRegistry.kt:20` : Load global page IDs from the Default State configuration
 - `lockscreen/LockScreenManager.kt:72` : (v0.5): Update lock screen wallpaper and widgets via overlay service
 - `lockscreen/LockScreenManager.kt:79` : (v0.7): DevicePolicyManager.lockNow()
@@ -92,7 +92,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:24` : Notify AOD
 - `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
-- `aod/AodContent.kt:15` : Read mode preference from AodViewModel
+- ~~`aod/AodContent.kt:15` : Read mode preference from AodViewModel~~ (TODO retiré par `feat/t59-aod` ; le manque est dans la section « AOD / économiseur d'écran »)
 - `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetGrid`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:123` : Load page definitions from DefaultStateRepository (pages droites d'un Default State, lot Default States)
@@ -227,7 +227,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - **Mode partagé** (interface du lock screen) absent : `AodMode.MINIMAL` seulement, aucun réglage (`AodViewModel.mode`, `AodContent`). Réglage du mode et des widgets de l'AOD : avec les réglages (T-64), voir Q-30.
 - **Pas de bouton de réglages** dans Réglages > Économiseur d'écran : `dream_config.xml` n'a plus de `settingsActivity`, car `SettingsActivity` n'est pas exportée (le système ne peut pas l'ouvrir) et n'a pas de section AOD.
 - **Heure** : mise à jour par un `delay` jusqu'à la minute suivante, pas par `ACTION_TIME_TICK` : après un changement manuel de l'heure ou du fuseau, l'affichage peut garder l'ancienne heure jusqu'à une minute. Format 12 h sans AM/PM (moins de pixels).
-- **Date** : motif complet de la locale sans l'année, obtenu en retirant l'année du motif `FULL` (`AodTimeFormat.datePattern`) ; vérifié sur JVM pour fr, en-US, de, es, ja. Une locale au motif inhabituel peut garder un séparateur en trop.
+- **Date** : squelette CLDR `EEEEdMMMM` (jour de la semaine, jour, mois, sans année), motif donné par `DateFormat.getBestDateTimePattern` sur l'appareil ; vérifié sur JVM avec ICU4J (mêmes données CLDR, version qui peut différer de celle d'Android) pour fr, en-US, de, es, ja, ru, uk, lt, kk. Les motifs ICU sont lus par `java.time.DateTimeFormatter` : une lettre ICU que `java.time` ne connaît pas ferait échouer l'affichage (aucune vue dans ces locales).
 - **Widgets** : seuls les widgets JSON (vue compacte) ; widgets Android et SDK jamais affichés. Pas de couleurs ni de tailles propres aux champs (gris uniforme pour garder peu de pixels allumés).
 - **Décalage anti-marquage** : nouvelle graine à chaque lancement de l'économiseur ; pas de décalage du nombre de pixels allumés (pas de rotation des pixels du texte).
 

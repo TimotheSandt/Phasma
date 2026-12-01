@@ -66,8 +66,9 @@ object AodWidgetChoice {
 }
 
 /**
- * Live widgets of the AOD. `aod` sits above `widgets` and `screenstates` (docs/ARCHITECTURE.md, Layering
- * rule): it declares what it needs and `screenstates` provides it (`ScreenStateAodWidgetSource`),
+ * Live widgets of the AOD. `aod` sits below `widgets` and `screenstates` (docs/ARCHITECTURE.md, Layering
+ * rule: `screenstates` may import `aod`, never the reverse): `aod` declares what it needs and
+ * `screenstates` provides it (`ScreenStateAodWidgetSource`),
  * like the lock screen gets its compact widgets.
  */
 fun interface AodWidgetSource {

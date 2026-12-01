@@ -5,7 +5,8 @@ import org.junit.Test
 import java.io.File
 
 /**
- * `aod` sits above `widgets` and `screenstates` (docs/ARCHITECTURE.md, Layering rule): it gets its
+ * `aod` sits below `widgets` and `screenstates` (docs/ARCHITECTURE.md, Layering rule: they may import
+ * `aod`, never the reverse): it gets its
  * widgets through [AodWidgetSource], implemented in `screenstates`, and never imports them.
  */
 class AodLayeringTest {

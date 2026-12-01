@@ -4,7 +4,8 @@ import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 
 /**
  * Screen State shown by each surface (T-46 / T-49): null means the Default State.
- * The AOD mirrors the lock screen (shared mode); it does not draw it yet (docs/GAPS.md).
+ * The AOD follows the lock screen: the minimal AOD shows its name and compact widgets
+ * (`ScreenStateAodWidgetSource`, T-60); the shared mode is not done (docs/GAPS.md).
  */
 data class SurfaceStates(
     val home: ScreenState? = null,
