@@ -21,6 +21,7 @@ import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
@@ -54,7 +55,8 @@ class HomeEditAction(val icon: ImageVector, val description: String, val onClick
 /**
  * Actions of the edit bar, in order; "Terminé" is always the last one ([HomeEditBar] keeps it
  * visible). [onDepth] is null when the depth model needs no action (downloading or ready);
- * [onScreenStates] opens the Screen States editor (v0.5), none when null.
+ * [onScreenStates] opens the Screen States editor (v0.5), none when null; [onCreateWidget] opens
+ * the widget editor (T-75).
  */
 fun homeEditActions(
     onWallpaper: () -> Unit,
@@ -62,6 +64,7 @@ fun homeEditActions(
     depthLabel: String,
     onAddWidget: () -> Unit,
     onImportJson: () -> Unit,
+    onCreateWidget: () -> Unit,
     onScreenStates: (() -> Unit)?,
     onSettings: () -> Unit,
     onDone: () -> Unit,
@@ -70,6 +73,7 @@ fun homeEditActions(
     onDepth?.let { add(HomeEditAction(Icons.Filled.Star, depthLabel, it)) }
     add(HomeEditAction(Icons.Filled.Add, "Ajouter un widget", onAddWidget))
     add(HomeEditAction(Icons.AutoMirrored.Filled.List, "Importer un widget JSON", onImportJson))
+    add(HomeEditAction(Icons.Filled.Create, "Créer un widget", onCreateWidget))
     onScreenStates?.let { add(HomeEditAction(Icons.Filled.PlayArrow, "Screen States", it)) }
     add(HomeEditAction(Icons.Filled.Settings, "Réglages de l'accueil", onSettings))
     add(HomeEditAction(Icons.Filled.Check, "Terminé", onDone))

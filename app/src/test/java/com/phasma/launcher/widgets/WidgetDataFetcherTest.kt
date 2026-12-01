@@ -261,4 +261,71 @@ class WidgetDataFetcherTest {
 
         assertEquals(FetchResult.Failure("Invalid API url"), fetcher.fetch(config))
     }
+
+    // ── fetchBody: the editor's « Tester » (T-75) ────────────────────────────
+
+    @Test
+    fun `fetchBody returns the raw body and sends a typed token not stored yet`() = runBlocking {
+        server.enqueue(MockResponse().setBody("""{ "a": [ 1, 2 ] }"""))
+        val config = config(headers = mapOf("X-Key" to "{{NEW_KEY}}")).copy(fields = emptyList())
+
+        val result = fetcher.fetchBody(config, pendingTokens = mapOf("NEW_KEY" to "typed-1"))
+
+        assertEquals(WidgetDataFetcher.BodyResult.Body("""{ "a": [ 1, 2 ] }"""), result)
+        assertEquals("typed-1", server.takeRequest().getHeader("X-Key"))
+        assertEquals(null, tokens.getToken("NEW_KEY")) // nothing stored by a test call
+    }
+
+    @Test
+    fun `fetchBody refuses a token bound elsewhere unless approved, and never redirects it away`() = runBlocking {
+        tokens.setToken("OTHER", "other-secret")
+        tokens.setAllowedOrigins("OTHER", setOf("https://elsewhere:443"))
+        val config = config(headers = mapOf("X-Key" to "{{OTHER}}"))
+
+        val refused = fetcher.fetchBody(config)
+        assertTrue(refused is WidgetDataFetcher.BodyResult.Failure)
+        assertEquals(0, server.requestCount)
+
+        val other = MockWebServer().apply { start() }
+        try {
+            server.enqueue(MockResponse().setResponseCode(302).setHeader("Location", other.url("/steal").toString()))
+            val redirected = fetcher.fetchBody(config, approvedTokens = setOf("OTHER"))
+            assertTrue(redirected.toString(), redirected is WidgetDataFetcher.BodyResult.Failure)
+            assertFalse((redirected as WidgetDataFetcher.BodyResult.Failure).message.contains("other-secret"))
+            assertEquals("other-secret", server.takeRequest().getHeader("X-Key"))
+            assertEquals(0, other.requestCount)
+        } finally {
+            other.shutdown()
+        }
+    }
+
+    @Test
+    fun `fetchBody refuses a body over the size limit`() = runBlocking {
+        server.enqueue(MockResponse().setBody("x".repeat((WidgetDataFetcher.MAX_BODY_BYTES + 10).toInt())))
+
+        val result = fetcher.fetchBody(config())
+
+        assertEquals(WidgetDataFetcher.BodyResult.Failure("Response larger than 1024 KiB"), result)
+    }
+
+    @Test
+    fun `fetchBody with a missing token sends nothing`() = runBlocking {
+        val result = fetcher.fetchBody(config(headers = mapOf("X-Key" to "{{ABSENT}}")), pendingTokens = mapOf("ABSENT" to " "))
+
+        assertEquals(WidgetDataFetcher.BodyResult.Failure("Missing token: ABSENT"), result)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `typed values and approvals given for another origin are not sent`() = runBlocking {
+        tokens.setToken("SHARED", "shared-secret")
+        tokens.setAllowedOrigins("SHARED", setOf("https://elsewhere:443"))
+        val config = config(headers = mapOf("X-Typed" to "{{TYPED}}", "X-Shared" to "{{SHARED}}"))
+        val before = "https://previous-host:443"
+
+        val result = fetcher.fetchBody(config, mapOf("TYPED" to "typed-for-previous"), setOf("SHARED"), inputsOrigin = before)
+
+        assertTrue(result.toString(), result is WidgetDataFetcher.BodyResult.Failure)
+        assertEquals(0, server.requestCount)
+    }
 }

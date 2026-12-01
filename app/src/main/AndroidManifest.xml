@@ -143,6 +143,17 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Widget editor export (T-75): shares cacheDir/widget-export/ only, read grant per share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.widgetexport"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/widget_export_paths" />
+        </provider>
+
         <!-- ==================== SETTINGS ==================== -->
 
         <activity
