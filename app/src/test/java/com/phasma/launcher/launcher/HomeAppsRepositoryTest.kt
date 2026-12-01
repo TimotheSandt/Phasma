@@ -1,6 +1,8 @@
 package com.phasma.launcher.launcher
 
+import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import androidx.datastore.preferences.core.Preferences
 import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
@@ -30,6 +32,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import java.io.IOException
 
 class HomeAppsRepositoryTest {
 
@@ -101,6 +104,29 @@ class HomeAppsRepositoryTest {
         assertTrue(plan is PageCountPlan.Apply)
         assertEquals(2, repository.pageCount.first())
         assertEquals(1, dao.rows.single { it.id == a.id }.page)
+    }
+
+    @Test
+    fun `a page count that cannot be saved is reported, the apps stay visible, a retry finishes`() = runBlocking {
+        val real = PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("failing.preferences_pb") }
+        var failWrites = true
+        val failing = object : DataStore<Preferences> by real {
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences {
+                if (failWrites) throw IOException("disk full")
+                return real.updateData(transform)
+            }
+        }
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock)
+        val a = repo.add(maps, 2)!!
+
+        val result = runCatching { repo.setPageCount(2) }
+
+        assertTrue("must not crash the ViewModel: $result", result.isSuccess)
+        assertEquals(3, repo.pageCount.first()) // not saved
+        assertTrue(dao.rows.single { it.id == a.id }.page < 2) // moved, visible either way
+        failWrites = false
+        assertEquals(PageCountPlan.Apply(2, emptyList()), repo.setPageCount(2))
+        assertEquals(2, repo.pageCount.first())
     }
 
     @Test
