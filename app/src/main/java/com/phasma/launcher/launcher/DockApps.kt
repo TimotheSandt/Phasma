@@ -131,7 +131,7 @@ object DockLayout {
     fun sideTargets(index: Int, count: Int, rtl: Boolean): SideTargets {
         val before = (index - 1).takeIf { index > 0 }
         val after = (index + 1).takeIf { index < count - 1 }
-        return SideTargets(left = before, right = after)
+        return if (rtl) SideTargets(left = after, right = before) else SideTargets(left = before, right = after)
     }
 
     /** See [sideTargets]. */
