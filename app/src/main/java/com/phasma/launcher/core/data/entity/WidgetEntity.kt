@@ -26,4 +26,5 @@ enum class WidgetType {
     SYSTEM,   // Standard Android AppWidget
     JSON,     // Imported from .json file
     SDK,      // Custom SDK widget (APK)
+    OFFICIAL, // Official PHASMA widget drawn natively in Compose (T-74: F1); kind in the widgetId
 }
