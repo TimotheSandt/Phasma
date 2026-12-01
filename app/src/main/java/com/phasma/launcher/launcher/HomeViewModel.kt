@@ -84,7 +84,8 @@ class HomeViewModel @Inject constructor(
             appRepository.getInstalledApps().collect { appList ->
                 _apps.value = appList
                 // Uninstalled apps leave the home pages (T-69); refreshed on every package change.
-                homeAppsRepository.removeUninstalled(appList.mapTo(HashSet()) { it.key })
+                // A disabled activity keeps its place, hidden until it is enabled again.
+                homeAppsRepository.removeUninstalled(appList.mapTo(HashSet()) { it.key }, appRepository::componentExists)
             }
         }
 

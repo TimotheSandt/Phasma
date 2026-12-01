@@ -82,6 +82,25 @@ class AppRepository @Inject constructor(
         return apps
     }
 
+    /**
+     * True if [key]'s activity (or, without class name, its package) still exists, even
+     * disabled. False only when PackageManager says it is gone; on any other error it is kept.
+     * Call off the main thread.
+     */
+    fun componentExists(key: ComponentKey): Boolean {
+        val pm = context.packageManager
+        val flags = PackageManager.MATCH_DISABLED_COMPONENTS or PackageManager.MATCH_DISABLED_UNTIL_USED_COMPONENTS
+        return try {
+            if (key.className.isEmpty()) pm.getApplicationInfo(key.packageName, flags)
+            else pm.getActivityInfo(ComponentName(key.packageName, key.className), flags)
+            true
+        } catch (e: PackageManager.NameNotFoundException) {
+            false
+        } catch (e: RuntimeException) {
+            true // system server unreachable: never remove a shortcut on a failed query
+        }
+    }
+
     /** Same activity, same icon resource, same APK (`sourceDir` changes on update): same bitmap. */
     private data class IconKey(val packageName: String, val className: String, val iconRes: Int, val sourceDir: String?)
 

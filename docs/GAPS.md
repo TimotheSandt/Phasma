@@ -58,6 +58,9 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Les noms des tokens (ex. `API_KEY`) sont en clair dans `phasma_secrets` (seules les valeurs sont chiffrées) ; l'ancien format chiffrait aussi les noms.
 - Si la clé Keystore est perdue (effacement des données de sécurité, restauration sur un autre appareil), les tokens deviennent illisibles : `SecretStore.get` renvoie null et l'import redemande le token ; aucun nettoyage des entrées illisibles.
 
+## Pages d'accueil (T-69)
+- Une app épinglée dont l'activité est désactivée garde sa cellule, cachée (`HomeAppGrid.uninstalled` + `AppRepository.componentExists`) : la cellule paraît vide mais reste prise (ajout et dépôt la sautent). Non vérifié sur appareil (désactiver une app dans les paramètres, puis la réactiver).
+
 ## Widgets SDK (v0.4, T-39, `feat/t39-widgets-sdk`)
 - `WidgetSdkBridge` n'est appelé par aucun écran : rien n'est visible sur téléphone, pas de recette possible pour l'instant.
 - **Pas d'APK SDK d'exemple** (hors lot) : bind, `Messenger`, reconnexion et lecture des signatures n'ont jamais tourné. Seules la décision de signature, la machine d'états, la liste d'autorisation et le filtrage des champs sont testés (JVM). À faire : un petit module ou APK de test qui implémente `docs/SDK_WIDGETS.md`, puis une recette.

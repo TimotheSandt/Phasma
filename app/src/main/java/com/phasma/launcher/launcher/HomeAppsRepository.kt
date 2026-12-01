@@ -6,10 +6,12 @@ import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.SystemWidgetPlacement
 import com.phasma.launcher.widgets.WidgetPlacementLock
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -69,13 +71,19 @@ class HomeAppsRepository @Inject constructor(
     suspend fun remove(id: Long) = mutex.withLock { dao.deleteById(id) }
 
     /**
-     * Removes the pinned apps that are no longer launchable. An empty [launchable] list is
+     * Removes the pinned apps that are no longer launchable and whose activity no longer exists
+     * ([componentExists], a PackageManager query run on IO): a disabled activity keeps its
+     * shortcut, which comes back when it is enabled again. An empty [launchable] list is
      * ignored: it means the query failed, not that every app was uninstalled.
      * Returns the number of apps removed.
      */
-    suspend fun removeUninstalled(launchable: Set<ComponentKey>): Int = mutex.withLock {
+    suspend fun removeUninstalled(
+        launchable: Set<ComponentKey>,
+        componentExists: (ComponentKey) -> Boolean,
+    ): Int = mutex.withLock {
         if (launchable.isEmpty()) return@withLock 0
-        val gone = HomeAppGrid.uninstalled(dao.getAll(), launchable)
+        val apps = dao.getAll()
+        val gone = withContext(Dispatchers.IO) { HomeAppGrid.uninstalled(apps, launchable, componentExists) }
         if (gone.isNotEmpty()) dao.deleteByIds(gone.map { it.id })
         gone.size
     }

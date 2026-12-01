@@ -136,10 +136,19 @@ class HomeAppsRepositoryTest {
     fun `uninstalled apps are removed, an empty app list is ignored`() = runBlocking {
         repository.add(maps, 0)
         repository.add(mail, 0)
-        assertEquals(0, repository.removeUninstalled(emptySet()))
+        assertEquals(0, repository.removeUninstalled(emptySet()) { false })
         assertEquals(2, dao.rows.size)
-        assertEquals(1, repository.removeUninstalled(setOf(maps)))
+        assertEquals(1, repository.removeUninstalled(setOf(maps)) { false })
         assertEquals(listOf("maps"), dao.rows.map { it.packageName })
+    }
+
+    @Test
+    fun `a temporarily disabled activity keeps its shortcut`() = runBlocking {
+        repository.add(maps, 0)
+        repository.add(mail, 0)
+        // mail is disabled: no longer launchable, but PackageManager still knows it.
+        assertEquals(0, repository.removeUninstalled(setOf(maps)) { it == mail })
+        assertEquals(setOf("maps", "mail"), dao.rows.map { it.packageName }.toSet())
     }
 
     /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */

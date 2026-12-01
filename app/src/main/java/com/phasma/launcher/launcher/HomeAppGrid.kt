@@ -176,7 +176,15 @@ object HomeAppGrid {
         else -> DragStep.Move
     }
 
-    /** Pinned apps whose launcher activity is no longer among [launchable] (app uninstalled or activity gone). */
-    fun uninstalled(apps: Collection<HomeAppEntity>, launchable: Set<ComponentKey>): List<HomeAppEntity> =
-        apps.filter { keyOf(it) !in launchable }
+    /**
+     * Pinned apps to remove: their launcher activity is not among [launchable] and
+     * [componentExists] confirms it is gone (app uninstalled or activity removed). An activity
+     * only disabled for now is not launchable but still exists: it keeps its cell (hidden).
+     */
+    fun uninstalled(
+        apps: Collection<HomeAppEntity>,
+        launchable: Set<ComponentKey>,
+        componentExists: (ComponentKey) -> Boolean,
+    ): List<HomeAppEntity> =
+        apps.filter { keyOf(it) !in launchable && !componentExists(keyOf(it)) }
 }

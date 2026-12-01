@@ -57,7 +57,7 @@ Décision de Timothe (2026-12-01) : pages d'accueil personnalisables plus une pa
 4. **Ajout** : première cellule libre de la page courante, puis des pages suivantes, puis retour aux premières ; depuis la page « Toutes les apps », on commence à la page 1. Toast si tout est plein.
 5. **Changer de page** : pas de glisser au bord de l'écran (le geste appartient à la page qui défile) ; à la place, « Déplacer vers la page N » dans le menu de l'app et en action TalkBack. Une même app peut être épinglée plusieurs fois.
 6. **Réduire le nombre de pages** : les apps des pages retirées vont dans les cellules libres des pages restantes, en partant de la dernière ; refus avec explication si elles ne tiennent pas, ou si une page retirée contient encore des widgets (les widgets ne sont pas déplacés).
-7. **Nettoyage** : une app épinglée dont l'activité de lancement n'existe plus est supprimée à chaque nouvelle liste d'apps (démarrage, puis `PACKAGE_ADDED` / `PACKAGE_REMOVED` hors mise à jour / `PACKAGE_CHANGED`). Une liste vide est ignorée (requête ratée). Effet de bord : une app désactivée perd aussi sa place.
+7. **Nettoyage** : une app épinglée dont l'activité de lancement n'existe plus est supprimée à chaque nouvelle liste d'apps (démarrage, puis `PACKAGE_ADDED` / `PACKAGE_REMOVED` hors mise à jour / `PACKAGE_CHANGED`). Une liste vide est ignorée (requête ratée). Depuis la revue de #36 : une app seulement désactivée (activité encore connue de PackageManager, `AppRepository.componentExists`) garde sa place, cachée, et revient quand elle est réactivée.
 8. **Dock** : inchangé (5 premières apps alphabétiques), indépendant des pages.
 
 ## Q-14 — Tri intelligent des apps (T-70) (2026-12-01, ouverte)

@@ -117,7 +117,16 @@ class HomeAppGridTest {
         val gone = app(2, 0, 1, 0, pkg = "gone")
         val renamed = app(3, 0, 2, 0, pkg = "renamed")
         val launchable = setOf(ComponentKey("kept", "kept.Main"), ComponentKey("renamed", "renamed.Other"))
-        assertEquals(listOf(gone, renamed), HomeAppGrid.uninstalled(listOf(kept, gone, renamed), launchable))
+        assertEquals(listOf(gone, renamed), HomeAppGrid.uninstalled(listOf(kept, gone, renamed), launchable) { false })
+    }
+
+    @Test
+    fun `a disabled activity that still exists keeps its shortcut`() {
+        val disabled = app(1, 0, 0, 0, pkg = "disabled")
+        val gone = app(2, 0, 1, 0, pkg = "gone")
+        val launchable = setOf(ComponentKey("other", "other.Main"))
+        val existing = setOf(HomeAppGrid.keyOf(disabled))
+        assertEquals(listOf(gone), HomeAppGrid.uninstalled(listOf(disabled, gone), launchable) { it in existing })
     }
 
     @Test
