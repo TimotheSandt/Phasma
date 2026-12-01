@@ -38,6 +38,7 @@ class JsonWidgetImporter @Inject constructor(
     private val parser: JsonWidgetParser,
     private val tokenRepository: TokenRepository,
     private val widgetDao: WidgetDao,
+    private val placementLock: WidgetPlacementLock,
 ) {
 
     /** Parses [jsonText] and lists the tokens still to be entered. Pure apart from token reads. */
@@ -55,6 +56,8 @@ class JsonWidgetImporter @Inject constructor(
      * Stores [tokens] (every missing token must have a non-blank value), copies the file to
      * [widgetsDir] and inserts the entity on page [pageId], full width, in the first free area of
      * [grid] high enough for its fields. The copy is removed if the insert fails or is cancelled.
+     * The free area is looked up and taken under [WidgetPlacementLock], shared with the other
+     * placement paths, so a concurrent add cannot take it in between.
      * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
      */
     suspend fun commit(
@@ -66,6 +69,16 @@ class JsonWidgetImporter @Inject constructor(
     ): WidgetEntity {
         val absent = ready.missingTokens.filter { tokens[it].isNullOrBlank() }
         require(absent.isEmpty()) { "Tokens manquants : ${absent.joinToString()}" }
+        return placementLock.withLock { place(ready, tokens, widgetsDir, pageId, grid) }
+    }
+
+    private suspend fun place(
+        ready: JsonWidgetCheck.Ready,
+        tokens: Map<String, String>,
+        widgetsDir: File,
+        pageId: String,
+        grid: GridSize,
+    ): WidgetEntity {
         val shownFields = ready.config.layouts?.full?.takeIf { it.isNotEmpty() }?.size ?: ready.config.fields.size
         val occupied = WidgetGrid.resolve(
             SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(pageId).first()),

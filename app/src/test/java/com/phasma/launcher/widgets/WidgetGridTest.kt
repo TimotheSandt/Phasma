@@ -152,7 +152,7 @@ class SystemWidgetRepositoryTest {
     private val a = WidgetEntity("a", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
     private val b = WidgetEntity("b", pageId = "home:0", x = 2f, y = 0f, width = 2, height = 2)
     private val dao = FakeWidgetDao(mutableListOf(a, b))
-    private val repository = SystemWidgetRepository(dao)
+    private val repository = SystemWidgetRepository(dao, WidgetPlacementLock())
 
     @Test
     fun `valid placement is stored`() = runBlocking {

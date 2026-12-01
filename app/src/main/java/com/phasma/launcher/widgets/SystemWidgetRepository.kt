@@ -16,6 +16,7 @@ import javax.inject.Singleton
 @Singleton
 class SystemWidgetRepository @Inject constructor(
     private val widgetDao: WidgetDao,
+    private val placementLock: WidgetPlacementLock,
 ) {
 
     /** Widgets drawn on a home page's grid (system and JSON). */
@@ -24,7 +25,13 @@ class SystemWidgetRepository @Inject constructor(
             .map(SystemWidgetPlacement::drawable)
 
     /** @throws NoRoomForWidgetException if no free area of the page holds the widget. */
-    suspend fun add(appWidgetId: Int, pageIndex: Int, minWidthDp: Float, minHeightDp: Float, grid: GridSize) {
+    suspend fun add(
+        appWidgetId: Int,
+        pageIndex: Int,
+        minWidthDp: Float,
+        minHeightDp: Float,
+        grid: GridSize,
+    ) = placementLock.withLock {
         val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
         val widget = SystemWidgetPlacement.newWidget(appWidgetId, pageIndex, existing, minWidthDp, minHeightDp, grid)
             ?: throw NoRoomForWidgetException()
@@ -36,17 +43,17 @@ class SystemWidgetRepository @Inject constructor(
      * page as stored (another change may have happened since the UI checked it).
      * @return false, with nothing written, if [rect] is out of the grid or overlaps another widget.
      */
-    suspend fun updatePlacement(widget: WidgetEntity, rect: GridRect, grid: GridSize): Boolean {
+    suspend fun updatePlacement(widget: WidgetEntity, rect: GridRect, grid: GridSize): Boolean = placementLock.withLock {
         val others = WidgetGrid.resolve(
             SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first())
                 .filter { it.widgetId != widget.widgetId },
             grid,
         ).placed.values
-        if (!WidgetGrid.canPlace(rect, others, grid)) return false
+        if (!WidgetGrid.canPlace(rect, others, grid)) return@withLock false
         widgetDao.update(
             widget.copy(x = rect.x.toFloat(), y = rect.y.toFloat(), width = rect.width, height = rect.height)
         )
-        return true
+        true
     }
 
     suspend fun remove(widget: WidgetEntity) {
