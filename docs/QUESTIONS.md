@@ -67,3 +67,13 @@ Proposition par étapes, tout sur l'appareil (aucune donnée envoyée) :
 2. Correction : l'utilisateur change la catégorie d'une app ; la correction est mémorisée et prioritaire.
 3. Apprentissage : un petit classifieur local (ex. naïf bayésien sur les mots du nom, du paquet et de la catégorie Android) réentraîné avec les corrections, pour classer les nouvelles apps.
 À trancher : liste des catégories (fixe ou personnalisable), où les afficher (dossiers dans le tiroir, onglets, page dédiée), et à quel jalon.
+
+## Q-15 — À quelles origines un token peut-il être envoyé ? (2026-12-01, choix provisoire)
+Remarque CodeRabbit sur la PR #36 (CWE-441) : un fichier importé pouvait envoyer un token déjà enregistré vers l'URL de son choix (`Authorization: Bearer {{API_KEY}}` vers `https://attacker.example`). Choix fait (réversible) :
+1. **Liaison** : chaque token est lié à des origines `schéma://hôte:port` (`widgets/TokenOrigins.kt`), stockées chiffrées à côté du token dans `SecretStore` (entrée `<CLÉ>@origins`, nom impossible pour un token `\w+`). `TokenRepository.isAllowed` / `resolveTokensFor`.
+2. **Origine d'un widget** : lue dans `api.url` telle qu'écrite. Un `{{KEY}}` dans le schéma, l'hôte ou le port est refusé à l'import et au rafraîchissement (sinon l'origine dépendrait d'une valeur secrète). Les tokens restent permis dans le chemin, la requête et les en-têtes.
+3. **Import** : un token saisi est lié à l'origine du widget. Un token déjà enregistré mais lié à d'autres origines demande une confirmation explicite (« Le widget X veut utiliser le token CLÉ vers hôte Y », bouton « Autoriser et importer ») ; sans accord, rien n'est créé ni lié. Un token enregistré sans aucune origine est redemandé.
+4. **Rafraîchissement** : `WidgetDataFetcher` refuse avant tout appel si un token n'est pas lié à l'origine (requête initiale comprise) ; les redirections restaient déjà limitées à la même origine.
+5. **Migration douce** (`TokenOriginMigration`, une fois par processus, avant un import et avant un tour de polling) : un token sans origine est lié à l'origine du premier widget enregistré (ordre de la table) qui l'utilise ; sinon il reste non lié, n'est jamais envoyé et sera redemandé.
+Limites : `webSocketUrl` n'est pas encore utilisé ; ses tokens sont liés à l'origine de `api.url`, et le futur client WebSocket devra appliquer la même règle. Pas encore d'écran pour voir ou retirer les origines d'un token.
+Options : garder (proposé) ; autoriser une liste d'origines déclarée dans le fichier (toujours confirmée) ; lier par hôte seulement (sans port).

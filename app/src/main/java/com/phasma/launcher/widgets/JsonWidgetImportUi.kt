@@ -108,18 +108,26 @@ class JsonWidgetImportViewModel @Inject constructor(
             when (check) {
                 is JsonWidgetCheck.Invalid -> _state.value = JsonWidgetImportState.Finished(check.message)
                 is JsonWidgetCheck.Ready ->
-                    if (check.missingTokens.isEmpty()) commit(check, emptyMap(), pageId, grid)
-                    else _state.value = JsonWidgetImportState.AskTokens(check, pageId, grid)
+                    if (check.missingTokens.isEmpty() && check.tokensToConfirm.isEmpty()) {
+                        commit(check, emptyMap(), emptySet(), pageId, grid)
+                    } else {
+                        _state.value = JsonWidgetImportState.AskTokens(check, pageId, grid)
+                    }
             }
         }
     }
 
+    /**
+     * Token dialog confirmed: [tokens] are the values typed for the missing tokens; the tokens
+     * to confirm were shown with their origin and the user allowed them all.
+     */
     fun onTokensEntered(request: JsonWidgetImportState.AskTokens, tokens: Map<String, String>) {
         _state.value = JsonWidgetImportState.Working
-        viewModelScope.launch { commit(request.ready, tokens, request.pageId, request.grid) }
+        val approved = request.ready.tokensToConfirm.toSet()
+        viewModelScope.launch { commit(request.ready, tokens, approved, request.pageId, request.grid) }
     }
 
-    /** Token dialog cancelled: nothing is stored. */
+    /** Token dialog cancelled: nothing is stored, no origin is allowed. */
     fun cancel() {
         _state.value = JsonWidgetImportState.Finished("Import annulé")
     }
@@ -131,11 +139,12 @@ class JsonWidgetImportViewModel @Inject constructor(
     private suspend fun commit(
         ready: JsonWidgetCheck.Ready,
         tokens: Map<String, String>,
+        approvedTokens: Set<String>,
         pageId: String,
         grid: GridSize,
     ) {
         _state.value = try {
-            importer.commit(ready, tokens, File(context.filesDir, "widgets"), pageId, grid)
+            importer.commit(ready, tokens, File(context.filesDir, "widgets"), pageId, grid, approvedTokens)
             requestFirstData()
             JsonWidgetImportState.Finished("Widget « ${ready.config.label} » importé")
         } catch (e: CancellationException) {
@@ -196,7 +205,10 @@ fun rememberJsonWidgetImport(
     }
 }
 
-/** Asks the value of each missing token; values are masked and never shown again. */
+/**
+ * Asks the value of each missing token (values are masked and never shown again), and asks to
+ * allow each stored token the widget wants to send to a new origin (Q-15): "Annuler" imports nothing.
+ */
 @Composable
 private fun TokenDialog(
     ready: JsonWidgetCheck.Ready,
@@ -213,7 +225,16 @@ private fun TokenDialog(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                Text("Ce widget a besoin de ces valeurs. Elles sont stockées chiffrées sur le téléphone.")
+                val host = TokenOrigins.display(ready.origin)
+                ready.tokensToConfirm.forEach { key ->
+                    Text("Le widget « ${ready.config.label} » veut utiliser le token $key vers $host.")
+                }
+                if (ready.tokensToConfirm.isNotEmpty()) {
+                    Text("Ce token est déjà enregistré pour un autre serveur. N'acceptez que si vous faites confiance à $host.")
+                }
+                if (ready.missingTokens.isNotEmpty()) {
+                    Text("Ce widget a besoin de ces valeurs, envoyées seulement à $host. Elles sont stockées chiffrées sur le téléphone.")
+                }
                 ready.missingTokens.forEach { key ->
                     OutlinedTextField(
                         value = values[key].orEmpty(),
@@ -227,7 +248,9 @@ private fun TokenDialog(
             }
         },
         confirmButton = {
-            TextButton(onClick = { onConfirm(values.toMap()) }, enabled = complete) { Text("Importer") }
+            TextButton(onClick = { onConfirm(values.toMap()) }, enabled = complete) {
+                Text(if (ready.tokensToConfirm.isEmpty()) "Importer" else "Autoriser et importer")
+            }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
     )

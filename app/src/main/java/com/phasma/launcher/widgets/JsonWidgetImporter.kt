@@ -17,11 +17,18 @@ import javax.inject.Singleton
 
 /** Result of checking a JSON widget file before it is imported. */
 sealed interface JsonWidgetCheck {
-    /** Valid file. [missingTokens] are the required `{{KEY}}` tokens not stored yet. */
+    /**
+     * Valid file whose API is at [origin] ([TokenOrigins]). [missingTokens] are the required
+     * `{{KEY}}` tokens to enter: not stored, or stored without any bound origin (Q-15).
+     * [tokensToConfirm] are stored tokens bound to other origins only: the user must allow
+     * each of them for [origin] explicitly, or nothing is imported.
+     */
     data class Ready(
         val jsonText: String,
         val config: ApiWidgetConfig,
         val missingTokens: List<String>,
+        val origin: String,
+        val tokensToConfirm: List<String>,
     ) : JsonWidgetCheck
 
     /** Unusable file, with a message for the user. Nothing has been written. */
@@ -29,9 +36,9 @@ sealed interface JsonWidgetCheck {
 }
 
 /**
- * Imports a JSON widget (schema v1, T-37): checks the file, stores the missing tokens,
- * copies the file into the app's widgets directory and records a [WidgetType.JSON] entity.
- * Reading the user's file (content Uri) is done by the caller.
+ * Imports a JSON widget (schema v1, T-37): checks the file, stores the missing tokens bound to
+ * the widget's origin, copies the file into the app's widgets directory and records a
+ * [WidgetType.JSON] entity. Reading the user's file (content Uri) is done by the caller.
  */
 @Singleton
 class JsonWidgetImporter @Inject constructor(
@@ -39,26 +46,56 @@ class JsonWidgetImporter @Inject constructor(
     private val tokenRepository: TokenRepository,
     private val widgetDao: WidgetDao,
     private val placementLock: WidgetPlacementLock,
+    private val originMigration: TokenOriginMigration,
 ) {
 
-    /** Parses [jsonText] and lists the tokens still to be entered. Pure apart from token reads. */
-    fun check(jsonText: String): JsonWidgetCheck {
+    /**
+     * Parses [jsonText] and lists the tokens still to be entered or to be allowed for its origin.
+     * Old tokens are bound to their widgets first ([TokenOriginMigration]), so that an import
+     * cannot take an unbound token used by a saved widget.
+     */
+    suspend fun check(jsonText: String): JsonWidgetCheck {
         val config = try {
             parser.parse(jsonText)
         } catch (e: IllegalArgumentException) {
             return JsonWidgetCheck.Invalid("Fichier de widget invalide : ${e.message}")
         }
-        val missing = config.requiredTokenKeys().filter { tokenRepository.getToken(it) == null }
-        return JsonWidgetCheck.Ready(jsonText, config, missing)
+        val origin = TokenOrigins.of(config.api.url) ?: return JsonWidgetCheck.Invalid(
+            "Fichier de widget invalide : api.url doit être une adresse http(s) valide, sans token dans le schéma, l'hôte ou le port",
+        )
+        originMigration.ensureMigrated()
+        val needs = withContext(Dispatchers.IO) { tokenNeeds(config, origin) }
+        return JsonWidgetCheck.Ready(jsonText, config, needs.missing, origin, needs.toConfirm)
+    }
+
+    private class TokenNeeds(val missing: List<String>, val toConfirm: List<String>)
+
+    /** Disk + Keystore reads: call off the main thread. */
+    private fun tokenNeeds(config: ApiWidgetConfig, origin: String): TokenNeeds {
+        val missing = mutableListOf<String>()
+        val toConfirm = mutableListOf<String>()
+        for (key in config.requiredTokenKeys()) {
+            val origins = tokenRepository.allowedOrigins(key)
+            when {
+                tokenRepository.getToken(key) == null || origins == null -> missing += key
+                origin !in origins -> toConfirm += key
+            }
+        }
+        return TokenNeeds(missing, toConfirm)
     }
 
     /**
-     * Stores [tokens] (every missing token must have a non-blank value), copies the file to
-     * [widgetsDir] and inserts the entity on page [pageId], in the first free area of [grid] high
-     * enough for its fields: full width if possible, otherwise narrower ([WidgetGrid.findJsonSpot]).
-     * The copy is removed if a token write or the insert fails, or on cancellation.
+     * Stores [tokens] bound to the widget's origin (every missing token must have a non-blank
+     * value), adds that origin to the stored tokens listed in [approvedTokens] (every token to
+     * confirm must be there), copies the file to [widgetsDir] and inserts the entity on page
+     * [pageId], in the first free area of [grid] high enough for its fields: full width if
+     * possible, otherwise narrower ([WidgetGrid.findJsonSpot]).
+     * The token needs are checked again here (they may have changed since [check]).
+     * The copy is removed, and the origins added to approved tokens are taken back, if a token
+     * write or the insert fails, or on cancellation.
      * The free area is looked up and taken under [WidgetPlacementLock], shared with the other
      * placement paths, so a concurrent add cannot take it in between.
+     * @throws IllegalArgumentException (before anything is written) if a token is missing or not approved.
      * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
      */
     suspend fun commit(
@@ -67,14 +104,26 @@ class JsonWidgetImporter @Inject constructor(
         widgetsDir: File,
         pageId: String,
         grid: GridSize,
+        approvedTokens: Set<String> = emptySet(),
     ): WidgetEntity {
-        val absent = ready.missingTokens.filter { tokens[it].isNullOrBlank() }
+        val origin = TokenOrigins.of(ready.config.api.url)
+        requireNotNull(origin) { "Adresse de l'API invalide" }
+        val needs = withContext(Dispatchers.IO) { tokenNeeds(ready.config, origin) }
+        val absent = needs.missing.filter { tokens[it].isNullOrBlank() }
         require(absent.isEmpty()) { "Tokens manquants : ${absent.joinToString()}" }
-        return placementLock.withLock { place(ready, tokens, widgetsDir, pageId, grid) }
+        val notApproved = needs.toConfirm.filter { it !in approvedTokens }
+        require(notApproved.isEmpty()) {
+            "Token(s) ${notApproved.joinToString()} non autorisé(s) vers ${TokenOrigins.display(origin)}"
+        }
+        return placementLock.withLock {
+            place(ready, origin, needs, tokens, widgetsDir, pageId, grid)
+        }
     }
 
     private suspend fun place(
         ready: JsonWidgetCheck.Ready,
+        origin: String,
+        needs: TokenNeeds,
         tokens: Map<String, String>,
         widgetsDir: File,
         pageId: String,
@@ -90,6 +139,8 @@ class JsonWidgetImporter @Inject constructor(
 
         val widgetId = "json-${safeFileStem(ready.config.id)}-${UUID.randomUUID().toString().take(8)}"
         val file = File(widgetsDir, "$widgetId.json")
+        // Origins of the approved tokens before this import, put back if it fails.
+        val previousOrigins = mutableMapOf<String, Set<String>>()
         try {
             withContext(Dispatchers.IO) {
                 if (!widgetsDir.isDirectory && !widgetsDir.mkdirs()) {
@@ -97,7 +148,15 @@ class JsonWidgetImporter @Inject constructor(
                 }
                 file.writeText(ready.jsonText)
                 // Disk + Keystore work: off the main thread. A failure removes the copy (catch below).
-                ready.missingTokens.forEach { tokenRepository.setToken(it, tokens.getValue(it)) }
+                needs.missing.forEach {
+                    tokenRepository.setToken(it, tokens.getValue(it))
+                    tokenRepository.setAllowedOrigins(it, setOf(origin))
+                }
+                needs.toConfirm.forEach { key ->
+                    val before = tokenRepository.allowedOrigins(key).orEmpty()
+                    previousOrigins[key] = before
+                    tokenRepository.setAllowedOrigins(key, before + origin)
+                }
             }
 
             val entity = WidgetEntity(
@@ -117,7 +176,10 @@ class JsonWidgetImporter @Inject constructor(
             // Keep the copy when the row was committed just before the cancellation.
             withContext(NonCancellable + Dispatchers.IO) {
                 val committed = runCatching { widgetDao.getById(widgetId) != null }.getOrDefault(false)
-                if (!committed) file.delete()
+                if (!committed) {
+                    file.delete()
+                    previousOrigins.forEach { (key, before) -> runCatching { tokenRepository.setAllowedOrigins(key, before) } }
+                }
             }
             throw e
         }

@@ -23,7 +23,10 @@ class WidgetDataFetcherTest {
     private val fetcher = WidgetDataFetcher(client, tokens)
 
     @Before
-    fun setUp() = server.start()
+    fun setUp() {
+        server.start()
+        tokens.setAllowedOrigins("TOKEN_F1", setOf(TokenOrigins.of(server.url("/"))))
+    }
 
     @After
     fun tearDown() = server.shutdown()
@@ -108,6 +111,23 @@ class WidgetDataFetcherTest {
         } finally {
             other.shutdown()
         }
+    }
+
+    @Test
+    fun `a token bound elsewhere is refused with a message that names no value`() = runBlocking {
+        tokens.setAllowedOrigins("TOKEN_F1", setOf("https://api.example:443"))
+
+        val result = fetcher.fetch(config())
+
+        assertEquals(FetchResult.Failure("Token not allowed for ${TokenOrigins.display(TokenOrigins.of(server.url("/")))}: TOKEN_F1"), result)
+        assertEquals(0, server.requestCount)
+    }
+
+    @Test
+    fun `a token in the API host is refused`() = runBlocking {
+        val config = config().let { it.copy(api = it.api.copy(url = "https://{{TOKEN_F1}}.example/x")) }
+
+        assertEquals(FetchResult.Failure("A token cannot be part of the API scheme, host or port"), fetcher.fetch(config))
     }
 
     @Test

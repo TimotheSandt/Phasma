@@ -26,6 +26,7 @@ class WidgetDataRefresher @Inject constructor(
     private val parser: JsonWidgetParser,
     private val fetcher: WidgetDataFetcher,
     private val configReader: WidgetConfigReader,
+    private val originMigration: TokenOriginMigration,
 ) {
 
     data class Summary(val succeeded: Int, val failed: Int)
@@ -33,6 +34,7 @@ class WidgetDataRefresher @Inject constructor(
     private val mutex = Mutex()
 
     suspend fun refreshAll(now: Long = System.currentTimeMillis()): Summary = mutex.withLock {
+        originMigration.ensureMigrated() // tokens saved before origin binding (Q-15)
         var ok = 0
         var failed = 0
         for (widget in widgetDao.getJsonWidgets()) {
@@ -42,7 +44,10 @@ class WidgetDataRefresher @Inject constructor(
     }
 
     /** @return true if the widget's data was updated. */
-    suspend fun refresh(widget: WidgetEntity, now: Long): Boolean = mutex.withLock { refreshLocked(widget, now) }
+    suspend fun refresh(widget: WidgetEntity, now: Long): Boolean = mutex.withLock {
+        originMigration.ensureMigrated()
+        refreshLocked(widget, now)
+    }
 
     private suspend fun refreshLocked(widget: WidgetEntity, now: Long): Boolean {
         val previous = widgetDataDao.get(widget.widgetId) ?: WidgetDataEntity(widgetId = widget.widgetId)

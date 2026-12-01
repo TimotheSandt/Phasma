@@ -19,6 +19,11 @@ object TokenPlaceholders {
     /** Distinct keys referenced in [input], in order of first appearance. */
     fun keysIn(input: String): Set<String> =
         PATTERN.findAll(input).mapTo(LinkedHashSet()) { it.groupValues[1] }
+
+    /** True if [name] can be a token key (letters, digits, `_`). */
+    fun isKey(name: String): Boolean = KEY.matches(name)
+
+    private val KEY = Regex("""\w+""")
 }
 
 /**

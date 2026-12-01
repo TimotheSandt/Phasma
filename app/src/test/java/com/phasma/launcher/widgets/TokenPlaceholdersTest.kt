@@ -44,12 +44,19 @@ class TokenPlaceholdersTest {
     }
 
     @Test
-    fun `TokenRepository resolveTokens uses stored tokens and keeps the others`() {
+    fun `TokenRepository resolveTokensFor uses tokens bound to the origin and keeps the others`() {
         val repo = tokenRepositoryOf()
+        val origin = "https://api.example:443"
         repo.setToken("TOKEN_F1", "abc123")
-        assertEquals("abc123|abc123|{{OTHER}}", repo.resolveTokens("{{TOKEN_F1}}|{{TOKEN_F1}}|{{OTHER}}"))
+        repo.setAllowedOrigins("TOKEN_F1", setOf(origin))
+        repo.setToken("ELSEWHERE", "zzz")
+        repo.setAllowedOrigins("ELSEWHERE", setOf("https://other.example:443"))
+        assertEquals(
+            "abc123|abc123|{{OTHER}}|{{ELSEWHERE}}",
+            repo.resolveTokensFor("{{TOKEN_F1}}|{{TOKEN_F1}}|{{OTHER}}|{{ELSEWHERE}}", origin),
+        )
         repo.removeToken("TOKEN_F1")
-        assertEquals("{{TOKEN_F1}}", repo.resolveTokens("{{TOKEN_F1}}"))
+        assertEquals("{{TOKEN_F1}}", repo.resolveTokensFor("{{TOKEN_F1}}", origin))
     }
 
     @Test

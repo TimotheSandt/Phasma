@@ -40,12 +40,15 @@ class WidgetDataRefresherTest {
     }
 
     private lateinit var refresher: WidgetDataRefresher
+    private val tokens = tokenRepositoryOf()
 
     @Before
     fun setUp() {
         server.start()
-        val fetcher = WidgetDataFetcher(OkHttpClient(), tokenRepositoryOf())
-        refresher = WidgetDataRefresher(widgetDao, dataDao, JsonWidgetParser(), fetcher, FileWidgetConfigReader(tmp.root))
+        val fetcher = WidgetDataFetcher(OkHttpClient(), tokens)
+        val reader = FileWidgetConfigReader(tmp.root)
+        val migration = TokenOriginMigration(widgetDao, JsonWidgetParser(), reader, tokens)
+        refresher = WidgetDataRefresher(widgetDao, dataDao, JsonWidgetParser(), fetcher, reader, migration)
     }
 
     @After
@@ -76,6 +79,23 @@ class WidgetDataRefresherTest {
         assertEquals(1_000L, stored.lastAttemptAt)
         assertNull(stored.lastError)
         assertEquals(setOf("w1"), dataDao.rows.keys)
+    }
+
+    @Test
+    fun `a token saved before origin binding keeps working for the widget that uses it`() = runBlocking {
+        tokens.setToken("OLD_KEY", "old-secret") // stored by v0.3, no bound origin
+        File(tmp.root, "w1.json").writeText(
+            """
+            { "id": "w1", "label": "L", "api": { "url": "${server.url("/a")}", "headers": { "X-Key": "{{OLD_KEY}}" } },
+              "fields": [ { "id": "status", "jsonPath": "${'$'}.status", "label": "S" } ] }
+            """.trimIndent(),
+        )
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
+        server.enqueue(MockResponse().setBody("""{ "status": "ok" }"""))
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 0), refresher.refreshAll(now = 1L))
+        assertEquals("old-secret", server.takeRequest().getHeader("X-Key"))
+        assertEquals(setOf(TokenOrigins.of(server.url("/"))), tokens.allowedOrigins("OLD_KEY"))
     }
 
     @Test

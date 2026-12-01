@@ -14,7 +14,7 @@ import javax.inject.Singleton
 
 /**
  * One API call for a JSON widget (T-38): resolves `{{TOKEN}}` references in the URL and headers,
- * calls the API and extracts the configured fields. Never throws for network, HTTP or content
+ * only for tokens bound to the url's origin ([TokenRepository.isAllowed], Q-15), calls the API and extracts the configured fields. Never throws for network, HTTP or content
  * errors: they come back as [FetchResult.Failure] with a message that contains no token value.
  *
  * Kept apart from `WidgetPollingWorker` so it can be tested on the JVM with MockWebServer.
@@ -49,17 +49,27 @@ class WidgetDataFetcher @Inject constructor(
 
         val rawUrl = config.api.url
         val rawHeaders = config.api.headers
-        val missing = (listOf(rawUrl) + rawHeaders.values)
-            .flatMap { unresolvedTokens(tokenRepository.resolveTokens(it)) }
-            .distinct()
+        // Tokens go only to an origin they are bound to (Q-15), first request included: the
+        // origin comes from the url as written, a placeholder in it is refused (TokenOrigins).
+        val origin = TokenOrigins.of(rawUrl) ?: return FetchResult.Failure(
+            if (TokenPlaceholders.resolve(rawUrl) { "a" }.toHttpUrlOrNull() == null) "Invalid API url"
+            else "A token cannot be part of the API scheme, host or port",
+        )
+        val keys = (listOf(rawUrl) + rawHeaders.values)
+            .flatMapTo(LinkedHashSet()) { TokenPlaceholders.keysIn(it) }
+        val missing = keys.filter { tokenRepository.getToken(it) == null }
         if (missing.isNotEmpty()) return FetchResult.Failure("Missing token: ${missing.joinToString()}")
+        val refused = keys.filter { !tokenRepository.isAllowed(it, origin) }
+        if (refused.isNotEmpty()) {
+            return FetchResult.Failure("Token not allowed for ${TokenOrigins.display(origin)}: ${refused.joinToString()}")
+        }
 
         // Error messages below never echo the resolved URL or headers: they may carry tokens.
-        val url = tokenRepository.resolveTokens(rawUrl).toHttpUrlOrNull()
+        val url = tokenRepository.resolveTokensFor(rawUrl, origin).toHttpUrlOrNull()
             ?: return FetchResult.Failure("Invalid API url")
         val headers = try {
             Headers.Builder().apply {
-                rawHeaders.forEach { (name, value) -> add(name, tokenRepository.resolveTokens(value)) }
+                rawHeaders.forEach { (name, value) -> add(name, tokenRepository.resolveTokensFor(value, origin)) }
             }.build()
         } catch (e: IllegalArgumentException) {
             return FetchResult.Failure("Invalid header in widget configuration")
@@ -119,10 +129,5 @@ class WidgetDataFetcher @Inject constructor(
     companion object {
         const val MAX_BODY_BYTES = 1024L * 1024L
         const val MAX_REDIRECTS = 5
-
-        private val TOKEN_PATTERN = Regex("\\{\\{(\\w+)\\}\\}")
-
-        fun unresolvedTokens(text: String): List<String> =
-            TOKEN_PATTERN.findAll(text).map { it.groupValues[1] }.toList()
     }
 }
