@@ -273,6 +273,12 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `concurrent page additions each add a page`() = runBlocking {
+        (1..6).map { async(Dispatchers.IO) { repository.addPage() } }.awaitAll()
+        assertEquals(HomeAppGrid.MAX_PAGES, repository.pageCount.first())
+    }
+
+    @Test
     fun `deleting a middle page moves its apps and renumbers the next pages and their widgets`() = runBlocking {
         val onDeleted = repository.add(maps, 1)!!
         val after = repository.add(mail, 2)!!
