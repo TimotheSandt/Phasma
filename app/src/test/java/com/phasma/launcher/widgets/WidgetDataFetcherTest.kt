@@ -1,6 +1,6 @@
 package com.phasma.launcher.widgets
 
-import com.phasma.launcher.testing.InMemorySharedPreferences
+import com.phasma.launcher.testing.tokenRepositoryOf
 import com.phasma.launcher.widgets.WidgetDataFetcher.FetchResult
 import kotlinx.coroutines.runBlocking
 import okhttp3.OkHttpClient
@@ -19,7 +19,7 @@ class WidgetDataFetcherTest {
 
     private val server = MockWebServer()
     private val client = OkHttpClient.Builder().readTimeout(2, TimeUnit.SECONDS).build()
-    private val tokens = TokenRepository(InMemorySharedPreferences(mapOf("TOKEN_F1" to "secret-123")))
+    private val tokens = tokenRepositoryOf(mapOf("TOKEN_F1" to "secret-123"))
     private val fetcher = WidgetDataFetcher(client, tokens)
 
     @Before
