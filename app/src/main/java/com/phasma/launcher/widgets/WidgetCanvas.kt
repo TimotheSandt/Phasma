@@ -273,9 +273,12 @@ private fun GridWidget(
             }
             .widgetGestures(
                 isSelected = { current.selected },
-                onLongPress = {
+                onLongPress = { current.onSelect() },
+                // Both ways into a drag (long press, or a selected widget picked up again):
+                // a return animation still running would otherwise keep writing `drag`.
+                onDragStart = {
                     returning?.cancel()
-                    current.onSelect()
+                    returning = null
                 },
                 onDrag = { delta -> drag += delta },
                 onDragEnd = {
@@ -472,6 +475,7 @@ private fun SystemWidgetItem(widget: WidgetEntity, viewModel: SystemWidgetsViewM
  * detector would never fire because the View consumes the touches.
  * - Not selected: a long press calls [onLongPress], then the rest of the same gesture drags.
  * - Selected: the gesture drags at once.
+ * [onDragStart] runs at the start of every drag, in both cases.
  * Drag events are consumed, which sends ACTION_CANCEL to the View and keeps the pager and the
  * drawer swipe out of it. Deltas are in the widget's untranslated frame (this modifier sits
  * before the graphicsLayer that moves it), so they are plain finger movements.
@@ -479,6 +483,7 @@ private fun SystemWidgetItem(widget: WidgetEntity, viewModel: SystemWidgetsViewM
 private fun Modifier.widgetGestures(
     isSelected: () -> Boolean,
     onLongPress: () -> Unit,
+    onDragStart: () -> Unit,
     onDrag: (Offset) -> Unit,
     onDragEnd: () -> Unit,
 ): Modifier = pointerInput(Unit) {
@@ -501,6 +506,7 @@ private fun Modifier.widgetGestures(
             released == null
         }
         if (dragging) {
+            onDragStart()
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
                 val change = event.changes.firstOrNull { it.id == down.id }
