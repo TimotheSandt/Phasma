@@ -157,6 +157,8 @@ class MigrationInstrumentedTest {
             .build()
         try {
             runBlocking {
+                // LATEST is copied by hand: fails when AppDatabase.version moves without it.
+                assertEquals(LATEST, database.openHelper.readableDatabase.version)
                 assertNotNull(database.widgetDao().getById("w1"))
                 assertEquals(Migrations.PRINCIPAL_DEFAULT_STATE_ID, database.defaultStateDao().getActiveOnce()?.id)
             }
@@ -169,7 +171,7 @@ class MigrationInstrumentedTest {
     private companion object {
         const val DB_NAME = "migration-test"
 
-        /** `AppDatabase.version`: bump it with every new migration. */
+        /** `AppDatabase.version` (checked by [roomOpensDatabaseMigratedFromVersion1]). */
         const val LATEST = 6
     }
 }
