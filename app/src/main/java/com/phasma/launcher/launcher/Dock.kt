@@ -36,6 +36,7 @@ import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
@@ -43,6 +44,7 @@ import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
@@ -82,6 +84,7 @@ fun Dock(
     var menuFor by remember { mutableStateOf<ComponentKey?>(null) }
     var dragging by remember { mutableStateOf<ComponentKey?>(null) }
     var dragX by remember { mutableFloatStateOf(0f) }
+    val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val currentApps by rememberUpdatedState(apps)
 
     Surface(
@@ -158,7 +161,7 @@ fun Dock(
                                     onDragEnd = { total ->
                                         val from = currentApps.indexOfFirst { it.key == app.key }
                                         val positions = DockLayout.positions(currentApps.size, rowWidth, itemPx)
-                                        val to = DockLayout.dropIndex(from, total, positions, itemPx)
+                                        val to = DockLayout.dropIndex(from, total, positions, itemPx, rtl)
                                         dragging = null
                                         dragX = 0f
                                         if (from >= 0 && to != from) {

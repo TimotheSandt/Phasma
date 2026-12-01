@@ -94,10 +94,10 @@ object DockLayout {
      * screen) from slot [from] lands: the slot whose centre is nearest to the item's centre.
      * [positions] are in reading order; with [rtl] they are mirrored on screen (`placeRelative`).
      */
-    @Suppress("UNUSED_PARAMETER")
     fun dropIndex(from: Int, dragX: Float, positions: List<Float>, itemWidth: Float, rtl: Boolean = false): Int {
         if (positions.isEmpty()) return 0
-        val centre = positions[from.coerceIn(positions.indices)] + itemWidth / 2f + dragX
+        val readingDrag = if (rtl) -dragX else dragX
+        val centre = positions[from.coerceIn(positions.indices)] + itemWidth / 2f + readingDrag
         return positions.indices.minBy { kotlin.math.abs(positions[it] + itemWidth / 2f - centre) }
     }
 }
