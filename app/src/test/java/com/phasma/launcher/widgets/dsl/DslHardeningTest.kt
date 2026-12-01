@@ -62,6 +62,14 @@ class DslHardeningTest {
     }
 
     @Test
+    fun `comparing nested arrays counts every nested item as work`() {
+        val inner = "[" + (1..1_000).joinToString(",") + "]"
+        val values = mapOf("a" to "[$inner, $inner]")
+        val message = errorOf(render("Text(\"\\(data.a == data.a)\")", values, DslLimits(maxSteps = 1_000)))
+        assertTrue(message, message.contains("trop de calcul"))
+    }
+
+    @Test
     fun `a deadline stops the evaluation`() {
         val message = errorOf(render("VStack { for i in range(200) { Text(\"\\(i)\") } }", limits = DslLimits(maxMillis = 0)))
         assertTrue(message, message.contains("trop long"))
