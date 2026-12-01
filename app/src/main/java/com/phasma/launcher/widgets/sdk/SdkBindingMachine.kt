@@ -12,6 +12,13 @@ sealed interface SdkConnectionState {
     data class Refused(val reason: RefusalReason) : SdkConnectionState
 }
 
+/**
+ * True when the replies already received from the package must be forgotten: a refusal
+ * (revoked or unknown signature, package gone, given up) means its content may no longer be
+ * shown. A disconnection or a reconnection keeps them (the same package comes back).
+ */
+fun SdkConnectionState.dropsRenders(): Boolean = this is SdkConnectionState.Refused
+
 /** Bounded reconnection after `onBindingDied`: exponential delay, then give up. */
 data class ReconnectPolicy(
     val maxAttempts: Int = 3,

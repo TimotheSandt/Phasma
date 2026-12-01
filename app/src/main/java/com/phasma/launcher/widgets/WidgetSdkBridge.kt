@@ -28,6 +28,7 @@ import com.phasma.launcher.widgets.sdk.SdkReplyFields
 import com.phasma.launcher.widgets.sdk.SdkServiceRef
 import com.phasma.launcher.widgets.sdk.SdkWidgetContract
 import com.phasma.launcher.widgets.sdk.SignatureDecision
+import com.phasma.launcher.widgets.sdk.dropsRenders
 import com.phasma.launcher.widgets.sdk.recheckSignals
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CoroutineScope
@@ -89,7 +90,7 @@ class WidgetSdkBridge @Inject constructor(
     /** Connection state of [packageName] (Disconnected until [connect] is called). */
     fun state(packageName: String): StateFlow<SdkConnectionState> = binding(packageName).state
 
-    /** Last reply per widget id for [packageName]. */
+    /** Last reply per widget id for [packageName]; emptied when the package is refused (e.g. revoked). */
     fun renders(packageName: String): StateFlow<Map<String, SdkRenderResult>> =
         binding(packageName).renders
 
@@ -155,6 +156,8 @@ class WidgetSdkBridge @Inject constructor(
         fun dispatch(event: SdkEvent) {
             val actions = machine.on(event)
             _state.value = machine.state
+            // Revoked (or any refusal): what it sent before must not stay readable in [renders].
+            if (machine.state.dropsRenders()) _renders.value = emptyMap()
             actions.forEach(::perform)
         }
 

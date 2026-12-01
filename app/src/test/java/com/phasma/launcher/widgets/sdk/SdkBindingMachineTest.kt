@@ -258,4 +258,12 @@ class SdkBindingMachineTest {
         machine.on(SdkEvent.RetryDue)
         assertEquals(listOf(SdkAction.CheckAndResolve), machine.on(SdkEvent.RecheckRequested))
     }
+
+    @Test
+    fun `replies are forgotten on a refusal, kept across a disconnection or a reconnection`() {
+        RefusalReason.entries.forEach { assertTrue(it.name, SdkConnectionState.Refused(it).dropsRenders()) }
+        assertFalse(SdkConnectionState.Disconnected.dropsRenders())
+        assertFalse(SdkConnectionState.Connecting(1).dropsRenders())
+        assertFalse(SdkConnectionState.Connected.dropsRenders())
+    }
 }
