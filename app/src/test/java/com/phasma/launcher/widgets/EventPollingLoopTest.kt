@@ -103,6 +103,37 @@ class EventPollingLoopTest {
     }
 
     @Test
+    fun `a wake lock that cannot be created or acquired stops no loop`() = runTest {
+        val failing = PollingWakeLockFactory { tag ->
+            when {
+                tag.endsWith("nocreate") -> error("power service down")
+                tag.endsWith("noacquire") -> object : PollingWakeLock {
+                    override fun acquire(timeoutMillis: Long) = error("acquire refused")
+                    override fun release() = error("release refused")
+                }
+                else -> wakeLocks.create(tag)
+            }
+        }
+        val warnings = mutableListOf<String>()
+        val loop = EventPollingLoop(failing) { id -> refreshed += id to testScheduler.currentTime }.apply {
+            warn = { message, _ -> warnings += message }
+            debug = {}
+        }
+        val job = launch {
+            loop.run(listOf(EventPollingTarget("ok", 5), EventPollingTarget("nocreate", 5), EventPollingTarget("noacquire", 5)))
+        }
+        advanceTimeBy(10_001)
+        assertTrue(job.isActive)
+        assertEquals(3, refreshed.count { it.first == "ok" })
+        assertEquals(3, refreshed.count { it.first == "nocreate" })
+        assertEquals(3, refreshed.count { it.first == "noacquire" })
+        assertTrue(warnings.isNotEmpty())
+        job.cancel()
+        runCurrent()
+        assertFalse(wakeLocks.anyHeld)
+    }
+
+    @Test
     fun `no target returns at once without any wake lock`() = runTest {
         loop({ testScheduler.currentTime }).run(emptyList())
         assertTrue(wakeLocks.created.isEmpty())
