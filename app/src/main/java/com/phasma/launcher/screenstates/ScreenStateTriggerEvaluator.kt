@@ -55,18 +55,7 @@ class ScreenStateTriggerEvaluator @Inject constructor(
         //  3. If event ended → autoDeactivateSuspended()
     }
 
-    /**
-     * Evaluate a single trigger condition.
-     */
-    fun evaluateCondition(
-        operator: String,
-        actualValue: String,
-        expectedValue: String
-    ): Boolean = when (operator) {
-        "eq" -> actualValue == expectedValue
-        "gt" -> (actualValue.toDoubleOrNull() ?: 0.0) > (expectedValue.toDoubleOrNull() ?: 0.0)
-        "lt" -> (actualValue.toDoubleOrNull() ?: 0.0) < (expectedValue.toDoubleOrNull() ?: 0.0)
-        "contains" -> actualValue.contains(expectedValue, ignoreCase = true)
-        else -> false
-    }
+    /** Evaluate a single trigger condition (rules: [TriggerConditions], Q-16). */
+    fun evaluateCondition(operator: String, actualValue: String, expectedValue: String): Boolean =
+        TriggerConditions.evaluate(operator, actualValue, expectedValue)
 }
