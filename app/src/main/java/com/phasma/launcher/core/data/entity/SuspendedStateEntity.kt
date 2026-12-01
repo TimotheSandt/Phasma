@@ -18,4 +18,10 @@ data class SuspendedStateEntity(
      * most recent one, shown right next to Home (index -1).
      */
     @ColumnInfo(defaultValue = "0") val position: Int = 0,
+    /**
+     * The event came back while suspended and the user has not seen the badge yet (schema v5,
+     * T-48, Q-19). Kept by [com.phasma.launcher.core.data.dao.ScreenStateDao.replaceSuspended];
+     * changed with `setBadgePending`. Not shown by any UI yet.
+     */
+    @ColumnInfo(defaultValue = "0") val badgePending: Boolean = false,
 )

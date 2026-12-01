@@ -157,6 +157,23 @@ class MigrationsTest {
     }
 
     @Test
+    fun `migration 4 to 5 keeps the suspended stack with no badge pending`() {
+        val db = createFromSchema(4)
+        db.createStatement().use {
+            it.execute("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive, position) VALUES ('f1', 100, 1, 0)")
+        }
+
+        db.run(Migrations.MIGRATION_4_5)
+
+        assertEquals(
+            listOf(listOf("f1", "100", "1", "0", "0")),
+            db.query("SELECT screenStateId, suspendedAt, eventStillActive, position, badgePending FROM suspended_states"),
+        )
+        db.createStatement().use { it.execute("UPDATE suspended_states SET badgePending = 1 WHERE screenStateId = 'f1'") }
+        assertEquals(listOf(listOf("1")), db.query("SELECT badgePending FROM suspended_states"))
+    }
+
+    @Test
     fun `migration 4 to 5 keeps existing Default States and gives the apps to the active one`() {
         val db = createFromSchema(4)
         db.createStatement().use {

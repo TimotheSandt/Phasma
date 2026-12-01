@@ -59,10 +59,18 @@ interface ScreenStateDao {
     @Query("DELETE FROM suspended_states")
     suspend fun clearAllSuspended()
 
-    /** Replaces the whole left stack: all or nothing (T-52). */
+    /** Sets the « badge not seen yet » flag of a suspended state (schema v5, T-48 / Q-19). */
+    @Query("UPDATE suspended_states SET badgePending = :pending WHERE screenStateId = :stateId")
+    suspend fun setBadgePending(stateId: String, pending: Boolean)
+
+    /**
+     * Replaces the whole left stack: all or nothing (T-52). A state that stays in the stack keeps its
+     * `badgePending` flag (the engine does not know it): only [setBadgePending] clears it.
+     */
     @Transaction
     suspend fun replaceSuspended(stack: List<SuspendedStateEntity>) {
+        val pending = getAllSuspendedOnce().filter { it.badgePending }.mapTo(HashSet()) { it.screenStateId }
         clearAllSuspended()
-        stack.forEach { insertSuspended(it) }
+        stack.forEach { insertSuspended(if (it.screenStateId in pending) it.copy(badgePending = true) else it) }
     }
 }

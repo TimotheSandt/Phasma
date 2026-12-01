@@ -56,6 +56,9 @@ class FakeScreenStateDao : ScreenStateDao {
     }
     override suspend fun removeSuspended(stateId: String) = suspended.update { it - stateId }
     override suspend fun clearAllSuspended() = suspended.update { emptyMap() }
+    override suspend fun setBadgePending(stateId: String, pending: Boolean) = suspended.update { m ->
+        m[stateId]?.let { m + (stateId to it.copy(badgePending = pending)) } ?: m
+    }
     override suspend fun replaceSuspended(stack: List<SuspendedStateEntity>) {
         if (failWrites) throw IllegalStateException("disk full")
         replaceCalls++

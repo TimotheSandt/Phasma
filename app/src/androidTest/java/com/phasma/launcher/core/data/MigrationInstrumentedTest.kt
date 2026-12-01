@@ -73,12 +73,17 @@ class MigrationInstrumentedTest {
     fun migrate4To5() {
         helper.createDatabase(DB_NAME, 4).use { db ->
             db.execSQL("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'maps', 'maps.Main', 0, 0)")
+            db.execSQL("INSERT INTO suspended_states (screenStateId, suspendedAt, eventStillActive, position) VALUES ('f1', 100, 1, 0)")
         }
 
         helper.runMigrationsAndValidate(DB_NAME, 5, true, Migrations.MIGRATION_4_5).use { db ->
             db.query("SELECT defaultStateId FROM home_apps").use { cursor ->
                 cursor.moveToFirst()
                 assertEquals(Migrations.PRINCIPAL_DEFAULT_STATE_ID, cursor.getString(0))
+            }
+            db.query("SELECT badgePending FROM suspended_states").use { cursor ->
+                cursor.moveToFirst()
+                assertEquals(0, cursor.getInt(0))
             }
             db.query("SELECT name FROM default_states WHERE isActive = 1").use { cursor ->
                 cursor.moveToFirst()

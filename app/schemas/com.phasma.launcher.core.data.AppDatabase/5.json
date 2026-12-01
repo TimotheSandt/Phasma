@@ -2,7 +2,7 @@
   "formatVersion": 1,
   "database": {
     "version": 5,
-    "identityHash": "8fd833e18e5fdb391beffdfce679cc99",
+    "identityHash": "4b975d9879d05acf501a54d895284a42",
     "entities": [
       {
         "tableName": "default_states",
@@ -144,7 +144,7 @@
       },
       {
         "tableName": "suspended_states",
-        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`screenStateId` TEXT NOT NULL, `suspendedAt` INTEGER NOT NULL, `eventStillActive` INTEGER NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`screenStateId`))",
+        "createSql": "CREATE TABLE IF NOT EXISTS `${TABLE_NAME}` (`screenStateId` TEXT NOT NULL, `suspendedAt` INTEGER NOT NULL, `eventStillActive` INTEGER NOT NULL, `position` INTEGER NOT NULL DEFAULT 0, `badgePending` INTEGER NOT NULL DEFAULT 0, PRIMARY KEY(`screenStateId`))",
         "fields": [
           {
             "fieldPath": "screenStateId",
@@ -167,6 +167,13 @@
           {
             "fieldPath": "position",
             "columnName": "position",
+            "affinity": "INTEGER",
+            "notNull": true,
+            "defaultValue": "0"
+          },
+          {
+            "fieldPath": "badgePending",
+            "columnName": "badgePending",
             "affinity": "INTEGER",
             "notNull": true,
             "defaultValue": "0"
@@ -422,7 +429,7 @@
     "views": [],
     "setupQueries": [
       "CREATE TABLE IF NOT EXISTS room_master_table (id INTEGER PRIMARY KEY,identity_hash TEXT)",
-      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '8fd833e18e5fdb391beffdfce679cc99')"
+      "INSERT OR REPLACE INTO room_master_table (id,identity_hash) VALUES(42, '4b975d9879d05acf501a54d895284a42')"
     ]
   }
 }

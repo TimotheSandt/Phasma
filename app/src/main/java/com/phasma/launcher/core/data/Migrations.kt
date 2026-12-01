@@ -57,8 +57,10 @@ object Migrations {
      *    If there are some but none is active, the first one (`orderIndex`) becomes active.
      * 2. `home_apps` is rebuilt with `defaultStateId` (SQLite cannot change a unique index in place):
      *    every existing app goes to the active Default State, same page and cell. No app is lost.
+     * 3. `suspended_states` gets `badgePending` (0: no badge pending), for the badge of T-48 (Q-19).
      */
     val SQL_4_5: List<String> = listOf(
+        "ALTER TABLE `suspended_states` ADD COLUMN `badgePending` INTEGER NOT NULL DEFAULT 0",
         "INSERT INTO `default_states` (`id`, `name`, `wallpaperId`, `isActive`, `pageLayoutJson`, `dockAppsJson`, " +
             "`globalPageIds`, `orderIndex`) SELECT '$PRINCIPAL_DEFAULT_STATE_ID', 'Principal', 0, 1, '[]', '[]', '[]', 0 " +
             "WHERE NOT EXISTS (SELECT 1 FROM `default_states`)",
