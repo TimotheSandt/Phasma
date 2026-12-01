@@ -125,6 +125,13 @@ class HomeViewModel @Inject constructor(
             }
         }
 
+        // T-47: the menu closes for good when its state ends (a new gesture is needed to reopen it).
+        viewModelScope.launch {
+            screenStateManager.activeState.collect { active ->
+                if (screenStateMenuOpenFor.value != active?.id) screenStateMenuOpenFor.value = null
+            }
+        }
+
         // Auto-enable lock screen overlay on first launch
         viewModelScope.launch {
             val isEnabled = lockScreenManager.isLockScreenEnabled.first()

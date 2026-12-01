@@ -25,5 +25,5 @@ object ScreenStateMenu {
      * and [active] is the current active state.
      */
     fun visibleActions(openFor: String?, active: ScreenState?): List<ScreenStateMenuAction> =
-        if (openFor != null) actionsFor(active) else emptyList()
+        if (openFor != null && active?.id == openFor) actionsFor(active) else emptyList()
 }
