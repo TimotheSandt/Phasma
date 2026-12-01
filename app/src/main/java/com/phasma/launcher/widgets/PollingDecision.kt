@@ -21,9 +21,8 @@ data class EventPollingTarget(val widgetId: String, val intervalSec: Int)
  *  - Screen State not active (or widget not shown by it) → [PollingMode.WORK_MANAGER].
  *  - Active and the widget has a `webSocketUrl` → [PollingMode.WEBSOCKET].
  *  - Active and `eventIntervalSec` in 1..60 → [PollingMode.COROUTINE].
- *  - Otherwise → [PollingMode.WORK_MANAGER] (an interval of 0 or out of range disables event mode).
- *
- * The parser gives `eventIntervalSec = 5` when the file has none (docs/QUESTIONS.md Q-26).
+ *  - Otherwise → [PollingMode.WORK_MANAGER]: event mode is explicit, a widget whose file declares no
+ *    `eventIntervalSec` (null), or one out of range, stays in standby (docs/QUESTIONS.md Q-26).
  */
 object PollingDecision {
 
@@ -39,10 +38,10 @@ object PollingDecision {
      */
     const val STANDBY_SLACK_MILLIS = 5 * 60 * 1000L
 
-    fun hasEventInterval(eventIntervalSec: Int): Boolean =
-        eventIntervalSec in MIN_EVENT_INTERVAL_SEC..MAX_EVENT_INTERVAL_SEC
+    fun hasEventInterval(eventIntervalSec: Int?): Boolean =
+        eventIntervalSec != null && eventIntervalSec in MIN_EVENT_INTERVAL_SEC..MAX_EVENT_INTERVAL_SEC
 
-    fun decide(stateActive: Boolean, eventIntervalSec: Int, webSocketUrl: String?): PollingMode = when {
+    fun decide(stateActive: Boolean, eventIntervalSec: Int?, webSocketUrl: String?): PollingMode = when {
         !stateActive -> PollingMode.WORK_MANAGER
         !webSocketUrl.isNullOrBlank() -> PollingMode.WEBSOCKET
         hasEventInterval(eventIntervalSec) -> PollingMode.COROUTINE
@@ -58,7 +57,7 @@ object PollingDecision {
         when (decide(stateActive, api.eventIntervalSec, api.webSocketUrl)) {
             PollingMode.WORK_MANAGER -> null
             PollingMode.COROUTINE, PollingMode.WEBSOCKET ->
-                if (hasEventInterval(api.eventIntervalSec)) EventPollingTarget(widgetId, api.eventIntervalSec) else null
+                api.eventIntervalSec?.takeIf(::hasEventInterval)?.let { EventPollingTarget(widgetId, it) }
         }
 
     /** Standby interval actually applied: `pollingIntervalSec`, at least 15 min. */

@@ -728,7 +728,8 @@ private fun OptionsTab(ui: WidgetEditorUi, viewModel: WidgetEditorViewModel) {
                 if (PollingDecision.hasEventInterval(draft.eventIntervalSec)) {
                     "Tant qu'un Screen State qui l'affiche est actif, il est rafraîchi toutes les ${draft.eventIntervalSec} s."
                 } else {
-                    "Il garde ce rythme même pendant un Screen State actif (pas d'intervalle d'événement de 1 à 60 s)."
+                    "Il garde ce rythme même pendant un Screen State actif : le fichier ne déclare pas " +
+                        "d'eventIntervalSec de 1 à 60 s (à ajouter à la main dans le fichier, puis l'importer)."
                 },
             style = MaterialTheme.typography.bodySmall,
         )

@@ -71,6 +71,13 @@ class WidgetDraftsTest {
     }
 
     @Test
+    fun `a new widget declares no event interval, an opened one keeps its own (Q-26)`() {
+        assertFalse(WidgetDrafts.toJson(meteo).contains("eventIntervalSec"))
+        assertNull(parser.parse(WidgetDrafts.toJson(meteo)).api.eventIntervalSec)
+        assertEquals(10, parser.parse(WidgetDrafts.toJson(meteo.copy(eventIntervalSec = 10))).api.eventIntervalSec)
+    }
+
+    @Test
     fun `the generated file reads the example API response`() {
         val build = valid(meteo)
         val values = com.phasma.launcher.widgets.JsonPathExtractor.extract(
