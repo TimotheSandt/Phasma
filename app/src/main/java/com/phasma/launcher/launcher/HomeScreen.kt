@@ -41,6 +41,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import com.phasma.launcher.launcher.categories.AppCategoriesViewModel
+import com.phasma.launcher.launcher.categories.DrawerCategories
 import com.phasma.launcher.wallpaper.DownloadState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -529,7 +531,26 @@ fun AppDrawerOverlay(
     modifier: Modifier = Modifier,
     onAddToHome: ((AppInfo) -> Unit)? = null,
     onAddToDock: ((AppInfo) -> Unit)? = null,
+    categoriesViewModel: AppCategoriesViewModel = hiltViewModel(),
 ) {
+    // Categories of the drawer (T-70): classified while the drawer is open, off the main thread.
+    val context = LocalContext.current
+    LaunchedEffect(apps) { categoriesViewModel.setApps(apps) }
+    LaunchedEffect(Unit) {
+        categoriesViewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
+    }
+    val categoryList by categoriesViewModel.categories.collectAsStateWithLifecycle()
+    val assignment by categoriesViewModel.assignment.collectAsStateWithLifecycle()
+    val correctedPackages by categoriesViewModel.correctedPackages.collectAsStateWithLifecycle()
+    val categories = DrawerCategories(
+        categories = categoryList,
+        assignment = assignment,
+        correctedPackages = correctedPackages,
+        onSetCategory = categoriesViewModel::setCategory,
+        onAdd = categoriesViewModel::addCategory,
+        onRename = categoriesViewModel::renameCategory,
+        onDelete = categoriesViewModel::deleteCategory,
+    )
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -548,6 +569,7 @@ fun AppDrawerOverlay(
             onAppClick = onAppClick,
             onAddToHome = onAddToHome,
             onAddToDock = onAddToDock,
+            categories = categories,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 24.dp) // leave a small scrim strip at top

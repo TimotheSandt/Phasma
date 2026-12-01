@@ -288,3 +288,13 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - `ScreenStateWidgets` (moteur, écran de verrouillage, AOD) n'utilise que les `rows` et n'évalue pas le DSL (`withDsl = false`) : sur l'AOD, un widget DSL s'affiche comme une carte classique (champs de `layouts`).
 - Une valeur de champ en texte simple est coupée à 500 caractères dans le DSL (les `rows` classiques gardent la valeur entière).
 - Un `for` ne parcourt que 200 éléments et un `path` 1 000 points, sans avertissement à l'écran (documenté dans `SDK_WIDGETS.md` §6.4).
+
+## Tri intelligent des apps (T-70, `feat/t70-tri-apps`, Q-14 / Q-36)
+- Rien n'est vérifié sur appareil (recette R-44) : puces du tiroir, appui long « Changer de catégorie », renommage et suppression d'une catégorie, durée du premier entraînement sur un téléphone avec beaucoup d'apps.
+- `ApplicationInfo.category` n'est lue qu'à travers `AppRepository` (Android) : sa valeur réelle par app n'est pas testée, seule la correspondance des constantes l'est (`AppCategoryRulesTest`).
+- Le test `MigrationInstrumentedTest.migrate7To8` est écrit mais jamais exécuté (R-40).
+- Pas de réordonnancement des catégories (l'ordre est celui de la liste par défaut, les nouvelles avant « Autres ») ; pas d'écran dans les Réglages pour gérer les catégories (tout se fait depuis les puces du tiroir).
+- Les noms des catégories par défaut sont écrits en français dans la base (pas de traduction si la langue du téléphone change) ; les libellés de l'interface sont en dur, comme le reste du tiroir.
+- La classification tourne seulement quand le tiroir est ouvert : rien sur l'accueil ni dans le dock (pas de dossiers par catégorie).
+- Le poids d'une correction (5), le lissage (0,5) et le seuil (0,6) sont réglés sur une liste de 102 apps écrite à la main (`RealisticPhone`), pas sur un vrai téléphone. La liste des préfixes génériques de l'étape « app voisine » est faite à la main et sera incomplète (autres fabricants, éditeurs de nombreuses apps de natures différentes).
+

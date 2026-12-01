@@ -355,8 +355,58 @@ class MigrationsTest {
     @Test
     fun `chain 1 to 7 ends on the exported v7 schema`() {
         val migrated = createFromSchema(1)
-        Migrations.ALL.forEach { migrated.run(it) }
+        Migrations.ALL.filter { it.endVersion <= 7 }.forEach { migrated.run(it) }
         val expected = createFromSchema(7)
+
+        assertEquals(expected.tables(), migrated.tables())
+        for (table in expected.tables()) {
+            assertEquals("columns of $table", expected.columns(table), migrated.columns(table))
+            assertEquals("indices of $table", expected.indices(table), migrated.indices(table))
+        }
+    }
+
+    @Test
+    fun `migration 7 to 8 keeps every row and adds empty app category tables`() {
+        val db = createFromSchema(7)
+        db.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO home_apps (id, page, packageName, className, cellX, cellY, defaultStateId, spanX, spanY) " +
+                    "VALUES (1, 0, 'maps', 'maps.Main', 1, 2, 'principal', 1, 1)",
+            )
+            st.execute("INSERT INTO favorite_groups (name, position) VALUES ('Course', 0)")
+        }
+
+        db.run(Migrations.MIGRATION_7_8)
+
+        assertEquals(listOf(listOf("1", "maps")), db.query("SELECT id, packageName FROM home_apps"))
+        assertEquals(listOf(listOf("Course")), db.query("SELECT name FROM favorite_groups"))
+        // Empty: the default categories are written by the launcher, not the migration.
+        assertEquals(listOf(listOf("0")), db.query("SELECT COUNT(*) FROM app_categories"))
+        assertEquals(listOf(listOf("0")), db.query("SELECT COUNT(*) FROM app_category_overrides"))
+        db.createStatement().use { st ->
+            st.execute("INSERT INTO app_categories (name, position, builtInKey) VALUES ('Jeux', 0, 'GAMES')")
+            st.execute("INSERT INTO app_categories (name, position, builtInKey) VALUES ('Travail', 1, NULL)")
+            st.execute(
+                "INSERT INTO app_category_overrides (packageName, categoryId, label, androidCategory) " +
+                    "VALUES ('com.acme.carnet', 2, 'Acme Carnet', -1)",
+            )
+            // One correction per package: a second one replaces it.
+            st.execute(
+                "INSERT OR REPLACE INTO app_category_overrides (packageName, categoryId, label, androidCategory) " +
+                    "VALUES ('com.acme.carnet', 1, 'Acme Carnet', -1)",
+            )
+        }
+        assertEquals(
+            listOf(listOf("com.acme.carnet", "Jeux", "GAMES")),
+            db.query("SELECT o.packageName, c.name, c.builtInKey FROM app_category_overrides o JOIN app_categories c ON c.id = o.categoryId"),
+        )
+    }
+
+    @Test
+    fun `chain 1 to 8 ends on the exported v8 schema`() {
+        val migrated = createFromSchema(1)
+        Migrations.ALL.forEach { migrated.run(it) }
+        val expected = createFromSchema(8)
 
         assertEquals(expected.tables(), migrated.tables())
         for (table in expected.tables()) {
