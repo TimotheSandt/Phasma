@@ -8,6 +8,8 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.SystemWidgetRepository
 import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -144,20 +146,23 @@ class HomeAppsRepositoryTest {
     fun `a widget added on a removed page during the reduction is never left hidden`() = runBlocking {
         val checking = CompletableDeferred<Unit>()
         widgets.onRead = { checking.complete(Unit); delay(100) } // reduction is reading the widgets
-        var countWhenWidgetAdded = -1
-        // A widget add, as SystemWidgetRepository.add does it: under WidgetPlacementLock.
-        val add = launch(Dispatchers.Default) {
+        // The real producer (SystemWidgetRepository.add), with its own final checks.
+        val producer = SystemWidgetRepository(widgets, placementLock)
+        val add = async(Dispatchers.Default) {
             checking.await()
-            placementLock.withLock {
-                widgets.rows += WidgetEntity("w", pageId = "home:1") // first removed page, read first
-                countWhenWidgetAdded = settings.pageCount.first()
-            }
+            widgets.onRead = {}
+            runCatching { producer.add(appWidgetId = 7, pageIndex = 1, minWidthDp = 40f, minHeightDp = 40f, grid = GridSize(4, 4)) }
         }
-        val plan = repository.setPageCount(1)
-        add.join()
-        // Either the reduction saw the widget and refused, or the widget came after the new count
-        // was saved (the add then works with an up-to-date count): never "reduced over it".
-        if (plan is PageCountPlan.Apply) assertEquals(1, countWhenWidgetAdded)
+        repository.setPageCount(1)
+        val added = add.await()
+        // Either the widget was refused with nothing inserted, or it is on a page that is shown.
+        val count = repository.pageCount.first()
+        val stored = widgets.rows.filter { it.widgetId == "system:7" }
+        if (added.isFailure) {
+            assertTrue(stored.isEmpty())
+        } else {
+            assertTrue("widget on ${stored.single().pageId} with $count page(s)", stored.single().pageId in (0 until count).map { "home:$it" })
+        }
     }
 
     @Test
@@ -214,7 +219,7 @@ class HomeAppsRepositoryTest {
         }
         override suspend fun getJsonWidgets() = error("unused")
         override suspend fun getById(id: String) = error("unused")
-        override suspend fun insert(widget: WidgetEntity) = error("unused")
+        override suspend fun insert(widget: WidgetEntity) { rows += widget }
         override suspend fun update(widget: WidgetEntity) = error("unused")
         override suspend fun delete(widget: WidgetEntity) = error("unused")
         override suspend fun deleteDataOf(widgetId: String) = error("unused")
