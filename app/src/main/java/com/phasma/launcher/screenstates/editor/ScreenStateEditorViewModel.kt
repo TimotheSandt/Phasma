@@ -17,11 +17,15 @@ data class TriggerSuggestion(
 sealed interface EditorPage {
     data object List : EditorPage
 
-    /** [errors] come from the last "Enregistrer"; [isNew] when the state is not saved yet. */
+    /**
+     * [errors] come from the last "Enregistrer"; [isNew] when the state is not saved yet.
+     * [session] numbers each opening of a form: a save only closes the form it was started from.
+     */
     data class Edit(
         val form: ScreenStateForm,
         val errors: Map<FormField, String> = emptyMap(),
         val isNew: Boolean,
+        val session: Long = 0,
     ) : EditorPage
 }
 

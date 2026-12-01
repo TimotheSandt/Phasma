@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
@@ -145,7 +146,7 @@ class ScreenStateEditor(
     private val loadFailed = MutableStateFlow(false)
 
     fun newState() {
-        _page.value = EditorPage.Edit(ScreenStateForm(), isNew = true)
+        _page.value = EditorPage.Edit(ScreenStateForm(), isNew = true, session = nextSession())
     }
 
     /**
@@ -157,12 +158,12 @@ class ScreenStateEditor(
             val known = combine(loadedWidgets, loadFailed) { list, failed ->
                 list?.mapTo(HashSet()) { it.widgetId } ?: if (failed) state.widgetIds.toSet() else null
             }.filterNotNull().first()
-            _page.value = EditorPage.Edit(ScreenStateForms.fromState(state, known), isNew = false)
+            _page.value = EditorPage.Edit(ScreenStateForms.fromState(state, known), isNew = false, session = nextSession())
         }
     }
 
     fun openSuggestion(suggestion: TriggerSuggestion) {
-        _page.value = EditorPage.Edit(suggestion.form, isNew = true)
+        _page.value = EditorPage.Edit(suggestion.form, isNew = true, session = nextSession())
     }
 
     /** Typing: the form changes, errors stay until the next save (they say what to fix). */
@@ -186,11 +187,12 @@ class ScreenStateEditor(
             is FormResult.Valid -> scope.launch {
                 try {
                     if (current.isNew && repository.get(result.state.id) != null) {
-                        _page.value = current.copy(errors = mapOf(FormField.Name to "Un état avec l'identifiant « ${result.state.id} » existe déjà"))
+                        val error = mapOf<FormField, String>(FormField.Name to "Un état avec l'identifiant « ${result.state.id} » existe déjà")
+                        updateIfStillShown(current.session) { it.copy(errors = error) }
                         return@launch
                     }
                     repository.save(result.state)
-                    _page.value = EditorPage.List
+                    updateIfStillShown(current.session) { EditorPage.List }
                     _messages.tryEmit("État « ${result.state.name} » enregistré")
                 } catch (e: CancellationException) {
                     throw e
@@ -233,6 +235,15 @@ class ScreenStateEditor(
 
     fun deactivate() {
         scope.launch { manager.deactivate(DeactivationReason.MANUAL) }
+    }
+
+    private var sessions = 0L
+
+    private fun nextSession(): Long = synchronized(this) { ++sessions }
+
+    /** Replaces the page only if the form of [session] is still the one shown. */
+    private fun updateIfStillShown(session: Long, change: (EditorPage.Edit) -> EditorPage) {
+        _page.update { page -> if (page is EditorPage.Edit && page.session == session) change(page) else page }
     }
 
     private companion object {
