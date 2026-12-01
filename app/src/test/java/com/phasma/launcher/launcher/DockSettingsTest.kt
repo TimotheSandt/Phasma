@@ -1,0 +1,65 @@
+package com.phasma.launcher.launcher
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+/** Dock saved in DataStore (T-05, Q-23): seeded once, then the user's own list. */
+class DockSettingsTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val dataStore by lazy {
+        PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }
+    }
+    private val settings by lazy { DockSettings(dataStore) }
+
+    private fun k(n: Int) = ComponentKey("pkg$n", "pkg$n.Main")
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    @Test
+    fun `no dock is saved before the first launch`() = runBlocking {
+        assertNull(settings.dock.first())
+    }
+
+    @Test
+    fun `first launch saves the previous dock once`() = runBlocking {
+        settings.seedIfAbsent(listOf(k(1), k(2)))
+        settings.seedIfAbsent(listOf(k(5)))
+        assertEquals(listOf(k(1), k(2)), settings.dock.first())
+    }
+
+    @Test
+    fun `a dock emptied by the user is not seeded again`() = runBlocking {
+        settings.seedIfAbsent(listOf(k(1)))
+        settings.update { DockApps.remove(it, k(1)) to Unit }
+        settings.seedIfAbsent(listOf(k(1), k(2)))
+        assertEquals(emptyList<ComponentKey>(), settings.dock.first())
+    }
+
+    @Test
+    fun `update returns the outcome and keeps the order`() = runBlocking {
+        settings.seedIfAbsent(listOf(k(1), k(2)))
+        val added = settings.update { dock ->
+            val r = DockApps.add(dock, k(3))
+            ((r as? DockAdd.Added)?.dock ?: dock) to r
+        }
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3))), added)
+        settings.update { DockApps.move(it, k(3), 0) to Unit }
+        assertEquals(listOf(k(3), k(1), k(2)), settings.dock.first())
+    }
+}
