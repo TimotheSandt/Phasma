@@ -60,6 +60,22 @@ class DefaultStateRepositoryTest {
     }
 
     @Test
+    fun `new and duplicated states go after the last one even after deletions`() = runBlocking {
+        val a = repository.ensureActive("A").id
+        val b = repository.create("B")
+        val c = repository.create("C")
+        repository.setActive(c)
+        assertTrue(repository.delete(a))
+        assertTrue(repository.delete(b))
+        // Only C/2 is left: count() is 1, but the next index must be 3.
+        val d = repository.create("D")
+        assertEquals(3, repository.get(d)?.orderIndex)
+        val copy = repository.duplicate(c, "C bis")!!
+        assertEquals(4, repository.get(copy)?.orderIndex)
+        assertEquals(listOf(c, d, copy), repository.observeAll().first().map { it.id })
+    }
+
+    @Test
     fun `DefaultStateManager keeps its behaviour on top of the repository`() = runBlocking {
         val manager = DefaultStateManager(repository)
         manager.initialize()
