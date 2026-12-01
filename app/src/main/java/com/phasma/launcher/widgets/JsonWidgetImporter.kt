@@ -129,7 +129,7 @@ class JsonWidgetImporter @Inject constructor(
         pageId: String,
         grid: GridSize,
     ): WidgetEntity {
-        val shownFields = ready.config.layouts?.full?.takeIf { it.isNotEmpty() }?.size ?: ready.config.fields.size
+        val shownFields = JsonWidgetDisplay.shownFields(ready.config).size // same rows as the card
         val occupied = WidgetGrid.resolve(
             SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(pageId).first()),
             grid,

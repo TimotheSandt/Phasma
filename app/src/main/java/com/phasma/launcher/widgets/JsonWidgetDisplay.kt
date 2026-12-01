@@ -81,11 +81,18 @@ object JsonWidgetDisplay {
         }
     }
 
-    /** Fields of `layouts.full` in that order (unknown ids skipped), or all fields if it is absent or matches none. */
-    fun rows(config: ApiWidgetConfig, values: Map<String, String?>): List<JsonFieldRow> {
+    /**
+     * Fields shown on the card: those of `layouts.full` in that order (unknown ids skipped), or
+     * all fields if it is absent or matches none. Shared by [rows] and the card's height at import.
+     */
+    fun shownFields(config: ApiWidgetConfig): List<FieldConfig> {
         val byId = config.fields.associateBy { it.id }
-        val chosen = config.layouts?.full.orEmpty().mapNotNull { byId[it] }.ifEmpty { config.fields }
-        return chosen.map { field ->
+        return config.layouts?.full.orEmpty().mapNotNull { byId[it] }.ifEmpty { config.fields }
+    }
+
+    /** One row per field of [shownFields]. */
+    fun rows(config: ApiWidgetConfig, values: Map<String, String?>): List<JsonFieldRow> {
+        return shownFields(config).map { field ->
             // Nullable view of the Gson-built style: its members can be null despite their types.
             val style: FieldStyle? = field.style
             val size: Int? = style?.fontSize
