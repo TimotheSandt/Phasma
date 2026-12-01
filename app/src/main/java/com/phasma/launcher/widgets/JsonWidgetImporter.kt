@@ -173,10 +173,16 @@ class JsonWidgetImporter @Inject constructor(
             return entity
         } catch (e: Throwable) {
             // Also on cancellation: NonCancellable lets the cleanup run before rethrowing.
-            // Keep the copy when the row was committed just before the cancellation.
+            // Keep the copy when the row was committed just before the cancellation, and when the
+            // row cannot be read back (unknown: a saved widget must never lose its file). The
+            // first error [e] is the one rethrown.
             withContext(NonCancellable + Dispatchers.IO) {
-                val committed = runCatching { widgetDao.getById(widgetId) != null }.getOrDefault(false)
-                if (!committed) {
+                val committed: Boolean? = try {
+                    widgetDao.getById(widgetId) != null
+                } catch (readError: Exception) {
+                    null
+                }
+                if (committed == false) {
                     file.delete()
                     previousOrigins.forEach { (key, before) -> runCatching { tokenRepository.setAllowedOrigins(key, before) } }
                 }
