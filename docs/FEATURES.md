@@ -119,5 +119,5 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 | T-72 | Widgets officiels PHASMA et widgets supplémentaires installés, en onglets du sélecteur (glisser gauche / droite) (retour de Timothe, 2026-12-01) | Absent | Jalon Widgets+ |
 | T-73 | Groupes de widgets favoris, chaque groupe ayant sa propre page (retour de Timothe, 2026-12-01) | Absent | Jalon Widgets+ |
 | T-74 | Widget officiel « F1 en direct » (natif Compose) : tracé du circuit, positions des voitures en temps réel ; premier widget officiel PHASMA (décision de Timothe, 2026-12-01) | Absent | Jalon « F1 live », juste après v0.6 (dépend du temps réel) ; squelette `widgets/custom/F1Widget.kt` |
-| T-75 | Éditeur simple de widgets (choisir une API, cliquer les champs de la réponse, les placer sur une carte) ; le Widget DSL complet reste en Widgets+ | Absent | Proposé le 2026-12-01, position à confirmer (Q-24) |
+| T-75 | Éditeur simple de widgets (choisir une API, cliquer les champs de la réponse, les placer sur une carte) ; le Widget DSL complet reste en Widgets+ | Absent | Jalon « Éditeur de widgets », juste après v0.5 (décision de Timothe, 2026-12-01, Q-24) |
 | LNX-01 | Version Linux (cible à préciser, voir `QUESTIONS.md` Q-01) | Absent | |
