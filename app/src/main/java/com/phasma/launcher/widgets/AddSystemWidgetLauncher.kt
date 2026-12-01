@@ -167,6 +167,11 @@ fun rememberAddSystemWidgetLauncher(
                     create(pickerPage)
                 }
             },
+            // T-74: official PHASMA widgets need no bind nor configuration: placed at once.
+            onChooseOfficial = { kind ->
+                showPicker = false
+                viewModel.addOfficial(kind, pickerPage, homeGridSize(context))
+            },
         )
     }
 

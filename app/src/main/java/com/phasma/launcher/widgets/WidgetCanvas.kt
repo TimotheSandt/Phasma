@@ -65,6 +65,7 @@ import com.phasma.launcher.wallpaper.DepthAnchor
 import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WidgetDepth
 import com.phasma.launcher.wallpaper.wallpaperDepth
+import com.phasma.launcher.widgets.custom.F1Widget
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -129,6 +130,9 @@ private const val DEPTH_LABEL = "Changer la profondeur du widget"
  * behind the nearest layers ("Profondeur" in the edit bar, or a TalkBack action); those layers
  * are then drawn again over it ([wallpaperDepth]) and it follows the tilt of its layer. Without
  * it, every widget stays in front of the wallpaper.
+ *
+ * Official widgets (T-74) are drawn natively; [fastWidgetIds] are those an active Screen State
+ * shows, which refresh at their fast cadence (the launcher gives them, widgets never read states).
  */
 @Composable
 fun BoxScope.HomeWidgetLayer(
@@ -141,6 +145,7 @@ fun BoxScope.HomeWidgetLayer(
     onSelect: (String?) -> Unit,
     depthScene: WallpaperDepthScene? = null,
     onEditJson: ((String) -> Unit)? = null,
+    fastWidgetIds: Set<String> = emptySet(),
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
 ) {
@@ -207,6 +212,7 @@ fun BoxScope.HomeWidgetLayer(
             ) {
                 when (widget.type) {
                     WidgetType.JSON -> JsonWidgetItem(widget = widget, rect = rect, grid = grid, viewModel = jsonViewModel)
+                    WidgetType.OFFICIAL -> OfficialWidgetItem(widget, fast = id in fastWidgetIds)
                     else -> SystemWidgetItem(
                         widget = widget,
                         spec = spec,
@@ -466,6 +472,17 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
                     JsonWidgetContent(current)
                 }
             }
+        }
+    }
+}
+
+/** An official PHASMA widget (T-74); an unknown kind (newer version's row) says so instead of crashing. */
+@Composable
+fun OfficialWidgetItem(widget: WidgetEntity, fast: Boolean, modifier: Modifier = Modifier) {
+    when (OfficialWidgets.kindOf(widget)) {
+        OfficialWidgetKind.F1_LIVE -> F1Widget(fast = fast, modifier = modifier)
+        null -> Surface(modifier = modifier.fillMaxSize(), color = Color.Black.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp)) {
+            Text("Widget inconnu", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
         }
     }
 }

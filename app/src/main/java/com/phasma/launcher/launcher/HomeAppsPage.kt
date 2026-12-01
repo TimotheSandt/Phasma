@@ -145,7 +145,8 @@ private data class AppSelection(val id: Long, val mode: AppMode)
  * ([HomeAppGrid.resize]). Every action is also a TalkBack custom action ("Agrandir" / "Réduire"
  * included). Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress],
  * R-26); a tap there ends the selection. Names are hidden with [LocalHideAppLabels].
- * With [depthScene], widgets can sit behind wallpaper layers (T-30).
+ * With [depthScene], widgets can sit behind wallpaper layers (T-30). [fastWidgetIds]: widgets shown
+ * by the active Screen State, refreshed at their fast cadence (official widgets, T-74).
  */
 @Composable
 fun HomeAppsGrid(
@@ -156,6 +157,7 @@ fun HomeAppsGrid(
     actions: HomeAppActions,
     modifier: Modifier = Modifier,
     depthScene: WallpaperDepthScene? = null,
+    fastWidgetIds: Set<String> = emptySet(),
     widgetsViewModel: SystemWidgetsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -226,6 +228,7 @@ fun HomeAppsGrid(
                 },
                 depthScene = depthScene,
                 onEditJson = actions.onEditWidget,
+                fastWidgetIds = fastWidgetIds,
                 viewModel = widgetsViewModel,
             )
             pinned.forEach { item ->

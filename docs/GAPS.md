@@ -214,3 +214,14 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - La valeur d'un token déjà enregistré ne peut pas être changée depuis l'éditeur (Q-25).
 - Chaque export a son dossier `cache/widget-export/<uuid>/` ; ceux de plus d'un jour sont supprimés à l'export suivant (Android vide aussi le cache au besoin). Une app qui ouvrirait un export après ce délai ne le trouverait plus.
 - Les corrections de la revue #52 côté ViewModel (lectures et sauvegardes d'une autre session ignorées, test d'une ancienne source non publié, tokens saisis et approbations effacés au changement d'origine) passent par les fonctions pures de `WidgetEditorState.kt`, testées ; leur appel depuis `WidgetEditorViewModel` n'a pas de test JVM.
+
+## Widget « F1 en direct » (T-74, `feat/t74-widget-f1`, Q-29)
+- **Pas de direct** : OpenF1 réserve les données pendant une session à l'offre payante avec authentification. Le widget rejoue la dernière course terminée, étiquetée « Relecture » (`OpenF1Access.LIVE = false`). Le chemin `F1Mode.Live` (horloge à 5 s du direct) n'a jamais tourné : il faudra un token, son en-tête et un test réel.
+- **Jamais exécuté sur appareil** (recette R-33) : dessin du tracé et des points, lisibilité selon la taille, coût batterie de la relecture rapide (une image toutes les 100 ms), arrêt du réseau page quittée ou écran éteint. Prouvé seulement sur la JVM (fixtures OpenF1 réelles, MockWebServer, temps virtuel) et par un appel `curl` à l'API.
+- **Screen State « F1 » non proposé** automatiquement quand une session est en cours (il faudrait un déclencheur sur les sessions OpenF1, et le direct est payant). On peut créer l'état à la main et y cocher le widget.
+- Le widget officiel n'apparaît pas sur l'écran de verrouillage ni sur l'AOD (`ScreenStateWidgets` ne présente que les widgets JSON).
+- Pas d'onglet « Widgets PHASMA » (T-72) : section en tête du sélecteur.
+- Données à l'arrivée : en début de course, OpenF1 publie des positions en cascade (une même voiture passe de 2 à 15 en une seconde) ; le classement compact les montre telles quelles. Une voiture sans point depuis 5 s n'est plus dessinée.
+- Délai de publication des données historiques après une course non documenté : marge d'une heure (`REPLAY_DELAY_MILLIS`) non vérifiée.
+- **Retour arrière** (revue #57) : une version antérieure à ce lot lit `widgets.type` avec le convertisseur d'enum par défaut de Room ; une ligne `OFFICIAL` y lève une exception et toute la page de widgets ne se lit plus. Depuis ce lot, `WidgetTypeConverter` lit un type inconnu comme `UNKNOWN` (widget ignoré, ni dessiné ni interrogé) : la tolérance ne vaut que pour les versions futures. Avant de revenir à une version antérieure, retirer le widget F1 (ou effacer les données de l'app). Les lignes `UNKNOWN` restent en base ; une modification de la page ne les réécrit pas (seuls les widgets dessinés sont enregistrés).
+

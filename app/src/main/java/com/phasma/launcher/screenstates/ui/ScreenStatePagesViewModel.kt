@@ -47,11 +47,11 @@ class ScreenStatePagesViewModel @Inject constructor(
     val errors: Flow<String> = _errors.receiveAsFlow()
 
     /**
-     * JSON widgets among [widgetIds] (`widgets.widgetId`), in that order. Other widget types and
+     * JSON and official (T-74) widgets among [widgetIds] (`widgets.widgetId`), in that order. Other widget types and
      * unknown ids are skipped (docs/GAPS.md).
      */
     fun jsonWidgets(widgetIds: List<String>): Flow<List<WidgetEntity>> = flow {
-        emit(widgetIds.mapNotNull { widgetDao.getById(it) }.filter { it.type == WidgetType.JSON })
+        emit(widgetIds.mapNotNull { widgetDao.getById(it) }.filter { it.type == WidgetType.JSON || it.type == WidgetType.OFFICIAL })
     }
 
     fun suspendActive() = run("Suspendre") { navigationEngine.suspendActive() }

@@ -26,6 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
@@ -79,6 +80,7 @@ fun WidgetPickerDialog(
     onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
     onCreateWidget: (() -> Unit)? = null,
+    onChooseOfficial: ((OfficialWidgetKind) -> Unit)? = null,
     viewModel: WidgetPickerViewModel = hiltViewModel(),
 ) {
     LaunchedEffect(viewModel) { viewModel.refresh() }
@@ -104,11 +106,11 @@ fun WidgetPickerDialog(
                         }
                     }
                     HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
-                        PickerTab(tabs[page], catalog, viewModel, onDismiss, onChoose, onCreateWidget)
+                        PickerTab(tabs[page], catalog, viewModel, onDismiss, onChoose, onCreateWidget, onChooseOfficial)
                     }
                 }
             } else {
-                PickerTab(tabs.single(), catalog, viewModel, onDismiss, onChoose, onCreateWidget)
+                PickerTab(tabs.single(), catalog, viewModel, onDismiss, onChoose, onCreateWidget, onChooseOfficial)
             }
         }
     }
@@ -122,9 +124,10 @@ private fun PickerTab(
     onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
     onCreateWidget: (() -> Unit)?,
+    onChooseOfficial: ((OfficialWidgetKind) -> Unit)?,
 ) {
     when (tab) {
-        WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onDismiss, onChoose, onCreateWidget)
+        WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onDismiss, onChoose, onCreateWidget, onChooseOfficial)
         // Not in WidgetPickerTab.visible yet (docs/GAPS.md): never composed.
         WidgetPickerTab.PHASMA, WidgetPickerTab.EXTRA -> Unit
     }
@@ -137,6 +140,7 @@ private fun SystemWidgetsTab(
     onDismiss: () -> Unit,
     onChoose: (AppWidgetProviderInfo) -> Unit,
     onCreateWidget: (() -> Unit)?,
+    onChooseOfficial: ((OfficialWidgetKind) -> Unit)?,
 ) {
     var selectedPackage by rememberSaveable { mutableStateOf<String?>(null) }
     val selected = catalog?.apps?.firstOrNull { it.group.packageName == selectedPackage }
@@ -167,17 +171,27 @@ private fun SystemWidgetsTab(
             catalog == null -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 CircularProgressIndicator()
             }
+            selected == null && onChooseOfficial != null ->
+                AppTiles(catalog.apps, onChooseOfficial) { selectedPackage = it.group.packageName }
             catalog.apps.isEmpty() -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                 Text("Aucune app installée ne propose de widget.", textAlign = TextAlign.Center)
             }
-            selected == null -> AppTiles(catalog.apps) { selectedPackage = it.group.packageName }
+            selected == null -> AppTiles(catalog.apps, null) { selectedPackage = it.group.packageName }
             else -> WidgetList(selected, catalog.providers, viewModel, onChoose)
         }
     }
 }
 
+/**
+ * Apps offering widgets, two per row. With [onChooseOfficial], the official PHASMA widgets (T-74)
+ * come first, in a section of their own, then the Android widgets.
+ */
 @Composable
-private fun AppTiles(apps: List<WidgetPickerApp>, onOpen: (WidgetPickerApp) -> Unit) {
+private fun AppTiles(
+    apps: List<WidgetPickerApp>,
+    onChooseOfficial: ((OfficialWidgetKind) -> Unit)?,
+    onOpen: (WidgetPickerApp) -> Unit,
+) {
     LazyVerticalGrid(
         columns = GridCells.Fixed(2),
         contentPadding = PaddingValues(12.dp),
@@ -185,6 +199,15 @@ private fun AppTiles(apps: List<WidgetPickerApp>, onOpen: (WidgetPickerApp) -> U
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
+        if (onChooseOfficial != null) {
+            item(key = "title-official", span = { GridItemSpan(maxLineSpan) }) { SectionTitle("Widgets PHASMA") }
+            items(OfficialWidgetKind.entries, key = { "official-${it.id}" }, span = { GridItemSpan(maxLineSpan) }) { kind ->
+                OfficialTile(kind) { onChooseOfficial(kind) }
+            }
+            item(key = "title-android", span = { GridItemSpan(maxLineSpan) }) {
+                SectionTitle(if (apps.isEmpty()) "Aucune app installée ne propose de widget." else "Widgets Android")
+            }
+        }
         items(apps, key = { it.group.packageName }) { app ->
             Column(
                 modifier = Modifier
@@ -214,6 +237,29 @@ private fun AppTiles(apps: List<WidgetPickerApp>, onOpen: (WidgetPickerApp) -> U
                 )
             }
         }
+    }
+}
+
+@Composable
+private fun SectionTitle(text: String) {
+    Text(text, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 4.dp))
+}
+
+/** One official PHASMA widget: name, what it shows, and the size it takes when it fits. */
+@Composable
+private fun OfficialTile(kind: OfficialWidgetKind, onClick: () -> Unit) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(LauncherShapes.tile)
+            .background(MaterialTheme.colorScheme.surfaceVariant)
+            .clickable(role = Role.Button, onClickLabel = "Ajouter ce widget", onClick = onClick)
+            .padding(16.dp),
+    ) {
+        Text(kind.label, style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(kind.description, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        val (w, h) = kind.sizes.first()
+        Text("$w × $h", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 
