@@ -159,10 +159,17 @@
 
         <!-- ==================== SETTINGS ==================== -->
 
+        <!-- Also reachable from Android's app info ("App settings" gear), Q-31. -->
         <activity
             android:name=".settings.SettingsActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="true"
+            android:label="@string/settings_title"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
     </application>
 

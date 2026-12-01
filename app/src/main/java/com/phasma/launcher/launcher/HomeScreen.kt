@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
@@ -87,6 +88,11 @@ import com.phasma.launcher.screenstates.ui.ScreenStateMenuSheet
 import com.phasma.launcher.screenstates.ui.SuspendedStatePage
 import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
 import java.io.File
+import android.content.Intent
+import com.phasma.launcher.core.theme.GlassBackdrop
+import com.phasma.launcher.core.theme.LocalGlassBackdrop
+import com.phasma.launcher.settings.BottomZoneIndicator
+import com.phasma.launcher.settings.SettingsActivity
 
 /**
  * Main home screen Composable.
@@ -120,6 +126,9 @@ fun HomeScreen(
     val activeScreenState by viewModel.activeScreenState.collectAsStateWithLifecycle()
     val suspendedStateIds by viewModel.suspendedStateIds.collectAsStateWithLifecycle()
     val screenStateMenu by viewModel.screenStateMenu.collectAsStateWithLifecycle()
+    val parallax by viewModel.parallax.collectAsStateWithLifecycle()
+    val bottomZoneIndicator by viewModel.bottomZoneIndicator.collectAsStateWithLifecycle()
+    val backdropBitmap by viewModel.backdrop.collectAsStateWithLifecycle()
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     // T-30: widgets behind a depth layer read these while drawing only (no recomposition).
     val parallaxOffset = viewModel.parallaxController.offset.collectAsStateWithLifecycle()
@@ -132,8 +141,6 @@ fun HomeScreen(
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
-    var showHomeSettings by remember { mutableStateOf(false) }
-    var showTransitionDialog by remember { mutableStateOf(false) }
     var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
     var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
@@ -208,23 +215,28 @@ fun HomeScreen(
 
     val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = targetPage, onCreateWidget = widgetEditor::create)
 
-    // Sensor only while the launcher is visible (ON_START..ON_STOP), not just while composed.
-    LifecycleStartEffect(viewModel.parallaxController) {
-        viewModel.parallaxController.start()
-        onStopOrDispose { viewModel.parallaxController.stop() }
+    // Sensor only while the launcher is visible (ON_START..ON_STOP), not just while composed,
+    // and only when the parallax is on (settings, T-64).
+    LifecycleStartEffect(viewModel.parallaxController, parallax.enabled) {
+        val controller = viewModel.parallaxController
+        if (parallax.enabled) controller.start() else controller.stopAndReset()
+        onStopOrDispose { controller.stop() }
     }
+    LaunchedEffect(parallax.amplitudeDp) { viewModel.parallaxController.maxOffsetDp = parallax.amplitudeDp.toFloat() }
 
-    CompositionLocalProvider(LocalHideAppLabels provides hideAppLabels) {
-    Box(modifier = modifier) {
+    // T-71: glass surfaces blur a small copy of the wallpaper, laid out like the wallpaper (crop).
+    val backdropImage = remember(backdropBitmap) { backdropBitmap?.asImageBitmap() }
+    val glassBackdrop = remember(backdropImage) { backdropImage?.let { GlassBackdrop(it, wallpaperBounds) } }
+
+    CompositionLocalProvider(LocalHideAppLabels provides hideAppLabels, LocalGlassBackdrop provides glassBackdrop) {
+    Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }) {
 
         // ── Layer 0: Wallpaper ──────────────────────────────────────────────
         if (activeWallpaperLayers.isNotEmpty()) {
             WallpaperRenderer(
                 parallaxController = viewModel.parallaxController,
                 layers = activeWallpaperLayers,
-                modifier = Modifier
-                    .fillMaxSize()
-                    .onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() },
+                modifier = Modifier.fillMaxSize(),
             )
         } else if (activeWallpaper != null) {
             AsyncImage(
@@ -351,7 +363,7 @@ fun HomeScreen(
                     onImportJson = { importJsonWidget(targetPage()) },
                     onCreateWidget = { widgetEditor.create(targetPage()) },
                     onScreenStates = { showScreenStates = true }, // v0.5 editor
-                    onSettings = { showHomeSettings = true },
+                    onSettings = { context.startActivity(Intent(context, SettingsActivity::class.java)) }, // T-64
                     onOnboarding = {
                         editing = false
                         onboardingViewModel.restart()
@@ -361,6 +373,7 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding() // edge-to-edge: above the system bar (review #62)
                     .padding(bottom = 16.dp),
             )
         } else {
@@ -377,7 +390,18 @@ fun HomeScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
+                    .navigationBarsPadding() // edge-to-edge: above the system bar (review #62)
                     .padding(bottom = 16.dp)
+            )
+        }
+
+        // ── Indicator of the bottom zone (T-68): a tap opens the active state's menu (Q-31) ──
+        if (BottomZoneIndicator.isShown(bottomZoneIndicator, activeScreenState != null, editing, showDrawer)) {
+            BottomZoneHandle(
+                mode = bottomZoneIndicator,
+                onClick = viewModel::openScreenStateMenu,
+                // In the 16 dp between the system bar and the dock (review #62).
+                modifier = Modifier.align(Alignment.BottomCenter).navigationBarsPadding(),
             )
         }
 
@@ -388,6 +412,7 @@ fun HomeScreen(
             leftPageCount = axis.leftCount,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
+                .navigationBarsPadding()
                 .padding(bottom = 68.dp)
                 // T-50: long press → Default State picker; 12 dp around the dots to hit it. Also a
                 // TalkBack long-click action, and Enter / D-pad centre once focused (keyboard).
@@ -414,30 +439,6 @@ fun HomeScreen(
                 onMove = { viewModel.confirmDeletePage(prompt, keepApps = true) },
                 onRemove = { viewModel.confirmDeletePage(prompt, keepApps = false) },
                 onDismiss = viewModel::dismissDeletePage,
-            )
-        }
-
-        if (showHomeSettings) {
-            HomeSettingsDialog(
-                hideAppLabels = hideAppLabels,
-                onHideAppLabels = viewModel::setHideAppLabels,
-                onDismiss = { showHomeSettings = false },
-                transitionLabel = pageTransition.label,
-                onTransition = {
-                    showHomeSettings = false
-                    showTransitionDialog = true
-                },
-            )
-        }
-
-        if (showTransitionDialog) {
-            PageTransitionDialog(
-                current = pageTransition,
-                onChoose = { transition ->
-                    showTransitionDialog = false
-                    viewModel.setPageTransition(transition)
-                },
-                onDismiss = { showTransitionDialog = false },
             )
         }
 

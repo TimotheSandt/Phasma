@@ -29,10 +29,11 @@ class TokenRepository @Inject constructor(
         ready().set(key, value)
     }
 
-    /** Removes the token and its bound origins. */
+    /** Removes the token and its bound origins; it does not come back from the old token file. */
     fun removeToken(key: String) {
         ready().remove(key)
         ready().remove(originsEntry(key))
+        legacyMigration.markRemoved(key) // never copied back from the old file (review #62)
     }
 
     /** Names of the stored tokens (internal entries, such as bound origins, are left out). */

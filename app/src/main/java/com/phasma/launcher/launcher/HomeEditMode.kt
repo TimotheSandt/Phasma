@@ -1,7 +1,6 @@
 package com.phasma.launcher.launcher
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.horizontalScroll
@@ -15,7 +14,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBox
@@ -30,9 +28,6 @@ import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -43,6 +38,14 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import com.phasma.launcher.core.theme.LauncherSurface
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.settings.BottomZoneIndicator
 
 /**
  * "Masquer le nom des apps" (R-26), read by the home grid and the dock. The drawer does not read
@@ -57,8 +60,8 @@ class HomeEditAction(val icon: ImageVector, val description: String, val onClick
  * Actions of the edit bar, in order; "Terminé" is always the last one ([HomeEditBar] keeps it
  * visible). [onDepth] is null when the depth model needs no action (downloading or ready);
  * [onScreenStates] opens the Screen States editor (v0.5), none when null; [onCreateWidget] opens
- * the widget editor (T-75). [onOnboarding] relaunches the onboarding (T-63): temporary entry until
- * "Réglages > Relancer l'onboarding" (docs/GAPS.md).
+ * the widget editor (T-75). [onOnboarding] relaunches the onboarding (T-63), also offered in the
+ * settings ("Relancer l'accueil de PHASMA").
  */
 fun homeEditActions(
     onWallpaper: () -> Unit,
@@ -90,11 +93,8 @@ fun homeEditActions(
  */
 @Composable
 fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier) {
-    Surface(
-        modifier = modifier.padding(horizontal = 16.dp),
-        color = Color.Black.copy(alpha = 0.55f),
-        shape = RoundedCornerShape(24.dp),
-    ) {
+    LauncherSurface(modifier = modifier.padding(horizontal = 16.dp)) { // T-71: launcher theme
+
         Row(
             modifier = Modifier.fillMaxWidth().padding(4.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -109,35 +109,61 @@ fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier) {
                     actions.dropLast(1).forEach { EditBarButton(it) }
                 }
             }
-            actions.lastOrNull()?.let { EditBarButton(it) }
+            actions.lastOrNull()?.let { EditBarButton(it, accent = true) }
         }
     }
 }
 
+/** Icon of the edit bar; [accent]: "Terminé", on the theme's accent colour (T-71). */
 @Composable
-private fun EditBarButton(action: HomeEditAction) {
-    IconButton(onClick = action.onClick) {
-        Icon(action.icon, contentDescription = action.description, tint = Color.White)
+private fun EditBarButton(action: HomeEditAction, accent: Boolean = false) {
+    val theme = LocalLauncherTheme.current
+    IconButton(
+        onClick = action.onClick,
+        modifier = if (accent) Modifier.padding(4.dp).clip(theme.shape).background(theme.accent) else Modifier,
+    ) {
+        val tint = if (accent && theme.accent.luminance() > 0.5f) Color.Black else theme.contentColor
+        Icon(action.icon, contentDescription = action.description, tint = tint)
     }
 }
 
-/** Frosted-glass look of the edit buttons: translucent white over the wallpaper, thin light border. */
-private fun Modifier.glassy(): Modifier = this
-    .background(Color.White.copy(alpha = 0.18f), RoundedCornerShape(20.dp))
-    .border(1.dp, Color.White.copy(alpha = 0.35f), RoundedCornerShape(20.dp))
-
-/** Glassy button with an icon and a label (its text is what TalkBack reads). */
+/** Edit button with an icon and a label (its text is what TalkBack reads), in the launcher theme (T-71). */
 @Composable
 private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    Row(
+    LauncherSurface(modifier = modifier) {
+        Row(
+            modifier = Modifier
+                .clickable(role = Role.Button, onClick = onClick)
+                .padding(horizontal = 20.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(icon, contentDescription = null)
+            Text(label, color = LocalLauncherTheme.current.contentColor, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+/**
+ * Indicator of the bottom zone (T-68), shown while a Screen State is active: [BottomZoneIndicator.VISIBLE]
+ * draws a bar in the accent colour, [BottomZoneIndicator.MINIMAL] a thin light line. A tap (or
+ * TalkBack) opens the menu of the active state (Q-31); the touch area is larger than the line.
+ */
+@Composable
+fun BottomZoneHandle(mode: BottomZoneIndicator, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val theme = LocalLauncherTheme.current
+    val (width, height, color) = when (mode) {
+        BottomZoneIndicator.VISIBLE -> Triple(64.dp, 5.dp, theme.accent)
+        BottomZoneIndicator.MINIMAL -> Triple(36.dp, 2.dp, Color.White.copy(alpha = 0.5f))
+        BottomZoneIndicator.HIDDEN -> return
+    }
+    Box(
+        contentAlignment = Alignment.Center,
         modifier = modifier
-            .glassy()
-            .clickable(role = Role.Button, onClick = onClick)
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
+            .size(width = 96.dp, height = 16.dp)
+            .clickable(role = Role.Button, onClickLabel = "Ouvrir le menu de l'état", onClick = onClick)
+            .semantics { contentDescription = "Menu du Screen State actif" },
     ) {
-        Icon(icon, contentDescription = null, tint = Color.White)
-        Text(label, color = Color.White, modifier = Modifier.padding(start = 8.dp))
+        Box(Modifier.size(width, height).clip(RoundedCornerShape(50)).background(color))
     }
 }
 
@@ -186,52 +212,3 @@ fun PageDeleteDialog(
     )
 }
 
-/**
- * "Réglages de l'accueil": "Masquer le nom des apps" (DataStore) and, with [onTransition],
- * "Transition des pages" (T-16, currently [transitionLabel]), which opens its own dialog.
- */
-@Composable
-fun HomeSettingsDialog(
-    hideAppLabels: Boolean,
-    onHideAppLabels: (Boolean) -> Unit,
-    onDismiss: () -> Unit,
-    transitionLabel: String? = null,
-    onTransition: (() -> Unit)? = null,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Réglages de l'accueil") },
-        text = {
-            Column {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .toggleable(value = hideAppLabels, role = Role.Switch, onValueChange = onHideAppLabels)
-                        .padding(vertical = 8.dp),
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text("Masquer le nom des apps")
-                        Text(
-                            "Sur l'accueil et le dock. Le tiroir garde les noms.",
-                            style = MaterialTheme.typography.bodySmall,
-                        )
-                    }
-                    Switch(checked = hideAppLabels, onCheckedChange = null)
-                }
-                if (onTransition != null) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable(role = Role.Button, onClick = onTransition)
-                            .padding(vertical = 8.dp),
-                    ) {
-                        Text("Transition des pages")
-                        transitionLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
-                    }
-                }
-            }
-        },
-        confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },
-    )
-}

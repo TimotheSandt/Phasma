@@ -14,7 +14,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.Surface
+import com.phasma.launcher.core.theme.LauncherSurface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -88,7 +88,7 @@ fun Dock(
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val currentApps by rememberUpdatedState(apps)
 
-    Surface(
+    LauncherSurface( // T-71: glass or opaque, rounding of the launcher theme
         modifier = modifier
             .padding(horizontal = 16.dp)
             .pointerInput(Unit) {
@@ -105,8 +105,6 @@ fun Dock(
                     }
                 )
             },
-        color = Color.White.copy(alpha = 0.15f),
-        shape = RoundedCornerShape(24.dp),
     ) {
         if (apps.isEmpty()) {
             Box(Modifier.fillMaxWidth().heightIn(min = ITEM_SIZE + 16.dp), contentAlignment = Alignment.Center) {
@@ -118,7 +116,7 @@ fun Dock(
                     modifier = Modifier.padding(horizontal = 16.dp),
                 )
             }
-            return@Surface
+            return@LauncherSurface
         }
         Layout(
             modifier = Modifier

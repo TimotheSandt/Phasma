@@ -85,7 +85,7 @@ class OnboardingViewModel @Inject constructor(
 
     fun finish() = updateProgress(OnboardingFlow::finish)
 
-    /** Temporary entry of the edit mode; "Réglages > Relancer l'onboarding" at integration (GAPS). */
+    /** Edit bar entry "Relancer l'accueil de PHASMA"; the settings do the same (`LauncherOnboardingRestarter`). */
     fun restart() {
         updateProgress { OnboardingFlow.restart() }
         refresh()

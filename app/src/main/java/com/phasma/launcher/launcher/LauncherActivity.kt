@@ -11,7 +11,10 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
-import com.phasma.launcher.core.theme.PhasmaTheme
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.launcher.core.theme.PhasmaLauncherTheme
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
 import com.phasma.launcher.widgets.WidgetHostManager
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -25,6 +28,7 @@ import javax.inject.Inject
 class LauncherActivity : ComponentActivity() {
 
     @Inject lateinit var widgetHostManager: WidgetHostManager
+    @Inject lateinit var themeSettings: ThemeSettingsRepository
 
     private var screenEventReceiver: BroadcastReceiver? = null
 
@@ -38,8 +42,13 @@ class LauncherActivity : ComponentActivity() {
         consumeBackPress()
 
         setContent {
-            PhasmaTheme {
-                HomeScreen(modifier = Modifier.fillMaxSize())
+            // T-71: launcher theme (style, rounding, accent), changed in the settings.
+            // Nothing is drawn until the stored theme is read: no flash of the default one (review #62).
+            val theme by themeSettings.settings.collectAsStateWithLifecycle(initialValue = null)
+            theme?.let { settings ->
+                PhasmaLauncherTheme(settings) {
+                    HomeScreen(modifier = Modifier.fillMaxSize())
+                }
             }
         }
     }

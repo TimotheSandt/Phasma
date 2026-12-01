@@ -30,7 +30,7 @@ class PageTransitionSettings @Inject constructor(
     } catch (e: CancellationException) {
         throw e
     } catch (_: Exception) {
-        false // reported to the user by HomeViewModel.setPageTransition
+        false // reported to the user by the settings screen (SettingsViewModel)
     }
 
     private companion object {
