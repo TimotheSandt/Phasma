@@ -179,6 +179,23 @@ class SystemWidgetRepositoryTest {
     }
 
     @Test
+    fun `depth is stored on the stored row and clamped`() = runBlocking {
+        dao.update(a.copy(x = 0f, y = 2f)) // moved meanwhile
+        assertTrue(repository.updateDepth("a", 2))
+        assertEquals(a.copy(y = 2f, depthLayerIndex = 2), dao.getById("a"))
+        assertTrue(repository.updateDepth("a", 99))
+        assertEquals(com.phasma.launcher.wallpaper.WidgetDepth.MAX_DEPTH, dao.getById("a")!!.depthLayerIndex)
+        assertTrue(repository.updateDepth("a", -3))
+        assertEquals(0, dao.getById("a")!!.depthLayerIndex)
+    }
+
+    @Test
+    fun `depth of a removed widget is refused`() = runBlocking {
+        assertFalse(repository.updateDepth("gone", 1))
+        assertEquals(listOf(a, b), dao.rows)
+    }
+
+    @Test
     fun `overlapping or out-of-grid placement is refused and nothing is written`() = runBlocking {
         assertFalse(repository.updatePlacement(a, GridRect(1, 0, 2, 2), grid))
         assertFalse(repository.updatePlacement(a, GridRect(0, 4, 1, 2), grid))
