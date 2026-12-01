@@ -113,6 +113,11 @@ class ScreenStateEditor(
     private val _page = MutableStateFlow<EditorPage>(EditorPage.List)
     val page: StateFlow<EditorPage> = _page.asStateFlow()
 
+    private val _saving = MutableStateFlow(false)
+
+    /** A save is running: « Enregistrer » is disabled and a second press does nothing. */
+    val saving: StateFlow<Boolean> = _saving.asStateFlow()
+
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
     val messages: SharedFlow<String> = _messages.asSharedFlow()
 
@@ -172,8 +177,12 @@ class ScreenStateEditor(
 
     fun save() {
         val current = _page.value as? EditorPage.Edit ?: return
+        if (!_saving.compareAndSet(expect = false, update = true)) return
         when (val result = ScreenStateForms.validate(current.form, _widgets) { UUID.randomUUID().toString() }) {
-            is FormResult.Invalid -> _page.value = current.copy(errors = result.errors)
+            is FormResult.Invalid -> {
+                _page.value = current.copy(errors = result.errors)
+                _saving.value = false
+            }
             is FormResult.Valid -> scope.launch {
                 try {
                     if (current.isNew && repository.get(result.state.id) != null) {
@@ -188,6 +197,8 @@ class ScreenStateEditor(
                 } catch (e: Exception) {
                     Log.w(TAG, "Screen State not saved", e)
                     _messages.tryEmit("Enregistrement impossible : ${e.message}")
+                } finally {
+                    _saving.value = false
                 }
             }
         }

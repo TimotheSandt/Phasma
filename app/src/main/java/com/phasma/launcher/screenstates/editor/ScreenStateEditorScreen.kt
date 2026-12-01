@@ -68,6 +68,7 @@ fun ScreenStatesEditorDialog(
     val widgets by editor.widgets.collectAsStateWithLifecycle()
     val suggestions by editor.suggestions.collectAsStateWithLifecycle()
     val page by editor.page.collectAsStateWithLifecycle()
+    val saving by editor.saving.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(viewModel) {
@@ -101,6 +102,7 @@ fun ScreenStatesEditorDialog(
                         StateForm(
                             page = current,
                             widgets = widgets,
+                            saving = saving,
                             onChange = editor::update,
                             onSave = editor::save,
                             onCancel = editor::backToList,
@@ -199,6 +201,7 @@ private fun StateList(
 private fun StateForm(
     page: EditorPage.Edit,
     widgets: List<WidgetChoice>,
+    saving: Boolean,
     onChange: (ScreenStateForm) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
@@ -281,7 +284,7 @@ private fun StateForm(
         HorizontalDivider()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = onCancel) { Text("Annuler") }
-            Button(onClick = onSave) { Text("Enregistrer") }
+            Button(onClick = onSave, enabled = !saving) { Text(if (saving) "Enregistrement…" else "Enregistrer") }
         }
         Spacer(Modifier.padding(bottom = 24.dp))
     }
