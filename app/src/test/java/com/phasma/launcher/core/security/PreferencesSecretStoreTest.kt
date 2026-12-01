@@ -63,10 +63,14 @@ class PreferencesSecretStoreTest {
         }
     }
 
+    /** Every commit reports a failed disk write (nothing is written). */
     private class FailingCommitPrefs(private val delegate: SharedPreferences) : SharedPreferences by delegate {
-        override fun edit(): SharedPreferences.Editor =
-            object : SharedPreferences.Editor by delegate.edit() {
-                override fun commit(): Boolean = false
-            }
+        override fun edit(): SharedPreferences.Editor = FailingEditor(delegate.edit())
+
+        private class FailingEditor(inner: SharedPreferences.Editor) : SharedPreferences.Editor by inner {
+            override fun putString(key: String, value: String?) = this
+            override fun remove(key: String) = this
+            override fun commit(): Boolean = false
+        }
     }
 }

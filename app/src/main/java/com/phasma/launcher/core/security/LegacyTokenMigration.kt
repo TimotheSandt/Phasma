@@ -2,8 +2,6 @@ package com.phasma.launcher.core.security
 
 import android.content.Context
 import android.util.Log
-import androidx.security.crypto.EncryptedSharedPreferences
-import androidx.security.crypto.MasterKeys
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.security.KeyStore
@@ -96,14 +94,16 @@ class LegacyTokenMigration internal constructor(
 
         override fun exists(): Boolean = file.exists()
 
-        @Suppress("DEPRECATION") // security-crypto is deprecated: only read here, to migrate.
+        // security-crypto is deprecated: only read here, to migrate. Fully qualified names (no
+        // import) so the suppression covers every use.
+        @Suppress("DEPRECATION")
         override fun readAll(): Map<String, String> {
-            val prefs = EncryptedSharedPreferences.create(
+            val prefs = androidx.security.crypto.EncryptedSharedPreferences.create(
                 FILE_NAME,
-                MasterKeys.getOrCreate(MasterKeys.AES256_GCM_SPEC),
+                androidx.security.crypto.MasterKeys.getOrCreate(androidx.security.crypto.MasterKeys.AES256_GCM_SPEC),
                 context,
-                EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
-                EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
+                androidx.security.crypto.EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                androidx.security.crypto.EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
             return prefs.all.mapNotNull { (key, value) -> (value as? String)?.let { key to it } }.toMap()
         }

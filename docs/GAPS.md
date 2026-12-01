@@ -6,7 +6,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Peu de tests JVM (évaluateur de triggers, seuils GPU) et aucun test instrumenté.
 - **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré) ; `connectedAndroidTest` non vérifié.
 - `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
-- 4 avertissements Kotlin de dépréciation : `MasterKeys` et `EncryptedSharedPreferences.create` dans `core/di/SecurityModule.kt` (`security-crypto` 1.1.0-alpha06, bibliothèque dépréciée par Google).
+- La dépendance `security-crypto` 1.1.0-alpha06 (dépréciée) reste au build, uniquement pour `core/security/LegacyTokenMigration.kt` qui relit l'ancien fichier de tokens (`@Suppress("DEPRECATION")` ciblé, plus d'avertissement Kotlin). Quand la retirer : Q-12.
 - 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.
 - Pas de formateur ni d'analyse statique Kotlin (ktlint / detekt) configurés.
 - Pas de contrôle automatique des couches entre paquets (proposé : test Konsist).
@@ -48,6 +48,9 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `pageId` des widgets importés : `home:<index de page>`, même convention provisoire que les widgets Android (Q-06).
 - Pas de modification d'un token déjà enregistré : un token présent n'est plus redemandé, même s'il est faux.
 - Import non vérifié sur appareil (recette R-13), notamment le sélecteur de fichiers et le chiffrement réel des tokens.
+- Stockage chiffré des tokens (T-34) : la clé Android Keystore (`KeystoreKeys`) et la migration depuis l'ancien EncryptedSharedPreferences (`LegacyTokenMigration.EncryptedPrefsSource`) ne sont testées que sur JVM avec une clé logicielle et un faux ancien fichier ; à vérifier sur appareil (recette R-17), y compris après une mise à jour depuis une version qui avait des tokens.
+- Les noms des tokens (ex. `API_KEY`) sont en clair dans `phasma_secrets` (seules les valeurs sont chiffrées) ; l'ancien format chiffrait aussi les noms.
+- Si la clé Keystore est perdue (effacement des données de sécurité, restauration sur un autre appareil), les tokens deviennent illisibles : `SecretStore.get` renvoie null et l'import redemande le token ; aucun nettoyage des entrées illisibles.
 
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
