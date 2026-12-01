@@ -330,7 +330,7 @@ private fun ScheduleEditor(form: ScreenStateForm, errors: Map<FormField, String>
                 DayOfWeek.entries.chunked(4).forEach { row ->
                     Row {
                         row.forEach { day ->
-                            CheckRow(ScreenStateForms.DAY_SHORT.getValue(day), checked = day in slot.days, modifier = Modifier.width(80.dp)) { checked ->
+                            CheckRow(ScreenStateForms.DAY_SHORT.getValue(day), checked = day in slot.days, modifier = Modifier.width(80.dp), fullWidth = false) { checked ->
                                 set(slot.copy(days = if (checked) slot.days + day else slot.days - day))
                             }
                         }
@@ -338,8 +338,8 @@ private fun ScheduleEditor(form: ScreenStateForm, errors: Map<FormField, String>
                 }
                 errors[FormField.SlotDays(index)]?.let { ErrorText(it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ErrorTextField("Début", slot.start, { set(slot.copy(start = it)) }, errors[FormField.SlotStart(index)], Modifier.weight(1f))
-                    ErrorTextField("Fin", slot.end, { set(slot.copy(end = it)) }, errors[FormField.SlotEnd(index)], Modifier.weight(1f))
+                    ErrorTextField("Début", slot.start, { set(slot.copy(start = it)) }, errors[FormField.SlotStart(index)], Modifier.weight(1f), fullWidth = false)
+                    ErrorTextField("Fin", slot.end, { set(slot.copy(end = it)) }, errors[FormField.SlotEnd(index)], Modifier.weight(1f), fullWidth = false)
                 }
                 if (form.slots.size > 1) {
                     TextButton(onClick = { onChange(form.copy(slots = form.slots.filterIndexed { i, _ -> i != index })) }) {
@@ -369,8 +369,9 @@ private fun ErrorTextField(
     value: String,
     onValueChange: (String) -> Unit,
     error: String?,
-    modifier: Modifier = Modifier.fillMaxWidth(),
+    modifier: Modifier = Modifier,
     keyboardType: KeyboardType = KeyboardType.Text,
+    fullWidth: Boolean = true,
 ) {
     OutlinedTextField(
         value = value,
@@ -380,7 +381,7 @@ private fun ErrorTextField(
         supportingText = error?.let { { Text(it) } },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = keyboardType),
-        modifier = modifier,
+        modifier = if (fullWidth) modifier.fillMaxWidth() else modifier,
     )
 }
 
@@ -403,10 +404,10 @@ private fun RadioRow(label: String, selected: Boolean, enabled: Boolean = true, 
 }
 
 @Composable
-private fun CheckRow(label: String, checked: Boolean, modifier: Modifier = Modifier.fillMaxWidth(), onChange: (Boolean) -> Unit) {
+private fun CheckRow(label: String, checked: Boolean, modifier: Modifier = Modifier, fullWidth: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        modifier = modifier.toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
+        modifier = (if (fullWidth) modifier.fillMaxWidth() else modifier).toggleable(value = checked, role = Role.Checkbox, onValueChange = onChange),
     ) {
         Checkbox(checked = checked, onCheckedChange = null)
         Text(label, modifier = Modifier.padding(start = 4.dp))
