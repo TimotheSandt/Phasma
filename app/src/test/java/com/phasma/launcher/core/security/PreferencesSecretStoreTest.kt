@@ -1,11 +1,13 @@
 package com.phasma.launcher.core.security
 
 import android.content.SharedPreferences
+import com.phasma.launcher.testing.DiskFailingSharedPreferences
 import com.phasma.launcher.testing.InMemorySharedPreferences
 import java.util.Base64
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
@@ -64,6 +66,22 @@ class PreferencesSecretStoreTest {
     }
 
     /** Every commit reports a failed disk write (nothing is written). */
+    @Test
+    fun `a value whose disk write failed does not read as stored (Android keeps it in memory)`() {
+        val disk = DiskFailingSharedPreferences(failing = false)
+        val store = PreferencesSecretStore(disk, cipher)
+        store.set("OLD", "saved")
+        disk.failing = true
+
+        assertThrows(IllegalStateException::class.java) { store.set("NEW", "secret-123") }
+        assertThrows(IllegalStateException::class.java) { store.set("OLD", "secret-456") }
+        assertThrows(IllegalStateException::class.java) { store.remove("OLD") }
+
+        assertNull(store.get("NEW"))
+        assertFalse(store.contains("NEW"))
+        assertEquals("saved", store.get("OLD"))
+    }
+
     private class FailingCommitPrefs(private val delegate: SharedPreferences) : SharedPreferences by delegate {
         override fun edit(): SharedPreferences.Editor = FailingEditor(delegate.edit())
 

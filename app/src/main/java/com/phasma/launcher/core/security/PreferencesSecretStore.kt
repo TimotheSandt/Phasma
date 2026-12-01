@@ -8,8 +8,8 @@ import java.util.Base64
 /**
  * [SecretStore] over a dedicated [SharedPreferences] file: each value is stored as
  * Base64(IV || ciphertext || tag) produced by [cipher], with the key name as associated data
- * (a value copied under another name does not decrypt). Writes use `commit()` so a caller
- * (the legacy migration) knows the value is on disk.
+ * (a value copied under another name does not decrypt). Writes use `commit()`: a normal return of
+ * [set] / [remove] means the change is on disk, a failure throws and leaves the previous value.
  */
 class PreferencesSecretStore(
     private val prefs: SharedPreferences,
@@ -32,12 +32,24 @@ class PreferencesSecretStore(
 
     override fun set(key: String, value: String) {
         val sealed = cipher.encrypt(value.toByteArray(Charsets.UTF_8), key.toByteArray(Charsets.UTF_8))
-        val written = prefs.edit().putString(key, Base64.getEncoder().encodeToString(sealed)).commit()
-        check(written) { "Secret store write failed" }
+        val encoded = Base64.getEncoder().encodeToString(sealed)
+        writeOrRollBack(key) { putString(key, encoded) }
     }
 
     override fun remove(key: String) {
-        check(prefs.edit().remove(key).commit()) { "Secret store write failed" }
+        writeOrRollBack(key) { remove(key) }
+    }
+
+    /**
+     * Applies [change] with `commit()`. When the disk write fails, Android keeps the change in
+     * memory: the previous value is put back so an unsaved secret never reads as stored, then
+     * [IllegalStateException] is thrown (no key nor value in its message).
+     */
+    private fun writeOrRollBack(key: String, change: SharedPreferences.Editor.() -> Unit) {
+        val previous = prefs.getString(key, null)
+        if (prefs.edit().apply(change).commit()) return
+        prefs.edit().apply { if (previous == null) remove(key) else putString(key, previous) }.commit()
+        throw IllegalStateException("Secret store write failed")
     }
 
     override fun contains(key: String): Boolean = prefs.contains(key)
