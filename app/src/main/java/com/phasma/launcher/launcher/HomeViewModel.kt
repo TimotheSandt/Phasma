@@ -7,6 +7,7 @@ import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
@@ -42,6 +43,8 @@ class HomeViewModel @Inject constructor(
     private val wallpaperRepository: WallpaperRepository,
     private val modelDownloadManager: ModelDownloadManager,
     private val homeAppsRepository: HomeAppsRepository,
+    private val pageTransitionSettings: PageTransitionSettings,
+    private val screenStateManager: ScreenStateManager,
     val parallaxController: ParallaxController,
 ) : ViewModel() {
 
@@ -66,6 +69,10 @@ class HomeViewModel @Inject constructor(
     /** Apps pinned on the home pages (T-69), every page. */
     val pinnedApps: StateFlow<List<HomeAppEntity>> = homeAppsRepository.pinnedApps
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    /** Transition between home pages (T-16, DataStore). */
+    val pageTransition: StateFlow<PageTransition> = pageTransitionSettings.transition
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PageTransition.DEFAULT)
 
     private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
 
@@ -139,6 +146,25 @@ class HomeViewModel @Inject constructor(
      */
     fun onDownloadDepthModel() {
         viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
+    }
+
+    fun setPageTransition(transition: PageTransition) {
+        viewModelScope.launch {
+            if (!pageTransitionSettings.setTransition(transition)) {
+                _messages.tryEmit("Transition non enregistrée (erreur de stockage) : réessayez")
+            }
+        }
+    }
+
+    /**
+     * Swipe up started in the bottom 20 % of the home page (T-15, [GestureZoneHandler]).
+     * Does nothing while no Screen State is active. With one active it should open the
+     * Screen State menu, which comes with T-47: until then it does nothing either
+     * (docs/GAPS.md), rather than show a placeholder.
+     */
+    fun onBottomZoneSwipeUp() {
+        if (screenStateManager.activeState.value == null) return
+        // T-47: open the Screen State menu here.
     }
 
     // ── Home pages (T-69) ───────────────────────────────────────────────────
