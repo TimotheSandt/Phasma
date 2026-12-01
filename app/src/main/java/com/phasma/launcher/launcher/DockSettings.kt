@@ -6,9 +6,10 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.stringPreferencesKey
 import android.util.Log
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.retryWhen
 import java.io.IOException
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -29,14 +30,18 @@ class DockSettings @Inject constructor(
      * Saved dock, or null while it was never saved (first launch after the v0.4 update).
      * A read error (unreadable or corrupt file) is logged and also gives null: the default dock
      * is shown instead of closing the launcher. Writes then fail too (caught by the callers), so
-     * the saved dock is never overwritten by the default one; it comes back on the next start.
+     * the saved dock is never overwritten by the default one. The read is retried after a growing
+     * delay (1 s, doubled up to 1 min), so the saved dock comes back as soon as the file is
+     * readable again, without restarting the launcher.
      */
     val dock: Flow<List<ComponentKey>?> = dataStore.data
         .map<Preferences, List<ComponentKey>?> { prefs -> prefs[KEY]?.let(DockApps::decode) }
-        .catch { e ->
-            if (e !is IOException) throw e
+        .retryWhen { e, attempt ->
+            if (e !is IOException) return@retryWhen false
             onReadError(e)
             emit(null)
+            delay((READ_RETRY_MS shl attempt.coerceAtMost(6).toInt()).coerceAtMost(MAX_READ_RETRY_MS))
+            true
         }
         .distinctUntilChanged()
 
@@ -65,6 +70,8 @@ class DockSettings @Inject constructor(
 
     private companion object {
         const val TAG = "DockSettings"
+        const val READ_RETRY_MS = 1_000L
+        const val MAX_READ_RETRY_MS = 60_000L
         val KEY = stringPreferencesKey("dock_apps")
     }
 }

@@ -130,6 +130,7 @@ fun Dock(
                     key(app.key) {
                         val isDragged = dragging == app.key
                         val launch = { launchSafely(context, app.launchIntent) }
+                        val sides = DockLayout.sideTargets(index, apps.size, rtl)
                         Box(
                             modifier = Modifier
                                 .size(ITEM_SIZE)
@@ -147,8 +148,8 @@ fun Dock(
                                         onLongClick(label = "Actions du dock") { menuFor = app.key; true }
                                         customActions = buildList {
                                             add(CustomAccessibilityAction(REMOVE_LABEL) { actions.onRemove(app); true })
-                                            if (index > 0) add(CustomAccessibilityAction(LEFT_LABEL) { actions.onMove(app, index - 1); true })
-                                            if (index < apps.lastIndex) add(CustomAccessibilityAction(RIGHT_LABEL) { actions.onMove(app, index + 1); true })
+                                            sides.left?.let { to -> add(CustomAccessibilityAction(LEFT_LABEL) { actions.onMove(app, to); true }) }
+                                            sides.right?.let { to -> add(CustomAccessibilityAction(RIGHT_LABEL) { actions.onMove(app, to); true }) }
                                         }
                                     }
                                 }
@@ -193,11 +194,11 @@ fun Dock(
                             if (actions != null) {
                                 DropdownMenu(expanded = menuFor == app.key, onDismissRequest = { menuFor = null }) {
                                     DropdownMenuItem(text = { Text(REMOVE_LABEL) }, onClick = { menuFor = null; actions.onRemove(app) })
-                                    if (index > 0) {
-                                        DropdownMenuItem(text = { Text(LEFT_LABEL) }, onClick = { menuFor = null; actions.onMove(app, index - 1) })
+                                    sides.left?.let { to ->
+                                        DropdownMenuItem(text = { Text(LEFT_LABEL) }, onClick = { menuFor = null; actions.onMove(app, to) })
                                     }
-                                    if (index < apps.lastIndex) {
-                                        DropdownMenuItem(text = { Text(RIGHT_LABEL) }, onClick = { menuFor = null; actions.onMove(app, index + 1) })
+                                    sides.right?.let { to ->
+                                        DropdownMenuItem(text = { Text(RIGHT_LABEL) }, onClick = { menuFor = null; actions.onMove(app, to) })
                                     }
                                 }
                             }

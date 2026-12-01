@@ -386,7 +386,9 @@ private fun PinnedAppCell(
                         add(CustomAccessibilityAction(moveToPageLabel(target)) { actions.onMoveToPage(item.entity, target); true })
                     }
                     moves.forEach { (label, dx, dy) ->
-                        HomeAppGrid.moveBy(entity, dx, dy, noApps, grid, obstacles)?.let { target ->
+                        // Left/right are on screen: the grid is mirrored in RTL, as for the drag.
+                        val column = GridResize.alongLayout(dx.toFloat(), rtl).toInt()
+                        HomeAppGrid.moveBy(entity, column, dy, noApps, grid, obstacles)?.let { target ->
                             add(CustomAccessibilityAction(label) { onPlace(target); true })
                         }
                     }

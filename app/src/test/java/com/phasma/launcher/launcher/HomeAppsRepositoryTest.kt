@@ -269,10 +269,39 @@ class HomeAppsRepositoryTest {
 
     @Test
     fun `adding a page stops at the maximum`() = runBlocking {
-        assertTrue(repository.addPage())
+        assertEquals(AddPageResult.Added, repository.addPage())
         assertEquals(4, repository.pageCount.first())
         repository.setPageCount(HomeAppGrid.MAX_PAGES)
-        assertFalse(repository.addPage())
+        assertEquals(AddPageResult.LimitReached, repository.addPage())
+        assertEquals(HomeAppGrid.MAX_PAGES, repository.pageCount.first())
+    }
+
+    @Test
+    fun `a page that cannot be saved is a storage failure, not the page limit`() = runBlocking {
+        val real = PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("failing.preferences_pb") }
+        val failing = object : DataStore<Preferences> by real {
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("disk full")
+        }
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize, defaultStates)
+        assertEquals(AddPageResult.SaveFailed, repo.addPage())
+        assertEquals(HomeAppGrid.DEFAULT_PAGES, repo.pageCount.first())
+    }
+
+    @Test
+    fun `a page count that cannot be read is a storage failure`() = runBlocking {
+        val unreadable = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow { throw IOException("disque illisible") }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("disque illisible")
+        }
+        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable), widgets, placementLock, gridSize, defaultStates)
+        assertEquals(AddPageResult.SaveFailed, runCatching { repo.addPage() }.getOrNull())
+    }
+
+    @Test
+    fun `concurrent page additions each add a page`() = runBlocking {
+        (1..6).map { async(Dispatchers.IO) { repository.addPage() } }.awaitAll()
         assertEquals(HomeAppGrid.MAX_PAGES, repository.pageCount.first())
     }
 
@@ -292,6 +321,20 @@ class HomeAppsRepositoryTest {
         assertEquals(2, dao.rows.size) // nothing lost
         assertEquals(1, dao.rows.single { it.id == after.id }.page) // page 3 became page 2
         assertTrue(dao.rows.single { it.id == onDeleted.id }.page in 0..1)
+        assertEquals("home:1", widgets.rows.single().pageId)
+    }
+
+    @Test
+    fun `deleting a page keeps the stored cell of an app drawn elsewhere on a later page`() = runBlocking {
+        // Page 2: an app stored under a widget, drawn at (1, 0) instead.
+        widgets.rows += WidgetEntity("w", type = WidgetType.JSON, pageId = "home:2", x = 0f, y = 0f, width = 1, height = 1)
+        val old = dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 2, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
+        val check = repository.pageDeleteCheck(1) as PageDeleteCheck.Empty
+
+        assertTrue(repository.deletePage(1, keepApps = true, check.snapshot) is PageDeletePlan.Apply)
+
+        // Only its page changes: it is still stored at (0, 0), and still drawn next to the widget.
+        assertEquals(listOf(1, 0, 0, 1), dao.rows.single { it.id == old }.let { listOf(it.page, it.cellX, it.cellY, it.spanX) })
         assertEquals("home:1", widgets.rows.single().pageId)
     }
 
