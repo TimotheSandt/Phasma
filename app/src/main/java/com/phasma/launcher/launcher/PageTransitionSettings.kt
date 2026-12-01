@@ -1,0 +1,29 @@
+package com.phasma.launcher.launcher
+
+import androidx.datastore.core.DataStore
+import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.stringPreferencesKey
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** Transition between home pages (T-16), kept in DataStore; [PageTransition.DEFAULT] until changed. */
+@Singleton
+class PageTransitionSettings @Inject constructor(
+    private val dataStore: DataStore<Preferences>,
+) {
+    val transition: Flow<PageTransition> = dataStore.data
+        .map { PageTransition.fromStored(it[KEY]) }
+        .distinctUntilChanged()
+
+    suspend fun setTransition(transition: PageTransition) {
+        dataStore.edit { it[KEY] = transition.name }
+    }
+
+    private companion object {
+        val KEY = stringPreferencesKey("home_page_transition")
+    }
+}
