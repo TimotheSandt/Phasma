@@ -77,3 +77,15 @@ Remarque CodeRabbit sur la PR #36 (CWE-441) : un fichier importé pouvait envoye
 5. **Migration douce** (`TokenOriginMigration`, une fois par processus, avant un import et avant un tour de polling) : un token sans origine est lié à l'origine du premier widget enregistré (ordre de la table) qui l'utilise ; sinon il reste non lié, n'est jamais envoyé et sera redemandé.
 Limites : `webSocketUrl` n'est pas encore utilisé ; ses tokens sont liés à l'origine de `api.url`, et le futur client WebSocket devra appliquer la même règle. Pas encore d'écran pour voir ou retirer les origines d'un token.
 Options : garder (proposé) ; autoriser une liste d'origines déclarée dans le fichier (toujours confirmée) ; lier par hôte seulement (sans port).
+
+## Q-16 — Règles du moteur de Screen States (T-41 / T-45) (2026-11-30, choix provisoires)
+Choix faits pendant la réalisation, tous réversibles (constantes dans `ScreenStateTriggerEvaluator`, règles dans `TriggerConditions` et `TriggerDecider`) :
+1. **Valeurs non numériques** : en `gt` / `lt`, si l'une des deux valeurs n'est pas un nombre fini (`Double`, point décimal, espaces ignorés), la condition est **fausse** (avant : la valeur valait 0.0, donc « abc » > -1 était vrai). « 12,5 » n'est pas un nombre. `eq` reste une égalité de texte exacte (« 1.0 » ≠ « 1 »), `contains` ignore la casse. Une valeur absente (pas encore de données, champ inconnu, `null`) rend toute condition fausse. Écartés : ignorer la condition (garder l'état précédent), accepter la virgule.
+2. **Anti-rebond** : une valeur doit tenir 30 s avant de compter, à l'activation comme à la désactivation. Au démarrage, rien ne se passe avant 30 s.
+3. **Priorité** : parmi les déclencheurs remplis, le plus haut `priority` gagne (égalité : plus petit id). Un état activé par déclencheur est remplacé (pas suspendu) par un état de priorité strictement supérieure ; il revient quand celui-ci s'arrête, si sa condition tient encore.
+4. **Activation par l'utilisateur** : jamais remplacée ni arrêtée par le moteur. Exception : « Réactiver » depuis une page gauche d'un état à déclencheur automatique, qui s'arrête ensuite avec son événement.
+5. **Désactiver définitivement** (état actif ou page gauche) : le moteur ne le relance pas tant que la condition reste remplie ; il redevient candidat dès qu'elle est fausse (mémoire seulement, voir GAPS).
+6. **États suspendus** : jamais réactivés par le moteur. Condition fausse → `eventStillActive = false` ; de nouveau vraie → `true` (le badge T-48 s'en servira). **Fin d'événement** (page retirée sans bruit) : pour un déclencheur avec planning (planning seul ou combiné), à la fermeture du créneau ; pour une condition API seule, quand elle reste fausse 30 min. Un état manuel suspendu ne part jamais seul.
+7. **Réactiver** pendant qu'un autre état est actif : l'actif part dans la pile (rien n'est perdu). Activer un autre état depuis le menu remplace l'actif sans le suspendre.
+8. **Planning** : créneaux hebdomadaires en heure locale de l'appareil, début inclus, fin exclue ; fin ≤ début = passage de minuit (le jour est celui du début), début = fin = 24 h.
+

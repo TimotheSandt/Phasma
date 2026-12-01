@@ -71,18 +71,18 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 
 | ID | Fonctionnalité | Statut | Preuve |
 |---|---|---|---|
-| T-41 | ScreenStateManager : singleton, activeState StateFlow | Non audité | |
+| T-41 | ScreenStateManager : singleton, activeState StateFlow | Partiel | `screenstates/ScreenStateManager.kt` `ScreenStateManager` (`activeState`, `engineState`, `activate`, `deactivate(reason)`, `suspendActive`, `resume`, `dismissSuspended`, `command`), transitions pures `screenstates/ScreenStateMachine.kt` `ScreenStateMachine.reduce` (règles Q-16) — Tests `ScreenStateMachineTest` (10), `ScreenStateManagerTest` (8). Aucune UI ne l'appelle encore ; `StateTransitionEngine` non branché (GAPS). |
 | T-42 | DefaultStateManager : switchTo(), préservation de la pile gauche | Non audité | |
 | T-43 | NavigationEngine : axe unifié (index négatif / 0 / positif) | Non audité | |
 | T-44 | Pages gauches synthétiques (SuspendedStatePage) | Non audité | |
-| T-45 | TriggerEvaluator : conditions API (eq/gt/lt/contains) + planning | Non audité | |
+| T-45 | TriggerEvaluator : conditions API (eq/gt/lt/contains) + planning | Partiel | Conditions pures `screenstates/TriggerConditions.kt` (`evaluate`, `isOpen`, `signal` ; non numérique = faux, Q-16), déclencheurs `StateTrigger.kt` (`StateTriggerCodec`), anti-rebond et décisions `TriggerDecisions.kt` (`TriggerDebouncer`, `TriggerDecider`), boucle `ScreenStateTriggerEvaluator.run` sur les `Flow` de `widget_data` et des états + tick 30 s, démarrée par `ScreenStatesModule.provideEvaluatorStartup` — Tests `TriggerConditionsTest` (11), `StateTriggerCodecTest` (4), `TriggerDecisionsTest` (11), `ScreenStateTriggerEvaluatorTest` (5). Aucun Screen State ne peut être créé sur téléphone (pas d'éditeur, GAPS). |
 | T-46 | StateTransitionEngine : transitions animées, notification home/lock/AOD | Non audité | |
 | T-47 | Swipe haut zone basse → menu du Screen State actif | Non audité | |
 | T-48 | Badge animé pulsant (1.0→1.2, vibration EFFECT_CLICK) | Non audité | |
 | T-49 | Lock screen × Screen States (lockScreenOnSuspend) | Non audité | |
 | T-50 | Sélecteur de Default States (appui long sur l'indicateur) | Non audité | |
-| T-51 | ScreenStateRepository + DefaultStateRepository (Room) | Non audité | |
-| T-52 | Persistance de la pile gauche (survit aux redémarrages) | Non audité | |
+| T-51 | ScreenStateRepository + DefaultStateRepository (Room) | À prouver | `screenstates/ScreenStateRepository.kt`, `DefaultStateRepository.kt`, modèle `ScreenState.kt` (déclencheur, `priority`, `displayMode`, visuels, `widgetIds`) ; schéma v4 (`Migrations.MIGRATION_3_4`, `app/schemas/.../4.json`) — Tests `MigrationsTest` (5), `DefaultStateRepositoryTest` (5), `ScreenStateModelTest` (3) ; `MigrationInstrumentedTest.migrate3To4` non exécuté (appareil). Recette R-21. |
+| T-52 | Persistance de la pile gauche (survit aux redémarrages) | À prouver | `suspended_states.position` (v4), `ScreenStateDao.replaceSuspended` (transaction), `ScreenStateRepository.saveSuspendedStack` / `loadSuspendedStack`, écrit par `ScreenStateManager` avant publication — Test `ScreenStateManagerTest` « suspended stack is persisted in order and survives a restart » (DAO factice, nouveau gestionnaire). Pas encore de page gauche visible (lot navigation). |
 
 ## v0.6 — Énergie & polling temps réel
 
