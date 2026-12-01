@@ -105,13 +105,12 @@ class HomeViewModel @Inject constructor(
     /** A badge just appeared on a left page: vibrate once (T-48). */
     val badgeRaised: SharedFlow<String> = navigationEngine.badgeRaised
 
-    private val screenStateMenuOpen = MutableStateFlow(false)
+    /** Id of the state the menu was opened for by a gesture, null = closed. */
+    private val screenStateMenuOpenFor = MutableStateFlow<String?>(null)
 
     /** Entries of the bottom-zone menu (T-47); empty = closed. Closes itself when the state ends. */
     val screenStateMenu: StateFlow<List<ScreenStateMenuAction>> =
-        combine(screenStateMenuOpen, screenStateManager.activeState) { open, active ->
-            if (open) ScreenStateMenu.actionsFor(active) else emptyList()
-        }.stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+        combine(screenStateMenuOpenFor, screenStateManager.activeState, ScreenStateMenu::visibleActions).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
     private val _activeWallpaperLayers = MutableStateFlow<List<Bitmap>>(emptyList())
     val activeWallpaperLayers: StateFlow<List<Bitmap>> = _activeWallpaperLayers.asStateFlow()
@@ -191,16 +190,17 @@ class HomeViewModel @Inject constructor(
      * Opens the Screen State menu (T-47) while a state is active; does nothing otherwise.
      */
     fun onBottomZoneSwipeUp() {
-        if (ScreenStateMenu.actionsFor(screenStateManager.activeState.value).isEmpty()) return
-        screenStateMenuOpen.value = true
+        val active = screenStateManager.activeState.value
+        if (ScreenStateMenu.actionsFor(active).isEmpty()) return
+        screenStateMenuOpenFor.value = active?.id
     }
 
     fun dismissScreenStateMenu() {
-        screenStateMenuOpen.value = false
+        screenStateMenuOpenFor.value = null
     }
 
     fun onScreenStateMenuAction(action: ScreenStateMenuAction) {
-        screenStateMenuOpen.value = false
+        screenStateMenuOpenFor.value = null
         viewModelScope.launch {
             val result = when (action) {
                 ScreenStateMenuAction.SUSPEND -> navigationEngine.suspendActive()

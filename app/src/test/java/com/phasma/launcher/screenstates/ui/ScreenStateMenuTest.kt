@@ -21,4 +21,14 @@ class ScreenStateMenuTest {
         )
         assertEquals(listOf("Suspendre", "Quitter", "Aller à l'accueil"), ScreenStateMenuAction.entries.map { it.label })
     }
+
+    @Test
+    fun `a menu opened for a state that ended is not shown for the next one`() {
+        val a = ScreenState("a", "A")
+        val b = ScreenState("b", "B")
+        assertEquals(ScreenStateMenuAction.entries, ScreenStateMenu.visibleActions("a", a))
+        assertTrue(ScreenStateMenu.visibleActions("a", null).isEmpty())
+        assertTrue(ScreenStateMenu.visibleActions("a", b).isEmpty())
+        assertTrue(ScreenStateMenu.visibleActions(null, a).isEmpty())
+    }
 }

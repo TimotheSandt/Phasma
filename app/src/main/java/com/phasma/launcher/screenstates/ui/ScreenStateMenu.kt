@@ -19,4 +19,11 @@ object ScreenStateMenu {
     /** No entry (the menu does not open) without an active state; otherwise every entry, in order. */
     fun actionsFor(active: ScreenState?): List<ScreenStateMenuAction> =
         if (active == null) emptyList() else ScreenStateMenuAction.entries
+
+    /**
+     * Entries shown while the menu was opened by a gesture on the state [openFor] (null = closed)
+     * and [active] is the current active state.
+     */
+    fun visibleActions(openFor: String?, active: ScreenState?): List<ScreenStateMenuAction> =
+        if (openFor != null) actionsFor(active) else emptyList()
 }
