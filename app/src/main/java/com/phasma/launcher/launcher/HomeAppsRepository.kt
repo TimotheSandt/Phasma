@@ -116,4 +116,57 @@ class HomeAppsRepository @Inject constructor(
         }
         plan
     } }
+
+    /** "Masquer le nom des apps" (R-26). */
+    val hideAppLabels: Flow<Boolean> = settings.hideAppLabels
+
+    suspend fun setHideAppLabels(hide: Boolean) = settings.setHideAppLabels(hide)
+
+    /** Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]; false when already at the maximum. */
+    suspend fun addPage(): Boolean {
+        val count = settings.pageCount.first()
+        if (count >= HomeAppGrid.MAX_PAGES) return false
+        return setPageCount(count + 1) is PageCountPlan.Apply
+    }
+
+    /** What "Supprimer la page" must ask for [page] ([HomePages.deleteCheck]). Read only. */
+    suspend fun pageDeleteCheck(page: Int): PageDeleteCheck = widgetPlacementLock.withLock { mutex.withLock {
+        val count = settings.pageCount.first()
+        HomePages.deleteCheck(dao.getAll(), page, count, widgetPages(page..page))
+    } }
+
+    /**
+     * Deletes home page [page] ([HomePages.planDelete]): its apps are moved to the other pages
+     * ([keepApps]) or removed from home, the pages after it move back by one with their apps and
+     * widgets (one Room transaction, [HomeAppDao.deletePage]), then the count is saved. Same locks and same storage rule as [setPageCount]: a
+     * refusal changes nothing, and so does a page that no longer matches [expected] (the state
+     * the user confirmed, [PageDeletePlan.Stale]); if the count cannot be saved, an empty last page is left
+     * ([PageDeletePlan.SaveFailed]).
+     */
+    suspend fun deletePage(page: Int, keepApps: Boolean, expected: PageSnapshot): PageDeletePlan = widgetPlacementLock.withLock { mutex.withLock {
+        val count = settings.pageCount.first()
+        val apps = dao.getAll()
+        // The confirmation was given for this page as it was then: refused if anything moved since.
+        if (HomePages.snapshot(apps, page, count) != expected) return@withLock PageDeletePlan.Stale
+        val plan = HomePages.planDelete(apps, page, count, widgetPages(page..page), keepApps)
+        if (plan is PageDeletePlan.Apply) {
+            val widgetPages = plan.widgetPageMoves.keys.flatMap { old ->
+                widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(old)).first()
+            }.mapNotNull { widget ->
+                HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.widgetId to it }
+            }.toMap()
+            // Apps and widgets together: all or nothing (one Room transaction).
+            dao.deletePage(plan.removedIds, plan.rewritten, widgetPages)
+            try {
+                settings.setPageCount(plan.pageCount)
+            } catch (e: IOException) {
+                return@withLock PageDeletePlan.SaveFailed(plan.removedIds.size)
+            }
+        }
+        plan
+    } }
+
+    private suspend fun widgetPages(pages: IntRange): Set<Int> = pages.filter { page ->
+        widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()
+    }.toSet()
 }

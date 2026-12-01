@@ -48,6 +48,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
@@ -88,7 +89,7 @@ private val BOTTOM_RESERVE = 120.dp
  * Tap launches. Long press selects the app and opens its menu (remove, app info, uninstall,
  * move to another page); without lifting the finger the same gesture drags it, and it snaps to
  * the nearest free cell at the end ([HomeAppGrid.drop]) or goes back. Every action is also a
- * TalkBack custom action. Long press on an empty area opens the page menu ([HomeAppActions.onPageLongPress]).
+ * TalkBack custom action. Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress], R-26).
  */
 @Composable
 fun HomeAppsGrid(
@@ -111,11 +112,11 @@ fun HomeAppsGrid(
 
     BoxWithConstraints(
         modifier = modifier
-            // Long press on an empty area, also below the grid just above the dock: page menu
+            // Long press on an empty area, also below the grid just above the dock: edit mode
             // (icons consume their own presses).
             .pointerInput(Unit) { detectTapGestures(onLongPress = { onPageLongPress() }) }
             .semantics {
-                onLongClick(label = "Menu de la page") { onPageLongPress(); true }
+                onLongClick(label = "Modifier l'accueil") { onPageLongPress(); true }
             },
     ) {
         // Scroll only when the grid does not fit: a scrollable area would take the swipe up
@@ -168,7 +169,7 @@ fun HomeAppsGrid(
 private fun EmptyPageHint(modifier: Modifier = Modifier) {
     Text(
         "Cette page est vide.\nAppui long sur une app du tiroir > « Ajouter à l'accueil ».\n" +
-            "Toutes vos apps sont sur la dernière page.",
+            "Glissez vers le haut pour voir toutes vos apps.",
         color = Color.White.copy(alpha = 0.8f),
         fontSize = 13.sp,
         textAlign = TextAlign.Center,
@@ -279,7 +280,12 @@ private fun PinnedAppCell(
             ),
         contentAlignment = Alignment.Center,
     ) {
-        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        val hideLabel = LocalHideAppLabels.current
+        // R-26: a hidden name stays TalkBack's description.
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = if (hideLabel) Modifier.semantics { contentDescription = app.label } else Modifier,
+        ) {
             if (iconBitmap != null) {
                 Image(
                     bitmap = iconBitmap,
@@ -290,7 +296,7 @@ private fun PinnedAppCell(
             } else {
                 Box(modifier = Modifier.size(48.dp).background(Color.Gray, RoundedCornerShape(8.dp)))
             }
-            Text(
+            if (!hideLabel) Text(
                 text = app.label,
                 fontSize = 11.sp,
                 maxLines = 1,
