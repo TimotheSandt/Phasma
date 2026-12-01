@@ -15,11 +15,41 @@ object GestureZoneHandler {
 
     private const val BOTTOM_ZONE_RATIO = 0.20f
 
+    /** Upward drag (px, negative = up) needed before a swipe up does anything. */
+    const val SWIPE_UP_THRESHOLD_PX = 150f
+
+    enum class Zone { TOP, BOTTOM }
+
+    /** What a swipe up does, depending on where it started (T-15). */
+    enum class SwipeUpTarget {
+        /** Started in the top 80 %: opens the app drawer. */
+        APP_DRAWER,
+
+        /** Started in the bottom 20 %: the Screen State menu (T-47, not built yet). */
+        SCREEN_STATE_MENU,
+    }
+
+    /** Zone of a touch at [y] in an area [height] tall: the bottom 20 % (line included) is [Zone.BOTTOM]. */
+    fun zoneOf(y: Float, height: Float): Zone =
+        if (y < height * (1f - BOTTOM_ZONE_RATIO)) Zone.TOP else Zone.BOTTOM
+
+    /**
+     * Target of a vertical drag that started at [startY] in an area [height] tall and has moved
+     * [cumulativeDy] px so far (negative = up), or null while it is below the threshold.
+     */
+    fun swipeUpTarget(startY: Float, height: Float, cumulativeDy: Float): SwipeUpTarget? {
+        if (cumulativeDy >= -SWIPE_UP_THRESHOLD_PX) return null
+        return when (zoneOf(startY, height)) {
+            Zone.TOP -> SwipeUpTarget.APP_DRAWER
+            Zone.BOTTOM -> SwipeUpTarget.SCREEN_STATE_MENU
+        }
+    }
+
     /**
      * Returns true if the touch point is in the bottom 20% zone.
      */
     fun isBottomZone(touchPosition: Offset, screenSize: IntSize): Boolean {
-        return touchPosition.y > screenSize.height * (1f - BOTTOM_ZONE_RATIO)
+        return zoneOf(touchPosition.y, screenSize.height.toFloat()) == Zone.BOTTOM
     }
 
     /**
