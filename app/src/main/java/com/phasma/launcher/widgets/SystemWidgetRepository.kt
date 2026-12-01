@@ -47,6 +47,19 @@ class SystemWidgetRepository @Inject constructor(
         widgetDao.insert(widget)
     }
 
+    /**
+     * Adds an official PHASMA widget of [kind] on page [pageIndex] (T-74), at its largest size that fits.
+     * @throws WidgetPageGoneException if page [pageIndex] no longer exists ([WidgetPageBounds]).
+     * @throws NoRoomForWidgetException if no free area of the page holds it.
+     */
+    suspend fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize) = placementLock.withLock {
+        if (pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
+        val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
+        val widget = OfficialWidgets.newWidget(kind, pageIndex, existing, grid, pageApps.appsOn(pageIndex))
+            ?: throw NoRoomForWidgetException()
+        widgetDao.insert(widget)
+    }
+
     /** True when the row of system widget [appWidgetId] is stored (its [add] went through). */
     suspend fun isStored(appWidgetId: Int): Boolean =
         widgetDao.getById(SystemWidgetPlacement.widgetIdFor(appWidgetId)) != null

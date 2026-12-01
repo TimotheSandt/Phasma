@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
@@ -46,9 +47,11 @@ import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.widgets.JsonWidgetContent
 import com.phasma.launcher.widgets.JsonWidgetsViewModel
+import com.phasma.launcher.widgets.OfficialWidgetItem
 
 private val CardColor = Color.Black.copy(alpha = 0.45f)
 
@@ -207,14 +210,21 @@ fun ScreenStateMenuSheet(
     }
 }
 
-/** JSON widgets of a state: `layouts.compact` on a left page, `layouts.full` on the active page. */
+/** JSON widgets of a state: `layouts.compact` on a left page, `layouts.full` on the active page; official widgets (T-74) natively. */
 @Composable
 private fun StateWidgets(widgetIds: List<String>, compact: Boolean, viewModel: ScreenStatePagesViewModel) {
     if (widgetIds.isEmpty()) return
     val flow = remember(viewModel, widgetIds) { viewModel.jsonWidgets(widgetIds) }
     val widgets by flow.collectAsStateWithLifecycle(initialValue = emptyList())
     val jsonViewModel: JsonWidgetsViewModel = hiltViewModel()
-    widgets.forEach { StateWidgetCard(it, compact, jsonViewModel) }
+    widgets.forEach { widget ->
+        if (widget.type == WidgetType.OFFICIAL) {
+            // T-74: shown by the active state, so it refreshes fast; smaller on a left page.
+            OfficialWidgetItem(widget, fast = !compact, modifier = Modifier.fillMaxWidth().height(if (compact) 140.dp else 240.dp))
+        } else {
+            StateWidgetCard(widget, compact, jsonViewModel)
+        }
+    }
 }
 
 @Composable

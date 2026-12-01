@@ -257,7 +257,7 @@ private fun StateForm(
 
         Section("Widgets affichés")
         if (widgets.isEmpty()) {
-            Text("Aucun widget JSON sur l'accueil (« Importer un widget JSON »).", style = MaterialTheme.typography.bodySmall)
+            Text("Aucun widget JSON ni widget PHASMA sur l'accueil (« Importer un widget JSON » ou « Ajouter un widget »).", style = MaterialTheme.typography.bodySmall)
         }
         widgets.forEach { widget ->
             CheckRow(widget.label, checked = widget.widgetId in form.widgetIds) { checked ->
@@ -301,7 +301,8 @@ private fun ConditionEditor(
     Picker(
         label = "Widget",
         current = widget?.label ?: if (form.widgetId.isBlank()) "Choisir…" else "Widget retiré",
-        options = widgets.map { it.widgetId to it.label },
+        // Widgets without fields (official widgets, T-74) cannot carry a condition.
+        options = widgets.filter { it.fields.isNotEmpty() || it.widgetId == form.widgetId }.map { it.widgetId to it.label },
         error = errors[FormField.Widget],
         onPick = { id -> onChange(form.copy(widgetId = id, field = if (id == form.widgetId) form.field else "")) },
     )

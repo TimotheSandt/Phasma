@@ -2,6 +2,7 @@ package com.phasma.launcher.core.data
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import com.phasma.launcher.core.data.dao.DefaultStateDao
 import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.ScreenStateDao
@@ -29,6 +30,7 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
     version = 6,
     exportSchema = true
 )
+@TypeConverters(WidgetTypeConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun defaultStateDao(): DefaultStateDao
     abstract fun screenStateDao(): ScreenStateDao

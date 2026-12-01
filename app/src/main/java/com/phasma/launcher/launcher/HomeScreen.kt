@@ -332,6 +332,8 @@ fun HomeScreen(
                             actions = homeAppActions,
                             modifier = Modifier.fillMaxSize(),
                             depthScene = depthScene,
+                            // T-74: widgets of the active Screen State refresh fast (F1 widget).
+                            fastWidgetIds = activeScreenState?.widgetIds?.toSet().orEmpty(),
                         )
                         // Over the grid (its rows come from the screen height, not from what is left).
                         if (editing) {

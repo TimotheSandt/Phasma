@@ -9,6 +9,7 @@ import com.phasma.launcher.screenstates.ScreenStateRepository
 import com.phasma.launcher.screenstates.TransitionResult
 import com.phasma.launcher.widgets.JsonWidgetConfigLoad
 import com.phasma.launcher.widgets.JsonWidgetRepository
+import com.phasma.launcher.widgets.OfficialWidgets
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -39,7 +40,7 @@ fun interface WidgetCatalogSource {
     suspend fun load(): WidgetCatalog
 }
 
-/** [WidgetCatalogSource] of the JSON widgets stored in Room and their copied files. */
+/** [WidgetCatalogSource] of the JSON widgets stored in Room and their copied files, and the official widgets (T-74). */
 class JsonWidgetCatalogSource @Inject constructor(
     private val widgetDao: WidgetDao,
     private val jsonWidgets: JsonWidgetRepository,
@@ -70,6 +71,11 @@ class JsonWidgetCatalogSource @Inject constructor(
                     ),
                 )
             }
+        }
+        // T-74: official widgets have no fields (no condition on them), but a state can show them.
+        for (widget in widgetDao.getOfficialWidgets()) {
+            val kind = OfficialWidgets.kindOf(widget) ?: continue
+            choices += WidgetChoice(widget.widgetId, kind.label, emptyList())
         }
         return WidgetCatalog(choices.sortedBy { it.label.lowercase() }, found)
     }

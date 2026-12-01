@@ -58,6 +58,8 @@ class JsonWidgetImporterTest {
         }
         override suspend fun getJsonWidgets() = inserted.filter { it.type == WidgetType.JSON }
         override fun observeJsonWidgets(): Flow<List<WidgetEntity>> = error("unused")
+
+        override suspend fun getOfficialWidgets() = inserted.filter { it.type == WidgetType.OFFICIAL }
         override suspend fun insert(widget: WidgetEntity) {
             if (failInsert) throw IllegalStateException("db down")
             if (hangInsert) {
