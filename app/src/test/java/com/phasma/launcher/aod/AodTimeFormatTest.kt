@@ -31,6 +31,14 @@ class AodTimeFormatTest {
     }
 
     @Test
+    fun `no year word nor abbreviation left in ru, uk, lt, kk`() {
+        assertEquals("вторник, 1 декабря", AodTimeFormat.date(now, paris, Locale.forLanguageTag("ru")))
+        assertEquals("вівторок, 1 грудня", AodTimeFormat.date(now, paris, Locale.forLanguageTag("uk")))
+        assertEquals("gruodžio 1 d., antradienis", AodTimeFormat.date(now, paris, Locale.forLanguageTag("lt")))
+        assertEquals("1 желтоқсан, сейсенбі", AodTimeFormat.date(now, paris, Locale.forLanguageTag("kk")))
+    }
+
+    @Test
     fun `next tick at the start of the next minute`() {
         assertEquals(60_000 - 42_000L, AodTimeFormat.millisUntilNextMinute(now))
         assertEquals(60_000L, AodTimeFormat.millisUntilNextMinute(0))
