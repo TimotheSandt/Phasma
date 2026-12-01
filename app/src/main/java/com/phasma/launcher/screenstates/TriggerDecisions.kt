@@ -13,7 +13,13 @@ data class TriggerSignal(val met: Boolean?, val since: Long, val windowOpen: Boo
  */
 class TriggerDebouncer(private val debounceMillis: Long) {
 
-    private class Track(var raw: Boolean, var rawSince: Long, var stable: Boolean?, var stableSince: Long)
+    private class Track(
+        val trigger: StateTrigger,
+        var raw: Boolean,
+        var rawSince: Long,
+        var stable: Boolean?,
+        var stableSince: Long,
+    )
 
     private val tracks = mutableMapOf<String, Track>()
 
@@ -26,7 +32,9 @@ class TriggerDebouncer(private val debounceMillis: Long) {
             tracks.remove(stateId)
             return null
         }
-        val track = tracks.getOrPut(stateId) { Track(raw.met, now, stable = null, stableSince = now) }
+        // An edited trigger (data class equality: a rename of the state keeps it) starts over.
+        if (tracks[stateId]?.trigger != trigger) tracks.remove(stateId)
+        val track = tracks.getOrPut(stateId) { Track(trigger, raw.met, now, stable = null, stableSince = now) }
         if (track.raw != raw.met) {
             track.raw = raw.met
             track.rawSince = now
