@@ -193,3 +193,15 @@ Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lo
 | Revue #56 (point Trivial) : le repli relit l'`eventIntervalSec` courant du widget à la fin du socket (`EventPollingLoop` `fallbackOf`, `PollingDecision.fallbackTarget`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 649 tests, 0 échec (2 rouges d'abord, commit 4d14e07) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
 
 Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (recette R-32). Choix de repli en Q-28.
+
+## 2026-12-01 — AOD / économiseur d'écran (T-59, T-60, T-61, `feat/t59-aod`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Décalage anti-marquage pur (±8 dp, période 60 s, glissement 5 s, pas de saut, déterminisme) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.aod.*'` | `BurnInShiftTest` : 5 tests, 0 échec |
+| Heure et date selon la locale (24 h / 12 h, fuseau, fr / en-US / de / es / ja sans l'année, tic à la minute) | idem | `AodTimeFormatTest` : 3 tests, 0 échec |
+| Choix des 2 widgets (état de l'AOD, sinon accueil en ordre de lecture, Q-30) et couches (`aod` n'importe ni `widgets` ni `screenstates`) | idem | `AodWidgetChoiceTest` : 5 tests, `AodLayeringTest` : 1 test, 0 échec |
+| Cycle de vie du DreamService (attaché / rêve / arrêt / détaché, ViewModels effacés, appels hors ordre ignorés) | idem | `DreamHostOwnerTest` : 3 tests, 0 échec |
+| Build, tests, lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 666 tests JVM, 0 échec ; 0 erreur lint ; aucun avertissement Kotlin (`w:`) |
+
+Non vérifié : tout ce qui demande un appareil (sélection dans Réglages > Économiseur d'écran, lancement, rendu, heure à la minute, décalage réel) : recettes R-34 et R-35.

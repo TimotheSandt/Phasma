@@ -196,3 +196,12 @@ Choix faits dans `feat/t54-websocket-integration` (réversibles, `widgets/WebSoc
 5. **Écriture** : `WidgetDataRefresher.applyMessage`, même verrou et mêmes champs que le polling (`valuesJson`, `fetchedAt` = `lastAttemptAt` = heure de réception, avertissements dans `lastError`, anciennes valeurs gardées si le message n'est pas lisible). Le moteur des Screen States le voit par `WidgetDataDao.observeAll`, comme le polling.
 6. **Revue #56** : la session suit le `jsonConfigPath` du widget (`WidgetDao.observeById`) et se rouvre avec le nouveau fichier quand l'éditeur le remplace ; l'écriture vérifie dans la même transaction que le chemin est toujours celui de la session (`WidgetDao.upsertDataIfConfig`). Le client revérifie les tokens à chaque message et ferme le socket s'ils ne sont plus autorisés. Choix le plus simple (pas d'observation du magasin de tokens), réversible. Le repli relit l'`eventIntervalSec` courant du widget quand le socket se termine (point 2).
 Point 1 tranché (3 échecs consécutifs, réversible) ; points 2 à 6 provisoires.
+
+## Q-30 — Widgets de l'AOD (T-60) : choix sans réglage (2026-12-01, provisoire, réversible)
+Choix fait dans `feat/t59-aod` (`aod/AodWidgets.kt` `AodWidgetChoice.choose`), sans aucun réglage :
+1. Si un Screen State est affiché sur l'AOD (`StateTransitionEngine.aodState` : l'état actif, ou le dernier suspendu avec `KEEP_SCREEN_STATE`) et qu'il a des widgets JSON : ses **2 premiers**, dans son ordre, et son nom au-dessus.
+2. Sinon : les **2 premiers widgets JSON des pages d'accueil**, dans l'ordre de lecture (page, puis ligne, puis colonne). Le nom de l'état reste affiché s'il y en a un.
+3. Sinon : rien sous l'heure et la date.
+Widgets Android et SDK exclus (pas de vue compacte). Autre option : choisir les widgets de l'AOD dans les réglages (T-64), ou un drapeau « afficher sur l'AOD » par widget, ce qui demande un champ en base ou dans DataStore.
+À trancher : garder ce choix automatique, ou ajouter un réglage avec T-64 ?
+
