@@ -4,7 +4,10 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,8 +128,12 @@ class WidgetGridTest {
 class SystemWidgetRepositoryTest {
 
     private class FakeWidgetDao(val rows: MutableList<WidgetEntity>) : WidgetDao {
-        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> =
-            flowOf(rows.filter { it.pageId == pageId })
+        /** Snapshot first, then suspend: a concurrent caller can read the same state before any write. */
+        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> = flow {
+            val snapshot = rows.filter { it.pageId == pageId }
+            yield()
+            emit(snapshot)
+        }
         override suspend fun getJsonWidgets() = rows.filter { it.type == WidgetType.JSON }
         override suspend fun getById(id: String) = rows.firstOrNull { it.widgetId == id }
         override suspend fun insert(widget: WidgetEntity) {
@@ -158,6 +165,27 @@ class SystemWidgetRepositoryTest {
         assertFalse(repository.updatePlacement(a, GridRect(1, 0, 2, 2), grid))
         assertFalse(repository.updatePlacement(a, GridRect(0, 4, 1, 2), grid))
         assertEquals(a, dao.getById("a"))
+    }
+
+    @Test
+    fun `concurrent adds cannot both take the last free area`() = runBlocking {
+        dao.rows += WidgetEntity("c", pageId = "home:0", y = 2f, width = 4, height = 2) // row 4 left
+        val results = listOf(1, 2).map { id ->
+            async { runCatching { repository.add(id, 0, 250f, 40f, grid) } }
+        }.awaitAll()
+        assertEquals(1, results.count { it.isSuccess })
+        assertTrue(results.single { it.isFailure }.exceptionOrNull() is NoRoomForWidgetException)
+        assertEquals(4, dao.rows.size)
+    }
+
+    @Test
+    fun `concurrent moves cannot both take the same area`() = runBlocking {
+        val target = GridRect(0, 2, 2, 2)
+        val results = listOf(a, b).map { widget ->
+            async { repository.updatePlacement(widget, target, grid) }
+        }.awaitAll()
+        assertEquals(listOf(true, false), results)
+        assertFalse(WidgetGrid.rectOf(dao.getById("a")!!).overlaps(WidgetGrid.rectOf(dao.getById("b")!!)))
     }
 
     @Test

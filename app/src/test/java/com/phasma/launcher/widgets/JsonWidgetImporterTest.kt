@@ -10,7 +10,10 @@ import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.yield
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,11 +35,15 @@ class JsonWidgetImporterTest {
         private val failInsert: Boolean = false,
         private val hangInsert: Boolean = false,
         private val cancelAfterCommit: Boolean = false,
+        private val yieldOnRead: Boolean = false,
     ) : WidgetDao {
         val inserted = mutableListOf<WidgetEntity>()
         val insertStarted = CompletableDeferred<Unit>()
-        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> =
-            flowOf(inserted.filter { it.pageId == pageId })
+        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> = flow {
+            val snapshot = inserted.filter { it.pageId == pageId }
+            if (yieldOnRead) yield() // lets a concurrent import read the same state
+            emit(snapshot)
+        }
         override suspend fun getById(id: String) = inserted.firstOrNull { it.widgetId == id }
         override suspend fun getJsonWidgets() = inserted.filter { it.type == WidgetType.JSON }
         override suspend fun insert(widget: WidgetEntity) {
@@ -128,6 +135,21 @@ class JsonWidgetImporterTest {
         assertEquals(3f, entity.y)
         assertEquals(SystemWidgetPlacement.GRID_COLUMNS, entity.width)
         assertEquals(2, entity.height) // one field: 40 + 52 + 28 dp → 2 cells
+    }
+
+    @Test
+    fun `concurrent imports cannot both take the last free area`() = runBlocking {
+        val racingDao = FakeWidgetDao(yieldOnRead = true)
+        racingDao.inserted += WidgetEntity("system:1", pageId = "home:0", width = 4, height = 3)
+        val racing = JsonWidgetImporter(JsonWidgetParser(), tokens, racingDao)
+        val ready = racing.check(noToken) as JsonWidgetCheck.Ready
+        val results = listOf(1, 2).map {
+            async { runCatching { racing.commit(ready, emptyMap(), widgetsDir(), "home:0", grid) } }
+        }.awaitAll()
+        assertEquals(1, results.count { it.isSuccess })
+        assertTrue(results.single { it.isFailure }.exceptionOrNull() is NoRoomForWidgetException)
+        assertEquals(2, racingDao.inserted.size)
+        assertEquals(1, widgetsDir().listFiles()!!.size)
     }
 
     @Test
