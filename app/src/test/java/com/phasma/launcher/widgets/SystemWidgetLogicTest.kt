@@ -116,6 +116,15 @@ class SystemWidgetPlacementTest {
     }
 
     @Test
+    fun `a minimum size larger than the grid is refused, not shrunk`() {
+        // 400 dp needs 7 cells by the Android rule, 5 rows of 80 dp: more than a 4-row grid.
+        assertEquals(null, SystemWidgetPlacement.newWidget(1, 0, emptyList(), 110f, 400f, GridSize(4, 4)))
+        assertEquals(null, SystemWidgetPlacement.newWidget(1, 0, emptyList(), 400f, 110f, GridSize(4, 4)))
+        // Fits exactly: still accepted.
+        assertEquals(4, SystemWidgetPlacement.newWidget(1, 0, emptyList(), 110f, 250f, GridSize(4, 4))!!.height)
+    }
+
+    @Test
     fun `no widget when the page has no free area for it`() {
         val full = listOf(WidgetEntity(widgetId = "a", pageId = "home:0", width = 4, height = 5))
         assertNull(SystemWidgetPlacement.newWidget(7, 0, full, 40f, 40f, grid))
