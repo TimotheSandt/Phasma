@@ -171,6 +171,14 @@ class SystemWidgetRepositoryTest {
     }
 
     @Test
+    fun `a move from a stale copy keeps the columns stored meanwhile`() = runBlocking {
+        // The depth was changed (T-30) after the UI read `a`: the move must not write it back.
+        dao.update(a.copy(depthLayerIndex = 2))
+        assertTrue(repository.updatePlacement(a, GridRect(0, 2, 2, 2), grid))
+        assertEquals(a.copy(depthLayerIndex = 2, y = 2f), dao.getById("a"))
+    }
+
+    @Test
     fun `overlapping or out-of-grid placement is refused and nothing is written`() = runBlocking {
         assertFalse(repository.updatePlacement(a, GridRect(1, 0, 2, 2), grid))
         assertFalse(repository.updatePlacement(a, GridRect(0, 4, 1, 2), grid))
