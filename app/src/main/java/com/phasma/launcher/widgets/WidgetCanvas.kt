@@ -44,7 +44,6 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.Stroke
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -64,6 +63,10 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
+import com.phasma.launcher.wallpaper.DepthAnchor
+import com.phasma.launcher.wallpaper.WallpaperDepthScene
+import com.phasma.launcher.wallpaper.WidgetDepth
+import com.phasma.launcher.wallpaper.wallpaperDepth
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -109,6 +112,7 @@ private val CELL_HEIGHT = WidgetGrid.CELL_HEIGHT_DP.dp
 private const val REMOVE_LABEL = "Retirer le widget"
 private const val RESIZE_LABEL = "Redimensionner le widget"
 private const val EDIT_LABEL = "Déplacer ou redimensionner le widget"
+private const val DEPTH_LABEL = "Changer la profondeur du widget"
 
 /**
  * Grid of this device's home pages. Rows come from the screen height (not the measured page),
@@ -130,11 +134,17 @@ internal fun widgetGridSize(context: Context): GridSize {
  * and saved off the main thread; an invalid one (out of the grid, overlap) or a failed save
  * goes back to the last valid position. Remove, resize (sizes that fit, [WidgetGrid.validSizes])
  * and moves by one cell are also TalkBack custom actions.
+ *
+ * Depth (T-30): with [depthScene] (wallpaper cut into at least two layers), a widget can be put
+ * behind the nearest layers ("Profondeur" in the edit bar, or a TalkBack action); those layers
+ * are then drawn again over it ([wallpaperDepth]) and it follows the tilt of its layer. Without
+ * it, every widget stays in front of the wallpaper.
  */
 @Composable
 fun HomeWidgetGrid(
     pageIndex: Int,
     modifier: Modifier = Modifier,
+    depthScene: WallpaperDepthScene? = null,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
 ) {
@@ -149,6 +159,9 @@ fun HomeWidgetGrid(
     val pending = remember { PendingPlacements(mutableStateMapOf()) }
     var editingId by remember { mutableStateOf<String?>(null) }
     var resizeMenuFor by remember { mutableStateOf<String?>(null) }
+    var depthMenuFor by remember { mutableStateOf<String?>(null) }
+    val depthChoices = WidgetDepth.choices(depthScene?.layerCount ?: 0)
+    val canChangeDepth = depthChoices.size > 1
 
     LaunchedEffect(widgets) {
         val stored = widgets.associate { it.widgetId to WidgetGrid.rectOf(it) }
@@ -165,6 +178,7 @@ fun HomeWidgetGrid(
     fun remove(widget: WidgetEntity) {
         if (editingId == widget.widgetId) editingId = null
         resizeMenuFor = null
+        depthMenuFor = null
         if (widget.type == WidgetType.JSON) jsonViewModel.remove(widget) else viewModel.remove(widget)
     }
 
@@ -195,6 +209,15 @@ fun HomeWidgetGrid(
                         showResizeMenu = resizeMenuFor == id,
                         onResizeRequest = { resizeMenuFor = id },
                         onResizeDismiss = { resizeMenuFor = null },
+                        depth = DepthSetting(
+                            scene = depthScene,
+                            stored = widget.depthLayerIndex,
+                            choices = if (canChangeDepth) depthChoices else emptyList(),
+                            showMenu = depthMenuFor == id,
+                            onRequest = { depthMenuFor = id },
+                            onDismiss = { depthMenuFor = null },
+                            onChoose = { depth -> viewModel.updateDepth(widget, depth) },
+                        ),
                     ) {
                         when (widget.type) {
                             WidgetType.JSON -> JsonWidgetItem(widget = widget, viewModel = jsonViewModel)
@@ -213,10 +236,12 @@ fun HomeWidgetGrid(
         if (editing) {
             EditToolbar(
                 onResize = { resizeMenuFor = editingId },
+                onDepth = if (canChangeDepth) ({ depthMenuFor = editingId }) else null,
                 onRemove = { widgets.firstOrNull { it.widgetId == editingId }?.let(::remove) },
                 onDone = {
                     editingId = null
                     resizeMenuFor = null
+                    depthMenuFor = null
                 },
             )
         }
@@ -237,6 +262,7 @@ private fun GridWidget(
     showResizeMenu: Boolean,
     onResizeRequest: () -> Unit,
     onResizeDismiss: () -> Unit,
+    depth: DepthSetting,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -248,6 +274,7 @@ private fun GridWidget(
     val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace))
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx = with(density) { CELL_HEIGHT.toPx() }
+    val anchor = remember { DepthAnchor() }
     val moves = listOf(
         Triple("Déplacer le widget vers la gauche", -1, 0),
         Triple("Déplacer le widget vers la droite", 1, 0),
@@ -264,6 +291,9 @@ private fun GridWidget(
                 customActions = buildList {
                     add(CustomAccessibilityAction(REMOVE_LABEL) { onRemove(); true })
                     add(CustomAccessibilityAction(RESIZE_LABEL) { onSelect(); onResizeRequest(); true })
+                    if (depth.choices.isNotEmpty()) {
+                        add(CustomAccessibilityAction(DEPTH_LABEL) { onSelect(); depth.onRequest(); true })
+                    }
                     moves.forEach { (label, dx, dy) ->
                         WidgetGrid.moveBy(rect, dx, dy, others, grid)?.let { target ->
                             add(CustomAccessibilityAction(label) { onPlace(target); true })
@@ -294,10 +324,8 @@ private fun GridWidget(
                     }
                 },
             )
-            .graphicsLayer {
-                translationX = drag.x
-                translationY = drag.y
-            }
+            // Drag and parallax through a graphicsLayer; nearer wallpaper layers drawn over it (T-30).
+            .wallpaperDepth(depth.scene, depth.stored, anchor) { drag }
             .padding(4.dp)
             .then(
                 if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
@@ -317,8 +345,34 @@ private fun GridWidget(
                 )
             }
         }
+        DropdownMenu(expanded = depth.showMenu, onDismissRequest = depth.onDismiss) {
+            val current = WidgetDepth.effectiveDepth(depth.stored, depth.scene?.layerCount ?: 0)
+            depth.choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(WidgetDepth.label(choice) + if (choice == current) " (actuelle)" else "") },
+                    onClick = {
+                        depth.onDismiss()
+                        if (choice != depth.stored) depth.onChoose(choice)
+                    },
+                )
+            }
+        }
     }
 }
+
+/**
+ * Depth of one grid widget (T-30): the wallpaper's layers, the stored `depthLayerIndex`, the
+ * depths offered (empty when the wallpaper has fewer than two layers) and the menu state.
+ */
+private class DepthSetting(
+    val scene: WallpaperDepthScene?,
+    val stored: Int,
+    val choices: List<Int>,
+    val showMenu: Boolean,
+    val onRequest: () -> Unit,
+    val onDismiss: () -> Unit,
+    val onChoose: (Int) -> Unit,
+)
 
 /** Values read by a running drag gesture. */
 private class DragContext(
@@ -350,7 +404,7 @@ private fun Modifier.cellGuides(columns: Int): Modifier = drawBehind {
 }
 
 @Composable
-private fun EditToolbar(onResize: () -> Unit, onRemove: () -> Unit, onDone: () -> Unit) {
+private fun EditToolbar(onResize: () -> Unit, onDepth: (() -> Unit)?, onRemove: () -> Unit, onDone: () -> Unit) {
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -360,6 +414,7 @@ private fun EditToolbar(onResize: () -> Unit, onRemove: () -> Unit, onDone: () -
     ) {
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
             TextButton(onClick = onResize) { Text("Redimensionner", color = Color.White) }
+            if (onDepth != null) TextButton(onClick = onDepth) { Text("Profondeur", color = Color.White) }
             TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
             TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
         }
