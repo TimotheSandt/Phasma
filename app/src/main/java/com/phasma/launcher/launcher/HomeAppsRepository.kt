@@ -139,12 +139,16 @@ class HomeAppsRepository @Inject constructor(
      * Deletes home page [page] ([HomePages.planDelete]): its apps are moved to the other pages
      * ([keepApps]) or removed from home, the pages after it move back by one with their apps and
      * widgets (one Room transaction, [HomeAppDao.deletePage]), then the count is saved. Same locks and same storage rule as [setPageCount]: a
-     * refusal changes nothing; if the count cannot be saved, an empty last page is left
+     * refusal changes nothing, and so does a page that no longer matches [expected] (the state
+     * the user confirmed, [PageDeletePlan.Stale]); if the count cannot be saved, an empty last page is left
      * ([PageDeletePlan.SaveFailed]).
      */
     suspend fun deletePage(page: Int, keepApps: Boolean, expected: PageSnapshot): PageDeletePlan = widgetPlacementLock.withLock { mutex.withLock {
         val count = settings.pageCount.first()
-        val plan = HomePages.planDelete(dao.getAll(), page, count, widgetPages(page..page), keepApps)
+        val apps = dao.getAll()
+        // The confirmation was given for this page as it was then: refused if anything moved since.
+        if (HomePages.snapshot(apps, page, count) != expected) return@withLock PageDeletePlan.Stale
+        val plan = HomePages.planDelete(apps, page, count, widgetPages(page..page), keepApps)
         if (plan is PageDeletePlan.Apply) {
             val widgetPages = plan.widgetPageMoves.keys.flatMap { old ->
                 widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(old)).first()
