@@ -38,6 +38,14 @@
     <!-- "Désinstaller" on a home app opens the system uninstall dialog (ACTION_DELETE, T-69) -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
 
+    <!-- SDK widgets (T-39): makes packages exposing the SDK service visible on API 30+, even if
+         QUERY_ALL_PACKAGES is dropped later. Action: widgets/sdk/SdkWidgetContract.kt -->
+    <queries>
+        <intent>
+            <action android:name="com.phasma.launcher.sdk.action.BIND_WIDGET" />
+        </intent>
+    </queries>
+
     <application
         android:name=".core.PhasmaApp"
         android:allowBackup="true"

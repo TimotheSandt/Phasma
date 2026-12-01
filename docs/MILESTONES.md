@@ -22,6 +22,7 @@ Source : `docs/CustomLauncher_Roadmap_Kanban.md` (v0.1 à v0.7), recalé sur l'�
 | v0.5 | Screen States et navigation avancée (T-41 à T-52) | Squelettes présents, nombreux TODO. Jalon le plus risqué d'après la roadmap. |
 | v0.6 | Énergie et polling temps réel (T-53 à T-58) | Absent. |
 | v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68) | Squelettes AOD et réglages. |
+| Apps+ | Tri intelligent des apps par catégorie, corrigeable, qui apprend (T-70) | Demandé le 2026-12-01 ; à placer après v0.5 ou avec v0.7 (Q-14). |
 | Prod | Durcissement : exigence relevée (avertissements à zéro, tests instrumentés en CI, release signée) | À définir après v0.7. |
 | Linux | Portage sur une distribution Linux (LNX-01) | Cible à préciser (`QUESTIONS.md` Q-01). |
 

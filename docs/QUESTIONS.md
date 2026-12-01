@@ -40,6 +40,12 @@ CodeRabbit signalait que `HomeScreen` importe `widgets`, contraire au graphe his
 ## Q-10 — Comment widgets et icônes cohabitent sur une page ? (2026-11-30, choix provisoire)
 La grille de widgets (T-33) et la grille d'apps partagent la page. Choix le plus simple et réversible : les widgets vivent dans une zone en haut de la page (4 colonnes comme les icônes, lignes de 80 dp, au plus la moitié de la hauteur de l'écran, `WidgetGrid.sizeFor`) et les icônes occupent le reste, dessous, sans changement de leur grille. Hors mode édition la zone n'est haute que jusqu'au widget le plus bas ; en mode édition elle montre toutes ses lignes (les icônes descendent le temps de l'édition). Écartés pour l'instant : une grille unique où widgets et icônes se poussent (positions d'icônes non stockées aujourd'hui) et des widgets superposés aux icônes. Le nombre de lignes est déduit de la hauteur de l'écran, pas de la page mesurée, pour que l'ajout d'un widget (sans mise en page sous la main) et l'affichage utilisent la même grille.
 
+## Q-11 — Contrat des widgets SDK et confiance des signatures (2026-11-30, ouverte)
+Les specs ne disent que « bindService vers un APK SDK, vérification de signature » (03, `WidgetSdkBridge`). T-39 a fait des choix provisoires (réversibles, rien n'est encore utilisé par un écran) :
+1. **Contrat** : `Messenger` plutôt qu'AIDL (pas de fichier d'interface partagé, versionnable par clés de Bundle). Action `com.phasma.launcher.sdk.action.BIND_WIDGET`, messages `MSG_RENDER` → `MSG_RENDER_RESULT` (`RemoteViews` ou Bundle de champs) / `MSG_ERROR`. Détail : `docs/SDK_WIDGETS.md`. Options : garder ; passer en AIDL ; ajouter d'autres messages (abonnement, mises à jour poussées).
+2. **Rotation de clé** : un APK dont la clé actuelle n'est pas autorisée est accepté si une clé plus ancienne de sa lignée de rotation (vérifiée par Android) l'est. Options : garder (proposé) ; exiger la clé actuelle ; accepter puis ajouter automatiquement la nouvelle clé.
+3. **Autoriser une signature** : pas d'interface. Proposé : dans le menu de l'appui long, « Ajouter un widget SDK… » liste les paquets qui déclarent l'action, affiche l'empreinte SHA-256 et demande « Faire confiance » avant tout bind.
+
 ## Q-12 — Quand retirer `security-crypto` ? (2026-11-30, ouverte)
 T-34 remplace EncryptedSharedPreferences par `SecretStore` (Keystore AES-GCM). La dépendance reste pour `LegacyTokenMigration`, qui relit l'ancien fichier `phasma_secure_tokens` au premier démarrage après mise à jour. Choix provisoire : la garder tant qu'un téléphone peut encore avoir l'ancien fichier. Proposé : la retirer (avec `LegacyTokenMigration`) une version après la v0.4, une fois la recette R-17 validée sur le téléphone de Timothe ; un téléphone qui saute cette version devra ressaisir ses tokens.
 
@@ -54,3 +60,10 @@ Décision de Timothe (2026-12-01) : pages d'accueil personnalisables plus une pa
 7. **Nettoyage** : une app épinglée dont l'activité de lancement n'existe plus est supprimée à chaque nouvelle liste d'apps (démarrage, puis `PACKAGE_ADDED` / `PACKAGE_REMOVED` hors mise à jour / `PACKAGE_CHANGED`). Une liste vide est ignorée (requête ratée). Effet de bord : une app désactivée perd aussi sa place.
 8. **Dock** : inchangé (5 premières apps alphabétiques), indépendant des pages.
 
+## Q-14 — Tri intelligent des apps (T-70) (2026-12-01, ouverte)
+Idée de Timothe : regrouper les apps en catégories pour les retrouver, « un truc d'IA », corrigeable, qui apprend des corrections.
+Proposition par étapes, tout sur l'appareil (aucune donnée envoyée) :
+1. Base : `ApplicationInfo.category` (Android 8+, renseignée par le développeur : jeux, audio, vidéo, image, social, actualités, cartes, productivité…) + règles sur le nom de paquet.
+2. Correction : l'utilisateur change la catégorie d'une app ; la correction est mémorisée et prioritaire.
+3. Apprentissage : un petit classifieur local (ex. naïf bayésien sur les mots du nom, du paquet et de la catégorie Android) réentraîné avec les corrections, pour classer les nouvelles apps.
+À trancher : liste des catégories (fixe ou personnalisable), où les afficher (dossiers dans le tiroir, onglets, page dédiée), et à quel jalon.
