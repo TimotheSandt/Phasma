@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets
 
+import com.phasma.launcher.testing.tokenRepositoryOf
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.channels.Channel
@@ -15,6 +16,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 
 /** WebSocket event mode with a fake client (T-54, T-55): messages written, fallback, stop (T-56). */
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -180,5 +182,33 @@ class WebSocketEventSessionTest {
         assertTrue(closed)
         assertTrue(refreshed.isEmpty())
         assertTrue(notices.isEmpty())
+    }
+
+    private fun example(name: String): ApiWidgetConfig {
+        val file = File("../docs/exemples/$name").takeIf { it.exists() } ?: File("docs/exemples/$name")
+        return JsonWidgetParser().parse(file.readText())
+    }
+
+    @Test
+    fun `recipe R-32 examples take the expected paths`() {
+        val client = WidgetWebSocketClient(okhttp3.OkHttpClient(), tokenRepositoryOf())
+        val live = example("widget-exemple-websocket.json")
+        assertEquals(WebSocketTarget("w", fallback = null), PollingDecision.eventTarget("w", true, live.api))
+        assertTrue(client.endpoint(live) is WidgetWebSocketClient.Endpoint.Ready)
+        val message = """{"e":"24hrMiniTicker","E":1796127201017,"s":"BTCUSDT","c":"61260.34000000"}"""
+        assertEquals(
+            mapOf("prix_ws" to "61260.34000000", "prix_http" to null, "horodatage" to "1796127201017"),
+            (WebSocketMessageValues.of(message, live) as WidgetDataFetcher.FetchResult.Success).values,
+        )
+
+        val fallback = example("widget-exemple-websocket-repli.json")
+        assertEquals(
+            WebSocketTarget("w", fallback = EventPollingTarget("w", 30)),
+            PollingDecision.eventTarget("w", true, fallback.api),
+        )
+        assertEquals(
+            WidgetWebSocketClient.Endpoint.Refused("WebSocket url must start with wss://"),
+            client.endpoint(fallback),
+        )
     }
 }
