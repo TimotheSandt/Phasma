@@ -58,6 +58,8 @@ import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.editor.rememberWidgetEditor
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
+import com.phasma.launcher.launcher.onboarding.OnboardingHost
+import com.phasma.launcher.launcher.onboarding.OnboardingViewModel
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.runtime.snapshotFlow
@@ -109,6 +111,7 @@ fun HomeScreen(
     modifier: Modifier = Modifier,
     viewModel: HomeViewModel = hiltViewModel(),
     onBottomZoneSwipeUp: (() -> Unit)? = null,
+    onboardingViewModel: OnboardingViewModel = hiltViewModel(),
 ) {
     val apps by viewModel.apps.collectAsStateWithLifecycle()
     val dockApps by viewModel.dockApps.collectAsStateWithLifecycle()
@@ -361,6 +364,10 @@ fun HomeScreen(
                     onCreateWidget = { widgetEditor.create(targetPage()) },
                     onScreenStates = { showScreenStates = true }, // v0.5 editor
                     onSettings = { context.startActivity(Intent(context, SettingsActivity::class.java)) }, // T-64
+                    onOnboarding = {
+                        editing = false
+                        onboardingViewModel.restart()
+                    },
                     onDone = { editing = false },
                 ),
                 modifier = Modifier
@@ -476,6 +483,9 @@ fun HomeScreen(
                 )
             }
         }
+
+        // ── Onboarding (T-63), over everything while it is not finished ─────
+        OnboardingHost(viewModel = onboardingViewModel, onAddWidget = { addSystemWidget.launch() })
     }
     }
 }

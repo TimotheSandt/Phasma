@@ -194,6 +194,26 @@ Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lo
 
 Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (recette R-32). Choix de repli en Q-28.
 
+## 2026-12-01 — AOD / économiseur d'écran (T-59, T-60, T-61, `feat/t59-aod`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Décalage anti-marquage pur (±8 dp, période 60 s, glissement 5 s, pas de saut, déterminisme) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.aod.*'` | `BurnInShiftTest` : 5 tests, 0 échec |
+| Heure et date selon la locale (24 h / 12 h, fuseau, fr / en-US / de / es / ja / ru / uk / lt / kk sans l'année ni son mot, tic à la minute) | idem | `AodTimeFormatTest` : 4 tests, 0 échec (revue #60 : le cas ru / uk / lt / kk échouait avant la correction, « вторник, 1 декабря  г. ») |
+| Choix des 2 widgets (état de l'AOD, sinon accueil en ordre de lecture, Q-30) et couches (`aod` n'importe ni `widgets` ni `screenstates`) | idem | `AodWidgetChoiceTest` : 5 tests, `AodLayeringTest` : 1 test, 0 échec |
+| Cycle de vie du DreamService (attaché / rêve / arrêt / détaché, ViewModels effacés, appels hors ordre ignorés) | idem | `DreamHostOwnerTest` : 3 tests, 0 échec |
+| Build, tests, lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 666 tests JVM, 0 échec ; 0 erreur lint ; aucun avertissement Kotlin (`w:`) |
+
+Non vérifié : tout ce qui demande un appareil (sélection dans Réglages > Économiseur d'écran, lancement, rendu, heure à la minute, décalage réel) : recettes R-34 et R-35.
+
+## 2026-12-01 — onboarding et écran de verrouillage (T-62, T-63, `feat/t63-onboarding`)
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Onboarding : ordre accueil par défaut → overlay → widgets → modèle MiDaS (sans Device Admin, Q-32), « Plus tard », étape accordée ailleurs sautée, reprise après arrêt, « pas encore accordé » au retour, résumé, relance ; progression en DataStore réel. Lock screen : mode activité par défaut, rien pendant un appel, déverrouillage par le keyguard système quand il est verrouillé, fermeture sur `USER_PRESENT` après un keyguard sécurisé seulement | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 670 tests, 0 échec, dont `OnboardingFlowTest` 13, `OnboardingSettingsTest` 3, `LockScreenPolicyTest` 5 ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+| Revue #61 : l'écran de verrouillage ne rallume plus l'écran (`turnScreenOn` retiré du manifeste et de `LockScreenActivity`, `showWhenLocked` gardé) ; état « keyguard sécurisé verrouillé » relu à chaque `onStart` (`KeyguardWatch`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 674 tests, 0 échec (rouges d'abord, commit 8a72871 : `LockScreenScreenOnTest` échoue, `KeyguardWatchTest` ne compile pas) ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : appareil (recettes R-38 et R-39), en particulier le lancement de `LockScreenActivity` depuis l'arrière-plan (GAPS). Choix en Q-32.
+
 ## 2026-12-01 — réglages, thème du launcher, indicateur de la zone basse (T-64, T-68, T-71, `feat/t64-reglages-theme`)
 
 | Vérification | Commande | Résultat |
