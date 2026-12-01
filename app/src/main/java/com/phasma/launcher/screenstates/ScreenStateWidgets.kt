@@ -12,6 +12,7 @@ import com.phasma.launcher.widgets.JsonWidgetUi
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
@@ -31,7 +32,8 @@ class ScreenStateWidgets @Inject constructor(
 
     /**
      * Live presentation of [state]'s JSON widgets, in its order. Missing or non-JSON widgets are
-     * skipped, and a widget removed while the state is shown leaves the list at once.
+     * skipped, and a widget removed while the state is shown leaves the list at once. A widget
+     * whose data cannot be read is dropped (logged): it never stops the other widgets nor the surface.
      */
     fun observe(state: ScreenState, compact: Boolean): Flow<List<JsonWidgetUi>> {
         val sources = state.widgetIds.map { id -> widget(state, id, compact) }
@@ -53,6 +55,11 @@ class ScreenStateWidgets @Inject constructor(
                         }
                     }
                 }
+            }
+            .catch { e ->
+                if (e is CancellationException) throw e
+                warn("Widget $id of Screen State ${state.id} not shown", e)
+                emit(null)
             }
 
     private suspend fun load(widget: WidgetEntity, compact: Boolean): JsonWidgetConfigLoad =
