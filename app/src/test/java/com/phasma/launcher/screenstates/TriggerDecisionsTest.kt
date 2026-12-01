@@ -6,6 +6,7 @@ import com.phasma.launcher.screenstates.EngineCommand.Activate
 import com.phasma.launcher.screenstates.EngineCommand.ClearDismissed
 import com.phasma.launcher.screenstates.EngineCommand.Deactivate
 import com.phasma.launcher.screenstates.EngineCommand.EndSuspended
+import com.phasma.launcher.screenstates.EngineCommand.IfActive
 import com.phasma.launcher.screenstates.EngineCommand.SetEventStillActive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -74,7 +75,7 @@ class TriggerDecisionsTest {
     fun `the highest priority met trigger is activated, ties by id`() {
         val states = listOf(state("low", 1), state("b", 5), state("a", 5), state("manual", 9, StateTrigger.Manual))
         val signals = mapOf("low" to signal(true), "a" to signal(true), "b" to signal(true), "manual" to signal(true))
-        assertEquals(listOf(Activate("a", TRIGGER)), decide(states, signals))
+        assertEquals(listOf(IfActive(null, Activate("a", TRIGGER))), decide(states, signals))
     }
 
     @Test
@@ -91,7 +92,7 @@ class TriggerDecisionsTest {
             decide(states, mapOf("cur" to signal(true), "eq" to signal(true)), activeBy("cur", TRIGGER)),
         )
         assertEquals(
-            listOf(Activate("hi", TRIGGER)),
+            listOf(IfActive("cur", Activate("hi", TRIGGER))),
             decide(states, mapOf("cur" to signal(true), "hi" to signal(true)), activeBy("cur", TRIGGER)),
         )
     }
@@ -109,12 +110,12 @@ class TriggerDecisionsTest {
     fun `lost condition deactivates, then the next met trigger takes over`() {
         val states = listOf(state("cur", 5), state("next", 1))
         assertEquals(
-            listOf(Deactivate(DeactivationReason.CONDITION_LOST), Activate("next", TRIGGER)),
+            listOf(IfActive("cur", Deactivate(DeactivationReason.CONDITION_LOST)), IfActive(null, Activate("next", TRIGGER))),
             decide(states, mapOf("cur" to signal(false), "next" to signal(true)), activeBy("cur", TRIGGER)),
         )
         // A resumed state (user, follows its event) also ends with it, but is not preempted.
         assertEquals(
-            listOf(Deactivate(DeactivationReason.CONDITION_LOST)),
+            listOf(IfActive("cur", Deactivate(DeactivationReason.CONDITION_LOST))),
             decide(states, mapOf("cur" to signal(false)), activeBy("cur", USER, endsWithEvent = true)),
         )
     }
@@ -123,7 +124,7 @@ class TriggerDecisionsTest {
     fun `a deleted active or suspended state is removed`() {
         val engine = activeBy("gone", USER).copy(suspended = listOf(SuspendedScreenState("gone2", 0, true)))
         assertEquals(
-            listOf(Deactivate(DeactivationReason.STATE_REMOVED), EndSuspended("gone2")),
+            listOf(IfActive("gone", Deactivate(DeactivationReason.STATE_REMOVED)), EndSuspended("gone2")),
             decide(emptyList(), emptyMap(), engine),
         )
     }

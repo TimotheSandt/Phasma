@@ -74,6 +74,12 @@ sealed interface EngineCommand {
     data class EndSuspended(val stateId: String) : EngineCommand
     data class SetEventStillActive(val stateId: String, val active: Boolean) : EngineCommand
     data class ClearDismissed(val stateId: String) : EngineCommand
+
+    /**
+     * Applies [command] only if the active state is still [expectedActiveId] (null = none). The
+     * evaluator computes its commands on a snapshot: a user change made since then wins.
+     */
+    data class IfActive(val expectedActiveId: String?, val command: EngineCommand) : EngineCommand
 }
 
 enum class RejectionReason {
@@ -87,6 +93,9 @@ enum class RejectionReason {
     /** The user turned it off while its trigger was met (see [EngineState.dismissed]). */
     STATE_DISMISSED,
     UNKNOWN_STATE,
+
+    /** [EngineCommand.IfActive]: the active state changed since the command was computed. */
+    STALE_SNAPSHOT,
 }
 
 sealed interface TransitionResult {
@@ -109,6 +118,12 @@ object ScreenStateMachine {
         is EngineCommand.DismissSuspended -> removeSuspended(state, command.stateId, dismiss = true)
         is EngineCommand.EndSuspended -> removeSuspended(state, command.stateId, dismiss = false)
         is EngineCommand.SetEventStillActive -> setEventStillActive(state, command)
+        is EngineCommand.IfActive ->
+            if (state.active?.stateId != command.expectedActiveId) {
+                TransitionResult.Rejected(RejectionReason.STALE_SNAPSHOT)
+            } else {
+                reduce(state, command.command, now)
+            }
         is EngineCommand.ClearDismissed ->
             if (command.stateId in state.dismissed) {
                 TransitionResult.Applied(state.copy(dismissed = state.dismissed - command.stateId))

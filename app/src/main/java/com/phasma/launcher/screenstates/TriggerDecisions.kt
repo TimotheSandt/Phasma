@@ -54,7 +54,9 @@ class TriggerDebouncer(private val debounceMillis: Long) {
 
 /**
  * Pure decisions of the evaluator (T-45, rules in docs/QUESTIONS.md Q-16). Returns the commands to
- * send to [ScreenStateManager], in order. Each one is checked again by [ScreenStateMachine].
+ * send to [ScreenStateManager], in order. Each one is checked again by [ScreenStateMachine]; those that
+ * change or replace the active state are wrapped in [EngineCommand.IfActive] with the active state
+ * they expect (after the previous commands of the round), so a user change made meanwhile wins.
  */
 object TriggerDecider {
 
@@ -73,10 +75,10 @@ object TriggerDecider {
         var active = engine.active
         if (active != null) {
             if (active.stateId !in byId) {
-                commands += EngineCommand.Deactivate(DeactivationReason.STATE_REMOVED)
+                commands += EngineCommand.IfActive(active.stateId, EngineCommand.Deactivate(DeactivationReason.STATE_REMOVED))
                 active = null
             } else if (active.endsWithEvent && met(active.stateId) == false) {
-                commands += EngineCommand.Deactivate(DeactivationReason.CONDITION_LOST)
+                commands += EngineCommand.IfActive(active.stateId, EngineCommand.Deactivate(DeactivationReason.CONDITION_LOST))
                 active = null
             }
         }
@@ -118,7 +120,7 @@ object TriggerDecider {
             if (best != null && best.id != active?.stateId) {
                 val activePriority = active?.let { byId[it.stateId]?.priority }
                 if (activePriority == null || best.priority > activePriority) {
-                    commands += EngineCommand.Activate(best.id, ActivationSource.TRIGGER)
+                    commands += EngineCommand.IfActive(active?.stateId, EngineCommand.Activate(best.id, ActivationSource.TRIGGER))
                 }
             }
         }

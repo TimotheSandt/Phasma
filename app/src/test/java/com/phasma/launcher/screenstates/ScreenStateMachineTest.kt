@@ -118,4 +118,13 @@ class ScreenStateMachineTest {
         assertEquals(RejectionReason.NOT_SUSPENDED, s.rejects(SetEventStillActive("x", true)))
         assertEquals(TransitionResult.Unchanged, ScreenStateMachine.reduce(s, ClearDismissed("a"), 0))
     }
+
+    @Test
+    fun `IfActive applies only when the active state is the expected one`() {
+        val s = active("a", TRIGGER)
+        assertNull(s.apply(EngineCommand.IfActive("a", Deactivate(DeactivationReason.CONDITION_LOST))).active)
+        assertEquals(RejectionReason.STALE_SNAPSHOT, s.rejects(EngineCommand.IfActive("b", Deactivate(DeactivationReason.CONDITION_LOST))))
+        assertEquals(RejectionReason.STALE_SNAPSHOT, s.rejects(EngineCommand.IfActive(null, Activate("b", TRIGGER))))
+        assertEquals("b", EngineState().apply(EngineCommand.IfActive(null, Activate("b", TRIGGER))).active?.stateId)
+    }
 }
