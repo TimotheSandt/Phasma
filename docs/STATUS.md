@@ -162,3 +162,11 @@ Non vérifié : tout l'écran sur appareil (recette R-30), aucun appareil branch
 | 11 remarques : limites de l'arbre avant parcours, tokens dans les noms d'en-têtes, valeur secrète jamais exportée, glisser sans retour arrière, statut « vérification… » d'un nouveau token, sessions, test invalidé par un changement de source, tokens et approbations liés à l'origine (éditeur et `fetchBody`), un fichier par export | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 576 tests, 0 échec (12 nouveaux : `FieldReorderTest`, `WidgetEditorStateTest`, 3 dans `WidgetDraftsTest`, 1 dans `WidgetDataFetcherTest`, rouges avant correction sauf un) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés). `JsonTree` : pas de test de coût (comportement inchangé, couvert par `JsonTreeTest`) |
 
 | Deuxième passage de la revue #52 : clé de source structurée (`SourceKey`), préfixe secret limité aux schémas connus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 578 tests, 0 échec (2 rouges avant correction) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements |
+
+## 2026-12-01 — client WebSocket des widgets JSON (T-55, `feat/t55-websocket`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| `WidgetWebSocketClient` : messages reçus avec tokens résolus (URL et en-têtes), reconnexion après fermeture par le serveur et après poignée de main refusée, fermeture (1000) à l'annulation du collecteur, messages non JSON et binaires ignorés, message trop gros (1009 puis reconnexion), arrêt si le token est délié, refus d'un token lié à une autre origine, redirection non suivie, refus de `ws://`, de l'userinfo et d'un token dans l'hôte, backoff plafonné ; `WebSocketMessageValues` (mêmes `jsonPath` que le polling) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 593 tests, 0 échec, dont `WidgetWebSocketClientTest` (15, MockWebServer, passé 3 fois de suite) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lot d'intégration, GAPS). Choix en Q-27.
