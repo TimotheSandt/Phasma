@@ -16,6 +16,9 @@ class FakeHomeAppDao : HomeAppDao {
     private val flow = MutableStateFlow<List<HomeAppEntity>>(emptyList())
     private var nextId = 1L
 
+    /** Runs at the start of each insert: lets a test change the database just before it. */
+    var beforeInsert: suspend () -> Unit = {}
+
     private fun sameCell(a: HomeAppEntity, b: HomeAppEntity) =
         a.defaultStateId == b.defaultStateId && a.page == b.page && a.cellX == b.cellX && a.cellY == b.cellY
 
@@ -24,7 +27,12 @@ class FakeHomeAppDao : HomeAppDao {
     override suspend fun getFor(defaultStateId: String): List<HomeAppEntity> =
         synchronized(rows) { rows.filter { it.defaultStateId == defaultStateId } }.also { yield() }
     override suspend fun getAll(): List<HomeAppEntity> = synchronized(rows) { rows.toList() }.also { yield() }
-    override suspend fun insert(app: HomeAppEntity): Long = synchronized(rows) {
+    override suspend fun insert(app: HomeAppEntity): Long {
+        beforeInsert()
+        return insertNow(app)
+    }
+
+    private fun insertNow(app: HomeAppEntity): Long = synchronized(rows) {
         check(rows.none { sameCell(it, app) }) { "UNIQUE constraint failed" }
         val id = nextId++
         rows += app.copy(id = id)

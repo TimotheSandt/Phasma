@@ -127,6 +127,22 @@ class DefaultStateSwitchTest {
     }
 
     @Test
+    fun `an app added while its Default State is deleted never stays orphaned`() = runBlocking {
+        defaultManager.initialize()
+        val principal = defaultManager.activeDefaultState.value!!.id
+        val other = defaultManager.createDefaultState("Autre")
+        // Principal is deleted between the read of the active id and the insert.
+        var once = true
+        homeDao.beforeInsert = { if (once) { once = false; defaultManager.deleteDefaultState(principal) } }
+
+        apps.add(ComponentKey("maps", "maps.Main"), 0)
+
+        val states = defaultsDao.rows.value.keys
+        assertTrue("orphan app: ${homeDao.rows}", homeDao.rows.all { it.defaultStateId in states })
+        assertEquals(listOf(other), homeDao.rows.map { it.defaultStateId })
+    }
+
+    @Test
     fun `reducing the page count moves the apps of every Default State`() = runBlocking {
         defaultManager.initialize()
         apps.add(ComponentKey("maps", "maps.Main"), 2)
