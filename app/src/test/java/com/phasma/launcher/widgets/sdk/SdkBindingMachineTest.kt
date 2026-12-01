@@ -239,4 +239,23 @@ class SdkBindingMachineTest {
         assertEquals(SdkConnectionState.Refused(RefusalReason.NOT_ALLOWLISTED), machine.state)
         assertFalse(machine.bound)
     }
+
+    @Test
+    fun `revocation during the first check restarts it and the old result cannot bind`() {
+        machine.on(SdkEvent.ConnectRequested)
+        // The allowlist changes while the first check (already Allowed) is still in flight.
+        assertEquals(listOf(SdkAction.CheckAndResolve), machine.on(SdkEvent.RecheckRequested))
+        // The restarted check sees the revocation.
+        val actions = machine.on(SdkEvent.Checked(SignatureDecision.Refused(RefusalReason.NOT_ALLOWLISTED), null))
+        assertFalse(actions.any { it is SdkAction.Bind })
+        assertEquals(SdkConnectionState.Refused(RefusalReason.NOT_ALLOWLISTED), machine.state)
+    }
+
+    @Test
+    fun `revocation during a retry check restarts it`() {
+        connect()
+        machine.on(SdkEvent.BindingDied(10))
+        machine.on(SdkEvent.RetryDue)
+        assertEquals(listOf(SdkAction.CheckAndResolve), machine.on(SdkEvent.RecheckRequested))
+    }
 }

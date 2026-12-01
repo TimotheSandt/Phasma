@@ -40,7 +40,10 @@ sealed interface SdkEvent {
 }
 
 sealed interface SdkAction {
-    /** Read signers, decide, resolve the service (off the main thread), then send [SdkEvent.Checked]. */
+    /**
+     * Read signers, decide, resolve the service (off the main thread), then send [SdkEvent.Checked].
+     * Replaces any check in flight: the executor must cancel it so its result is never delivered.
+     */
     data object CheckAndResolve : SdkAction
     /** Drop the result of a check still running. */
     data object CancelCheck : SdkAction
@@ -169,7 +172,9 @@ class SdkBindingMachine(private val policy: ReconnectPolicy = ReconnectPolicy())
 
         SdkEvent.RecheckRequested -> {
             if (!bound) {
-                emptyList()
+                // A check in flight may have read the allowlist before the change: restart it, so
+                // its (possibly Allowed) result can never lead to a Bind.
+                if (checking) startCheck() else emptyList()
             } else {
                 checkFresh = false
                 state = SdkConnectionState.Connecting(retries)
