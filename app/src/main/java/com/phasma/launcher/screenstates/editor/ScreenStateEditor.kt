@@ -19,6 +19,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -45,7 +47,15 @@ class JsonWidgetCatalogSource @Inject constructor(
         val choices = mutableListOf<WidgetChoice>()
         val found = mutableListOf<TriggerSuggestion>()
         for (widget in widgetDao.getJsonWidgets()) {
-            val config = (jsonWidgets.loadConfig(widget) as? JsonWidgetConfigLoad.Loaded)?.config ?: continue
+            val config = when (val load = jsonWidgets.loadConfig(widget)) {
+                is JsonWidgetConfigLoad.Loaded -> load.config
+                // An unreadable file does not mean the widget is gone: it stays listed (and kept in
+                // the states that show it), without fields to build a condition on.
+                is JsonWidgetConfigLoad.Failed -> {
+                    choices += WidgetChoice(widget.widgetId, "Widget illisible (${widget.widgetId})", emptyList())
+                    continue
+                }
+            }
             choices += WidgetChoice(
                 widgetId = widget.widgetId,
                 label = config.label,
@@ -83,10 +93,14 @@ class ScreenStateEditor(
     val activeId: StateFlow<String?> = manager.activeState.map { it?.id }
         .stateIn(scope, SharingStarted.WhileSubscribed(5_000), null)
 
-    private val _widgets = MutableStateFlow<List<WidgetChoice>>(emptyList())
+    /** Null while [refreshWidgets] reads them: nothing is opened for editing meanwhile. */
+    private val loadedWidgets = MutableStateFlow<List<WidgetChoice>?>(null)
 
     /** JSON widgets of the home pages, with their fields: what a condition can read. */
-    val widgets: StateFlow<List<WidgetChoice>> = _widgets.asStateFlow()
+    val widgets: StateFlow<List<WidgetChoice>> = loadedWidgets.map { it.orEmpty() }
+        .stateIn(scope, SharingStarted.Eagerly, emptyList())
+
+    private val _widgets: List<WidgetChoice> get() = loadedWidgets.value.orEmpty()
 
     private val triggers = MutableStateFlow<List<TriggerSuggestion>>(emptyList())
 
@@ -104,27 +118,42 @@ class ScreenStateEditor(
 
     /** Reads the JSON widgets again (call when the editor opens: a widget may have been imported). */
     fun refreshWidgets() {
+        loadedWidgets.value = null
+        loadFailed.value = false
         scope.launch {
             try {
                 val loaded = catalog.load()
-                _widgets.value = loaded.choices
                 triggers.value = loaded.suggestions
+                loadedWidgets.value = loaded.choices
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
                 Log.w(TAG, "JSON widgets not read", e)
                 _messages.tryEmit("Widgets JSON illisibles : ${e.message}")
+                loadedWidgets.value = null
+                loadFailed.value = true
             }
         }
     }
+
+    /** The last [refreshWidgets] failed: editing keeps every widget of a state as it is. */
+    private val loadFailed = MutableStateFlow(false)
 
     fun newState() {
         _page.value = EditorPage.Edit(ScreenStateForm(), isNew = true)
     }
 
+    /**
+     * Opens [state] once the widgets are read: before that, its widgets would look removed and be
+     * dropped from the form. If they could not be read, the form keeps them all.
+     */
     fun edit(state: ScreenState) {
-        val known = _widgets.value.mapTo(HashSet()) { it.widgetId }
-        _page.value = EditorPage.Edit(ScreenStateForms.fromState(state, known), isNew = false)
+        scope.launch {
+            val known = combine(loadedWidgets, loadFailed) { list, failed ->
+                list?.mapTo(HashSet()) { it.widgetId } ?: if (failed) state.widgetIds.toSet() else null
+            }.filterNotNull().first()
+            _page.value = EditorPage.Edit(ScreenStateForms.fromState(state, known), isNew = false)
+        }
     }
 
     fun openSuggestion(suggestion: TriggerSuggestion) {
@@ -143,7 +172,7 @@ class ScreenStateEditor(
 
     fun save() {
         val current = _page.value as? EditorPage.Edit ?: return
-        when (val result = ScreenStateForms.validate(current.form, _widgets.value) { UUID.randomUUID().toString() }) {
+        when (val result = ScreenStateForms.validate(current.form, _widgets) { UUID.randomUUID().toString() }) {
             is FormResult.Invalid -> _page.value = current.copy(errors = result.errors)
             is FormResult.Valid -> scope.launch {
                 try {
