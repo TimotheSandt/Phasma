@@ -113,15 +113,21 @@ class AppCategoryRepositoryTest {
 
         val repo = repository(file, dispatcher)
         assertNull(repo.model.value)
-        repo.refreshModel(examples)
+        repo.refreshModel(examples) // loads first: nothing saved yet
+        assertTrue(repo.modelLoaded.value)
         val first = repo.model.value
         assertNotNull(first)
         assertTrue(file.exists())
         repo.refreshModel(examples.reversed()) // same examples: no new training
         assertSame(first, repo.model.value)
 
-        // A new process loads the saved model and keeps it, as its examples did not change.
+        // A new process reads the saved model before any training (cold start, review #70)…
         val reloaded = repository(file, dispatcher)
+        assertFalse(reloaded.modelLoaded.value)
+        reloaded.loadModel()
+        assertTrue(reloaded.modelLoaded.value)
+        assertEquals(first, reloaded.model.value)
+        // …and keeps it, as its examples did not change.
         reloaded.refreshModel(examples)
         assertEquals(first, reloaded.model.value)
 

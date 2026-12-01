@@ -57,8 +57,15 @@ class AppCategoryRepository @Inject constructor(
     /** Current model; null until loaded or trained. */
     val model: StateFlow<NaiveBayesModel?> = _model.asStateFlow()
 
+    private val _modelLoaded = MutableStateFlow(false)
+
+    /**
+     * True once the saved model was read (or found missing): until then the drawer shows no
+     * classification, so that no learned app passes through "Autres" at a cold start (review #70).
+     */
+    val modelLoaded: StateFlow<Boolean> = _modelLoaded.asStateFlow()
+
     private val lock = Mutex()
-    private var loaded = false
 
     /** Writes the default categories when there is none (fresh install or update from v7), and makes sure "Autres" exists. */
     suspend fun ensureDefaults() = lock.withLock {
@@ -83,10 +90,7 @@ class AppCategoryRepository @Inject constructor(
      * (then saves) a new one only if it was built on other examples.
      */
     suspend fun refreshModel(examples: List<TrainingExample>) = lock.withLock {
-        if (!loaded) {
-            loaded = true
-            withContext(ioDispatcher) { store.load() }?.let { _model.value = it }
-        }
+        loadLocked()
         val key = withContext(trainingDispatcher) { NaiveBayes.keyOf(examples) }
         if (_model.value?.trainingKey == key) return@withLock
         val trained = withContext(trainingDispatcher) { NaiveBayes.train(examples) }
@@ -98,6 +102,15 @@ class AppCategoryRepository @Inject constructor(
                 // Kept in memory; trained again at next start.
             }
         }
+    }
+
+    /** Reads the saved model once, on [ioDispatcher]; called as soon as the drawer's ViewModel starts. */
+    suspend fun loadModel() = lock.withLock { loadLocked() }
+
+    private suspend fun loadLocked() {
+        if (_modelLoaded.value) return
+        withContext(ioDispatcher) { store.load() }?.let { _model.value = it }
+        _modelLoaded.value = true
     }
 
     /** "Changer de catégorie": the correction always wins and is learned from (model retrained by the drawer). */
