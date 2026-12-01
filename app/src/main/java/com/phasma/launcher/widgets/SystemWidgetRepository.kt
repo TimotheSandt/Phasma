@@ -69,12 +69,12 @@ class SystemWidgetRepository @Inject constructor(
             if (shown == WidgetGrid.rectOf(other)) null else other.at(shown)
         }
         val updates = normalised + widget.at(rect)
-        // Widgets in overflow keep their stored area and are resolved again: refuse a move after
-        // which the page would not be displayed as checked (e.g. one of them taking the area back).
+        // The same resolution as the display, run on the rows as they would be stored: refuse a
+        // move after which the page would not be drawn as checked, widgets and apps alike (e.g. a
+        // widget in overflow taking its area back, or an app drawn elsewhere returning to its cell).
         val updated = updates.associateBy { it.widgetId }
         val after = WidgetGrid.resolveHome(page.map { updated[it.widgetId] ?: it }, apps, grid).placed
-            .filterKeys { !WidgetGrid.isAppKey(it) }
-        if (after != others + (widget.widgetId to rect)) return@withLock false
+        if (after != displayed + (widget.widgetId to rect)) return@withLock false
         widgetDao.updateAll(updates)
         true
     }

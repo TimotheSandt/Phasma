@@ -293,4 +293,17 @@ class SystemWidgetRepositoryTest {
         assertTrue(runCatching { repository.add(7, 0, 40f, 110f, grid) }.isSuccess)
         assertEquals(GridRect(1, 0, 1, 2), WidgetGrid.rectOf(dao.getById("system:7")!!))
     }
+
+    @Test
+    fun `a widget move is refused when, once stored, a pinned app would be drawn elsewhere`() = runBlocking {
+        // App stored at (0,0) under widget w, drawn at (1,0). If w leaves (0,0), the app goes back there.
+        val w = WidgetEntity("w", pageId = "home:0", x = 0f, y = 0f, width = 1, height = 1)
+        dao.rows.clear()
+        dao.rows += w
+        apps += HomeAppEntity(id = 1, page = 0, packageName = "p", className = "p.Main", cellX = 0, cellY = 0)
+        assertFalse(repository.updatePlacement(w, GridRect(0, 1, 1, 1), grid))
+        assertEquals(w, dao.getById("w"))
+        // Moving it where the app keeps being drawn at (1,0) is fine.
+        assertTrue(repository.updatePlacement(w, GridRect(0, 0, 1, 2), grid))
+    }
 }
