@@ -90,9 +90,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
 - `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetGrid`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
-- `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
-- `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
-- `screenstates/NavigationEngine.kt:113` : Load page definitions from DefaultStateRepository
+- `screenstates/NavigationEngine.kt:123` : Load page definitions from DefaultStateRepository (pages droites d'un Default State, lot Default States)
 - `lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode
 - `wallpaper/LayerSplitter.kt:33` : Implement layer splitting
 - `settings/SettingsScreen.kt:40` : Settings sections
@@ -124,25 +122,36 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 
 ## Moteur des Screen States (v0.5, T-41 / T-45 / T-51 / T-52, `feat/t41-moteur-screen-states`)
 - ~~**Aucune UI** dans ce lot : rien ne crée de Screen State (pas d'éditeur), rien n'affiche `activeState` ni la pile gauche.~~ Éditeur et affichage de l'état actif : lot `feat/t50-editeur-default-states` (voir plus bas) ; la pile gauche reste au lot navigation. Le moteur tourne au démarrage mais n'a rien à évaluer sur un téléphone. Tout le comportement n'est prouvé que par des tests JVM (DAO factices, horloge fixe).
-- `NavigationEngine` écrit encore directement dans `suspended_states` (`suspendScreenState`, `reactivateFromSuspended`, `autoDeactivateSuspended`) sans passer par `ScreenStateManager` : il n'est appelé nulle part, mais le lot navigation doit le rebrancher sur `ScreenStateManager.engineState` (sinon deux écrivains de la même table). Ses TODO restent listés plus haut.
 - ~~`StateTransitionEngine` n'est pas appelé par `ScreenStateManager` (animations, lock screen, AOD)~~ (branché, lot `feat/t50-editeur-default-states`) ; `DefaultStateManager.switchTo` ne notifie ni `NavigationEngine` ni `GlobalPageRegistry` : lot navigation.
 - `displayMode = OVERLAY_LEFT` existe dans le modèle (colonne v4) mais se comporte comme `FULL_REPLACE` : la page overlay de l'extension v1.4 (`overlayPages`, `compactWidgetIds`) est hors lot.
 - L'état **actif** n'est pas persisté : après un redémarrage, seul un état dont le déclencheur est encore rempli revient (après l'anti-rebond, 30 s) ; une activation manuelle est perdue. La liste des états « désactivés définitivement » (pour ne pas les relancer tant que la condition tient) est aussi en mémoire seulement : après redémarrage, un état désactivé à la main pendant que sa condition tient revient.
 - ~~Le `screenStateTrigger` d'un fichier de widget JSON (`stateId` + `condition` sans `widgetId`) n'est pas recopié dans le Screen State : il faudra le faire à l'import ou dans l'éditeur.~~ L'éditeur le propose (voir plus bas). Le moteur ne lit que `ScreenStateEntity.triggerJson`.
 - Données périmées : si le polling échoue, `widget_data` garde les dernières valeurs et la condition reste évaluée dessus (un état peut rester actif indéfiniment). Option à trancher avec Q-16 : ignorer les valeurs plus vieilles qu'un délai.
 - Limite recommandée de 3 états suspendus (spec 02 §9.2) : seulement la constante `ScreenStateManager.MAX_RECOMMENDED_SUSPENDED`, aucune alerte.
-- Badge T-48 : `eventStillActive` est tenu à jour, mais il n'y a pas d'indicateur « badge déjà vu » ; à ajouter avec le badge (colonne ou mémoire).
+- Badge T-48 : fait en mémoire (lot navigation, voir plus bas) ; pas d'indicateur « vu » persisté.
 - Le format de `pagesJson` (pages internes d'un Screen State) n'est pas défini par la spec : gardé tel quel.
 - Le tick de 30 s tourne tant que le processus vit (calcul en mémoire, aucune lecture de base) ; en Doze il est gelé avec le processus, donc un créneau horaire peut s'ouvrir avec du retard. Pas de réveil `AlarmManager` (à voir avec l'énergie, v0.6).
 - `MigrationInstrumentedTest.migrate3To4` écrit mais non exécuté (appareil requis).
 
 
 ## Finitions de l'accueil (T-13, T-15, T-16, `feat/t16-finitions-accueil`)
-- **Menu Screen State absent** : un glissement vers le haut parti des 20 % du bas appelle `HomeViewModel.onBottomZoneSwipeUp`, qui ne fait rien, qu'un Screen State soit actif ou non. Le menu arrive avec T-47 (autre lot) ; rien de factice n'est affiché d'ici là.
+- Menu Screen State : fait avec T-47 (lot navigation, voir plus bas) ; sans état actif, la zone basse ne fait toujours rien.
 - Jamais exécuté sur appareil (recette R-23) : indicateur animé, glyphe « Toutes les apps », transitions Fondu et Profondeur, dialogue « Transition des pages », zones de geste. Seuls les calculs sont testés (JVM).
 - La transition s'applique aussi à la page « Toutes les apps ». En Fondu, les deux pages sont superposées pendant le glissement ; le fond d'écran (`WallpaperRenderer`) n'est pas concerné.
 - La zone basse se mesure sur la hauteur du pager (plein écran), pas sur la zone hors dock : voir Q-18.
 - **Avec les widgets entre les couches (T-30, #40)** : la transition s'applique à la page entière, donc aussi au premier plan redessiné par `wallpaperDepth` sur un widget placé derrière une couche. En Fondu, ce morceau s'efface avec le widget au-dessus du même fond (raccord attendu). En Profondeur, il est réduit avec la page pendant le glissement et ne coïncide plus exactement avec le fond (décalage visible pendant le geste seulement, aucun à l'arrêt). Non vérifié sur appareil (R-22 étape 4 avec chaque transition). Correction possible : exclure le morceau redessiné de la mise à l'échelle, dans `WallpaperDepthScene.kt` (hors de ce lot).
+
+## Navigation et pages des Screen States (T-43 / T-44 / T-47 / T-48, `feat/t43-navigation-screen-states`)
+- **Jamais exécuté sur appareil** (recette R-24) : pager sur l'axe, pages gauches, page de l'état actif, menu de zone basse, badge et vibration. Seuls l'axe, la règle du badge, le menu et le moteur sont testés (JVM). Aucun éditeur dans ce lot : un état de test s'injecte par `adb` dans le build debug (`app/src/debug/.../ScreenStateDebugReceiver.kt`).
+- **Badge en mémoire seulement** : pas d'indicateur « vu » persisté (pas de changement de schéma Room dans ce lot, Q-19). Un badge apparu puis un redémarrage du processus : le badge est perdu ; une reprise d'événement survenue pendant que le processus était arrêté ne donne pas de badge (la première pile lue sert de référence).
+- **Vibration seulement launcher ouvert** : l'événement `NavigationEngine.badgeRaised` n'est écouté que par `HomeScreen` ; un badge apparu launcher fermé (ou en arrière-plan) s'affiche au retour, sans vibration.
+- **Page de l'état actif minimale** : nom, widgets JSON liés (`ScreenState.widgetIds`, disposition complète), « Suspendre », « Quitter ». Pas de fond d'écran propre (`wallpaperId` ignoré), pas de pages internes (`pagesJson` sans format), pas de transition animée (`StateTransitionEngine` non branché). Les widgets Android et SDK liés à un état ne sont pas affichés (seuls les widgets `type = JSON` le sont), ni sur la page active ni sur les pages gauches.
+- Les pages 1 et suivantes restent celles du Default State pendant un Screen State actif.
+- `OVERLAY_LEFT` : même page que `FULL_REPLACE` (overlay non fait).
+- **Pages gauches** : pas de fond d'écran du Screen State en arrière-plan (spec 01 §2.5) : le fond courant reste visible. Aucune alerte au-delà de `MAX_RECOMMENDED_SUSPENDED`.
+- « Aller à l'accueil » du menu (T-47) ramène à l'index 0 de l'axe (la page de l'état actif) : sans effet visible si on y est déjà (Q-19).
+- Un état supprimé pendant qu'il est suspendu : sa page affiche son identifiant tant que le moteur le garde dans la pile (`ScreenStateRepository.delete` ne passe pas par le gestionnaire).
+- `DefaultStateManager.switchTo` ne notifie toujours pas `NavigationEngine` (`applyDefaultState` vide, lot Default States).
 
 ## Éditeur, Default States, transitions et lock screen (v0.5, T-42 / T-46 / T-49 / T-50, `feat/t50-editeur-default-states`)
 - **Rien n'est vérifié sur appareil** (recette R-25) : éditeur, couche de l'état actif et son animation, bloc du lock screen, sélecteur de Default States, migration v4 → v5 sur Room réel (`MigrationInstrumentedTest.migrate4To5`, écrit, non exécuté). Seuls la logique pure et les dépôts sont testés (JVM, DAO factices) ; `StateTransitionEngine` lui-même (flux, appel de `LockScreenManager`) n'a pas de test JVM (`LockScreenManager` demande un `Context`).

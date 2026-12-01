@@ -101,6 +101,16 @@ T-15 branche `GestureZoneHandler` sur le `pointerInput` du `HorizontalPager` de 
 4. **Page « Toutes les apps »** : aucune des deux actions (sa liste défile).
 Options : garder (proposé) ; mesurer les 20 % au-dessus du dock seulement ; faire ouvrir le menu Screen State aussi depuis le dock quand un état est actif. À trancher avec T-47.
 
+## Q-19 — Navigation et pages des Screen States (T-43 / T-44 / T-47 / T-48) (2026-12-01, choix provisoires)
+Choix faits pendant la réalisation, tous réversibles :
+1. **Position dans le pager** : les pages ont une clé stable (`NavigationAxis.keyAt`) ; quand la pile gauche ou le nombre de pages change, le pager garde la même page à l'écran (même état suspendu, même page d'accueil, « Toutes les apps »). Une page gauche qui disparaît sous l'utilisateur (« Réactiver », « Fermer », fin d'événement) le laisse sur la page voisine ; « Suspendre », « Quitter » et « Réactiver » ramènent en plus à l'accueil (animé).
+2. **Badge « vu »** : en mémoire seulement (pas de changement de schéma Room dans ce lot). Un champ manque pour le persister : une colonne `suspended_states.badgePending` (booléen, défaut faux) ou équivalent, à ajouter par le lot qui a le droit de migrer. Pas de badge si la page de l'état est à l'écran au moment de la reprise.
+3. **Widgets compacts** : champs de `layouts.compact` dans l'ordre ; si absent ou sans champ connu, les deux premiers champs de la disposition complète. Seuls les widgets JSON liés (`ScreenState.widgetIds`) sont affichés.
+4. **`OVERLAY_LEFT`** : même page que `FULL_REPLACE` tant que l'overlay n'existe pas (cohérent avec GAPS du moteur).
+5. **« Aller à l'accueil »** (menu de zone basse) : défile vers l'index 0 de l'axe, qui montre la page de l'état actif ; il ne désactive rien. Autre lecture possible : revenir au Default State (= « Suspendre »).
+6. **Injection de test** : récepteur `ScreenStateDebugReceiver` présent dans le build debug seulement, protégé par la permission `DUMP` (tenue par `adb shell`, jamais accordée aux apps tierces).
+Options : garder (proposé) ; persister le badge dès qu'une migration est possible ; afficher aussi les widgets Android liés.
+
 ## Q-20 — Apps d'accueil par Default State, et lock screen d'un état suspendu (2026-12-01, choix provisoires)
 1. **Modèle** : les apps épinglées (T-69) étaient par page, pas par Default State. Migration minimale v4 → v5 (`Migrations.MIGRATION_4_5`) : `home_apps.defaultStateId` (table reconstruite, index unique `defaultStateId, page, cellX, cellY`). S'il n'existe aucun Default State, « Principal » est créé (id `principal`, actif) ; s'il en existe sans actif, le premier devient actif. Toutes les apps existantes vont au Default State actif, même page, même cellule : aucune perte (`MigrationsTest`, 3 cas). Sur une installation neuve, « Principal » est créé au démarrage (`DefaultStateManager.initialize`).
 2. **Ce qui reste commun** : widgets, dock, fond d'écran, nombre de pages, pages globales. Le nombre de pages s'applique à tous : une réduction déplace les apps de chaque Default State, et un refus pour l'un annule tout.

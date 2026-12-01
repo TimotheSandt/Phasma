@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.phasma.launcher.core.AppStartupTask
 import com.phasma.launcher.screenstates.DefaultStateManager
+import com.phasma.launcher.screenstates.NavigationEngine
 import com.phasma.launcher.screenstates.ScreenStateTriggerEvaluator
 import com.phasma.launcher.screenstates.StateTransitionEngine
 import dagger.Module
@@ -71,6 +72,11 @@ object ScreenStatesModule {
             }
         }
     }
+    /** Follows the left stack for the badges (T-48) from app start; returns at once. */
+    @Provides
+    @IntoSet
+    fun provideNavigationStartup(navigationEngine: NavigationEngine): AppStartupTask =
+        AppStartupTask { navigationEngine.start() }
 }
 
 /** System clock that follows time zone changes (schedules use local time). */
