@@ -58,9 +58,6 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Les noms des tokens (ex. `API_KEY`) sont en clair dans `phasma_secrets` (seules les valeurs sont chiffrées) ; l'ancien format chiffrait aussi les noms.
 - Si la clé Keystore est perdue (effacement des données de sécurité, restauration sur un autre appareil), les tokens deviennent illisibles : `SecretStore.get` renvoie null et l'import redemande le token ; aucun nettoyage des entrées illisibles.
 
-## Pages d'accueil (T-69)
-- Une app épinglée dont l'activité est désactivée garde sa cellule, cachée (`HomeAppGrid.uninstalled` + `AppRepository.componentExists`) : la cellule paraît vide mais reste prise (ajout et dépôt la sautent). Non vérifié sur appareil (désactiver une app dans les paramètres, puis la réactiver).
-
 ## Widgets SDK (v0.4, T-39, `feat/t39-widgets-sdk`)
 - `WidgetSdkBridge` n'est appelé par aucun écran : rien n'est visible sur téléphone, pas de recette possible pour l'instant.
 - **Pas d'APK SDK d'exemple** (hors lot) : bind, `Messenger`, reconnexion et lecture des signatures n'ont jamais tourné. Seules la décision de signature, la machine d'états, la liste d'autorisation et le filtrage des champs sont testés (JVM). À faire : un petit module ou APK de test qui implémente `docs/SDK_WIDGETS.md`, puis une recette.
@@ -114,10 +111,10 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Tokens (#30) : deux écritures concurrentes sur une même clé peuvent se perdre (dernier écrit gagne) — sans effet tant que l'import est séquentiel.
 
 ## Pages d'accueil (T-69, `feat/t69-pages-accueil`)
+- Une app épinglée dont l'activité est désactivée garde sa cellule, cachée (`HomeAppGrid.uninstalled` + `AppRepository.componentExists`) : la cellule paraît vide mais reste prise (ajout et dépôt la sautent). Non vérifié sur appareil (désactiver une app dans les paramètres, puis la réactiver).
 - Jamais exécuté sur appareil (recette R-19) : glisser une app (`HomeAppsPage.kt` `appGestures`), menus, actions TalkBack, page « Toutes les apps », dialogue « Nombre de pages », récepteur `PACKAGE_*` de `AppRepository`, `MigrationInstrumentedTest.migrate2To3` (écrit et compilé ; la migration 2 → 3 n'est validée que sur JVM par `MigrationsTest`, SQLite JDBC comparé au schéma exporté ; exécution sur appareil : R-19 étape 10).
 - Pas de glisser d'une app vers une autre page par le bord de l'écran : seulement « Déplacer vers la page N » (Q-13). Pas d'échange de deux apps : un dépôt sur une cellule occupée revient en arrière. Pas d'animation pendant l'aimantation (seul le retour est animé).
 - Pas de dossiers, pas de raccourcis d'app (`LauncherApps.getShortcuts`), pas de profil professionnel (seules les activités du profil principal sont listées).
-- Une app désactivée (pas seulement désinstallée) perd sa place sur l'accueil au prochain rafraîchissement de la liste (Q-13, point 7).
 - Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement.
 - Le dock reste les 5 premières apps alphabétiques, non configurable (T-05).
 
