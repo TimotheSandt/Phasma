@@ -50,14 +50,13 @@ class DockSettings @Inject constructor(
      * from [whenAbsent] (the default dock), in the same transaction: a change made before
      * [seedIfAbsent] ran never loses the default apps. A saved empty dock stays empty.
      */
-    @Suppress("UNUSED_PARAMETER")
     suspend fun <R> update(
         whenAbsent: () -> List<ComponentKey>,
         change: (List<ComponentKey>) -> Pair<List<ComponentKey>, R>,
     ): R {
         var outcome: Pair<List<ComponentKey>, R>? = null
         dataStore.edit { prefs ->
-            val next = change(prefs[KEY]?.let(DockApps::decode).orEmpty())
+            val next = change(prefs[KEY]?.let(DockApps::decode) ?: whenAbsent())
             prefs[KEY] = DockApps.encode(next.first)
             outcome = next
         }
