@@ -77,3 +77,11 @@ Remarque CodeRabbit sur la PR #36 (CWE-441) : un fichier importé pouvait envoye
 5. **Migration douce** (`TokenOriginMigration`, une fois par processus, avant un import et avant un tour de polling) : un token sans origine est lié à l'origine du premier widget enregistré (ordre de la table) qui l'utilise ; sinon il reste non lié, n'est jamais envoyé et sera redemandé.
 Limites : `webSocketUrl` n'est pas encore utilisé ; ses tokens sont liés à l'origine de `api.url`, et le futur client WebSocket devra appliquer la même règle. Pas encore d'écran pour voir ou retirer les origines d'un token.
 Options : garder (proposé) ; autoriser une liste d'origines déclarée dans le fichier (toujours confirmée) ; lier par hôte seulement (sans port).
+
+## Q-18 — Zones de geste 80 % / 20 % : cohabitation avec le dock et la grille (2026-12-01, choix provisoire)
+T-15 branche `GestureZoneHandler` sur le `pointerInput` du `HorizontalPager` de `HomeScreen`. Comment les gestes se partagent :
+1. **Zones** : mesurées sur la hauteur du pager (plein écran). Départ au-dessus de 80 % → tiroir (comme avant) ; départ à 80 % ou plus bas → `onBottomZoneSwipeUp`. Une seule action par glissement, après 150 px vers le haut.
+2. **Dock** : il est dessiné au-dessus du pager (frère dans la même `Box`) et a son propre `detectVerticalDragGestures` ; un glissement parti du dock ne descend pas au pager et ouvre toujours le tiroir (seuil 80 px). Le dock étant dans les 20 % du bas, la zone basse effective est la bande hors dock : de part et d'autre du dock, l'indicateur de pages et le bas de la grille d'apps.
+3. **Grille d'apps et widgets** : enfants des pages ; leurs gestes (appui long puis glisser d'une app, édition des widgets) consomment le mouvement et passent avant ceux du pager. Avant l'appui long, `appGestures` (`HomeAppsPage.kt`) ne consomme que l'appui initial : un glissement vertical parti d'une icône devrait donc remonter au pager et suivre la règle des zones selon son point de départ (non vérifié sur appareil, R-19 étape 9 et R-23).
+4. **Page « Toutes les apps »** : aucune des deux actions (sa liste défile).
+Options : garder (proposé) ; mesurer les 20 % au-dessus du dock seulement ; faire ouvrir le menu Screen State aussi depuis le dock quand un état est actif. À trancher avec T-47.

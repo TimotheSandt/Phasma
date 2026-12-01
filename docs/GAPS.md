@@ -127,3 +127,9 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 ## Remarques de revue reportées (#37)
 - Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
 - R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).
+
+## Finitions de l'accueil (T-13, T-15, T-16, `feat/t16-finitions-accueil`)
+- **Menu Screen State absent** : un glissement vers le haut parti des 20 % du bas appelle `HomeViewModel.onBottomZoneSwipeUp`, qui ne fait rien, qu'un Screen State soit actif ou non. Le menu arrive avec T-47 (autre lot) ; rien de factice n'est affiché d'ici là.
+- Jamais exécuté sur appareil (recette R-23) : indicateur animé, glyphe « Toutes les apps », transitions Fondu et Profondeur, dialogue « Transition des pages », zones de geste. Seuls les calculs sont testés (JVM).
+- La transition s'applique aussi à la page « Toutes les apps ». En Fondu, les deux pages sont superposées pendant le glissement ; le fond d'écran (`WallpaperRenderer`) n'est pas concerné.
+- La zone basse se mesure sur la hauteur du pager (plein écran), pas sur la zone hors dock : voir Q-18.
