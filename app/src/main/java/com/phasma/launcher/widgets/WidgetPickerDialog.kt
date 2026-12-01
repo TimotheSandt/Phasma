@@ -254,9 +254,19 @@ private fun WidgetList(
 @Composable
 private fun WidgetPreview(info: AppWidgetProviderInfo, appIcon: ImageBitmap?, viewModel: WidgetPickerViewModel) {
     val previewLayout = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) info.previewLayout else 0
-    var image by remember(info) { mutableStateOf<ImageBitmap?>(null) }
-    LaunchedEffect(info) { image = viewModel.previewImage(info) }
-    val source = WidgetPickerCatalog.previewSource(hasImage = image != null, hasLayout = previewLayout != 0)
+    // Keyed by provider: AppWidgetProviderInfo has no equals, and each refresh() makes new ones.
+    val providerId = info.provider.flattenToString()
+    var image by remember(providerId) { mutableStateOf<ImageBitmap?>(null) }
+    var imagePending by remember(providerId) { mutableStateOf(info.previewImage != 0) }
+    LaunchedEffect(providerId) {
+        image = viewModel.previewImage(info)
+        imagePending = false
+    }
+    val source = WidgetPickerCatalog.previewSource(
+        hasImage = image != null,
+        hasLayout = previewLayout != 0,
+        imagePending = imagePending,
+    )
     Box(Modifier.fillMaxWidth().height(160.dp), contentAlignment = Alignment.Center) {
         when (source) {
             PreviewSource.IMAGE -> Image(

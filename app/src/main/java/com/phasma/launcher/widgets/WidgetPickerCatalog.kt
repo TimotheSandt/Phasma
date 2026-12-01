@@ -94,9 +94,9 @@ object WidgetPickerCatalog {
      * still loading ([imagePending]) the icon is shown, never the layout: it would be inflated
      * on the main thread only to be replaced.
      */
-    @Suppress("UNUSED_PARAMETER")
     fun previewSource(hasImage: Boolean, hasLayout: Boolean, imagePending: Boolean = false): PreviewSource = when {
         hasImage -> PreviewSource.IMAGE
+        imagePending -> PreviewSource.ICON
         hasLayout -> PreviewSource.LAYOUT
         else -> PreviewSource.ICON
     }
