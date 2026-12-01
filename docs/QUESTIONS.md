@@ -93,3 +93,5 @@ Retours de Timothe après recette de la v0.4 : redimensionner par une poignée d
 7. **TalkBack** : « Agrandir » et « Réduire » (une cellule de plus ou de moins dans les deux sens, sinon dans un seul ; une de plus pour une app) sur chaque widget, chaque app et la poignée.
 Options : garder ; poignée sur les quatre coins ; mode édition global (autre lot) qui montre toutes les poignées ; apps rectangulaires.
 
+## Q-24 — Quand faire l'éditeur simple de widgets (T-75) ? (2026-12-01, tranchée)
+Proposé à Timothe : un éditeur visuel simple juste après v0.5 (choisir une API, cliquer les champs, les placer), le Widget DSL complet restant en Widgets+. Décision (Timothe, 2026-12-01) : oui, juste après v0.5.
