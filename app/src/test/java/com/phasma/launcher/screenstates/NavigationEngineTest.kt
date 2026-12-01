@@ -17,7 +17,7 @@ class NavigationEngineTest {
     private val dao = FakeScreenStateDao()
     private val repository = ScreenStateRepository(dao)
     private val manager = ScreenStateManager(repository, MutableClock(Instant.ofEpochMilli(1_000)))
-    private val engine = NavigationEngine(manager)
+    private val engine = NavigationEngine(manager, repository)
 
     private fun seeded() = runBlocking {
         repository.save(ScreenState("f1", "F1"))
@@ -53,6 +53,29 @@ class NavigationEngineTest {
         }
         engine.suspendActive()
         request.join()
+    }
+
+    @Test
+    fun `a badge not seen yet survives a restart (suspended_states badgePending)`() = runBlocking {
+        seeded()
+        manager.activate("f1")
+        manager.suspendActive()
+        manager.command(EngineCommand.SetEventStillActive("f1", false))
+        engine.start()
+        withTimeout(5_000) { engine.suspendedPages.first { it.singleOrNull()?.eventStillActive == false } }
+        manager.command(EngineCommand.SetEventStillActive("f1", true))
+        withTimeout(5_000) { engine.badges.first { it == setOf("f1") } }
+        withTimeout(5_000) { while (dao.getAllSuspendedOnce().none { it.badgePending }) kotlinx.coroutines.delay(10) }
+
+        // Process restart: new manager and engine on the same database.
+        val restartedManager = ScreenStateManager(repository, MutableClock(Instant.ofEpochMilli(2_000)))
+        val restarted = NavigationEngine(restartedManager, repository)
+        restarted.start()
+        assertEquals(setOf("f1"), withTimeout(5_000) { restarted.badges.first { it.isNotEmpty() } })
+
+        // Seen: cleared in the database too.
+        restarted.onPageShown(-1, "f1")
+        withTimeout(5_000) { while (dao.getAllSuspendedOnce().any { it.badgePending }) kotlinx.coroutines.delay(10) }
     }
 
     @Test

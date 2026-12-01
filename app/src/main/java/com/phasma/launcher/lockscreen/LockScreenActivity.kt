@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.PhasmaTheme
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.AndroidEntryPoint
@@ -26,15 +27,20 @@ class LockScreenActivity : ComponentActivity() {
     @Inject
     lateinit var wallpaperRepository: WallpaperRepository
 
+    @Inject
+    lateinit var lockScreenManager: LockScreenManager
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
         setContent {
             val activeWallpaper by wallpaperRepository.activeWallpaper.collectAsState(initial = null)
+            val screenState by lockScreenManager.screenState.collectAsStateWithLifecycle()
             PhasmaTheme {
                 LockScreenUI(
                     onUnlock = { finish() },
                     wallpaperPath = activeWallpaper?.originalImagePath,
+                    screenState = screenState,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

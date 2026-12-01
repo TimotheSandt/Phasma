@@ -66,6 +66,19 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.boundsInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
+import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
+import com.phasma.launcher.screenstates.ui.DefaultStatePicker
 import com.phasma.launcher.widgets.HomeWidgetGrid
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import androidx.compose.runtime.snapshotFlow
@@ -116,6 +129,8 @@ fun HomeScreen(
     var showWallpaperMenu by remember { mutableStateOf(false) }
     var showPageCountDialog by remember { mutableStateOf(false) }
     var showTransitionDialog by remember { mutableStateOf(false) }
+    var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
+    var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
     // T-43: suspended states (left, negative axis), home pages, then the "all apps" page (T-69).
     val axis = remember(suspendedStateIds, pageCount) { NavigationAxis(suspendedStateIds, pageCount) }
@@ -159,7 +174,8 @@ fun HomeScreen(
     ) { uri: Uri? ->
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
-    val importJsonWidget = rememberJsonWidgetImport() // T-37: picker + token dialog
+    // T-37: picker + token dialog; a file with a screenStateTrigger opens the editor, which proposes the state.
+    val importJsonWidget = rememberJsonWidgetImport(onScreenStateTrigger = { showScreenStates = true })
 
     val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = currentHomePage)
 
@@ -242,12 +258,14 @@ fun HomeScreen(
             val homeIndex = (axisPage as? AxisPage.Home)?.index
             // OVERLAY_LEFT is not implemented: it shows the same page as FULL_REPLACE (docs/GAPS.md).
             val shownState = activeScreenState?.takeIf { homeIndex == 0 }
+            // T-46: the home page fades in when the active Screen State changes (on, off, other).
+            val stateTransition = if (homeIndex == 0) rememberScreenStateTransition(activeScreenState?.id) else Modifier
             if (axisPage is AxisPage.Suspended) {
                 // T-44: left page of a suspended Screen State.
                 SuspendedStatePage(axisPage.stateId, modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl))
             } else if (shownState != null) {
                 // T-43: an active Screen State replaces home.
-                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) {
+                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl).then(stateTransition)) {
                     ActiveScreenStatePage(shownState)
                     HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
                 }
@@ -263,7 +281,7 @@ fun HomeScreen(
                         .padding(top = 32.dp, bottom = 96.dp),
                 )
             } else {
-                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl)) { // T-16
+                Box(modifier = Modifier.fillMaxSize().pageTransition(pagerState, page, pageTransition, isRtl).then(stateTransition)) { // T-16
                     Column(modifier = Modifier.fillMaxSize()) {
                         // Widgets on top, icons below (Q-10); widgets can sit behind wallpaper layers (T-30).
                         HomeWidgetGrid(pageIndex = homeIndex, modifier = Modifier.fillMaxWidth(), depthScene = depthScene)
@@ -303,7 +321,14 @@ fun HomeScreen(
             leftPageCount = axis.leftCount,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 80.dp)
+                .padding(bottom = 68.dp)
+                // T-50: long press → Default State picker; 12 dp around the dots to hit it. Also a
+                // TalkBack long-click action, and Enter / D-pad centre once focused (keyboard).
+                .pointerInput(Unit) { detectTapGestures(onLongPress = { showDefaultStates = true }) }
+                .semantics { onLongClick(label = "Choisir un Default State") { showDefaultStates = true; true } }
+                .onKeyEvent { event -> openPickerOnKey(event) { showDefaultStates = true } }
+                .focusable()
+                .padding(12.dp)
         )
 
         // ── Depth model download status (T-22) ──────────────────────────────
@@ -337,6 +362,13 @@ fun HomeScreen(
                 text = { Text("Transition des pages (${pageTransition.label})") },
                 onClick = {
                     showTransitionDialog = true
+                    showWallpaperMenu = false
+                }
+            )
+            DropdownMenuItem(
+                text = { Text("Screen States…") },
+                onClick = {
+                    showScreenStates = true
                     showWallpaperMenu = false
                 }
             )
@@ -394,6 +426,15 @@ fun HomeScreen(
             )
         }
 
+        if (showScreenStates) {
+            ScreenStatesEditorDialog(onDismiss = { showScreenStates = false })
+        }
+        DefaultStatePicker(
+            visible = showDefaultStates,
+            currentPage = pagerState.currentPage.coerceIn(0, (pageCount - 1).coerceAtLeast(0)),
+            onDismiss = { showDefaultStates = false },
+        )
+
         // ── AppDrawer overlay ───────────────────────────────────────────────
         AnimatedVisibility(
             visible = showDrawer,
@@ -423,6 +464,17 @@ fun HomeScreen(
             }
         }
     }
+}
+
+/** Enter, numpad Enter or D-pad centre released: [open] runs (Default State picker, T-50). */
+private fun openPickerOnKey(event: KeyEvent, open: () -> Unit): Boolean {
+    val key = event.key
+    val activates = key == Key.Enter ||
+        key == Key.NumPadEnter ||
+        key == Key.DirectionCenter
+    if (!activates) return false
+    if (event.type == KeyEventType.KeyUp) open()
+    return true
 }
 
 /** Black veil over the wallpaper for icon readability (also applied to layers drawn over widgets, T-30). */

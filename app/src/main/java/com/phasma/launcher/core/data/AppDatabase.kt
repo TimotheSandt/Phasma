@@ -26,7 +26,7 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
         WidgetDataEntity::class,
         HomeAppEntity::class,
     ],
-    version = 4,
+    version = 5,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {

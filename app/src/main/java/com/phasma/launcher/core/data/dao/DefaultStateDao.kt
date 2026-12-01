@@ -61,13 +61,36 @@ interface DefaultStateDao {
         setOnlyActive(state.id)
     }
 
+    /** Apps pinned on the home pages of Default State [id] (schema v5, T-50). */
+    @Query("DELETE FROM home_apps WHERE defaultStateId = :id")
+    suspend fun deleteHomeAppsOf(id: String)
+
+    /** Copies the apps of page [page] of [sourceId] to the same page and cells of [targetId]. */
+    @Query(
+        "INSERT INTO home_apps (defaultStateId, page, packageName, className, cellX, cellY) " +
+            "SELECT :targetId, page, packageName, className, cellX, cellY FROM home_apps " +
+            "WHERE defaultStateId = :sourceId AND page = :page",
+    )
+    suspend fun copyHomeAppsOfPage(sourceId: String, page: Int, targetId: String)
+
     /**
-     * Deletes [state]; if it was active, the first remaining one (by `orderIndex`) becomes active.
-     * All or nothing: an interruption keeps the deleted state, still active.
+     * Inserts [state] and, if [copyFrom] is set (source Default State id, page), copies the apps of
+     * that page into it: all or nothing.
+     */
+    @Transaction
+    suspend fun insertWithApps(state: DefaultStateEntity, copyFrom: Pair<String, Int>?) {
+        insert(state)
+        copyFrom?.let { (sourceId, page) -> copyHomeAppsOfPage(sourceId, page, state.id) }
+    }
+
+    /**
+     * Deletes [state] and its pinned apps; if it was active, the first remaining one (by
+     * `orderIndex`) becomes active. All or nothing: an interruption keeps the deleted state, still active.
      */
     @Transaction
     suspend fun deleteAndKeepOneActive(state: DefaultStateEntity) {
         delete(state)
+        deleteHomeAppsOf(state.id)
         if (state.isActive) getAllOnceOrdered().firstOrNull()?.let { setOnlyActive(it.id) }
     }
 }

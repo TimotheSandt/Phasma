@@ -7,6 +7,7 @@ import com.phasma.launcher.core.data.entity.DefaultStateEntity
 import com.phasma.launcher.core.data.entity.ScreenStateEntity
 import com.phasma.launcher.core.data.entity.SuspendedStateEntity
 import com.phasma.launcher.core.data.entity.WidgetDataEntity
+import com.phasma.launcher.launcher.FakeHomeAppDao
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.map
@@ -55,6 +56,9 @@ class FakeScreenStateDao : ScreenStateDao {
     }
     override suspend fun removeSuspended(stateId: String) = suspended.update { it - stateId }
     override suspend fun clearAllSuspended() = suspended.update { emptyMap() }
+    override suspend fun setBadgePending(stateId: String, pending: Boolean) = suspended.update { m ->
+        m[stateId]?.let { m + (stateId to it.copy(badgePending = pending)) } ?: m
+    }
     override suspend fun replaceSuspended(stack: List<SuspendedStateEntity>) {
         if (failWrites) throw IllegalStateException("disk full")
         replaceCalls++
@@ -71,7 +75,8 @@ class FakeWidgetDataDao : WidgetDataDao {
     override suspend fun delete(widgetId: String) = rows.update { it - widgetId }
 }
 
-class FakeDefaultStateDao : DefaultStateDao {
+/** In-memory [DefaultStateDao]; [homeApps], if given, receives the copies and deletions of `home_apps`. */
+class FakeDefaultStateDao(private val homeApps: FakeHomeAppDao? = null) : DefaultStateDao {
     val rows = MutableStateFlow<Map<String, DefaultStateEntity>>(emptyMap())
 
     /** Called at the start of each [getById]: lets a test pause one call. */
@@ -93,6 +98,10 @@ class FakeDefaultStateDao : DefaultStateDao {
     override suspend fun setOnlyActive(id: String) = rows.update { m -> m.mapValues { it.value.copy(isActive = it.key == id) } }
     override suspend fun nextOrderIndex() = (rows.value.values.maxOfOrNull { it.orderIndex } ?: -1) + 1
     override suspend fun count() = rows.value.size
+    override suspend fun deleteHomeAppsOf(id: String) { homeApps?.deleteOf(id) }
+    override suspend fun copyHomeAppsOfPage(sourceId: String, page: Int, targetId: String) {
+        homeApps?.copyPage(sourceId, page, targetId)
+    }
 }
 
 /** Settable clock, UTC. */
