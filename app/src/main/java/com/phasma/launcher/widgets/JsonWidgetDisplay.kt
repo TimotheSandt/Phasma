@@ -53,14 +53,19 @@ object JsonWidgetDisplay {
     const val MISSING_VALUE = "—"
     const val FALLBACK_TITLE = "Widget JSON"
 
+    /** Fields shown on a left page when `layouts.compact` is absent (T-44). */
+    const val COMPACT_FALLBACK_FIELDS = 2
+
     private val timeOnly = DateTimeFormatter.ofPattern("HH:mm")
     private val dayAndTime = DateTimeFormatter.ofPattern("dd/MM HH:mm")
 
+    /** [compact]: fields of [compactFields] (left page of a suspended Screen State, T-44), else [shownFields]. */
     fun present(
         load: JsonWidgetConfigLoad,
         data: WidgetDataEntity?,
         now: Long,
         zone: ZoneId,
+        compact: Boolean = false,
     ): JsonWidgetUi {
         val lastUpdate = data?.fetchedAt?.let { formatTime(it, now, zone) }
         return when (load) {
@@ -71,7 +76,11 @@ object JsonWidgetDisplay {
             )
             is JsonWidgetConfigLoad.Loaded -> JsonWidgetUi(
                 title = load.config.label,
-                rows = rows(load.config, data?.let { WidgetValuesCodec.decode(it.valuesJson) }.orEmpty()),
+                rows = rows(
+                    load.config,
+                    data?.let { WidgetValuesCodec.decode(it.valuesJson) }.orEmpty(),
+                    if (compact) compactFields(load.config) else shownFields(load.config),
+                ),
                 status = when {
                     data?.lastError != null -> JsonWidgetStatus.Failed(data.lastError, lastUpdate)
                     lastUpdate != null -> JsonWidgetStatus.Updated(lastUpdate)
@@ -90,9 +99,23 @@ object JsonWidgetDisplay {
         return config.layouts?.full.orEmpty().mapNotNull { byId[it] }.ifEmpty { config.fields }
     }
 
-    /** One row per field of [shownFields]. */
-    fun rows(config: ApiWidgetConfig, values: Map<String, String?>): List<JsonFieldRow> {
-        return shownFields(config).map { field ->
+    /**
+     * Fields of the compact layout (T-44): those of `layouts.compact` in that order (unknown ids
+     * skipped), or the first [COMPACT_FALLBACK_FIELDS] of [shownFields] if it is absent or matches none.
+     */
+    fun compactFields(config: ApiWidgetConfig): List<FieldConfig> {
+        val byId = config.fields.associateBy { it.id }
+        return config.layouts?.compact.orEmpty().mapNotNull { byId[it] }
+            .ifEmpty { shownFields(config).take(COMPACT_FALLBACK_FIELDS) }
+    }
+
+    /** One row per field of [fields] (default [shownFields]). */
+    fun rows(
+        config: ApiWidgetConfig,
+        values: Map<String, String?>,
+        fields: List<FieldConfig> = shownFields(config),
+    ): List<JsonFieldRow> {
+        return fields.map { field ->
             // Nullable view of the Gson-built style: its members can be null despite their types.
             val style: FieldStyle? = field.style
             val size: Int? = style?.fontSize
