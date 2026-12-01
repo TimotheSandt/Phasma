@@ -1,0 +1,161 @@
+package com.phasma.launcher.core.data
+
+import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
+import com.google.gson.JsonObject
+import com.google.gson.JsonParser
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.File
+import java.lang.reflect.Proxy
+import java.sql.Connection
+import java.sql.DriverManager
+
+/**
+ * JVM check of the hand-written migrations (T-40) against the schemas Room exports in
+ * `app/schemas/`: a v(N) database built from N.json, migrated with [Migrations], must have exactly
+ * the tables, columns and indices of a fresh v(N+1) database built from (N+1).json, and keep its rows.
+ *
+ * Uses SQLite through JDBC instead of Android: Room's own open-time validation is covered by the
+ * instrumented `MigrationInstrumentedTest` (device required).
+ */
+class MigrationsTest {
+
+    private val schemaDir = File("schemas/com.phasma.launcher.core.data.AppDatabase")
+    private val connections = mutableListOf<Connection>()
+
+    @After
+    fun tearDown() = connections.forEach(Connection::close)
+
+    @Test
+    fun `migrations cover every exported schema version`() {
+        val versions = schemaDir.listFiles().orEmpty().mapNotNull { it.nameWithoutExtension.toIntOrNull() }.sorted()
+        assertTrue("schemas found: $versions", versions.size >= 2 && versions.first() == 1)
+        val steps = Migrations.ALL.map { it.startVersion to it.endVersion }
+        assertEquals(versions.zipWithNext(), steps)
+    }
+
+    @Test
+    fun `every migration produces the exported schema`() {
+        for (migration in Migrations.ALL) {
+            val migrated = createFromSchema(migration.startVersion)
+            migrated.run(migration)
+            val expected = createFromSchema(migration.endVersion)
+
+            assertEquals("tables after ${migration.startVersion}→${migration.endVersion}", migrated.tables(), expected.tables())
+            for (table in expected.tables()) {
+                assertEquals("columns of $table", expected.columns(table), migrated.columns(table))
+                assertEquals("indices of $table", expected.indices(table), migrated.indices(table))
+            }
+        }
+    }
+
+    @Test
+    fun `migration 1 to 2 keeps existing widgets and adds an empty widget_data table`() {
+        val db = createFromSchema(1)
+        db.createStatement().use {
+            it.execute(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('w1', 'JSON', -1, 'widgets/f1.json', 0, 'p0', 0.0, 0.0, 2, 2)",
+            )
+        }
+
+        db.run(Migrations.MIGRATION_1_2)
+
+        db.createStatement().use { st ->
+            st.executeQuery("SELECT widgetId, jsonConfigPath FROM widgets").use { rs ->
+                assertTrue(rs.next())
+                assertEquals("w1", rs.getString(1))
+                assertEquals("widgets/f1.json", rs.getString(2))
+            }
+            st.executeQuery("SELECT COUNT(*) FROM widget_data").use { rs ->
+                rs.next()
+                assertEquals(0, rs.getInt(1))
+            }
+            st.execute("INSERT INTO widget_data (widgetId, valuesJson, fetchedAt, lastAttemptAt, lastError) VALUES ('w1', '{}', NULL, 0, NULL)")
+        }
+    }
+
+    @Test
+    fun `migration 2 to 3 keeps widgets and adds an empty home_apps table with one app per cell`() {
+        val db = createFromSchema(2)
+        db.createStatement().use {
+            it.execute(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('w1', 'SYSTEM', 7, NULL, 0, 'home:0', 0.0, 0.0, 2, 2)",
+            )
+            it.execute("INSERT INTO widget_data (widgetId, valuesJson, fetchedAt, lastAttemptAt, lastError) VALUES ('w1', '{}', NULL, 0, NULL)")
+        }
+
+        db.run(Migrations.MIGRATION_2_3)
+
+        db.createStatement().use { st ->
+            st.executeQuery("SELECT COUNT(*) FROM widgets").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) }
+            st.executeQuery("SELECT COUNT(*) FROM widget_data").use { rs -> rs.next(); assertEquals(1, rs.getInt(1)) }
+            st.executeQuery("SELECT COUNT(*) FROM home_apps").use { rs -> rs.next(); assertEquals(0, rs.getInt(1)) }
+            st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'a', 'a.Main', 1, 2)")
+            st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (1, 'a', 'a.Main', 1, 2)")
+            val duplicate = runCatching {
+                st.execute("INSERT INTO home_apps (page, packageName, className, cellX, cellY) VALUES (0, 'b', 'b.Main', 1, 2)")
+            }
+            assertTrue("two apps in one cell must be refused", duplicate.isFailure)
+        }
+    }
+
+    private fun schema(version: Int): JsonObject =
+        JsonParser.parseString(File(schemaDir, "$version.json").readText()).asJsonObject.getAsJsonObject("database")
+
+    /** Builds a database exactly as Room would for [version], from its exported schema. */
+    private fun createFromSchema(version: Int): Connection {
+        val connection = DriverManager.getConnection("jdbc:sqlite::memory:").also(connections::add)
+        val db = schema(version)
+        connection.createStatement().use { st ->
+            for (entity in db.getAsJsonArray("entities").map { it.asJsonObject }) {
+                val table = entity.get("tableName").asString
+                st.execute(entity.get("createSql").asString.replace("\${TABLE_NAME}", table))
+                entity.getAsJsonArray("indices")?.forEach { index ->
+                    st.execute(index.asJsonObject.get("createSql").asString.replace("\${TABLE_NAME}", table))
+                }
+            }
+            db.getAsJsonArray("setupQueries")?.forEach { st.execute(it.asString) }
+        }
+        return connection
+    }
+
+    /** Runs a Room [Migration] on a JDBC connection: only `execSQL` is supported. */
+    private fun Connection.run(migration: Migration) {
+        val connection = this
+        val db = Proxy.newProxyInstance(
+            SupportSQLiteDatabase::class.java.classLoader,
+            arrayOf(SupportSQLiteDatabase::class.java),
+        ) { _, method, args ->
+            require(method.name == "execSQL" && args?.size == 1) { "Unsupported in JVM migration test: ${method.name}" }
+            connection.createStatement().use { it.execute(args!![0] as String) }
+            null
+        } as SupportSQLiteDatabase
+        migration.migrate(db)
+    }
+
+    private fun Connection.tables(): Set<String> = query(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'",
+    ).mapNotNull { it.single() }.toSet()
+
+    private fun Connection.columns(table: String): List<List<String?>> = query("PRAGMA table_info(`$table`)")
+
+    private fun Connection.indices(table: String): List<List<String?>> =
+        query("PRAGMA index_list(`$table`)").map { index ->
+            val name = index[1]!!
+            index.drop(1) + query("PRAGMA index_info(`$name`)").map { it.joinToString(":") }
+        }.sortedBy { it.first() }
+
+    private fun Connection.query(sql: String): List<List<String?>> = createStatement().use { st ->
+        st.executeQuery(sql).use { rs ->
+            val columns = rs.metaData.columnCount
+            buildList {
+                while (rs.next()) add((1..columns).map { rs.getString(it) })
+            }
+        }
+    }
+}

@@ -35,6 +35,17 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
+    <!-- "Désinstaller" on a home app opens the system uninstall dialog (ACTION_DELETE, T-69) -->
+    <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- SDK widgets (T-39): makes packages exposing the SDK service visible on API 30+, even if
+         QUERY_ALL_PACKAGES is dropped later. Action: widgets/sdk/SdkWidgetContract.kt -->
+    <queries>
+        <intent>
+            <action android:name="com.phasma.launcher.sdk.action.BIND_WIDGET" />
+        </intent>
+    </queries>
+
     <application
         android:name=".core.PhasmaApp"
         android:allowBackup="true"
@@ -117,6 +128,20 @@
                 android:name="android.service.dream"
                 android:resource="@xml/dream_config" />
         </service>
+
+        <!-- ==================== WORKMANAGER ==================== -->
+
+        <!-- WorkManager is configured by PhasmaApp (HiltWorkerFactory): remove the default initializer. -->
+        <provider
+            android:name="androidx.startup.InitializationProvider"
+            android:authorities="${applicationId}.androidx-startup"
+            android:exported="false"
+            tools:node="merge">
+            <meta-data
+                android:name="androidx.work.WorkManagerInitializer"
+                android:value="androidx.startup"
+                tools:node="remove" />
+        </provider>
 
         <!-- ==================== SETTINGS ==================== -->
 

@@ -26,3 +26,34 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 |---|---|---|
 | Parseur schéma v1 | `./gradlew :app:testDebugUnitTest` | `JsonWidgetParserTest` : 6 tests, 0 échec (avant correction : 3 échecs — `method` nul au lieu de `"GET"`, NPE et JsonSyntaxException au lieu d'IllegalArgumentException) |
 | Build release minifié | `./gradlew :app:assembleRelease` | BUILD SUCCESSFUL ; `mapping.txt` confirme que les champs lus par Gson ne sont pas renommés. Le parsing en release n'est pas testé à l'exécution (appareil requis). |
+
+## 2026-11-30 — stockage chiffré des tokens (T-34)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Chiffrement, stockage et migration | `./gradlew :app:testDebugUnitTest` | 154 tests, 0 échec, dont `AesGcmSecretCipherTest` 4 (format IV 12 octets + texte chiffré + tag, IV neuf à chaque chiffrement, altération / autre nom / autre clé refusés), `PreferencesSecretStoreTest` 4, `LegacyTokenMigrationTest` 10 (idempotence, échec de lecture, d'écriture partielle, de vérification et de suppression : ancien fichier gardé, aucun token dans le résultat) — clé AES logicielle sur JVM |
+| Build + lint de `chore/t34-chiffrement-tokens` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, **0 avertissement Kotlin** (les 4 dépréciations `security-crypto` ont disparu), lint 0 erreur. Keystore réel et migration réelle non vérifiés (appareil requis, recette R-17) |
+
+## 2026-11-30 — pont des widgets SDK (T-39)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Signature, machine d'états du bind, liste d'autorisation, filtrage des réponses | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 172 tests, 0 échec, dont `SdkSignaturePolicyTest` (14), `SdkBindingMachineTest` (15), `SdkAllowlistRepositoryTest` (4), `SdkReplyFieldsTest` (3) ; 0 erreur lint, aucun nouvel avertissement Kotlin. Bind réel, `Messenger` et lecture des certificats jamais exécutés (aucun APK SDK, aucun appareil). |
+| Remarques CodeRabbit #29 (erreur de vérification, contournement à la reconnexion) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 184 tests, 0 échec. `SdkAccessCheckTest` : 2 échecs sur 5 avant correction. `SdkBindingMachineTest` : le scénario « révocation → onServiceDisconnected → onServiceConnected » échouait (canal rouvert sans vérification) avant correction, 22 tests verts après. 0 erreur lint. |
+| 2ᵉ revue CodeRabbit #29 (révocation pendant une vérification, surveillance arrêtée après une erreur) + fusion de `milestone/v0.4` (#30) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 210 tests, 0 échec ; 0 erreur lint, aucun avertissement Kotlin. Avant correction : 2 échecs dans `SdkBindingMachineTest`, 1 dans `SdkAllowlistWatchTest`. |
+
+## 2026-12-01 — pages d'accueil personnalisables (T-69, `feat/t69-pages-accueil`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Logique, dépôt et migration | `./gradlew :app:testDebugUnitTest` | 205 tests, 0 échec, dont `HomeAppGridTest` 12 (première cellule libre, page courante puis suivantes, aimantation, réduction du nombre de pages sans perte ou refusée, apps désinstallées), `HomeAppsRepositoryTest` 8 (DAO factice avec index unique, DataStore réel, ajouts concurrents sans collision), `MigrationsTest` 4 (2 → 3 : schéma exporté, widgets conservés, deux apps refusées dans une même cellule) |
+| Build + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain --rerun-tasks` | BUILD SUCCESSFUL, aucun avertissement Kotlin, lint 0 erreur et aucun nouvel avertissement dans les fichiers touchés. UI, récepteur de paquets et migration sur Room réel non vérifiés (appareil requis, recette R-19, `MigrationInstrumentedTest.migrate2To3`) |
+| Revue CodeRabbit #33 + fusion de `milestone/v0.4` (#29, #32) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 260 tests, 0 échec, dont `HomeAppGridTest` 14 (un relâchement d'annulation ne lance pas l'app : échouait avant correction) et `HomeAppsRepositoryTest` 9 (un widget ajouté pendant la réduction des pages : échouait avant la prise de `WidgetPlacementLock`) ; aucun avertissement Kotlin, lint 0 erreur |
+
+
+## 2026-12-01 — revue CodeRabbit de la PR de jalon #36 (`fix/revue-v0.4`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Corrections de la revue : test rouge en commit séparé pour les bugs listés ci-contre ; corrigés sans test rouge préalable : conservation des activités désactivées, annulation du glisser des apps, nettoyage des rendus du pont SDK | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 291 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement dans les fichiers touchés. Tests rouges avant correction : `JsonWidgetImporterTest` (token existant vers une nouvelle origine, hauteur avec `full` inconnu, copie gardée si la base est illisible), `WidgetDataFetcherTest` (token envoyé à un autre hôte dès la première requête, noms d'en-têtes), `WidgetDataRefresherTest` (ligne `widget_data` recréée), `LegacyTokenMigrationTest` (token retiré qui revient), `HomeAppGridTest` (relâchement au-delà du seuil de mouvement, commit `bb6e470` ; l'annulation du glisser n'a pas eu de test rouge), `HomeAppsRepositoryTest` (IOException de DataStore, widget ajouté sur une page retirée), `SystemWidgetPlacementTest` (taille minimale réduite). Nouveaux : `TokenOriginsTest` 5. Dialogue de confirmation, gestes, désactivation d'app et pont SDK non vérifiés sur appareil (R-13, R-19, GAPS). |
+| Revue CodeRabbit de #37 (userinfo dans l'URL, CWE-346 ; pont SDK déconnecté) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 294 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement dans les fichiers touchés. Tests rouges en commit séparé (`TokenOriginsTest`, `WidgetDataFetcherTest` : la requête partait vers l'hôte placé avant le `@`) ; pont SDK corrigé sans test rouge préalable (règles `needsIdleRecheck` / `keepsRenders` testées après coup). |

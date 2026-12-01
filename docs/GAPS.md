@@ -6,7 +6,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Peu de tests JVM (évaluateur de triggers, seuils GPU) et aucun test instrumenté.
 - **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré) ; `connectedAndroidTest` non vérifié.
 - `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
-- 4 avertissements Kotlin de dépréciation : `MasterKeys` et `EncryptedSharedPreferences.create` dans `core/di/SecurityModule.kt` (`security-crypto` 1.1.0-alpha06, bibliothèque dépréciée par Google).
+- La dépendance `security-crypto` 1.1.0-alpha06 (dépréciée) reste au build, uniquement pour `core/security/LegacyTokenMigration.kt` qui relit l'ancien fichier de tokens (`@Suppress("DEPRECATION")` ciblé, plus d'avertissement Kotlin). Quand la retirer : Q-12.
 - 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.
 - Pas de formateur ni d'analyse statique Kotlin (ktlint / detekt) configurés.
 - Pas de contrôle automatique des couches entre paquets (proposé : test Konsist).
@@ -21,6 +21,55 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 
 ## Réseau
 - Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).
+
+## Widgets Android (T-31 à T-33, `feat/t31-widgets-systeme`)
+- Flux d'ajout jamais exécuté sur appareil (recette R-14). Il dépend du sélecteur système `ACTION_APPWIDGET_PICK` : s'il manque sur un appareil, un message s'affiche et rien n'est ajouté. Pas encore de sélecteur de widgets propre à PHASMA.
+- Activité de configuration non exportée : lancée par un `Intent` explicite (pas par `AppWidgetHost.startAppWidgetConfigureActivityForResult`, incompatible avec `rememberLauncherForActivityResult`). Si elle ne peut pas démarrer (`SecurityException`, `ActivityNotFoundException`), le widget n'est gardé que si son fournisseur déclare `WIDGET_FEATURE_CONFIGURATION_OPTIONAL` (Android 12+) ; sinon l'ajout est annulé avec un message. Ces widgets restent donc inutilisables tant que le lancement par `IntentSender` n'est pas fait. Remarque CodeRabbit #36 (`AddSystemWidgetLauncher.kt`) reportée : passer par `AppWidgetHost.startAppWidgetConfigureActivityForResult` exige de recevoir le résultat dans `LauncherActivity.onActivityResult` plutôt que par `rememberLauncherForActivityResult`.
+- T-33 (grille magnétique, `HomeWidgetGrid`) jamais exécutée sur appareil (recette R-16) : glisser par-dessus un `AppWidgetHostView`, rendu de la vue hébergée déplacée par `graphicsLayer`, et coexistence avec le pager et le geste du tiroir ne sont vérifiés que par la compilation. Pas d'animation pendant l'aimantation (le widget saute à sa cellule) ; seul le retour d'une position invalide est animé.
+- T-33 : le nombre de lignes vient de la hauteur de l'écran (`widgetGridSize`), pas de la page mesurée : sur un écran qui tourne ou change de taille, des widgets peuvent se retrouver relogés (affichage seulement, `WidgetGrid.resolve`) ou « hors de la grille » (liste avec « Retirer »). On ne peut pas déplacer un widget vers une autre page. Le redimensionnement ne garde que le coin haut gauche et ignore `minResizeWidth` / `resizeMode` du fournisseur.
+- T-33 : un widget Android dont la taille minimale dépasse la grille de la page (règle Android 70 × n − 30 dp) est refusé avec « Plus de place sur cette page pour ce widget », au lieu d'être réduit ; la largeur réelle d'une colonne n'est pas mesurée (la règle suppose des colonnes d'au moins 70 dp, soit un écran d'au moins 280 dp de large).
+- T-33 : la hauteur par défaut d'un widget JSON est estimée depuis son nombre de champs (`WidgetGrid.jsonWidgetHeight`) ; un contenu plus haut est coupé (pas de défilement dans la carte).
+- T-30 : `depthLayerIndex` ignoré : tous les widgets sont dessinés devant toutes les couches du fond d'écran. Passer un widget derrière la couche 0 demande de découper `WallpaperRenderer` (couches arrière / couche 0) et de dessiner la grille de widgets entre les deux, hors du pager des icônes.
+- Pas d'appel à `updateAppWidgetSize` / `updateAppWidgetOptions` : le widget ne connaît pas sa taille réelle. Cela ne gêne que les fournisseurs dont la mise en page dépend de la taille (mises en page adaptatives, `RemoteViews` par taille) ; les autres s'affichent normalement. Signalé aussi par CodeRabbit sur #36 (`WidgetCanvas.kt` `SystemWidgetItem`) : à faire dans `WidgetHostManager`, exposé par `SystemWidgetsViewModel`, à chaque changement de taille mesurée.
+- Ids orphelins : un appWidgetId alloué puis perdu (processus tué pendant le flux) n'est pas nettoyé au démarrage.
+- Faire glisser une page ou ouvrir le tiroir en partant d'un widget dépend de la gestion du toucher du widget lui-même (non vérifié).
+
+## Polling des widgets JSON (v0.4, `feat/t38-polling-widgets`)
+- Mode événement (coroutines + WakeLock partiel, 1–60 s pendant un Screen State actif) et WebSocket **absents** : prévus en v0.6. `ApiPollingManager` ne fait que le mode veille (15 min) ; les anciennes méthodes `startEventPolling` (boucle vide) ont été retirées.
+- Le travail périodique est planifié à chaque démarrage de l'app (`AppStartupTask` fourni par `widgets/di/WidgetsModule.kt`, exécuté dans `PhasmaApp.onCreate`, politique KEEP), même sans aucun widget JSON : il se termine alors immédiatement. `ApiConfig.pollingIntervalSec` est ignoré (minimum Android de 15 min pour tous les widgets).
+- Seule la méthode `GET` est prise en charge ; réponse limitée à 1 Mio. Erreurs (réseau, HTTP, JSON, token manquant, fichier absent) stockées dans `widget_data.lastError`, en anglais, sans valeur de token.
+- Les données sont affichées sur l'accueil (T-37) mais pas encore sur les pages suspendues, le lock screen ni l'AOD ; `layouts.compact` n'est utilisé nulle part.
+- Pas de clé étrangère entre `widget_data` et `widgets` : le retrait (T-37) supprime la ligne lui-même, et un rafraîchissement n'écrit que si le widget existe encore, dans la même transaction (`WidgetDao.upsertDataIfPresent`). La requête réseau d'un widget retiré pendant son rafraîchissement part quand même (réponse ignorée).
+- `HiltWorkerFactory` et le retrait de l'initialiseur WorkManager du manifeste ne sont vérifiés que par la compilation : exécution du worker jamais observée sur appareil.
+- **Démo manuelle à faire sur téléphone** : R-12a (le job est planifié, `dumpsys jobscheduler`) puis R-12b (le worker a tourné : log `WidgetPolling`, ou ligne dans `widget_data` une fois T-37 fait). L'exécution n'a pas d'heure garantie : WorkManager et Doze peuvent la repousser bien au-delà de 15 min.
+- Migrations Room : vérifiées sur la JVM (`MigrationsTest`, SQLite JDBC) ; la validation de Room à l'ouverture (`MigrationInstrumentedTest`, `MigrationTestHelper`) n'a jamais été exécutée (appareil ou émulateur requis, voir « Outillage »).
+
+## Widgets JSON (v0.4, T-35 à T-37)
+- Affichage (`HomeWidgetGrid`, `JsonWidgetDisplay`) jamais vérifié sur appareil (recette R-15). Rendu fixe : titre, champs de `layouts.full` (ou tous), heure de mise à jour ; pas de mise en page propre au widget (taille et position réglables depuis T-33). Les erreurs de polling sont affichées telles qu'enregistrées, en anglais.
+- La config est relue chaque fois que la carte est composée (page du pager recréée) ou que le launcher revient au premier plan : fichier de quelques Ko, lu sur IO, pas de cache.
+- Rafraîchissement immédiat après import (`ApiPollingManager.refreshNow`, travail unique, réseau requis) : délai réel non mesuré ; sans réseau, il attend le retour du réseau. Il rafraîchit tous les widgets JSON, pas seulement le nouveau.
+- Import interrompu (erreur ou annulation) quand la base ne peut même pas être relue : la copie du fichier est gardée par prudence, même si la ligne n'a pas été écrite (fichier orphelin dans `files/widgets`, aucun nettoyage).
+- Retrait : les tokens du widget restent dans `TokenRepository` (ils peuvent servir à d'autres widgets). Si le fichier copié ne peut pas être supprimé, le widget disparaît quand même et le fichier reste (log `JsonWidgetsViewModel`).
+- Les widgets importés ou ajoutés avant T-33 (empilés, parfois `y = 0` et `width = 2`) gardent leur position si elle est valide dans la grille, sinon sont affichés dans la première zone libre (`WidgetGrid.resolve`) ; la base n'enregistre ces positions qu'au premier déplacement ou redimensionnement sur la page (`SystemWidgetRepository.updatePlacement`) ; ceux qui ne tiennent plus sont listés « hors de la grille ». Tant qu'un widget hors de la grille reste sur la page, un déplacement qui le laisserait reprendre sa zone stockée est refusé (Toast « Impossible de placer le widget ici ») : le retirer débloque la page.
+- `pageId` des widgets importés : `home:<index de page>`, même convention provisoire que les widgets Android (Q-06).
+- Pas de modification d'un token déjà enregistré : un token présent et lié à l'origine du widget n'est plus redemandé, même s'il est faux.
+- Origines des tokens (Q-15) : pas d'écran pour voir ou retirer les origines liées à un token ; une origine acceptée reste liée après le retrait du widget. Le dialogue de confirmation n'est vérifié que par la compilation (recette R-13). `webSocketUrl` (non utilisé) devra appliquer la même règle.
+- Si Android tue le processus pendant que le sélecteur de fichiers est ouvert, la page et la taille de grille notées par `JsonWidgetImportViewModel.prepare` sont perdues (pas de `SavedStateHandle`) : le widget est alors importé sur la page 1 avec une grille d'une ligne (remarque CodeRabbit #36, `JsonWidgetImportUi.kt`, reportée).
+- Import non vérifié sur appareil (recette R-13), notamment le sélecteur de fichiers et le chiffrement réel des tokens.
+- Stockage chiffré des tokens (T-34) : la clé Android Keystore (`KeystoreKeys`) et la migration depuis l'ancien EncryptedSharedPreferences (`LegacyTokenMigration.EncryptedPrefsSource`) ne sont testées que sur JVM avec une clé logicielle et un faux ancien fichier ; à vérifier sur appareil (recette R-17), y compris après une mise à jour depuis une version qui avait des tokens.
+- Migration des anciens tokens : une fois la copie vérifiée, un marqueur durable (`LegacyTokenMigration.COPIED_MARKER`) empêche toute recopie tant que l'ancien fichier n'a pas pu être supprimé ; si l'écriture de ce marqueur elle-même échoue, un token retiré avant le démarrage suivant pourrait encore revenir (double échec disque, non traité).
+- Les noms des tokens (ex. `API_KEY`) sont en clair dans `phasma_secrets` (seules les valeurs sont chiffrées) ; l'ancien format chiffrait aussi les noms.
+- Si la clé Keystore est perdue (effacement des données de sécurité, restauration sur un autre appareil), les tokens deviennent illisibles : `SecretStore.get` renvoie null et l'import redemande le token ; aucun nettoyage des entrées illisibles.
+
+## Widgets SDK (v0.4, T-39, `feat/t39-widgets-sdk`)
+- `WidgetSdkBridge` n'est appelé par aucun écran : rien n'est visible sur téléphone, pas de recette possible pour l'instant.
+- **Pas d'APK SDK d'exemple** (hors lot) : bind, `Messenger`, reconnexion et lecture des signatures n'ont jamais tourné. Seules la décision de signature, la machine d'états, la liste d'autorisation et le filtrage des champs sont testés (JVM). À faire : un petit module ou APK de test qui implémente `docs/SDK_WIDGETS.md`, puis une recette.
+- Pas d'interface pour autoriser une signature (`SdkAllowlistRepository.allow` existe) ni d'entrée « Ajouter un widget SDK… » : proposé en Q-11 (lister les paquets qui déclarent l'action, afficher l'empreinte, « Faire confiance »).
+- Les rendus reçus (`WidgetSdkBridge.renders`) sont vidés à chaque refus (`SdkConnectionState.dropsRenders`, dont la révocation) et gardés pendant une déconnexion ou une reconnexion. Un paquet déconnecté qui garde des rendus est revérifié à chaque changement de la liste d'autorisation (`needsIdleRecheck`) et les perd s'il n'est plus autorisé (`keepsRenders`). Non exécuté (pas d'APK SDK).
+- Pas d'affichage : `SdkRenderResult` (`RemoteViews` ou champs) n'est rendu nulle part ; `WidgetEntity` n'a pas de colonne pour le paquet SDK (migration Room à prévoir) ; `requestRender` n'est jamais appelé (ni à la connexion, ni au changement de Screen State ou de thème).
+- Le protocole v1 (action, numéros de messages, clés) est un choix de T-39 non validé (Q-11). Pas de négociation de version : le SDK reçoit `protocolVersion` et doit refuser lui-même une version inconnue.
+- Pas de permission de signature sur le service SDK ni de vérification de l'appelant côté SDK : c'est au SDK de vérifier que l'appelant est PHASMA (`Binder.getCallingUid` + signature), à documenter avec l'APK d'exemple.
+- Une mise à jour de l'APK pendant une connexion ouverte n'est pas surveillée par un récepteur de paquets : la signature est revérifiée quand Android coupe le canal (`onServiceDisconnected` ou `onBindingDied`, ce que la mise à jour provoque normalement), jamais avant. Une réinstallation avec une autre clé passe par une désinstallation, qui coupe le canal.
 
 ## Comportements discutables figés par des tests
 - `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
@@ -38,9 +87,8 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/StateTransitionEngine.kt:24` : Notify AOD
 - `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
-- `widgets/ApiPollingManager.kt:70` : Execute API call, resolve tokens, update widget data
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
-- `widgets/WidgetCanvas.kt:25` : Render each widget at its position
+- `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetGrid`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
 - `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
@@ -56,11 +104,26 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `screenstates/ScreenStateManager.kt:62` : Notify StateTransitionEngine
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
 - `wallpaper/WallpaperRenderer.kt:41` : Draw the layer bitmap
-- `widgets/WidgetPollingWorker.kt:17` : Determine which widget to poll from tags/input data
-- `widgets/WidgetPollingWorker.kt:18` : Execute API call via Retrofit
-- `widgets/WidgetPollingWorker.kt:19` : Resolve tokens via TokenRepository
-- `widgets/WidgetPollingWorker.kt:20` : Update widget data in Room
-- `widgets/WidgetPollingWorker.kt:21` : Notify UI via StateFlow
-- `widgets/WidgetSdkBridge.kt:28` : Verify APK signature before binding
-- `widgets/WidgetSdkBridge.kt:45` : Establish communication with the SDK widget
-- `widgets/WidgetSdkBridge.kt:49` : Handle disconnection
+
+## Remarques de revue reportées (v0.4)
+- `JsonWidgetImporter` : si l'écriture de la copie `.json` échoue à mi-chemin, le fichier partiel n'est pas supprimé (remarque CodeRabbit #18). Sans effet sur la base (aucune entité créée).
+- R-12b : l'observation d'une exécution du worker ne prouve pas la période de 15 min (remarque CodeRabbit #20) ; il faudrait deux exécutions espacées.
+
+## Remarques de revue reportées (v0.4, suite)
+- Widgets SDK (#29), robustesse sans impact de sécurité : crédit de reconnexion après une connexion stable, publication de `Connected` après activation du canal, délai maximal après un bind accepté, test de redémarrage avec un ancien `Allowed`. À traiter avec la première UI / le premier APK SDK.
+- Grille (#31) : autoriser un redimensionnement qui rend visible un widget en débordement ; R-15 à revoir sur une grille de 4 lignes.
+- Tokens (#30) : deux écritures concurrentes sur une même clé peuvent se perdre (dernier écrit gagne) — sans effet tant que l'import est séquentiel.
+
+## Pages d'accueil (T-69, `feat/t69-pages-accueil`)
+- Une app épinglée dont l'activité est désactivée garde sa cellule, cachée (`HomeAppGrid.uninstalled` + `AppRepository.componentExists`) : la cellule paraît vide mais reste prise (ajout et dépôt la sautent). Non vérifié sur appareil (désactiver une app dans les paramètres, puis la réactiver).
+- Jamais exécuté sur appareil (recette R-19) : glisser une app (`HomeAppsPage.kt` `appGestures`), menus, actions TalkBack, page « Toutes les apps », dialogue « Nombre de pages », récepteur `PACKAGE_*` de `AppRepository`, `MigrationInstrumentedTest.migrate2To3` (écrit et compilé ; la migration 2 → 3 n'est validée que sur JVM par `MigrationsTest`, SQLite JDBC comparé au schéma exporté ; exécution sur appareil : R-19 étape 10).
+- Accessibilité clavier (remarques CodeRabbit #36, reportées) : une app du tiroir avec « Ajouter à l'accueil » (`AppDrawer.kt` `AppGridItem`, `pointerInput` au lieu de `clickable`) et une app épinglée (`HomeAppsPage.kt` `PinnedAppCell`) ne prennent pas le focus au clavier ni au D-pad : impossible de les atteindre avec Tab et de les ouvrir. Les actions TalkBack marchent. À faire : `combinedClickable` (ou `focusable` + `onKeyEvent`) en gardant la distinction appui / appui long / glisser.
+- Pas de glisser d'une app vers une autre page par le bord de l'écran : seulement « Déplacer vers la page N » (Q-13). Pas d'échange de deux apps : un dépôt sur une cellule occupée revient en arrière. Pas d'animation pendant l'aimantation (seul le retour est animé).
+- Pas de dossiers, pas de raccourcis d'app (`LauncherApps.getShortcuts`), pas de profil professionnel (seules les activités du profil principal sont listées).
+- Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement. À l'inverse, un ajout de widget (Android ou JSON) qui vise une page retirée entre-temps est refusé (`WidgetPageBounds`, Toast « Cette page n'existe plus : widget non ajouté ») ; non vérifié sur appareil.
+- Le dock reste les 5 premières apps alphabétiques, non configurable (T-05).
+
+
+## Remarques de revue reportées (#37)
+- Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
+- R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).

@@ -1,0 +1,158 @@
+package com.phasma.launcher.launcher
+
+import com.phasma.launcher.core.data.entity.HomeAppEntity
+import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.GridSize
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HomeAppGridTest {
+
+    private val small = GridSize(2, 2)
+
+    private fun app(id: Long, page: Int, x: Int, y: Int, pkg: String = "p$id") =
+        HomeAppEntity(id = id, page = page, packageName = pkg, className = "$pkg.Main", cellX = x, cellY = y)
+
+    @Test
+    fun `page count is clamped to 1 to 9`() {
+        assertEquals(1, HomeAppGrid.clampPageCount(0))
+        assertEquals(9, HomeAppGrid.clampPageCount(12))
+        assertEquals(4, HomeAppGrid.clampPageCount(4))
+        assertEquals(GridSize(4, 5), HomeAppGrid.GRID)
+    }
+
+    @Test
+    fun `first free cell scans rows then columns and ignores other pages`() {
+        val apps = listOf(app(1, 0, 0, 0), app(2, 0, 1, 0), app(3, 1, 0, 1))
+        assertEquals(GridRect(0, 1, 1, 1), HomeAppGrid.firstFreeCell(apps, 0, small))
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.firstFreeCell(apps, 1, small))
+        val full = listOf(app(1, 0, 0, 0), app(2, 0, 1, 0), app(3, 0, 0, 1), app(4, 0, 1, 1))
+        assertNull(HomeAppGrid.firstFreeCell(full, 0, small))
+    }
+
+    @Test
+    fun `page order starts at the current page and wraps, the all apps page starts at 0`() {
+        assertEquals(listOf(1, 2, 0), HomeAppGrid.pageOrder(1, 3))
+        assertEquals(listOf(0, 1, 2), HomeAppGrid.pageOrder(3, 3)) // "Toutes les apps"
+        assertEquals(emptyList<Int>(), HomeAppGrid.pageOrder(0, 0))
+    }
+
+    @Test
+    fun `new app goes to the current page, else the next one, else nowhere`() {
+        assertEquals(HomeCell(1, 0, 0), HomeAppGrid.placeNew(emptyList(), 1, 3, small))
+        val page1Full = (0..3).map { app(it + 1L, 1, it % 2, it / 2) }
+        assertEquals(HomeCell(2, 0, 0), HomeAppGrid.placeNew(page1Full, 1, 3, small))
+        val allFull = (0 until 3).flatMap { page -> (0..3).map { app(page * 10L + it, page, it % 2, it / 2) } }
+        assertNull(HomeAppGrid.placeNew(allFull, 1, 3, small))
+    }
+
+    @Test
+    fun `drop snaps to the nearest free cell, else goes back`() {
+        val a = app(1, 0, 0, 0)
+        val b = app(2, 0, 2, 0)
+        val apps = listOf(a, b)
+        // 100 px cells: 140 px right and 60 px down rounds to cell (1, 1).
+        assertEquals(GridRect(1, 1, 1, 1), HomeAppGrid.drop(a, 140f, 60f, 100f, 100f, apps))
+        // Onto b: taken, stays put.
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, 190f, 10f, 100f, 100f, apps))
+        // Out of the grid: stays put.
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, -80f, 0f, 100f, 100f, apps))
+        assertEquals(GridRect(0, 0, 1, 1), HomeAppGrid.drop(a, 0f, 900f, 100f, 100f, apps))
+        // b on another page does not block.
+        assertEquals(GridRect(2, 0, 1, 1), HomeAppGrid.drop(a, 200f, 0f, 100f, 100f, listOf(a, b.copy(page = 1))))
+    }
+
+    @Test
+    fun `move by one cell and can place respect bounds and other apps`() {
+        val a = app(1, 0, 0, 0)
+        val b = app(2, 0, 1, 0)
+        assertNull(HomeAppGrid.moveBy(a, 1, 0, listOf(a, b)))
+        assertNull(HomeAppGrid.moveBy(a, -1, 0, listOf(a, b)))
+        assertEquals(GridRect(0, 1, 1, 1), HomeAppGrid.moveBy(a, 0, 1, listOf(a, b)))
+        assertTrue(HomeAppGrid.canPlace(a, 0, GridRect(0, 0, 1, 1), listOf(a, b))) // its own cell
+        assertFalse(HomeAppGrid.canPlace(a, 0, GridRect(1, 0, 1, 1), listOf(a, b)))
+        assertTrue(HomeAppGrid.canPlace(a, 1, GridRect(1, 0, 1, 1), listOf(a, b)))
+        assertFalse(HomeAppGrid.canPlace(a, 0, GridRect(1, 1, 2, 1), listOf(a)))
+    }
+
+    @Test
+    fun `reducing pages moves apps to the last remaining pages without losing any`() {
+        val apps = listOf(app(1, 0, 0, 0), app(2, 2, 1, 1), app(3, 2, 0, 0), app(4, 1, 0, 0))
+        val plan = HomeAppGrid.planPageCount(apps, 2, emptySet(), small)
+        plan as PageCountPlan.Apply
+        assertEquals(2, plan.pageCount)
+        // Page 2 apps in reading order (3 then 2), into page 1's free cells.
+        assertEquals(listOf(app(3, 1, 1, 0), app(2, 1, 0, 1, pkg = "p2")), plan.moved)
+    }
+
+    @Test
+    fun `reducing pages also rescues apps left on pages beyond the old count`() {
+        val plan = HomeAppGrid.planPageCount(listOf(app(1, 7, 0, 0)), 1, emptySet(), small)
+        assertEquals(PageCountPlan.Apply(1, listOf(app(1, 0, 0, 0))), plan)
+    }
+
+    @Test
+    fun `reducing pages is refused when the apps do not fit`() {
+        val page0Full = (0..3).map { app(it + 1L, 0, it % 2, it / 2) }
+        val plan = HomeAppGrid.planPageCount(page0Full + app(9, 1, 0, 0), 1, emptySet(), small)
+        assertEquals(PageCountPlan.RefusedNoRoom(appsToMove = 1, freeCells = 0), plan)
+    }
+
+    @Test
+    fun `reducing pages is refused when a removed page holds widgets`() {
+        assertEquals(PageCountPlan.RefusedWidgets(listOf(2)), HomeAppGrid.planPageCount(emptyList(), 2, setOf(0, 2), small))
+    }
+
+    @Test
+    fun `increasing pages moves nothing`() {
+        assertEquals(PageCountPlan.Apply(5, emptyList()), HomeAppGrid.planPageCount(listOf(app(1, 2, 0, 0)), 5, emptySet()))
+    }
+
+    @Test
+    fun `uninstalled apps are those whose launcher activity is gone`() {
+        val kept = app(1, 0, 0, 0, pkg = "kept")
+        val gone = app(2, 0, 1, 0, pkg = "gone")
+        val renamed = app(3, 0, 2, 0, pkg = "renamed")
+        val launchable = setOf(ComponentKey("kept", "kept.Main"), ComponentKey("renamed", "renamed.Other"))
+        assertEquals(listOf(gone, renamed), HomeAppGrid.uninstalled(listOf(kept, gone, renamed), launchable) { false })
+    }
+
+    @Test
+    fun `a disabled activity that still exists keeps its shortcut`() {
+        val disabled = app(1, 0, 0, 0, pkg = "disabled")
+        val gone = app(2, 0, 1, 0, pkg = "gone")
+        val launchable = setOf(ComponentKey("other", "other.Main"))
+        val existing = setOf(HomeAppGrid.keyOf(disabled))
+        assertEquals(listOf(gone), HomeAppGrid.uninstalled(listOf(disabled, gone), launchable) { it in existing })
+    }
+
+    @Test
+    fun `a normal release launches, a cancelled or moved press does not`() {
+        assertEquals(PressStep.Tap, HomeAppGrid.pressStep(pressed = false, consumed = false, movedBeyondSlop = false))
+        assertEquals(PressStep.Continue, HomeAppGrid.pressStep(pressed = true, consumed = false, movedBeyondSlop = false))
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = true, consumed = false, movedBeyondSlop = true))
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = true, consumed = true, movedBeyondSlop = false))
+    }
+
+    @Test
+    fun `a release synthesised to cancel the gesture does not launch the app`() {
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = false, consumed = true, movedBeyondSlop = false))
+    }
+
+    @Test
+    fun `a release whose first reported position is beyond the slop does not launch the app`() {
+        assertEquals(PressStep.Cancel, HomeAppGrid.pressStep(pressed = false, consumed = false, movedBeyondSlop = true))
+    }
+
+    @Test
+    fun `a drag cancelled by the system saves nothing, a normal release drops`() {
+        assertEquals(DragStep.Move, HomeAppGrid.dragStep(present = true, pressed = true, consumed = false))
+        assertEquals(DragStep.Move, HomeAppGrid.dragStep(present = true, pressed = true, consumed = true))
+        assertEquals(DragStep.Drop, HomeAppGrid.dragStep(present = true, pressed = false, consumed = false))
+        assertEquals(DragStep.Cancel, HomeAppGrid.dragStep(present = true, pressed = false, consumed = true))
+        assertEquals(DragStep.Cancel, HomeAppGrid.dragStep(present = false, pressed = false, consumed = false))
+    }
+}

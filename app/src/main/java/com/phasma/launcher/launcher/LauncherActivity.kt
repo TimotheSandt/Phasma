@@ -12,7 +12,9 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.core.theme.PhasmaTheme
+import com.phasma.launcher.widgets.WidgetHostManager
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
 
 /**
  * Main HOME activity — declared with HOME intent-filter in the manifest.
@@ -22,6 +24,8 @@ import dagger.hilt.android.AndroidEntryPoint
 @AndroidEntryPoint
 class LauncherActivity : ComponentActivity() {
 
+    @Inject lateinit var widgetHostManager: WidgetHostManager
+
     private var screenEventReceiver: BroadcastReceiver? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -29,6 +33,8 @@ class LauncherActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         registerScreenEventReceiver()
+        // AppWidgetHost listens only while the home is visible (T-31).
+        lifecycle.addObserver(widgetHostManager.lifecycleObserver)
         consumeBackPress()
 
         setContent {

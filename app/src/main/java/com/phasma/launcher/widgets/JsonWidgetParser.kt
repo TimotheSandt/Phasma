@@ -105,7 +105,9 @@ class JsonWidgetParser @Inject constructor() {
             api = ApiConfig(
                 url = rawApi.url.orEmpty(),
                 method = rawApi.method ?: defaultApi.method,
-                headers = rawApi.headers.orEmpty(),
+                headers = rawApi.headers.orEmpty().mapValues { (name, value) ->
+                    requireNotNull(value) { "Header $name has no value" }
+                },
                 pollingIntervalSec = rawApi.pollingIntervalSec ?: defaultApi.pollingIntervalSec,
                 eventIntervalSec = rawApi.eventIntervalSec ?: defaultApi.eventIntervalSec,
                 webSocketUrl = rawApi.webSocketUrl,
@@ -147,7 +149,7 @@ class JsonWidgetParser @Inject constructor() {
         class Api(
             val url: String? = null,
             val method: String? = null,
-            val headers: Map<String, String>? = null,
+            val headers: Map<String, String?>? = null,
             val pollingIntervalSec: Int? = null,
             val eventIntervalSec: Int? = null,
             val webSocketUrl: String? = null,

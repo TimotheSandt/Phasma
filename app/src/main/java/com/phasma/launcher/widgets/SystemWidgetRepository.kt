@@ -1,0 +1,80 @@
+package com.phasma.launcher.widgets
+
+import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.entity.WidgetEntity
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/**
+ * Persistence of the home widget grid in the existing `widgets` table: Android system widgets
+ * (type SYSTEM) and the position / size of every drawn widget (T-33). Room runs the suspend
+ * queries off the main thread. Releasing the appWidgetId is the caller's job ([SystemWidgetsViewModel]).
+ */
+@Singleton
+class SystemWidgetRepository @Inject constructor(
+    private val widgetDao: WidgetDao,
+    private val placementLock: WidgetPlacementLock,
+    private val pageBounds: WidgetPageBounds,
+) {
+
+    /** Widgets drawn on a home page's grid (system and JSON). */
+    fun observePage(pageIndex: Int): Flow<List<WidgetEntity>> =
+        widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex))
+            .map(SystemWidgetPlacement::drawable)
+
+    /**
+     * @throws WidgetPageGoneException if page [pageIndex] no longer exists ([WidgetPageBounds]).
+     * @throws NoRoomForWidgetException if no free area of the page holds the widget.
+     */
+    suspend fun add(
+        appWidgetId: Int,
+        pageIndex: Int,
+        minWidthDp: Float,
+        minHeightDp: Float,
+        grid: GridSize,
+    ) = placementLock.withLock {
+        if (pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
+        val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
+        val widget = SystemWidgetPlacement.newWidget(appWidgetId, pageIndex, existing, minWidthDp, minHeightDp, grid)
+            ?: throw NoRoomForWidgetException()
+        widgetDao.insert(widget)
+    }
+
+    /**
+     * Stores [rect] as the position and size of [widget], after checking it again against the
+     * page's displayed layout ([WidgetGrid.resolve] of the whole page, as the UI draws it; another
+     * change may have happened since the UI checked it). The widgets that layout had relocated
+     * are stored at their displayed area in the same transaction, so stored and displayed
+     * positions agree and the move cannot shift them on the next resolution.
+     * @return false, with nothing written, if [rect] is out of the grid or overlaps another widget,
+     *   or if a widget in overflow would then take an area back (the page would change under the user).
+     */
+    suspend fun updatePlacement(widget: WidgetEntity, rect: GridRect, grid: GridSize): Boolean = placementLock.withLock {
+        val page = SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first())
+        val displayed = WidgetGrid.resolve(page, grid).placed
+        val others = displayed.filterKeys { it != widget.widgetId }
+        if (!WidgetGrid.canPlace(rect, others.values, grid)) return@withLock false
+        val normalised = page.mapNotNull { other ->
+            val shown = others[other.widgetId] ?: return@mapNotNull null
+            if (shown == WidgetGrid.rectOf(other)) null else other.at(shown)
+        }
+        val updates = normalised + widget.at(rect)
+        // Widgets in overflow keep their stored area and are resolved again: refuse a move after
+        // which the page would not be displayed as checked (e.g. one of them taking the area back).
+        val updated = updates.associateBy { it.widgetId }
+        val after = WidgetGrid.resolve(page.map { updated[it.widgetId] ?: it }, grid).placed
+        if (after != others + (widget.widgetId to rect)) return@withLock false
+        widgetDao.updateAll(updates)
+        true
+    }
+
+    private fun WidgetEntity.at(rect: GridRect) =
+        copy(x = rect.x.toFloat(), y = rect.y.toFloat(), width = rect.width, height = rect.height)
+
+    suspend fun remove(widget: WidgetEntity) {
+        widgetDao.delete(widget)
+    }
+}

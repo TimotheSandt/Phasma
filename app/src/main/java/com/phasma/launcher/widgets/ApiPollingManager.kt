@@ -2,91 +2,65 @@ package com.phasma.launcher.widgets
 
 import android.content.Context
 import androidx.work.Constraints
+import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import dagger.hilt.android.qualifiers.ApplicationContext
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Manages API polling for JSON-imported widgets.
+ * Schedules API polling for JSON-imported widgets.
  *
- * Decision tree:
- *  1. Is there an active event window?
- *     YES → Does the API support WebSocket?
- *       YES → WebSocket (push, no polling)
- *       NO  → Coroutine loop at eventIntervalSec (1-60s)
- *     NO  → WorkManager at pollingIntervalSec (min 15min, Doze compatible)
+ * Standby mode (T-38, done): one unique periodic WorkManager job every 15 min (Android minimum,
+ * Doze compatible), network required, that refreshes every JSON widget ([WidgetPollingWorker]).
  *
- * Note: Android imposes 15min minimum for PeriodicWorkRequest.
- * More frequent polling requires a foreground service or active coroutine.
+ * Event mode (coroutines + WakeLock at 1–60 s while a Screen State is active) and WebSocket
+ * are planned for v0.6: see docs/GAPS.md.
  */
 @Singleton
 class ApiPollingManager @Inject constructor(
     @ApplicationContext private val context: Context,
-    private val tokenRepository: TokenRepository,
 ) {
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    private val activePollingJobs = mutableMapOf<String, Job>()
-    private val workManager = WorkManager.getInstance(context)
+    private val workManager by lazy { WorkManager.getInstance(context) }
 
-    /**
-     * Start standby (sleep) mode polling for a widget.
-     * Uses WorkManager with minimum 15-minute intervals.
-     */
-    fun startStandbyPolling(widgetId: String, intervalMinutes: Long = 15) {
-        val constraints = Constraints.Builder()
-            .setRequiredNetworkType(NetworkType.CONNECTED)
+    /** Idempotent: keeps the existing schedule if it is already enqueued. */
+    fun startStandbyPolling() {
+        val request = PeriodicWorkRequestBuilder<WidgetPollingWorker>(STANDBY_INTERVAL_MINUTES, TimeUnit.MINUTES)
+            .setConstraints(networkConstraints())
             .build()
 
-        val request = PeriodicWorkRequestBuilder<WidgetPollingWorker>(
-            intervalMinutes.coerceAtLeast(15), TimeUnit.MINUTES
-        )
-            .setConstraints(constraints)
-            .addTag("widget_poll_$widgetId")
+        workManager.enqueueUniquePeriodicWork(STANDBY_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
+    /**
+     * One refresh round as soon as the network allows (T-37: right after an import, instead of
+     * waiting for the next periodic run). REPLACE: a round already queued or running may have
+     * listed the widgets before the new one was inserted.
+     */
+    fun refreshNow() {
+        val request = OneTimeWorkRequestBuilder<WidgetPollingWorker>()
+            .setConstraints(networkConstraints())
             .build()
-
-        workManager.enqueue(request)
+        workManager.enqueueUniqueWork(REFRESH_NOW_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
     }
 
-    /**
-     * Start event mode polling for a widget.
-     * Uses coroutine loop at the specified interval (1-60 seconds).
-     */
-    fun startEventPolling(widgetId: String, intervalSec: Int) {
-        stopEventPolling(widgetId)
+    private fun networkConstraints() = Constraints.Builder()
+        .setRequiredNetworkType(NetworkType.CONNECTED)
+        .build()
 
-        val job = scope.launch {
-            while (true) {
-                // TODO: Execute API call, resolve tokens, update widget data
-                delay(intervalSec.toLong() * 1000)
-            }
-        }
-
-        activePollingJobs[widgetId] = job
+    fun stopStandbyPolling() {
+        workManager.cancelUniqueWork(STANDBY_WORK_NAME)
     }
 
-    /**
-     * Stop event mode polling for a widget.
-     */
-    fun stopEventPolling(widgetId: String) {
-        activePollingJobs.remove(widgetId)?.cancel()
-    }
-
-    /**
-     * Stop all polling for a widget (both standby and event).
-     */
-    fun stopAllPolling(widgetId: String) {
-        stopEventPolling(widgetId)
-        workManager.cancelAllWorkByTag("widget_poll_$widgetId")
+    companion object {
+        const val STANDBY_WORK_NAME = "widget_polling_standby"
+        const val STANDBY_INTERVAL_MINUTES = 15L
+        const val REFRESH_NOW_WORK_NAME = "widget_polling_now"
     }
 }
