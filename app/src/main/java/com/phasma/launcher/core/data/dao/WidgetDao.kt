@@ -7,6 +7,7 @@ import androidx.room.OnConflictStrategy
 import androidx.room.Query
 import androidx.room.Transaction
 import androidx.room.Update
+import com.phasma.launcher.core.data.entity.WidgetDataEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import kotlinx.coroutines.flow.Flow
 
@@ -47,6 +48,22 @@ interface WidgetDao {
     suspend fun deleteWithData(widget: WidgetEntity) {
         delete(widget)
         deleteDataOf(widget.widgetId)
+    }
+
+    /** Writes a `widget_data` row as is; use [upsertDataIfPresent] from a refresh. */
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertData(data: WidgetDataEntity)
+
+    /**
+     * Writes [data] only if its widget still exists, in one transaction: a refresh that started
+     * before [deleteWithData] cannot recreate the row after it (no foreign key on `widget_data`).
+     * @return false, with nothing written, if the widget is gone.
+     */
+    @Transaction
+    suspend fun upsertDataIfPresent(data: WidgetDataEntity): Boolean {
+        if (getById(data.widgetId) == null) return false
+        upsertData(data)
+        return true
     }
 
     @Query("DELETE FROM widgets WHERE pageId = :pageId")

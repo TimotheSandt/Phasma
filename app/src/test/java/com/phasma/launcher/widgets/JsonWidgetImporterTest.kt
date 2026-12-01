@@ -65,6 +65,7 @@ class JsonWidgetImporterTest {
         override suspend fun delete(widget: WidgetEntity) = Unit
         override suspend fun deleteAllForPage(pageId: String) = Unit
         override suspend fun deleteDataOf(widgetId: String) = Unit
+        override suspend fun upsertData(data: com.phasma.launcher.core.data.entity.WidgetDataEntity) = Unit
     }
 
     private val tokens = tokenRepositoryOf()

@@ -181,6 +181,7 @@ class HomeAppsRepositoryTest {
         override suspend fun update(widget: WidgetEntity) = error("unused")
         override suspend fun delete(widget: WidgetEntity) = error("unused")
         override suspend fun deleteDataOf(widgetId: String) = error("unused")
+        override suspend fun upsertData(data: com.phasma.launcher.core.data.entity.WidgetDataEntity) = error("unused")
         override suspend fun deleteAllForPage(pageId: String) = error("unused")
     }
 }

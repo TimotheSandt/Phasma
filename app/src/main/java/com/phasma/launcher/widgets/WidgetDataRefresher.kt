@@ -18,6 +18,8 @@ import javax.inject.Singleton
  *
  * Rounds are serialized ([mutex]): the immediate round after an import and the periodic one may
  * run at the same time, and each writes a copy of the row it read before its network call.
+ * Rows are written through [WidgetDao.upsertDataIfPresent]: a widget removed during its fetch
+ * gets no row back.
  */
 @Singleton
 class WidgetDataRefresher @Inject constructor(
@@ -54,7 +56,7 @@ class WidgetDataRefresher @Inject constructor(
         val error: String? = try {
             when (val result = fetch(widget)) {
                 is WidgetDataFetcher.FetchResult.Success -> {
-                    widgetDataDao.upsert(
+                    widgetDao.upsertDataIfPresent(
                         previous.copy(
                             valuesJson = WidgetValuesCodec.encode(result.values),
                             fetchedAt = now,
@@ -71,7 +73,7 @@ class WidgetDataRefresher @Inject constructor(
         } catch (e: Exception) {
             "${e.javaClass.simpleName}: ${e.message}"
         }
-        widgetDataDao.upsert(previous.copy(lastAttemptAt = now, lastError = error))
+        widgetDao.upsertDataIfPresent(previous.copy(lastAttemptAt = now, lastError = error))
         return false
     }
 

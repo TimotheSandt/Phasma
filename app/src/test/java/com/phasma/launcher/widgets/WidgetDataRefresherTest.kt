@@ -37,6 +37,14 @@ class WidgetDataRefresherTest {
 
     private val widgetDao = object : WidgetDao by unused() {
         override suspend fun getJsonWidgets(): List<WidgetEntity> = widgets.filter { it.type == WidgetType.JSON }
+        override suspend fun getById(id: String): WidgetEntity? = widgets.firstOrNull { it.widgetId == id }
+        override suspend fun upsertData(data: WidgetDataEntity) = dataDao.upsert(data)
+        // Same body as the Room default method (the delegate would not run it).
+        override suspend fun upsertDataIfPresent(data: WidgetDataEntity): Boolean {
+            if (getById(data.widgetId) == null) return false
+            upsertData(data)
+            return true
+        }
     }
 
     private lateinit var refresher: WidgetDataRefresher

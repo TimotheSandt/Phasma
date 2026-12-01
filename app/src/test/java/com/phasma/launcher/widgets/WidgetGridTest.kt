@@ -154,6 +154,7 @@ class SystemWidgetRepositoryTest {
             rows.removeAll { it.widgetId == widget.widgetId }
         }
         override suspend fun deleteDataOf(widgetId: String) = Unit
+        override suspend fun upsertData(data: com.phasma.launcher.core.data.entity.WidgetDataEntity) = Unit
         override suspend fun deleteAllForPage(pageId: String) = Unit
     }
 
