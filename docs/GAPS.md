@@ -107,3 +107,12 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Widgets SDK (#29), robustesse sans impact de sécurité : crédit de reconnexion après une connexion stable, publication de `Connected` après activation du canal, délai maximal après un bind accepté, test de redémarrage avec un ancien `Allowed`. À traiter avec la première UI / le premier APK SDK.
 - Grille (#31) : autoriser un redimensionnement qui rend visible un widget en débordement ; R-15 à revoir sur une grille de 4 lignes.
 - Tokens (#30) : deux écritures concurrentes sur une même clé peuvent se perdre (dernier écrit gagne) — sans effet tant que l'import est séquentiel.
+
+## Pages d'accueil (T-69, `feat/t69-pages-accueil`)
+- Jamais exécuté sur appareil (recette R-19) : glisser une app (`HomeAppsPage.kt` `appGestures`), menus, actions TalkBack, page « Toutes les apps », dialogue « Nombre de pages », récepteur `PACKAGE_*` de `AppRepository`, `MigrationInstrumentedTest.migrate2To3` (écrit et compilé ; la migration 2 → 3 n'est validée que sur JVM par `MigrationsTest`, SQLite JDBC comparé au schéma exporté ; exécution sur appareil : R-19 étape 10).
+- Pas de glisser d'une app vers une autre page par le bord de l'écran : seulement « Déplacer vers la page N » (Q-13). Pas d'échange de deux apps : un dépôt sur une cellule occupée revient en arrière. Pas d'animation pendant l'aimantation (seul le retour est animé).
+- Pas de dossiers, pas de raccourcis d'app (`LauncherApps.getShortcuts`), pas de profil professionnel (seules les activités du profil principal sont listées).
+- Une app désactivée (pas seulement désinstallée) perd sa place sur l'accueil au prochain rafraîchissement de la liste (Q-13, point 7).
+- Réduire le nombre de pages est refusé tant qu'une page retirée contient des widgets : les widgets ne sont pas déplacés automatiquement.
+- Le dock reste les 5 premières apps alphabétiques, non configurable (T-05).
+

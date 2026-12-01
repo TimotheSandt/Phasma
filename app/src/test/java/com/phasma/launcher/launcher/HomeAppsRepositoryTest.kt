@@ -1,0 +1,186 @@
+package com.phasma.launcher.launcher
+
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
+import com.phasma.launcher.core.data.dao.HomeAppDao
+import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.entity.HomeAppEntity
+import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.WidgetPlacementLock
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.yield
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+
+class HomeAppsRepositoryTest {
+
+    @get:Rule
+    val tmp = TemporaryFolder()
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val settings by lazy {
+        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
+    }
+    private val dao = FakeHomeAppDao()
+    private val widgets = FakeWidgetDao()
+    private val placementLock = WidgetPlacementLock()
+    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock) }
+
+    @After
+    fun tearDown() = scope.cancel()
+
+    private val maps = ComponentKey("maps", "maps.Main")
+    private val mail = ComponentKey("mail", "mail.Main")
+
+    @Test
+    fun `three pages by default, count is saved and clamped`() = runBlocking {
+        assertEquals(3, repository.pageCount.first())
+        repository.setPageCount(12)
+        assertEquals(9, repository.pageCount.first())
+    }
+
+    @Test
+    fun `add pins in the first free cell of the current page`() = runBlocking {
+        val first = repository.add(maps, currentPage = 1)!!
+        val second = repository.add(mail, currentPage = 1)!!
+        assertEquals(listOf(1, 0, 0), listOf(first.page, first.cellX, first.cellY))
+        assertEquals(listOf(1, 1, 0), listOf(second.page, second.cellX, second.cellY))
+        assertEquals(2, dao.rows.size)
+        assertTrue(first.id != second.id)
+    }
+
+    @Test
+    fun `add returns null when every page is full`() = runBlocking {
+        repository.setPageCount(1)
+        repeat(HomeAppGrid.COLUMNS * HomeAppGrid.ROWS) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
+        assertNull(repository.add(maps, 0))
+    }
+
+    @Test
+    fun `concurrent adds never take the same cell`() = runBlocking {
+        (0 until 10).map { i -> async(Dispatchers.Default) { repository.add(ComponentKey("p$i", "c"), 0) } }.awaitAll()
+        assertEquals(10, dao.rows.map { Triple(it.page, it.cellX, it.cellY) }.toSet().size)
+    }
+
+    @Test
+    fun `move refuses a taken cell or a missing page and saves a free one`() = runBlocking {
+        val a = repository.add(maps, 0)!!
+        repository.add(mail, 0)!!
+        assertFalse(repository.move(a.id, 0, GridRect(1, 0, 1, 1)))
+        assertFalse(repository.move(a.id, 3, GridRect(0, 0, 1, 1)))
+        assertFalse(repository.move(a.id, 0, GridRect(4, 0, 1, 1)))
+        assertTrue(repository.move(a.id, 2, GridRect(3, 4, 1, 1)))
+        assertEquals(listOf(2, 3, 4), dao.rows.first { it.id == a.id }.let { listOf(it.page, it.cellX, it.cellY) })
+        assertTrue(repository.moveToPage(a.id, 0))
+        assertEquals(listOf(0, 0, 0), dao.rows.first { it.id == a.id }.let { listOf(it.page, it.cellX, it.cellY) })
+    }
+
+    @Test
+    fun `reducing pages moves the apps, then saves the count`() = runBlocking {
+        val a = repository.add(maps, 2)!!
+        val plan = repository.setPageCount(2)
+        assertTrue(plan is PageCountPlan.Apply)
+        assertEquals(2, repository.pageCount.first())
+        assertEquals(1, dao.rows.single { it.id == a.id }.page)
+    }
+
+    @Test
+    fun `reducing pages with widgets on a removed page changes nothing`() = runBlocking {
+        val a = repository.add(maps, 2)!!
+        widgets.rows += WidgetEntity("w", pageId = "home:2")
+        assertEquals(PageCountPlan.RefusedWidgets(listOf(2)), repository.setPageCount(1))
+        assertEquals(3, repository.pageCount.first())
+        assertEquals(2, dao.rows.single { it.id == a.id }.page)
+    }
+
+    @Test
+    fun `a widget added on a removed page during the reduction is never left hidden`() = runBlocking {
+        val checking = CompletableDeferred<Unit>()
+        widgets.onRead = { checking.complete(Unit); delay(100) } // reduction is reading the widgets
+        var countWhenWidgetAdded = -1
+        // A widget add, as SystemWidgetRepository.add does it: under WidgetPlacementLock.
+        val add = launch(Dispatchers.Default) {
+            checking.await()
+            placementLock.withLock {
+                widgets.rows += WidgetEntity("w", pageId = "home:1") // first removed page, read first
+                countWhenWidgetAdded = settings.pageCount.first()
+            }
+        }
+        val plan = repository.setPageCount(1)
+        add.join()
+        // Either the reduction saw the widget and refused, or the widget came after the new count
+        // was saved (the add then works with an up-to-date count): never "reduced over it".
+        if (plan is PageCountPlan.Apply) assertEquals(1, countWhenWidgetAdded)
+    }
+
+    @Test
+    fun `uninstalled apps are removed, an empty app list is ignored`() = runBlocking {
+        repository.add(maps, 0)
+        repository.add(mail, 0)
+        assertEquals(0, repository.removeUninstalled(emptySet()))
+        assertEquals(2, dao.rows.size)
+        assertEquals(1, repository.removeUninstalled(setOf(maps)))
+        assertEquals(listOf("maps"), dao.rows.map { it.packageName })
+    }
+
+    /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
+    private class FakeHomeAppDao : HomeAppDao {
+        val rows = mutableListOf<HomeAppEntity>()
+        private val flow = MutableStateFlow<List<HomeAppEntity>>(emptyList())
+        private var nextId = 1L
+
+        override fun observeAll(): Flow<List<HomeAppEntity>> = flow
+        override suspend fun getAll(): List<HomeAppEntity> = synchronized(rows) { rows.toList() }.also { yield() }
+        override suspend fun insert(app: HomeAppEntity): Long = synchronized(rows) {
+            check(rows.none { it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
+            val id = nextId++
+            rows += app.copy(id = id)
+            publish()
+            id
+        }
+        override suspend fun update(app: HomeAppEntity) = synchronized(rows) {
+            check(rows.none { it.id != app.id && it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
+            rows.replaceAll { if (it.id == app.id) app else it }
+            publish()
+        }
+        override suspend fun deleteById(id: Long) = synchronized(rows) { rows.removeAll { it.id == id }; publish() }
+        override suspend fun deleteByIds(ids: List<Long>) = synchronized(rows) { rows.removeAll { it.id in ids }; publish() }
+        private fun publish() { flow.value = rows.toList() }
+    }
+
+    private class FakeWidgetDao : WidgetDao {
+        val rows = java.util.Collections.synchronizedList(mutableListOf<WidgetEntity>())
+        var onRead: suspend () -> Unit = {}
+        override fun getWidgetsForPage(pageId: String): Flow<List<WidgetEntity>> = flow {
+            val snapshot = rows.filter { it.pageId == pageId }
+            onRead()
+            emit(snapshot)
+        }
+        override suspend fun getJsonWidgets() = error("unused")
+        override suspend fun getById(id: String) = error("unused")
+        override suspend fun insert(widget: WidgetEntity) = error("unused")
+        override suspend fun update(widget: WidgetEntity) = error("unused")
+        override suspend fun delete(widget: WidgetEntity) = error("unused")
+        override suspend fun deleteDataOf(widgetId: String) = error("unused")
+        override suspend fun deleteAllForPage(pageId: String) = error("unused")
+    }
+}

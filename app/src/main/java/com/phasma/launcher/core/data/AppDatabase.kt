@@ -3,11 +3,13 @@ package com.phasma.launcher.core.data
 import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.phasma.launcher.core.data.dao.DefaultStateDao
+import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.core.data.dao.WallpaperDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.dao.WidgetDataDao
 import com.phasma.launcher.core.data.entity.DefaultStateEntity
+import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.ScreenStateEntity
 import com.phasma.launcher.core.data.entity.SuspendedStateEntity
 import com.phasma.launcher.core.data.entity.WallpaperEntity
@@ -22,8 +24,9 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
         WallpaperEntity::class,
         WidgetEntity::class,
         WidgetDataEntity::class,
+        HomeAppEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -32,4 +35,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun wallpaperDao(): WallpaperDao
     abstract fun widgetDao(): WidgetDao
     abstract fun widgetDataDao(): WidgetDataDao
+    abstract fun homeAppDao(): HomeAppDao
 }

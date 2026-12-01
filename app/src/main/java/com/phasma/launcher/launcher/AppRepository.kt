@@ -1,27 +1,44 @@
 package com.phasma.launcher.launcher
 
+import android.content.BroadcastReceiver
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.content.pm.ResolveInfo
+import android.graphics.Bitmap
+import android.graphics.Canvas
 import android.graphics.drawable.Drawable
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.core.content.ContextCompat
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.callbackFlow
+import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Minimal app info for the launcher grid and drawer.
+ * Minimal app info for the launcher grid and drawer: one launcher activity
+ * ([packageName] / [className]).
  */
 data class AppInfo(
     val packageName: String,
     val label: String,
-    val icon: Drawable?,
+    /** Icon already drawn into a bitmap off the main thread ([AppRepository]); null if it failed. */
+    val icon: ImageBitmap?,
     val launchIntent: Intent?,
-)
+    val className: String = "",
+) {
+    val key: ComponentKey get() = ComponentKey(packageName, className)
+}
 
 /**
  * Repository that queries installed launchable applications
@@ -32,22 +49,89 @@ class AppRepository @Inject constructor(
     @ApplicationContext private val context: Context
 ) {
 
-    fun getInstalledApps(): Flow<List<AppInfo>> = flow {
+    /**
+     * Launcher activities, sorted by label; queried again after every install, uninstall or
+     * change of a package (T-69), so uninstalled apps leave the home pages.
+     */
+    fun getInstalledApps(): Flow<List<AppInfo>> = packageChanges()
+        .conflate()
+        .map { queryApps() }
+        .flowOn(Dispatchers.IO)
+
+    private fun queryApps(): List<AppInfo> {
         val pm = context.packageManager
         val intent = Intent(Intent.ACTION_MAIN).apply {
             addCategory(Intent.CATEGORY_LAUNCHER)
         }
         val resolveInfos: List<ResolveInfo> = pm.queryIntentActivities(intent, 0)
 
+        val used = HashSet<IconKey>()
         val apps = resolveInfos.map { ri ->
+            val activity = ri.activityInfo
+            val iconKey = IconKey(activity.packageName, activity.name, activity.iconResource, activity.applicationInfo.sourceDir)
+            used += iconKey
             AppInfo(
-                packageName = ri.activityInfo.packageName,
+                packageName = activity.packageName,
                 label = ri.loadLabel(pm).toString(),
-                icon = ri.loadIcon(pm),
-                launchIntent = pm.getLaunchIntentForPackage(ri.activityInfo.packageName),
+                icon = iconCache[iconKey] ?: drawIcon(ri.loadIcon(pm))?.also { iconCache[iconKey] = it },
+                launchIntent = launchIntentFor(activity.packageName, activity.name, pm),
+                className = activity.name,
             )
         }.sortedBy { it.label.lowercase() }
+        iconCache.keys.retainAll(used) // forget uninstalled or updated apps
+        return apps
+    }
 
-        emit(apps)
-    }.flowOn(Dispatchers.IO)
+    /** Same activity, same icon resource, same APK (`sourceDir` changes on update): same bitmap. */
+    private data class IconKey(val packageName: String, val className: String, val iconRes: Int, val sourceDir: String?)
+
+    /** Icons drawn once and reused by every query (runs on IO only, through [queryApps]). */
+    private val iconCache = ConcurrentHashMap<IconKey, ImageBitmap>()
+
+    /** Draws [drawable] into a bitmap of at most 192 px: done here, on IO, never during composition. */
+    private fun drawIcon(drawable: Drawable?): ImageBitmap? = drawable?.let { d ->
+        runCatching {
+            val w = d.intrinsicWidth.coerceIn(1, 192)
+            val h = d.intrinsicHeight.coerceIn(1, 192)
+            val bitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+            d.setBounds(0, 0, w, h)
+            d.draw(Canvas(bitmap))
+            bitmap.asImageBitmap()
+        }.getOrNull()
+    }
+
+    /** Intent of this very activity (an app may have several launcher activities). */
+    private fun launchIntentFor(packageName: String, className: String, pm: PackageManager): Intent? =
+        if (className.isEmpty()) pm.getLaunchIntentForPackage(packageName)
+        else Intent(Intent.ACTION_MAIN)
+            .addCategory(Intent.CATEGORY_LAUNCHER)
+            .setComponent(ComponentName(packageName, className))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED)
+
+    /**
+     * One event right after the receiver is registered (first query), then one per package
+     * added, removed or changed. A removal that is part of an update
+     * (`EXTRA_REPLACING`) is skipped: the app is still there, and the following "added"
+     * refreshes the list.
+     */
+    private fun packageChanges(): Flow<Unit> = callbackFlow {
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) {
+                val replacing = intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)
+                if (intent.action == Intent.ACTION_PACKAGE_REMOVED && replacing) return
+                trySend(Unit)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        // System broadcasts only: they are delivered to a non-exported receiver.
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        // First query only once the receiver is registered: no change can slip in between.
+        trySend(Unit)
+        awaitClose { context.unregisterReceiver(receiver) }
+    }
 }

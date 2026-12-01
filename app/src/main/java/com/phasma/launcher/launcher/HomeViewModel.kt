@@ -4,15 +4,20 @@ import android.graphics.Bitmap
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
 import com.phasma.launcher.wallpaper.WallpaperRepository
+import com.phasma.launcher.widgets.GridRect
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharedFlow
+import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.combine
@@ -36,6 +41,7 @@ class HomeViewModel @Inject constructor(
     private val lockScreenManager: LockScreenManager,
     private val wallpaperRepository: WallpaperRepository,
     private val modelDownloadManager: ModelDownloadManager,
+    private val homeAppsRepository: HomeAppsRepository,
     val parallaxController: ParallaxController,
 ) : ViewModel() {
 
@@ -50,8 +56,21 @@ class HomeViewModel @Inject constructor(
         .map { it.take(5) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
-    /** Number of home screen pages (Default State pages, positive indices). Default = 3. */
-    val pageCount: StateFlow<Int> = MutableStateFlow(3).asStateFlow()
+    /**
+     * Number of home pages (T-69, DataStore, 1 to 9, default 3). The pager shows one more page
+     * after them: "Toutes les apps".
+     */
+    val pageCount: StateFlow<Int> = homeAppsRepository.pageCount
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeAppGrid.DEFAULT_PAGES)
+
+    /** Apps pinned on the home pages (T-69), every page. */
+    val pinnedApps: StateFlow<List<HomeAppEntity>> = homeAppsRepository.pinnedApps
+        .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
+    private val _messages = MutableSharedFlow<String>(extraBufferCapacity = 8)
+
+    /** Short messages for the user (Toast): app added, no room, page count refused… */
+    val messages: SharedFlow<String> = _messages.asSharedFlow()
 
     /** Currently active wallpaper. Null = no wallpaper selected (solid background). */
     val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
@@ -64,6 +83,8 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch {
             appRepository.getInstalledApps().collect { appList ->
                 _apps.value = appList
+                // Uninstalled apps leave the home pages (T-69); refreshed on every package change.
+                homeAppsRepository.removeUninstalled(appList.mapTo(HashSet()) { it.key })
             }
         }
 
@@ -117,5 +138,51 @@ class HomeViewModel @Inject constructor(
      */
     fun onDownloadDepthModel() {
         viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
+    }
+
+    // ── Home pages (T-69) ───────────────────────────────────────────────────
+
+    /** "Ajouter à l'accueil": first free cell of [currentPage], else of the next pages, else a message. */
+    fun addToHome(app: AppInfo, currentPage: Int) {
+        viewModelScope.launch {
+            val placed = homeAppsRepository.add(app.key, currentPage)
+            _messages.tryEmit(
+                if (placed == null) "Plus de place sur les pages d'accueil : retirez une app ou ajoutez une page"
+                else "« ${app.label} » ajoutée à la page ${placed.page + 1}"
+            )
+        }
+    }
+
+    /** Saves [app] at [cell] of [page]; [onFailed] runs on the main thread if it was refused. */
+    fun movePinned(app: HomeAppEntity, page: Int, cell: GridRect, onFailed: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (!homeAppsRepository.move(app.id, page, cell)) onFailed()
+        }
+    }
+
+    fun movePinnedToPage(app: HomeAppEntity, page: Int) {
+        viewModelScope.launch {
+            if (!homeAppsRepository.moveToPage(app.id, page)) _messages.tryEmit("Plus de place sur la page ${page + 1}")
+        }
+    }
+
+    fun removePinned(app: HomeAppEntity) {
+        viewModelScope.launch { homeAppsRepository.remove(app.id) }
+    }
+
+    /** "Nombre de pages": applied, or refused with the reason (never loses an app). */
+    fun setPageCount(count: Int) {
+        viewModelScope.launch {
+            val message = when (val plan = homeAppsRepository.setPageCount(count)) {
+                is PageCountPlan.Apply ->
+                    if (plan.moved.isEmpty()) null
+                    else "${plan.moved.size} app(s) déplacée(s) vers les pages restantes"
+                is PageCountPlan.RefusedWidgets ->
+                    "Impossible : retirez d'abord les widgets de la page ${plan.pages.joinToString { "${it + 1}" }}"
+                is PageCountPlan.RefusedNoRoom ->
+                    "Impossible : ${plan.appsToMove} app(s) à déplacer, seulement ${plan.freeCells} place(s) libre(s) sur les pages restantes"
+            }
+            message?.let { _messages.tryEmit(it) }
+        }
     }
 }
