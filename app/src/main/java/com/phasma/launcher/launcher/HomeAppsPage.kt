@@ -477,7 +477,9 @@ private fun PinnedAppCell(
     }
     if (selection == AppMode.Resize) {
         // Sibling of the cell, drawn in the grid box: the cell's gestures never see the handle's drag.
-        Box(modifier = Modifier.fillMaxSize()) {
+        // zIndex is compared between siblings only: above the selected cell (1), or the cell would
+        // take the touches on the half of the handle that lies over it.
+        Box(modifier = Modifier.fillMaxSize().zIndex(2f)) {
             ResizeHandle(
                 rect = rect,
                 cellWidth = cellWidth,
