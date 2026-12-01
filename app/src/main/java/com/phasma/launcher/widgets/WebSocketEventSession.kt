@@ -13,7 +13,7 @@ import kotlinx.coroutines.flow.takeWhile
  *
  * [run] returns only when the socket cannot go on: configuration unavailable, connection refused
  * (missing or unbound token, `ws://`, …), message flow ended (token removed before a reconnection),
- * or widget removed. [EventPollingLoop] then picks the fallback (Q-28). Cancelling [run] cancels the
+ * [WidgetWebSocketClient.ConnectionsFailed] (3 failed connections in a row, Q-28), or widget removed. [EventPollingLoop] then picks the fallback (Q-28). Cancelling [run] cancels the
  * collector, which closes the socket (code 1000).
  *
  * WakeLock: none while waiting (a message received over the network wakes the process); a partial
@@ -41,19 +41,24 @@ class WebSocketEventSession(
         debug("WebSocket opened for $widgetId")
         val wakeLock = guarded(widgetId, "create") { wakeLocks.create("websocket-$widgetId") }
         var removed = false
-        messages.takeWhile { message ->
-            wakeLock?.let { lock -> guarded(widgetId, "acquire") { lock.acquire(WRITE_TIMEOUT_MILLIS) } }
-            try {
-                if (store(widgetId, config, message)) debug("WebSocket message stored for $widgetId") else removed = true
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                warn("WebSocket message of $widgetId not stored", e)
-            } finally {
-                wakeLock?.let { lock -> guarded(widgetId, "release") { lock.release() } }
-            }
-            !removed
-        }.collect()
+        try {
+            messages.takeWhile { message ->
+                wakeLock?.let { lock -> guarded(widgetId, "acquire") { lock.acquire(WRITE_TIMEOUT_MILLIS) } }
+                try {
+                    if (store(widgetId, config, message)) debug("WebSocket message stored for $widgetId") else removed = true
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    warn("WebSocket message of $widgetId not stored", e)
+                } finally {
+                    wakeLock?.let { lock -> guarded(widgetId, "release") { lock.release() } }
+                }
+                !removed
+            }.collect()
+        } catch (e: WidgetWebSocketClient.ConnectionsFailed) {
+            // Not retried while the state lasts: the loop falls back (Q-28).
+            return WebSocketEnd(e.message.orEmpty())
+        }
         return if (removed) WebSocketEnd("widget removed", fallback = false) else WebSocketEnd("message stream ended")
     }
 

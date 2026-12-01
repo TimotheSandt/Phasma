@@ -85,7 +85,8 @@ class WidgetWebSocketClient internal constructor(
          * JSON bodies received, in order. Cold: collecting connects, reconnects with backoff after a
          * failure or a close by the server, and stops (closing the socket, code 1000) when the
          * collector is cancelled. Completes if the configuration becomes refused (token removed or
-         * unbound) before a reconnection. Non-JSON and binary messages are logged and skipped.
+         * unbound) before a reconnection; fails with [ConnectionsFailed] after
+         * [Policy.maxConsecutiveFailures] connections failed in a row without one opening. Non-JSON and binary messages are logged and skipped.
          */
         data class Ready(val messages: Flow<String>) : Opening
     }
@@ -114,7 +115,8 @@ class WidgetWebSocketClient internal constructor(
     }
 
     private fun messages(config: ApiWidgetConfig): Flow<String> = flow {
-        var failures = 0
+        var failures = 0 // backoff step
+        var unopened = 0 // connections failed in a row, none opened in between (Q-28)
         while (true) {
             // Checked again before every connection: a token removed or unbound is not sent.
             val request = when (val endpoint = endpoint(config)) {
@@ -133,7 +135,17 @@ class WidgetWebSocketClient internal constructor(
             } catch (e: SessionError) {
                 log("WebSocket of ${config.id}: ${e.message}")
             }
-            if (opened.get()) failures = 0
+            if (opened.get()) {
+                failures = 0
+                unopened = 0
+            } else {
+                unopened++
+                val max = policy.maxConsecutiveFailures
+                if (max != null && unopened >= max) {
+                    log("WebSocket of ${config.id} stopped: $unopened failed connections in a row")
+                    throw ConnectionsFailed(unopened)
+                }
+            }
             delay(withJitter(backoffMs(failures++, policy.initialBackoffMs, policy.maxBackoffMs), Random.Default))
         }
     }.flowOn(Dispatchers.IO)
