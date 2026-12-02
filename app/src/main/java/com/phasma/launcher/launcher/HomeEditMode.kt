@@ -41,7 +41,9 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import com.phasma.launcher.core.theme.LauncherSurface
 import com.phasma.launcher.core.theme.LocalLauncherTheme
@@ -98,8 +100,10 @@ fun homeEditActions(
  * the launcher theme (T-71). Edit mode ends with a tap on an empty area of the page (or Back).
  */
 @Composable
-fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier) {
-    LauncherSurface(modifier = modifier.padding(horizontal = 16.dp)) {
+fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier, onDone: (() -> Unit)? = null) {
+    // TalkBack cannot "touch an empty area": the bar offers "Valider" as an action (T-80).
+    val doneAction = onDone?.let { done -> Modifier.semantics { customActions = listOf(CustomAccessibilityAction(DONE_ACTION_LABEL) { done(); true }) } }
+    LauncherSurface(modifier = modifier.padding(horizontal = 16.dp).then(doneAction ?: Modifier)) {
         Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -120,6 +124,9 @@ fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier) {
 
 /** Hint under the edit bar: how to leave edit mode now that "Terminé" is gone (T-80). */
 const val EDIT_DONE_HINT = "Touchez l'écran pour valider"
+
+/** TalkBack action of the edit bar that leaves edit mode (T-80). */
+const val DONE_ACTION_LABEL = "Valider et quitter le mode édition"
 
 /** Icon and label of the edit bar; an action with a menu opens it. */
 @Composable
