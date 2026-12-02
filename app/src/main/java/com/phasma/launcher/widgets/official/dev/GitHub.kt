@@ -183,13 +183,14 @@ class GitHubClient internal constructor(
         return RepoStatus(repo, pulls, issues, runs)
     }
 
-    fun clearCache() {
-        cache.clear()
+    suspend fun clearCache() {
+        mutex.withLock { cache.clear() }
     }
 
-    private suspend fun call(path: String, body: String?): String = mutex.withLock {
+    /** The network call runs outside the lock: only the cache is guarded (revue #97). */
+    private suspend fun call(path: String, body: String?): String {
         val key = path + (body ?: "")
-        cache[key]?.let { (at, text) -> if (clock() - at < ttlMillis) return@withLock text }
+        mutex.withLock { cache[key]?.takeIf { (at, _) -> clock() - at < ttlMillis }?.second }?.let { return it }
         val token = withContext(Dispatchers.IO) { tokens() } ?: throw GitHubException("Pas de jeton GitHub")
         val url = (api.toString().trimEnd('/') + "/" + path).toHttpUrl()
         val builder = Request.Builder().url(url)
@@ -215,8 +216,8 @@ class GitHubClient internal constructor(
                 throw GitHubException("Pas de réseau pour GitHub", e)
             }
         }
-        cache[key] = clock() to text
-        text
+        mutex.withLock { cache[key] = clock() to text }
+        return text
     }
 
     companion object {

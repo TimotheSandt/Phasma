@@ -46,6 +46,14 @@ object OfficialRefreshCadence {
         else -> 30 // weather, sleep, standings: cached by their clients anyway
     }
 
+    /**
+     * True when fields read at [fetchedAt] are too old to drive a condition at [now] (six refresh
+     * periods, at least 10 min): after failed reads they are cleared, so a missing value makes the
+     * condition false (Q-16) instead of keeping an old « oui » (revue #97).
+     */
+    fun expired(kind: OfficialWidgetKind, fetchedAt: Long?, now: Long): Boolean =
+        fetchedAt == null || now - fetchedAt >= maxOf(10L, 6 * minutes(kind)) * 60_000
+
     /** True when [kind]'s fields are due at [now] after a refresh at [last] (null: never). */
     fun due(kind: OfficialWidgetKind, last: Long?, now: Long): Boolean = last == null || now - last >= minutes(kind) * 60_000
 }
@@ -105,15 +113,18 @@ class OfficialDataRefresher @Inject constructor(
             if (OfficialFields.fieldsFor(kind).isEmpty() || !OfficialRefreshCadence.due(kind, lastRun[widget.widgetId], now)) continue
             lastRun[widget.widgetId] = now
             val previous = widgetDataDao.get(widget.widgetId) ?: WidgetDataEntity(widget.widgetId)
+            // On a failed or empty read the last values stay while they are recent, then are cleared.
+            val stale = OfficialRefreshCadence.expired(kind, previous.fetchedAt, now)
+            val failedValues = if (stale) EMPTY else previous.valuesJson
             val next = try {
                 val values = values(kind, settings.observe(widget.widgetId).first())
-                if (values == null) previous.copy(lastAttemptAt = now)
+                if (values == null) previous.copy(valuesJson = failedValues, lastAttemptAt = now)
                 else previous.copy(valuesJson = WidgetValuesCodec.encode(values), fetchedAt = now, lastAttemptAt = now, lastError = null)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                // Network, permission or Health Connect refusal: keep the last values (Q-16: a missing value is false).
-                previous.copy(lastAttemptAt = now, lastError = e.message ?: e.javaClass.simpleName)
+                // Network, permission or Health Connect refusal.
+                previous.copy(valuesJson = failedValues, lastAttemptAt = now, lastError = e.message ?: e.javaClass.simpleName)
             }
             if (next != previous) widgetDataDao.upsert(next)
         }
@@ -167,5 +178,6 @@ class OfficialDataRefresher @Inject constructor(
 
     private companion object {
         const val TAG = "OfficialFields"
+        const val EMPTY = "{}"
     }
 }

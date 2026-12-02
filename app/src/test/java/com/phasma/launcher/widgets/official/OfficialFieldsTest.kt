@@ -99,4 +99,15 @@ class OfficialFieldsTest {
         assertFalse(OfficialRefreshCadence.due(OfficialWidgetKind.WEATHER, 0, 29 * 60_000L))
         assertTrue(OfficialRefreshCadence.due(OfficialWidgetKind.WEATHER, 0, 30 * 60_000L))
     }
+
+    @Test
+    fun `stale fields are dropped so a condition does not stay true (revue #97)`() {
+        val min = 60_000L
+        // Kept while young enough, even after a failed read.
+        assertFalse(OfficialRefreshCadence.expired(OfficialWidgetKind.BATTERY, fetchedAt = 0, now = 9 * min))
+        assertTrue(OfficialRefreshCadence.expired(OfficialWidgetKind.BATTERY, fetchedAt = 0, now = 10 * min))
+        assertTrue(OfficialRefreshCadence.expired(OfficialWidgetKind.WEATHER, fetchedAt = 0, now = 3 * 60 * min))
+        assertFalse(OfficialRefreshCadence.expired(OfficialWidgetKind.WEATHER, fetchedAt = 0, now = 2 * 60 * min))
+        assertTrue(OfficialRefreshCadence.expired(OfficialWidgetKind.WEATHER, fetchedAt = null, now = 0))
+    }
 }

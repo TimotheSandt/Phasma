@@ -222,7 +222,8 @@ class F1LoginActivity : ComponentActivity() {
             webViewClient = object : WebViewClient() {
                 override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                     val host = request.url.host.orEmpty()
-                    if (host == "formula1.com" || host.endsWith(".formula1.com")) return false
+                    val f1 = request.url.scheme == "https" && (host == "formula1.com" || host.endsWith(".formula1.com"))
+                    if (f1) return false
                     runCatching { startActivity(Intent(Intent.ACTION_VIEW, request.url)) }
                     return true
                 }
@@ -230,7 +231,8 @@ class F1LoginActivity : ComponentActivity() {
                 override fun onPageFinished(view: WebView, url: String) = check()
             }
         }
-        CookieManager.getInstance().setAcceptThirdPartyCookies(view, true)
+        // First-party cookies only: the token is read from formula1.com's own cookies and storage.
+        CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         webView = view
         setContentView(view)
         view.loadUrl(LOGIN_URL)

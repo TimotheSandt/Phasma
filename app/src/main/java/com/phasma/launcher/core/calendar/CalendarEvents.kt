@@ -116,6 +116,7 @@ class CalendarRepository @Inject constructor(@ApplicationContext private val con
                     .orEmpty()
                     .filter { it.end > fromMillis && it.begin < toMillis }
             } catch (e: SecurityException) {
+                Log.w(TAG, "Calendar permission withdrawn", e)
                 emptyList()
             } catch (e: IllegalArgumentException) {
                 Log.w(TAG, "Calendar query refused", e)
