@@ -10,6 +10,7 @@ import com.phasma.launcher.screenstates.TransitionResult
 import com.phasma.launcher.widgets.JsonWidgetConfigLoad
 import com.phasma.launcher.widgets.JsonWidgetRepository
 import com.phasma.launcher.widgets.OfficialWidgets
+import com.phasma.launcher.widgets.official.OfficialFields
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -72,10 +73,10 @@ class JsonWidgetCatalogSource @Inject constructor(
                 )
             }
         }
-        // T-74: official widgets have no fields (no condition on them), but a state can show them.
+        // T-99: official widgets publish fields (OfficialDataRefresher), offered to conditions too.
         for (widget in widgetDao.getOfficialWidgets()) {
             val kind = OfficialWidgets.kindOf(widget) ?: continue
-            choices += WidgetChoice(widget.widgetId, kind.label, emptyList())
+            choices += WidgetChoice(widget.widgetId, kind.label, OfficialFields.fieldsFor(kind).map { FieldChoice(it.id, it.label) })
         }
         return WidgetCatalog(choices.sortedBy { it.label.lowercase() }, found)
     }

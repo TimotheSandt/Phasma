@@ -17,8 +17,9 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 | T-96 GitHub et T-97 Claude : parseur GraphQL et REST, requête, client (jeton, cache, 401, sans jeton), statut d'un dépôt, réglage du dépôt, liens Claude (`feat/t96-github-claude`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `GitHubTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 | T-98 onglet « PHASMA » en tuiles par catégorie (`feat/t98-selecteur-categories`) ; CI de la pile complète T-90 à T-97 | `./gradlew :app:testDebugUnitTest :app:lintDebug` ; CI « Build, tests, lint » lancée à la main (panne des déclencheurs GitHub), run 46936505178 sur `feat/t96-github-claude` | Vert : `WidgetPickerCatalogTest` ; CI verte, 0 avertissement `w:`, APK `phasma-debug-apk` produit |
 | Revue Claude de #90 : compte à rebours passé en jours calendaires, durée du plus ancien tour au-delà de 99 tours, minuteur lancé seulement si l'horloge a pris le minuteur (tests rouges puis verts) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (`a past countdown counts calendar days…`, `beyond the lap limit…`) |
+| T-99 champs des widgets officiels pour les conditions : valeurs déclarées, comparaison par les opérateurs, F1 (séance en cours, week-end), agenda, GitHub, compte à rebours, cadence (`feat/t99-conditions-widgets`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `OfficialFieldsTest` (5 tests) et toute la suite ; graphe Hilt compilé ; lint sans erreur |
 
-Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-67), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-68), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
 
 ## 2026-12-02 — jalon Retours v0.10 (`milestone/retours-v0.10`, Q-38)
 

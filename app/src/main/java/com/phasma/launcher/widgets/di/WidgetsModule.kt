@@ -7,6 +7,7 @@ import com.phasma.launcher.widgets.DisplayHomeGridSize
 import com.phasma.launcher.widgets.HomeGridSize
 import com.phasma.launcher.widgets.FileWidgetConfigReader
 import com.phasma.launcher.widgets.WidgetConfigReader
+import com.phasma.launcher.widgets.official.OfficialDataRefresher
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -33,4 +34,10 @@ object WidgetsModule {
     @IntoSet
     fun provideWidgetPollingStartup(manager: ApiPollingManager): AppStartupTask =
         AppStartupTask { manager.startStandbyPolling() }
+
+    /** T-99: fields of the official widgets for the Screen State conditions. */
+    @Provides
+    @IntoSet
+    fun provideOfficialFieldsStartup(refresher: OfficialDataRefresher): AppStartupTask =
+        AppStartupTask { refresher.start() }
 }

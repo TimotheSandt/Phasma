@@ -29,6 +29,7 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.first
@@ -202,6 +203,17 @@ class HealthRepository @Inject constructor(
         }
         manager.registerListener(listener, sensor, SensorManager.SENSOR_DELAY_NORMAL)
         awaitClose { manager.unregisterListener(listener) }
+    }
+
+    /**
+     * Today's steps from the step counter, read once (T-99): listens up to 3 s for the sensor's
+     * current count, else the day's last stored count; null without sensor or permission.
+     */
+    suspend fun sensorStepsNow(): ActivityToday? {
+        if (!hasStepSensor() || !stepSensorPermitted()) return null
+        var latest: ActivityToday? = null
+        withTimeoutOrNull(3_000) { sensorSteps().collect { latest = it } }
+        return latest
     }
 
     private var pendingSave: StepCounterDay? = null
