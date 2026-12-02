@@ -44,6 +44,14 @@ class DragGeometryTest {
     }
 
     @Test
+    fun `the pinned app under a cell is found by id, a widget or a free cell gives none`() {
+        val items = mapOf("app:12" to GridRect(0, 0, 2, 2), "w" to GridRect(2, 0, 1, 1))
+        assertEquals(12L, DragGeometry.pinnedIdAt(1, 1, items))
+        assertNull(DragGeometry.pinnedIdAt(2, 0, items))
+        assertNull(DragGeometry.pinnedIdAt(3, 3, items))
+    }
+
+    @Test
     fun `a dropped app goes after the dock apps on its left`() {
         val centers = listOf(50f, 150f, 250f)
         assertEquals(0, DragGeometry.insertionIndex(10f, centers))

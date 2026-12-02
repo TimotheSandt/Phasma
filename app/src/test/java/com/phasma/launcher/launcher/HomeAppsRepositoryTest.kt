@@ -212,6 +212,44 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `an app dropped on another makes a folder in its cell, the dragged row goes`() = runBlocking {
+        val target = repository.add(maps, 0)!!
+        val dragged = repository.add(mail, 0)!!
+        val folder = repository.dropOnItem(target.id, mail, removeId = dragged.id)!!
+        assertEquals(1, dao.rows.size)
+        assertEquals(listOf(target.id, 0, target.cellX, target.cellY), listOf(folder.id, folder.page, folder.cellX, folder.cellY))
+        assertEquals(listOf(maps, mail), HomeFolders.of(dao.rows.single())!!.apps)
+        // Already in it, onto itself, or the target gone: nothing changes.
+        assertNull(repository.dropOnItem(target.id, mail))
+        assertNull(repository.dropOnItem(target.id, maps, removeId = target.id))
+        assertNull(repository.dropOnItem(999, maps))
+    }
+
+    @Test
+    fun `taking apps out of a folder turns it back into an app, then nothing is left`() = runBlocking {
+        val target = repository.add(maps, 0)!!
+        repository.dropOnItem(target.id, mail)
+        assertTrue(repository.renameFolder(target.id, "  Trajets "))
+        assertEquals("Trajets", HomeFolders.of(dao.rows.single())!!.name)
+        assertTrue(repository.removeFromFolder(target.id, maps))
+        assertEquals(mail, HomeAppGrid.keyOf(dao.rows.single()))
+        assertFalse(repository.removeFromFolder(target.id, mail)) // no longer a folder
+        assertFalse(repository.renameFolder(target.id, "x"))
+    }
+
+    @Test
+    fun `uninstalled apps leave folders, a folder is never removed as an app`() = runBlocking {
+        val chat = ComponentKey("chat", "chat.Main")
+        val target = repository.add(maps, 0)!!
+        repository.dropOnItem(target.id, mail)
+        repository.dropOnItem(target.id, chat)
+        assertEquals(0, repository.removeUninstalled(setOf(maps, chat)) { false })
+        assertEquals(listOf(maps, chat), HomeFolders.of(dao.rows.single())!!.apps)
+        repository.removeUninstalled(setOf(chat)) { false }
+        assertEquals(chat, HomeAppGrid.keyOf(dao.rows.single()))
+    }
+
+    @Test
     fun `apps go around the widgets of their page and never onto them`() = runBlocking {
         widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 0f, width = 4, height = 2)
         val first = repository.add(maps, 0)!!

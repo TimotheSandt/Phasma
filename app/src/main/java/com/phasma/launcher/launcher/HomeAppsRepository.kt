@@ -215,12 +215,56 @@ class HomeAppsRepository @Inject constructor(
 
     suspend fun remove(id: Long) = placementLock.withLock { dao.deleteById(id) }
 
+    // ── Folders (T-79) ──────────────────────────────────────────────────────
+
+    /**
+     * [app] dropped on pinned item [targetId] of the active Default State ([HomeFolders.dropOn]):
+     * an app makes a folder with it, at its place and size; a folder takes it. [removeId] is the
+     * pinned row it was dragged from (an app moved from a page into a folder), removed in the same
+     * transaction. Returns the folder row, or null when nothing changed (item gone, app already in
+     * the folder, an app on itself, a folder on a folder, refused write).
+     */
+    suspend fun dropOnItem(targetId: Long, app: ComponentKey, removeId: Long? = null): HomeAppEntity? = placementLock.withLock {
+        if (removeId == targetId) return@withLock null
+        val target = dao.getFor(activeId()).firstOrNull { it.id == targetId } ?: return@withLock null
+        val drop = HomeFolders.dropOn(target, app) as? HomeFolders.Drop.Folder ?: return@withLock null
+        val folder = HomeFolders.write(target, drop.folder)
+        // Delete then insert with its own id, in one transaction (HomeAppDao.rewrite).
+        writeOrNull { dao.rewrite(listOfNotNull(removeId), listOf(folder)) } ?: return@withLock null
+        folder
+    }
+
+    /** Renames folder [folderId] ([HomeFolders.cleanName]); false when it is gone. */
+    suspend fun renameFolder(folderId: Long, name: String): Boolean = placementLock.withLock {
+        val row = dao.getFor(activeId()).firstOrNull { it.id == folderId } ?: return@withLock false
+        val folder = HomeFolders.of(row) ?: return@withLock false
+        writeOrNull { dao.update(HomeFolders.write(row, folder.copy(name = name))) } != null
+    }
+
+    /**
+     * Takes [app] out of folder [folderId]: a folder left with one app gives way to that app, at
+     * its place; an empty one is removed ([HomeFolders.afterChange]). False when nothing changed.
+     */
+    suspend fun removeFromFolder(folderId: Long, app: ComponentKey): Boolean = placementLock.withLock {
+        val row = dao.getFor(activeId()).firstOrNull { it.id == folderId } ?: return@withLock false
+        val folder = HomeFolders.of(row) ?: return@withLock false
+        if (app !in folder.apps) return@withLock false
+        writeFolder(row, HomeFolders.remove(folder, app))
+    }
+
+    /** Saves folder row [row] now holding [folder], under the lock. */
+    private suspend fun writeFolder(row: HomeAppEntity, folder: HomeFolders.Folder): Boolean {
+        val next = HomeFolders.applyChange(row, HomeFolders.afterChange(folder))
+        return writeOrNull { if (next == null) dao.deleteById(row.id) else dao.update(next) } != null
+    }
+
     /**
      * Removes the pinned apps (of every Default State) that are no longer launchable and whose activity no longer exists
      * ([componentExists], a PackageManager query run on IO): a disabled activity keeps its
      * shortcut, which comes back when it is enabled again. An empty [launchable] list is
-     * ignored: it means the query failed, not that every app was uninstalled.
-     * Returns the number of apps removed.
+     * ignored: it means the query failed, not that every app was uninstalled. The apps of the
+     * folders are pruned the same way (T-79).
+     * Returns the number of pinned apps removed (not counting the apps taken out of folders).
      */
     suspend fun removeUninstalled(
         launchable: Set<ComponentKey>,
@@ -230,6 +274,15 @@ class HomeAppsRepository @Inject constructor(
         val apps = dao.getAll()
         val gone = withContext(Dispatchers.IO) { HomeAppGrid.uninstalled(apps, launchable, componentExists) }
         if (gone.isNotEmpty()) dao.deleteByIds(gone.map { it.id })
+        // Folders (T-79) lose their uninstalled apps; one left becomes that app, none removes it.
+        val prunedFolders = withContext(Dispatchers.IO) {
+            apps.mapNotNull { row ->
+                val folder = HomeFolders.of(row) ?: return@mapNotNull null
+                val pruned = HomeFolders.prune(folder, launchable, componentExists)
+                if (pruned.apps.size == folder.apps.size) null else row to pruned
+            }
+        }
+        prunedFolders.forEach { (row, folder) -> writeFolder(row, folder) }
         gone.size
     }
 

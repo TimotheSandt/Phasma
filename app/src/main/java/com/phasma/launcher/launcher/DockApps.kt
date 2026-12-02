@@ -97,7 +97,10 @@ object DockApps {
     fun encode(dock: List<ComponentKey>): String =
         dock.joinToString("\n") { if (it.className.isEmpty()) it.packageName else "${it.packageName}/${it.className}" }
 
-    fun decode(stored: String): List<ComponentKey> = stored.lineSequence()
+    fun decode(stored: String): List<ComponentKey> = parseKeys(stored).take(MAX).toList()
+
+    /** Apps of [stored] (one per line, as [encode] writes them), in order, without duplicates; no limit. */
+    internal fun parseKeys(stored: String): Sequence<ComponentKey> = stored.lineSequence()
         .map { it.trim() }
         .filter { it.isNotEmpty() }
         .map { line ->
@@ -112,8 +115,6 @@ object DockApps {
             }
         }
         .distinct()
-        .take(MAX)
-        .toList()
 }
 
 /**

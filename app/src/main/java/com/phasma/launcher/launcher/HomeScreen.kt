@@ -158,6 +158,7 @@ fun HomeScreen(
     val dragController = remember { AppDragController() }
     val drawerNavigation = rememberDrawerNavigation()
     var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
+    var openFolderId by rememberSaveable { mutableStateOf<Long?>(null) } // T-79
     var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
     // T-43: suspended states (left, negative axis), home pages, then in edit mode the "+" page (R-26).
@@ -259,7 +260,13 @@ fun HomeScreen(
             onPageLongPress = { editing = true },
             onPageTap = { editing = false }, // T-80: a tap on an empty area ends edit mode
             onEditWidget = widgetEditor::edit,
+            onOpenFolder = { openFolderId = it.id }, // T-79
         )
+    }
+    // T-79: an app dragged out of the open folder closes it, so the pages and the dock show.
+    LaunchedEffect(dragController) {
+        snapshotFlow { dragController.moved && dragController.drag?.source is DragSource.Folder }
+            .collect { out -> if (out) openFolderId = null }
     }
 
     val dockActions = remember(viewModel) {
@@ -390,8 +397,16 @@ fun HomeScreen(
                 else -> {
                     val pagePinned = remember(pinnedApps, appsByKey, homeIndex) {
                         // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
+                        // A folder (T-79) shows its installed apps.
                         pinnedApps.filter { it.page == homeIndex }
-                            .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
+                            .mapNotNull { entity ->
+                                val folder = HomeFolders.of(entity)
+                                if (folder != null) {
+                                    PinnedApp(entity, folderAppInfo(entity, folder), folder.apps.mapNotNull { appsByKey[it] })
+                                } else {
+                                    appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) }
+                                }
+                            }
                     }
                     Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) {
                         // One grid for widgets and apps on the whole page except the dock (Q-10);
@@ -555,11 +570,30 @@ fun HomeScreen(
             }
         }
 
+        // ── Open folder (T-79) ──────────────────────────────────────────────
+        val openFolder = openFolderId?.let { id -> pinnedApps.firstOrNull { it.id == id } }
+            ?.let { entity -> HomeFolders.of(entity)?.let { entity to it } }
+        if (openFolder != null) {
+            val (entity, folder) = openFolder
+            FolderOverlay(
+                folderId = entity.id,
+                name = folder.name,
+                apps = folder.apps.mapNotNull { appsByKey[it] },
+                onLaunch = { app ->
+                    openFolderId = null
+                    launchSafely(context, app.launchIntent)
+                },
+                onRename = { viewModel.renameFolder(entity.id, it) },
+                onRemoveApp = { app -> viewModel.removeFromFolder(entity.id, app) },
+                onDismiss = { openFolderId = null },
+            )
+        }
+
         // ── Onboarding (T-63), over everything while it is not finished ─────
         OnboardingHost(viewModel = onboardingViewModel, onAddWidget = { addSystemWidget.launch() })
 
         // ── The dragged app under the finger (T-78) ─────────────────────────
-        AppDragOverlay(dragController)
+        AppDragOverlay(dragController, appsByKey)
     }
     }
 }
@@ -659,8 +693,9 @@ fun AppDrawerOverlay(
 /**
  * Drop of a dragged app on home (T-78): into the dock (at the slot under the finger), or onto the
  * cell under the finger of the home page shown. From the dock to a page, the app leaves the
- * dock; from a page to the dock, it leaves the page. A page that is not a home grid (a
- * suspended Screen State, the "+" page) takes nothing.
+ * dock; from a page to the dock, it leaves the page. Let go on another pinned app it makes a
+ * folder of the two, on a folder it goes in it (T-79); out of a folder, it leaves the folder. A
+ * page that is not a home grid (a suspended Screen State, the "+" page) takes nothing.
  */
 private fun dropOnHome(
     drag: AppDrag,
@@ -684,13 +719,27 @@ private fun dropOnHome(
                 if (from >= 0 && to != from) viewModel.moveInDock(app, to)
             }
             is DragSource.Home -> viewModel.dropIntoDock(app, index) { viewModel.removePinned(source.entity) }
-            DragSource.Drawer, is DragSource.Folder -> viewModel.dropIntoDock(app, index)
+            DragSource.Drawer -> viewModel.dropIntoDock(app, index)
+            is DragSource.Folder -> viewModel.dropIntoDock(app, index) { viewModel.removeFromFolder(source.folderId, app) }
         }
         return
     }
     val page = (axis.pageAt(pagerPage) as? AxisPage.Home)?.index ?: return
     val target = controller.homeGrids[page] ?: return
     val (column, row) = DragGeometry.cellAt(at.x, at.y, target.bounds, target.grid, target.rtl) ?: return
+    // T-79: an app let go on another pinned app makes a folder of them, on a folder goes in it.
+    val onItem = DragGeometry.pinnedIdAt(column, row, target.items)
+    if (onItem != null && !HomeFolders.isFolder(app.key) && onItem != (source as? DragSource.Home)?.entity?.id) {
+        when (source) {
+            is DragSource.Home -> viewModel.dropOnItem(app, onItem, removeId = source.entity.id)
+            DragSource.Dock -> viewModel.dropOnItem(app, onItem) { viewModel.removeFromDock(app) }
+            DragSource.Drawer -> viewModel.dropOnItem(app, onItem)
+            is DragSource.Folder -> if (onItem != source.folderId) {
+                viewModel.dropOnItem(app, onItem) { viewModel.removeFromFolder(source.folderId, app) }
+            }
+        }
+        return
+    }
     when (source) {
         is DragSource.Home -> {
             // The finger holds the centre of a large icon: its top-left cell is up and to the start.
@@ -700,7 +749,8 @@ private fun dropOnHome(
             viewModel.dropPinned(entity, page, x, y)
         }
         DragSource.Dock -> viewModel.dropOnHome(app, page, column, row) { viewModel.removeFromDock(app) }
-        DragSource.Drawer, is DragSource.Folder -> viewModel.dropOnHome(app, page, column, row)
+        DragSource.Drawer -> viewModel.dropOnHome(app, page, column, row)
+        is DragSource.Folder -> viewModel.dropOnHome(app, page, column, row) { viewModel.removeFromFolder(source.folderId, app) }
     }
 }
 

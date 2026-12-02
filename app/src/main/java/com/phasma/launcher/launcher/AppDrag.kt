@@ -24,9 +24,9 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.toSize
 import com.phasma.launcher.core.data.entity.HomeAppEntity
-import com.phasma.launcher.launcher.categories.AppIconImage
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.WidgetGrid
 import kotlin.math.roundToInt
 
 /** Where a dragged app comes from (T-78). */
@@ -86,6 +86,10 @@ object DragGeometry {
     /** Key of the item of [items] covering cell ([column], [row]), or null when the cell is free. */
     fun itemAt(column: Int, row: Int, items: Map<String, GridRect>): String? =
         items.entries.firstOrNull { (_, r) -> column in r.x until r.right && row in r.y until r.bottom }?.key
+
+    /** Id of the pinned app (or folder, T-79) covering cell ([column], [row]); null for a free cell or a widget. */
+    fun pinnedIdAt(column: Int, row: Int, items: Map<String, GridRect>): Long? =
+        itemAt(column, row, items)?.let(WidgetGrid::appIdOf)
 
     /**
      * Index at which an app dropped at [x] goes in a dock whose apps are centred at [centers]
@@ -239,9 +243,9 @@ const val EDGE_DWELL_MS = 450L
 /** Then, while still held there, the next page every [EDGE_REPEAT_MS] (home only). */
 const val EDGE_REPEAT_MS = 900L
 
-/** The dragged app's icon under the finger, drawn above everything. */
+/** The dragged app's icon under the finger, drawn above everything; a folder (T-79) shows its apps from [appsByKey]. */
 @Composable
-fun AppDragOverlay(controller: AppDragController) {
+fun AppDragOverlay(controller: AppDragController, appsByKey: Map<ComponentKey, AppInfo> = emptyMap()) {
     val drag = controller.drag ?: return
     val half = with(LocalDensity.current) { (DRAG_ICON_DP / 2).dp.roundToPx() }
     Box(
@@ -257,7 +261,7 @@ fun AppDragOverlay(controller: AppDragController) {
                 alpha = 0.92f
             },
     ) {
-        AppIconImage(drag.app, DRAG_ICON_DP.dp)
+        DraggedIcon(drag.app, DRAG_ICON_DP.dp, appsByKey)
     }
 }
 

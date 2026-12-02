@@ -323,6 +323,10 @@ class HomeViewModel @Inject constructor(
      * (e.g. to remove it from home). Says why when refused (full, already in it).
      */
     fun dropIntoDock(app: AppInfo, toIndex: Int, then: () -> Unit = {}) {
+        if (HomeFolders.isFolder(app.key)) {
+            _messages.tryEmit("Un dossier ne va pas dans le dock : seules les apps y vont")
+            return
+        }
         viewModelScope.launch {
             val visible = dockApps.value.map { it.key }
             val result = try {
@@ -403,6 +407,30 @@ class HomeViewModel @Inject constructor(
                 !homeAppsRepository.moveToPage(app.id, page) -> _messages.tryEmit("Plus de place sur la page ${page + 1}")
             }
         }
+    }
+
+    // ── Folders (T-79) ──────────────────────────────────────────────────────
+
+    /**
+     * [app] dropped on pinned item [targetId]: a folder of the two, or into that folder.
+     * [removeId]: the pinned row it came from (removed with the change). [then] runs once saved
+     * (e.g. to take it out of the dock or of its former folder).
+     */
+    fun dropOnItem(app: AppInfo, targetId: Long, removeId: Long? = null, then: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (homeAppsRepository.dropOnItem(targetId, app.key, removeId) != null) then()
+        }
+    }
+
+    fun renameFolder(folderId: Long, name: String) {
+        viewModelScope.launch {
+            if (!homeAppsRepository.renameFolder(folderId, name)) _messages.tryEmit("Dossier non renommé : réessayez")
+        }
+    }
+
+    /** Takes [app] out of folder [folderId] (it stays in the drawer). */
+    fun removeFromFolder(folderId: Long, app: AppInfo) {
+        viewModelScope.launch { homeAppsRepository.removeFromFolder(folderId, app.key) }
     }
 
     /** Saves [app] at [cell] of [page]; [onFailed] runs on the main thread if it was refused. */
