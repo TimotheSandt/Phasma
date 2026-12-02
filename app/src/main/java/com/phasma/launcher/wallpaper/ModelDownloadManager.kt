@@ -3,7 +3,10 @@ package com.phasma.launcher.wallpaper
 import android.content.Context
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -84,6 +87,14 @@ class ModelDownloadManager @Inject constructor(
      * Get the path to the cached model file.
      */
     fun getModelPath(): String? = if (isModelAvailable()) modelFile.absolutePath else null
+
+    /** Downloads outside any screen (settings, T-64): leaving the screen does not cancel it. */
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** Starts [ensureModelDownloaded] in the manager's own scope; progress in [downloadState]. */
+    fun startDownload() {
+        scope.launch { ensureModelDownloaded() }
+    }
 
     /**
      * Download the model if not already available.

@@ -360,15 +360,13 @@ private fun PinnedAppCell(
     val noApps = emptyList<HomeAppEntity>()
 
     val launch = { launchSafely(context, app.launchIntent) }
-    val otherPages = (0 until pageCount).filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null }
+    // One free-cell search per page: kept while the pinned apps, the page and the grid stay the same.
+    val otherPages = remember(allPinned, page, pageCount, grid) {
+        (0 until pageCount).filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null }
+    }
     val grow = HomeAppGrid.grow(entity, noApps, grid, obstacles)
     val shrink = HomeAppGrid.shrink(entity)
-    val moves = listOf(
-        Triple("Déplacer vers la gauche", -1, 0),
-        Triple("Déplacer vers la droite", 1, 0),
-        Triple("Déplacer vers le haut", 0, -1),
-        Triple("Déplacer vers le bas", 0, 1),
-    )
+    val moves = APP_MOVES
     val selected = selection != null
 
     Box(
@@ -652,3 +650,11 @@ private fun Modifier.appGestures(
         if (dragging) if (cancelled) onDragCancel() else onDragEnd()
     }
 }
+
+/** Accessibility moves of a pinned app by one cell: label, dx, dy (built once, not per recomposition). */
+private val APP_MOVES = listOf(
+    Triple("Déplacer vers la gauche", -1, 0),
+    Triple("Déplacer vers la droite", 1, 0),
+    Triple("Déplacer vers le haut", 0, -1),
+    Triple("Déplacer vers le bas", 0, 1),
+)

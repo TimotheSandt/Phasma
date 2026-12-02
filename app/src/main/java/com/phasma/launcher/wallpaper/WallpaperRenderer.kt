@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
@@ -33,15 +34,16 @@ fun WallpaperRenderer(
 ) {
     // Read only inside graphicsLayer{}: sensor updates redraw the layers without recomposing them.
     val offset by parallaxController.offset.collectAsStateWithLifecycle()
+    // One ImageBitmap per layer list: a recomposition reuses them instead of wrapping each layer again.
+    val images = remember(layers) { layers.map { it.asImageBitmap() } }
 
     Box(modifier = modifier.fillMaxSize()) {
         // Layers are ordered front (index 0) to back: draw the deepest first so the front stays on top.
         WidgetDepth.layersBackToFront(layers.size).forEach { index ->
-            val layer = layers[index]
             val factor = ParallaxController.layerFactor(index, layers.size)
 
             Image(
-                bitmap = layer.asImageBitmap(),
+                bitmap = images[index],
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
                 modifier = Modifier

@@ -2,12 +2,15 @@ package com.phasma.launcher.screenstates.di
 
 import android.os.SystemClock
 import android.util.Log
+import com.phasma.launcher.aod.AodWidgetSource
 import com.phasma.launcher.core.AppStartupTask
 import com.phasma.launcher.screenstates.DefaultStateManager
 import com.phasma.launcher.screenstates.EventPollingManager
 import com.phasma.launcher.screenstates.NavigationEngine
+import com.phasma.launcher.screenstates.ScreenStateAodWidgetSource
 import com.phasma.launcher.screenstates.ScreenStateTriggerEvaluator
 import com.phasma.launcher.screenstates.StateTransitionEngine
+import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
@@ -92,4 +95,14 @@ internal object SystemZoneClock : Clock() {
     override fun withZone(zone: ZoneId): Clock = system(zone)
     override fun instant(): Instant = Instant.now()
     override fun millis(): Long = System.currentTimeMillis()
+}
+
+/** Interfaces declared by upper layers and implemented here (Layering rule, docs/ARCHITECTURE.md). */
+@Module
+@InstallIn(SingletonComponent::class)
+abstract class ScreenStatesBindings {
+
+    /** Widgets of the AOD (T-60). */
+    @Binds
+    abstract fun bindAodWidgetSource(source: ScreenStateAodWidgetSource): AodWidgetSource
 }

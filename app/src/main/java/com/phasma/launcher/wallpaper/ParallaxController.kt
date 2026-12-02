@@ -43,7 +43,7 @@ class ParallaxController @Inject constructor(
         }
 
         private const val LOW_PASS_ALPHA = 0.15f
-        /** Maximum tilt-driven translation of the front layer, in dp (spec 02 §4.2). */
+        /** Default maximum tilt-driven translation of the front layer, in dp (spec 02 §4.2). */
         const val MAX_OFFSET_DP = 20f
     }
 
@@ -57,6 +57,10 @@ class ParallaxController @Inject constructor(
     private var filteredX = 0f
     private var filteredY = 0f
 
+    /** Largest shift of the front layer, in dp ([ParallaxSettings], T-64). */
+    @Volatile
+    var maxOffsetDp: Float = MAX_OFFSET_DP
+
     fun start() {
         gravitySensor?.let {
             sensorManager.registerListener(this, it, SensorManager.SENSOR_DELAY_GAME)
@@ -65,6 +69,14 @@ class ParallaxController @Inject constructor(
 
     fun stop() {
         sensorManager.unregisterListener(this)
+    }
+
+    /** Parallax turned off ([ParallaxSettings]): stops the sensor and puts the layers back in place. */
+    fun stopAndReset() {
+        stop()
+        filteredX = 0f
+        filteredY = 0f
+        _offset.value = ParallaxOffset()
     }
 
     /**
@@ -90,8 +102,8 @@ class ParallaxController @Inject constructor(
         filteredY = filteredY + LOW_PASS_ALPHA * (rawY - filteredY)
 
         // Normalize to ±MAX_OFFSET_DP range
-        val normalizedX = (filteredX / 9.81f).coerceIn(-1f, 1f) * MAX_OFFSET_DP
-        val normalizedY = (filteredY / 9.81f).coerceIn(-1f, 1f) * MAX_OFFSET_DP
+        val normalizedX = (filteredX / 9.81f).coerceIn(-1f, 1f) * maxOffsetDp
+        val normalizedY = (filteredY / 9.81f).coerceIn(-1f, 1f) * maxOffsetDp
 
         _offset.value = ParallaxOffset(normalizedX, normalizedY)
     }

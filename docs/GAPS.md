@@ -3,8 +3,8 @@
 Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque est comblé et prouvé (`STATUS.md`).
 
 ## Outillage et qualité
-- Peu de tests JVM (évaluateur de triggers, seuils GPU) et aucun test instrumenté.
-- **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré) ; `connectedAndroidTest` non vérifié.
+- Peu de tests JVM (évaluateur de triggers, seuils GPU). Tests instrumentés écrits (migrations, Screen States, navigation : T-66), jamais exécutés.
+- **Tests instrumentés non exécutables en CI** pour l'instant (émulateur non configuré, Q-33) ; `connectedDebugAndroidTest` non vérifié (R-40). La CI les compile (`assembleDebugAndroidTest`) sans les lancer.
 - `assembleRelease` (R8) compile ; aucun test d'exécution de l'APK release (appareil requis).
 - La dépendance `security-crypto` 1.1.0-alpha06 (dépréciée) reste au build, uniquement pour `core/security/LegacyTokenMigration.kt` qui relit l'ancien fichier de tokens (`@Suppress("DEPRECATION")` ciblé, plus d'avertissement Kotlin). Quand la retirer : Q-12.
 - 73 avertissements lint, dont 51 dépendances périmées (`GradleDependency`), 3 `LockedOrientationActivity`, 3 `DiscouragedApi`.
@@ -80,23 +80,23 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - ~~`ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0.~~ Tranché en v0.5 (Q-16) : la condition est fausse. Test : `TriggerConditionsTest`.
 
 ## TODO présents dans le code (`main`, 2026-11-30)
-- `aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer
-- `aod/AodMinimalScreen.kt:61` : Up to 2 compact widgets
-- `aod/AodViewModel.kt:18` : Read AOD mode from DataStore
+- ~~`aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer~~ (fait, `feat/t59-aod`)
+- ~~`aod/AodMinimalScreen.kt:61` : Up to 2 compact widgets~~ (fait, `feat/t59-aod`)
+- ~~`aod/AodViewModel.kt:18` : Read AOD mode from DataStore~~ (TODO retiré par `feat/t59-aod` ; le manque est dans la section « AOD / économiseur d'écran »)
 - `screenstates/GlobalPageRegistry.kt:20` : Load global page IDs from the Default State configuration
 - `lockscreen/LockScreenManager.kt:72` : (v0.5): Update lock screen wallpaper and widgets via overlay service
-- `lockscreen/LockScreenManager.kt:79` : (v0.7): DevicePolicyManager.lockNow()
+- ~~`lockscreen/LockScreenManager.kt:79` : (v0.7): DevicePolicyManager.lockNow()~~ (écrit, T-62 ; appelé nulle part, Q-32)
 - `wallpaper/GpuBenchmark.kt:47` : Implement actual GPU render benchmark
 - `screenstates/StateTransitionEngine.kt:21` : Animate transition (configurable: fade, slide, etc.)
 - `screenstates/StateTransitionEngine.kt:22` : Notify home screen (NavigationEngine)
 - `screenstates/StateTransitionEngine.kt:24` : Notify AOD
 - `screenstates/StateTransitionEngine.kt:31` : Animate reverse transition
 - `screenstates/StateTransitionEngine.kt:33` : Notify AOD to revert
-- `aod/AodContent.kt:15` : Read mode preference from AodViewModel
+- ~~`aod/AodContent.kt:15` : Read mode preference from AodViewModel~~ (TODO retiré par `feat/t59-aod` ; le manque est dans la section « AOD / économiseur d'écran »)
 - `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetGrid`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
 - `screenstates/NavigationEngine.kt:123` : Load page definitions from DefaultStateRepository (pages droites d'un Default State, lot Default States)
-- `lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode
+- ~~`lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode~~ (sans objet : le mode ne dépend plus de Device Admin, T-62)
 - `wallpaper/LayerSplitter.kt:33` : Implement layer splitting
 - `settings/SettingsScreen.kt:40` : Settings sections
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
@@ -176,7 +176,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - **Rien n'est vérifié sur appareil** (recette R-25) : éditeur, couche de l'état actif et son animation, bloc du lock screen, sélecteur de Default States, migration des Default States sur Room réel (`MigrationInstrumentedTest.migrate5To6`, ex-`migrate4To5`, et chaîne `migrate1To6`, écrits, non exécutés). Seuls la logique pure et les dépôts sont testés (JVM, DAO factices) ; `StateTransitionEngine` lui-même (flux, appel de `LockScreenManager`) n'a pas de test JVM (`LockScreenManager` demande un `Context`).
 - **Affichage de l'état actif sur l'accueil** : c'est la page d'index 0 du lot navigation (`ActiveScreenStatePage`) ; ce lot n'y ajoute que l'animation (fondu + glissement) à chaque changement d'état actif. La couche plein écran de la première version de #43 a été retirée à la fusion de #42 (elle doublait cette page et bloquait les pages gauches). Pas encore : fond d'écran (`wallpaperId`) de l'état, pages internes (`pagesJson`), widgets Android ou SDK (seuls les widgets JSON sont proposés et affichés).
 - **Transition** : un seul style (`StateTransitionStyle.FADE_SLIDE`, 350 ms), non réglable.
-- **AOD** : `StateTransitionEngine.aodState` est publié mais aucun écran AOD ne le lit (mode partagé non fait).
+- **AOD** : ~~`StateTransitionEngine.aodState` est publié mais aucun écran AOD ne le lit~~ lu par l'AOD minimal depuis `feat/t59-aod` (nom et widgets compacts) ; le mode partagé n'est toujours pas fait.
 - **Lock screen** : nom et widgets compacts seulement ; le fond d'écran de l'état n'est pas appliqué. Avec `KEEP_SCREEN_STATE`, seul l'état suspendu **le plus récent** est gardé (choix Q-20).
 - **Default States** : seules les apps épinglées sont propres à chaque Default State (Q-20). Les widgets (`widgets.pageId`), le dock, le fond d'écran, le nombre de pages et les pages globales (`GlobalPageRegistry`) restent communs. Pas d'UI pour renommer, réordonner ni supprimer un Default State (le dépôt sait supprimer). `NavigationEngine.applyDefaultState` reste vide (lot navigation).
 - **Éditeur** : un créneau se saisit en texte `HH:mm` (pas de sélecteur d'heure) ; la priorité va de 0 à 100 ; un widget retiré de l'accueil disparaît de la liste d'un état à sa prochaine ouverture dans l'éditeur, mais reste dans `widgetsJson` tant que l'état n'est pas réenregistré (ignoré à l'affichage). La proposition depuis `screenStateTrigger` utilise `stateId` comme identifiant de l'état ; elle disparaît dès qu'un état porte cet identifiant.
@@ -220,3 +220,40 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - La valeur d'un token déjà enregistré ne peut pas être changée depuis l'éditeur (Q-25).
 - Chaque export a son dossier `cache/widget-export/<uuid>/` ; ceux de plus d'un jour sont supprimés à l'export suivant (Android vide aussi le cache au besoin). Une app qui ouvrirait un export après ce délai ne le trouverait plus.
 - Les corrections de la revue #52 côté ViewModel (lectures et sauvegardes d'une autre session ignorées, test d'une ancienne source non publié, tokens saisis et approbations effacés au changement d'origine) passent par les fonctions pures de `WidgetEditorState.kt`, testées ; leur appel depuis `WidgetEditorViewModel` n'a pas de test JVM.
+
+## AOD / économiseur d'écran (T-59 à T-61, `feat/t59-aod`)
+- **Rien n'est vérifié sur appareil** (recettes R-34 et R-35) : démarrage du DreamService, rendu Compose, Hilt dans le service, heure à la minute, décalage réel. Seules la logique pure (`BurnInShift`, `AodTimeFormat`, `AodWidgetChoice`) et le cycle de vie de `DreamHostOwner` sont testés sur JVM ; `ScreenStateAodWidgetSource` (flux Room réels) n'a pas de test propre (il réutilise `ScreenStateWidgets`, testé).
+- **Ce n'est pas un vrai AOD** : c'est un économiseur d'écran (« Daydream »), lancé par Android en charge ou sur une station, écran allumé (luminosité basse). L'affichage écran éteint (`DozeService`) est réservé aux apps système. Pas de mode basse consommation propre : le processus reste éveillé tant que l'économiseur tourne.
+- **Mode partagé** (interface du lock screen) absent : `AodMode.MINIMAL` seulement, aucun réglage (`AodViewModel.mode`, `AodContent`). Réglage du mode et des widgets de l'AOD : avec les réglages (T-64), voir Q-30.
+- **Heure** : mise à jour par un `delay` jusqu'à la minute suivante, pas par `ACTION_TIME_TICK` : après un changement manuel de l'heure ou du fuseau, l'affichage peut garder l'ancienne heure jusqu'à une minute. Format 12 h sans AM/PM (moins de pixels).
+- **Date** : squelette CLDR `EEEEdMMMM` (jour de la semaine, jour, mois, sans année), motif donné par `DateFormat.getBestDateTimePattern` sur l'appareil ; vérifié sur JVM avec ICU4J (mêmes données CLDR, version qui peut différer de celle d'Android) pour fr, en-US, de, es, ja, ru, uk, lt, kk. Les motifs ICU sont lus par `java.time.DateTimeFormatter` : une lettre ICU que `java.time` ne connaît pas ferait échouer l'affichage (aucune vue dans ces locales).
+- **Widgets** : seuls les widgets JSON (vue compacte) ; widgets Android et SDK jamais affichés. Pas de couleurs ni de tailles propres aux champs (gris uniforme pour garder peu de pixels allumés).
+- **Décalage anti-marquage** : nouvelle graine à chaque lancement de l'économiseur ; pas de décalage du nombre de pixels allumés (pas de rotation des pixels du texte).
+
+## Onboarding et écran de verrouillage (T-62 / T-63, `feat/t63-onboarding`)
+- **Jamais exécuté sur appareil** (recettes R-38 et R-39) : écrans de l'onboarding, fenêtre `RoleManager`, réglage de l'overlay, détection au retour, `LockScreenActivity` par-dessus le keyguard, `requestDismissKeyguard`, fermeture sur `USER_PRESENT`. Seules les règles pures (`OnboardingFlow`, `LockScreenPolicy`) et la persistance (`OnboardingSettings`, DataStore réel) sont testées ; `OnboardingViewModel`, `OnboardingPermissions` et `LockScreenManager` n'ont pas de test JVM (Android).
+- **Lancement de l'activité depuis l'arrière-plan** : Android (10+) bloque les lancements d'activité en arrière-plan, sauf exemptions. On compte sur deux d'entre elles, non vérifiées : PHASMA est l'app d'accueil par défaut, et l'autorisation overlay est accordée (sur Android 15, cette dernière exemption demanderait en plus une fenêtre visible, à vérifier). Si R-39 montre « Background activity start … blocked », pistes : notification plein écran (`USE_FULL_SCREEN_INTENT`, restreinte depuis Android 14) ou service de premier plan.
+- Le récepteur `SCREEN_OFF` est enregistré par `LauncherActivity` : si Android détruit l'activité d'accueil (mémoire), l'écran PHASMA ne s'affiche plus jusqu'au prochain retour à l'accueil (limite déjà présente pour l'overlay, R-08).
+- Device Admin n'est pas demandé (Q-32) ; `LockScreenManager.lockNow()` n'est appelé par rien.
+- Étape Widgets : « faite » dès qu'un widget Android est lié par l'hôte de PHASMA, même sans « Toujours autoriser » (les ajouts suivants redemandent alors l'accord, comme avant). Le widget ajouté va sur la page affichée sous l'onboarding (la page 1 au premier lancement) ; la détection immédiate (sans quitter l'app) ne suit que la page 1, sinon elle se fait au retour au premier plan.
+- Le téléchargement lancé par l'onboarding vit avec l'activité d'accueil, comme celui de la barre du mode édition (annulé si Android la détruit).
+- `RECETTE.md` (en-tête « Avant de commencer » et R-06 à R-08) décrit encore l'overlay comme mode par défaut ; R-39 les remplace pour le mode activité.
+
+## Réglages, thème et indicateur de la zone basse (T-64 / T-68 / T-71, `feat/t64-reglages-theme`)
+- **Rien n'est vérifié sur appareil** (recettes R-36, R-37) : écran des réglages, ouverture par l'icône « Réglages » et par les infos de l'app, flou réel (`BlurEffect`) et voile sans flou avant Android 12, aperçu en direct, poignée de la zone basse, parallax coupée ou réduite, téléchargement de MiDaS lancé depuis les réglages (continue après la sortie de l'écran : `ModelDownloadManager.startDownload`). Seuls les dépôts DataStore, la sérialisation du thème, la règle d'affichage de l'indicateur et le placement du fond flouté sont testés (JVM). `SettingsViewModel` n'a pas de test JVM (ViewModel Android : tokens lus sur `Dispatchers.IO`, messages d'échec d'écriture).
+- **Flou approché** (Q-31.5) : copie de 512 px de l'image d'origine, sans la parallax, les couches de profondeur ni les widgets ; avec des couches, il est décalé de quelques dizaines de dp car `WallpaperRenderer` les agrandit (`overscanZoom`) et les déplace, alors que le flou suit un simple recadrage (revue #62, point 3 ; correction possible : appliquer le même agrandissement). La copie n'est décodée qu'en verre dépoli sur Android 12+ (`HomeViewModel.backdrop`). Coût du flou non mesuré sur appareil.
+- **Barres système** (revue #62) : le dock, la barre d'édition, l'indicateur de pages et la poignée de la zone basse sont désormais placés au-dessus de la barre de navigation (`navigationBarsPadding`) ; ils étaient dessinés dessous en navigation à 3 boutons. Non vérifié sur appareil (R-36 étape 4).
+- **Thème au démarrage** (revue #62) : l'accueil et les réglages attendent la première lecture du thème avant de se dessiner (pas d'image au thème par défaut) ; ce délai (lecture DataStore) n'est pas mesuré sur appareil.
+- **Absents** : densité de la grille (4 colonnes fixes, Q-10) ; interrupteur marche / arrêt du lock screen (`HomeViewModel` le réactive à chaque démarrage ; seul le mode est réglable, sans Device Admin, Q-32) ; mode de l'AOD partagé / minimal (lot AOD) ; gestion de la liste blanche des widgets SDK ; saisie ou modification d'un token (seulement liste et suppression ; un token se saisit à l'import du widget) ; intervalle de rafraîchissement global (chaque widget a le sien, réglable dans l'éditeur) ; gestion des Default States dans les réglages (appui long sur l'indicateur de pages).
+- **Recette R-26** : son étape « Réglages de l'accueil » (dialogue) n'existe plus ; ces réglages sont dans la section Accueil de `SettingsActivity` (R-36).
+- `SettingsActivity` suit le thème clair / sombre du système (seul l'accent vient du thème du launcher).
+
+## Finitions v0.7 : tests instrumentés, Compose, OEM (T-65 / T-66 / T-67, `chore/t66-t67-finitions`)
+- **Tests instrumentés jamais exécutés** (aucun appareil ni émulateur ici) : `MigrationInstrumentedTest` (8, dont 2 nouveaux), `ScreenStatesInstrumentedTest` (4), `NavigationInstrumentedTest` (3) compilent (`./gradlew :app:assembleDebugAndroidTest`) ; à lancer avec R-40, **sur un émulateur ou un appareil dédié** : `connectedDebugAndroidTest` désinstalle PHASMA et ses données à la fin. Le test de navigation construit son propre pager selon `NavigationAxis` avec le vrai `PageIndicator` : il ne lance pas `HomeScreen` (Hilt, fond d'écran, apps installées), et aucun test instrumenté ne couvre `LauncherActivity`, l'éditeur de Screen States, le lock screen ni l'AOD.
+- **Compose, reste de l'audit T-67** (corrigé ici : `collectAsState` du fond de l'écran de verrouillage, `asImageBitmap()` en composition dans `WallpaperRenderer`, recherche de cases libres et listes constantes de `PinnedAppCell` / `WidgetCanvas`) :
+  - L'arbre JSON de l'éditeur de widgets (`widgets/editor/WidgetEditorScreen.kt`, `itemsIndexed(lines)`) n'a pas de `key` : `TreeLine.More` n'a pas d'identité unique (il faudrait le chemin du conteneur dans le modèle). Déplier un nœud décale donc l'état des lignes suivantes (aucun état local aujourd'hui, effet limité).
+  - Rapport du compilateur Compose (une exécution, non laissé dans le build) : *strong skipping* actif, toutes les fonctions composables nommées sont « skippable » ; 167 classes inférées instables (ViewModels, dépôts, modèles avec `List` ou `ImageBitmap` comme `PinnedApp`, `AppInfo`). Avec le *strong skipping*, elles sont comparées par identité : une liste recalculée dans un parent (`others`, `allPinned`, `filter` / `map` en composition) recompose ses enfants. Non mesuré.
+  - Aucune mesure sur appareil : ni compteur de recompositions (Layout Inspector), ni Macrobenchmark, ni profil de référence (*baseline profile*).
+  - `HomeAppGrid.grow` / `moveBy` restent calculés à chaque recomposition d'une case d'app (coût faible, laissé).
+  - Pour refaire le rapport : ajouter temporairement à `app/build.gradle.kts` un bloc `composeCompiler { reportsDestination = layout.buildDirectory.dir("compose_compiler"); metricsDestination = layout.buildDirectory.dir("compose_compiler") }`, lancer `./gradlew :app:compileDebugKotlin --rerun-tasks`, lire `app/build/compose_compiler/`, puis retirer le bloc.
+- **Compatibilité OEM (T-65)** : rien n'est testé ; pièges et contrôles dans `docs/OEM.md`. En bref : démarrage automatique et économiseur de batterie par app (MIUI « Démarrage automatique », EMUI « Lancement d'applis », One UI « Applis en veille ») qui peuvent bloquer WorkManager et les récepteurs ; autorisations propres à MIUI (« Afficher des fenêtres pop-up en arrière-plan », « Afficher sur l'écran de verrouillage ») qui empêchent `LockScreenActivity` sans erreur visible ; écran de verrouillage et AOD de One UI à côté de celui de PHASMA ; réglage « Économiseur d'écran » souvent masqué sur MIUI et EMUI (`DreamService` alors inutilisable). PHASMA ne demande pas `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` et l'onboarding ne guide vers aucun réglage propre à une marque.

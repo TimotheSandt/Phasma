@@ -1,51 +1,330 @@
 package com.phasma.launcher.settings
 
+import android.content.ActivityNotFoundException
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.provider.Settings
+import android.widget.Toast
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.unit.dp
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.launcher.BuildConfig
 import com.phasma.launcher.R
+import com.phasma.launcher.lockscreen.LockScreenMode
+import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
+import com.phasma.launcher.wallpaper.DownloadState
+import com.phasma.launcher.wallpaper.ParallaxPreferences
+import com.phasma.launcher.widgets.ApiPollingManager
 
 /**
- * Main settings screen composable.
+ * Settings screen (T-64): Apparence (theme, T-71), Accueil, Fond d'écran, Widgets, Screen States,
+ * Écran de verrouillage et AOD, À propos. Every entry changes something real or opens a real
+ * screen; what is not configurable yet is listed in docs/GAPS.md.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
     onBack: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    viewModel: SettingsViewModel = hiltViewModel(),
 ) {
+    val context = LocalContext.current
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val backdrop by viewModel.backdrop.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) {
+        viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) }
+                title = { Text(stringResource(R.string.settings_title)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
+                    }
+                },
             )
         },
-        modifier = modifier
+        modifier = modifier,
     ) { paddingValues ->
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
                 .padding(paddingValues)
+                .verticalScroll(rememberScrollState())
+                .padding(bottom = 24.dp),
         ) {
-            // TODO: Settings sections
-            //  - Lock Screen mode
-            //  - Wallpaper & Depth
-            //  - Widgets
-            //  - Screen States
-            //  - Default States
-            //  - AOD
-            //  - Grid & Dock
-            //  - Permissions & About
+            AppearanceSection(theme, backdrop, viewModel)
+            HomeSection(viewModel)
+            WallpaperSection(viewModel)
+            WidgetsSection(viewModel)
+            ScreenStatesSection(viewModel)
+            LockAndAodSection(context, viewModel)
+            AboutSection(context, viewModel)
         }
+    }
+}
+
+@Composable
+private fun HomeSection(viewModel: SettingsViewModel) {
+    val hideAppLabels by viewModel.hideAppLabels.collectAsStateWithLifecycle()
+    val transition by viewModel.pageTransition.collectAsStateWithLifecycle()
+    val indicator by viewModel.bottomZoneIndicator.collectAsStateWithLifecycle()
+    var showTransitions by remember { mutableStateOf(false) }
+
+    SectionHeader("Accueil")
+    SwitchRow(
+        title = "Masquer le nom des apps",
+        summary = "Sur l'accueil et le dock. Le tiroir garde les noms.",
+        checked = hideAppLabels,
+        onChange = viewModel::setHideAppLabels,
+    )
+    ActionRow(
+        title = "Transition des pages",
+        summary = viewModel.pageTransitionChoices.firstOrNull { it.id == transition }?.label,
+    ) { showTransitions = true }
+    InfoRow("Grille", "4 colonnes, lignes selon la hauteur de l'écran (pas encore réglable)")
+    Text(
+        "Indicateur de la zone basse",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    Text(
+        "Affiché en bas de l'accueil quand un Screen State est actif ; le toucher ouvre le menu de l'état.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp),
+    )
+    RadioGroup(
+        choices = BottomZoneIndicator.entries,
+        selected = indicator,
+        label = { it.label },
+        summary = { it.description },
+        onSelect = viewModel::setBottomZoneIndicator,
+    )
+
+    if (showTransitions) {
+        ChoiceDialog(
+            title = "Transition des pages",
+            choices = viewModel.pageTransitionChoices,
+            selectedId = transition,
+            onChoose = {
+                showTransitions = false
+                viewModel.setPageTransition(it)
+            },
+            onDismiss = { showTransitions = false },
+        )
+    }
+}
+
+@Composable
+private fun WallpaperSection(viewModel: SettingsViewModel) {
+    val depth by viewModel.depthModelState.collectAsStateWithLifecycle()
+    val parallax by viewModel.parallax.collectAsStateWithLifecycle()
+
+    SectionHeader("Fond d'écran")
+    when (val state = depth) {
+        is DownloadState.Completed -> InfoRow("Profondeur 3D (MiDaS)", "Modèle téléchargé : les nouveaux fonds sont découpés en couches")
+        is DownloadState.Downloading -> InfoRow("Profondeur 3D (MiDaS)", "Téléchargement… ${(state.progress * 100).toInt()} %")
+        is DownloadState.Error -> ActionRow("Profondeur 3D (MiDaS)", "Échec : ${state.message}. Toucher pour réessayer (~66 Mo)", onClick = viewModel::downloadDepthModel)
+        is DownloadState.NotStarted -> ActionRow("Profondeur 3D (MiDaS)", "Désactivée. Toucher pour télécharger le modèle (~66 Mo)", onClick = viewModel::downloadDepthModel)
+    }
+    SwitchRow(
+        title = "Parallax",
+        summary = "Les couches du fond suivent l'inclinaison du téléphone",
+        checked = parallax.enabled,
+        onChange = viewModel::setParallaxEnabled,
+    )
+    IntSliderRow(
+        title = "Amplitude",
+        value = parallax.amplitudeDp,
+        range = ParallaxPreferences.MIN_AMPLITUDE_DP..ParallaxPreferences.MAX_AMPLITUDE_DP,
+        unit = "dp",
+        enabled = parallax.enabled,
+        onCommit = viewModel::setParallaxAmplitude,
+    )
+}
+
+@Composable
+private fun WidgetsSection(viewModel: SettingsViewModel) {
+    val tokens by viewModel.tokens.collectAsStateWithLifecycle()
+    var tokenToRemove by remember { mutableStateOf<String?>(null) }
+
+    SectionHeader("Widgets")
+    InfoRow(
+        "Rafraîchissement",
+        "En veille : toutes les ${ApiPollingManager.STANDBY_INTERVAL_MINUTES} min au plus souvent (minimum d'Android), " +
+            "selon l'intervalle de chaque widget. Pendant un Screen State : l'intervalle « événement » du widget.",
+    )
+    ActionRow("Actualiser les widgets maintenant", "Dès que le réseau est disponible", onClick = viewModel::refreshWidgetsNow)
+    Text(
+        "Tokens enregistrés",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    when {
+        tokens == null -> InfoRow("Lecture…", "")
+        tokens!!.isEmpty() -> Text(
+            "Aucun token. Ils sont demandés à l'import d'un widget JSON qui en utilise.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        )
+        else -> tokens!!.forEach { token ->
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 4.dp, bottom = 4.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(token.key)
+                    Text(
+                        if (token.origins.isEmpty()) "Envoyé nulle part (aucune origine)" else "Envoyé à ${token.origins.joinToString()}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                IconButton(onClick = { tokenToRemove = token.key }) {
+                    Icon(Icons.Filled.Delete, contentDescription = "Supprimer le token ${token.key}")
+                }
+            }
+        }
+    }
+
+    tokenToRemove?.let { key ->
+        AlertDialog(
+            onDismissRequest = { tokenToRemove = null },
+            title = { Text("Supprimer le token $key ?") },
+            text = { Text("Les widgets qui l'utilisent n'enverront plus ce token. Il faudra réimporter le widget pour le saisir de nouveau.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    tokenToRemove = null
+                    viewModel.removeToken(key)
+                }) { Text("Supprimer") }
+            },
+            dismissButton = { TextButton(onClick = { tokenToRemove = null }) { Text("Annuler") } },
+        )
+    }
+}
+
+@Composable
+private fun ScreenStatesSection(viewModel: SettingsViewModel) {
+    val count by viewModel.screenStateCount.collectAsStateWithLifecycle()
+    var showEditor by remember { mutableStateOf(false) }
+
+    SectionHeader("Screen States")
+    ActionRow(
+        title = "Gérer les Screen States",
+        summary = when (val n = count) {
+            null -> null
+            0 -> "Aucun état"
+            1 -> "1 état"
+            else -> "$n états"
+        },
+    ) { showEditor = true }
+    if (showEditor) ScreenStatesEditorDialog(onDismiss = { showEditor = false })
+}
+
+@Composable
+private fun LockAndAodSection(context: Context, viewModel: SettingsViewModel) {
+    val mode by viewModel.lockScreenMode.collectAsStateWithLifecycle()
+    // Re-read when coming back from the system screen.
+    var canDrawOverlays by remember { mutableStateOf(Settings.canDrawOverlays(context)) }
+    LifecycleResumeEffect(context) {
+        canDrawOverlays = Settings.canDrawOverlays(context)
+        onPauseOrDispose { }
+    }
+
+    SectionHeader("Écran de verrouillage et AOD")
+    Text(
+        "Écran de verrouillage PHASMA",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = LockScreenMode.entries,
+        selected = mode,
+        label = {
+            when (it) {
+                LockScreenMode.ACTIVITY -> "Écran plein (recommandé)"
+                LockScreenMode.OVERLAY -> "Superposition"
+            }
+        },
+        summary = {
+            when (it) {
+                LockScreenMode.ACTIVITY -> "Affiché à l'extinction, par-dessus l'écran de verrouillage d'Android"
+                LockScreenMode.OVERLAY ->
+                    if (canDrawOverlays) "Une fenêtre par-dessus les apps ; Android peut la masquer sur l'écran verrouillé"
+                    else "Demande l'autorisation ci-dessous ; sans elle, rien ne s'affiche"
+            }
+        },
+        onSelect = viewModel::setLockScreenMode,
+    )
+    ActionRow(
+        title = "Affichage par-dessus les autres apps",
+        summary = if (canDrawOverlays) "Autorisé" else "Non autorisé : nécessaire au mode Superposition. Toucher pour l'autoriser",
+    ) {
+        openSystemScreen(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
+    }
+    ActionRow(
+        title = "Économiseur d'écran (AOD)",
+        summary = "Réglages Android : choisir « PHASMA AOD » et quand il démarre",
+    ) {
+        openSystemScreen(context, Intent(Settings.ACTION_DREAM_SETTINGS))
+    }
+}
+
+@Composable
+private fun AboutSection(context: Context, viewModel: SettingsViewModel) {
+    SectionHeader("À propos")
+    ActionRow("Relancer l'accueil de PHASMA", "Revoir les étapes du premier lancement (accueil par défaut, autorisations, profondeur 3D)") {
+        viewModel.restartOnboarding {
+            // Back to the home, where the onboarding shows (also when opened from Android's app info).
+            openSystemScreen(context, Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).setPackage(context.packageName))
+        }
+    }
+    InfoRow("Version", "${BuildConfig.VERSION_NAME} (${BuildConfig.VERSION_CODE})${if (BuildConfig.DEBUG) ", debug" else ""}")
+    ActionRow("Infos de l'app et autorisations", "Réglages Android de PHASMA") {
+        openSystemScreen(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
+    }
+}
+
+/** Opens a system settings screen; some devices lack one (a message says so). */
+private fun openSystemScreen(context: Context, intent: Intent) {
+    try {
+        context.startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        Toast.makeText(context, "Écran indisponible sur cet appareil", Toast.LENGTH_LONG).show()
     }
 }

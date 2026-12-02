@@ -12,6 +12,7 @@ import android.widget.RemoteViews
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -32,6 +33,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Tab
@@ -60,7 +62,9 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.phasma.launcher.core.theme.LauncherShapes
+import com.phasma.launcher.core.theme.LauncherStyle
+import com.phasma.launcher.core.theme.LauncherThemeValues
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
@@ -69,7 +73,7 @@ import java.util.concurrent.Executor
 /**
  * PHASMA's own widget picker (T-31, Q-23), in place of the system `ACTION_APPWIDGET_PICK`:
  * a full-screen window lists the apps that offer widgets, two per row in square rounded tiles
- * ([LauncherShapes.tile]); a tap on an app lists its widgets with their preview, name and size;
+ * (rounded by the launcher theme, T-71: `LocalLauncherTheme`); a tap on an app lists its widgets with their preview, name and size;
  * a tap on a widget calls [onChoose]. Back (or "Retour") goes from an app's widgets to the apps.
  *
  * Tabs ([WidgetPickerTab]) are only shown, with a swipe between them, once more than one exists.
@@ -189,8 +193,7 @@ private fun AppTiles(apps: List<WidgetPickerApp>, onOpen: (WidgetPickerApp) -> U
             Column(
                 modifier = Modifier
                     .aspectRatio(1f)
-                    .clip(LauncherShapes.tile)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .pickerTile(LocalLauncherTheme.current, MaterialTheme.colorScheme)
                     .clickable(role = Role.Button, onClickLabel = "Voir les widgets") { onOpen(app) }
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -234,8 +237,7 @@ private fun WidgetList(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(LauncherShapes.tile)
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
+                    .pickerTile(LocalLauncherTheme.current, MaterialTheme.colorScheme)
                     .clickable(role = Role.Button, onClickLabel = "Ajouter ce widget") { onChoose(info) }
                     .padding(12.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
@@ -313,9 +315,21 @@ private fun AppIcon(icon: ImageBitmap?, modifier: Modifier) {
     if (icon != null) {
         Image(bitmap = icon, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier)
     } else {
-        Box(modifier.clip(LauncherShapes.tile).background(MaterialTheme.colorScheme.outlineVariant))
+        Box(modifier.clip(LocalLauncherTheme.current.tileShape).background(MaterialTheme.colorScheme.outlineVariant))
     }
 }
+
+/**
+ * Tile of the picker in the launcher theme (T-71): its rounding, and for the glass style a
+ * lighter fill with a thin border (the picker window itself stays opaque).
+ */
+private fun Modifier.pickerTile(theme: LauncherThemeValues, colors: ColorScheme): Modifier =
+    when (theme.style) {
+        LauncherStyle.OPAQUE -> clip(theme.tileShape).background(colors.surfaceVariant)
+        LauncherStyle.GLASSY -> clip(theme.tileShape)
+            .background(colors.surfaceVariant.copy(alpha = 0.55f))
+            .border(1.dp, colors.outlineVariant, theme.tileShape)
+    }
 
 /** Shared by every preview layout of the picker: RemoteViews are inflated on the IO pool. */
 private val PREVIEW_EXECUTOR: Executor = Dispatchers.IO.asExecutor()

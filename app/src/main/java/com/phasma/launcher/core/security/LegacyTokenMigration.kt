@@ -20,6 +20,9 @@ import javax.inject.Singleton
  * - no token back: once every old key is in the new store, a durable marker ([COPIED_MARKER], in
  *   the new store) says so; while the old file survives a failed delete, later runs only retry
  *   the delete and never copy again, so a token removed meanwhile stays removed;
+ * - no removed token back: while the old file exists, a token the user removes leaves a removal
+ *   marker ([markRemoved], in the new store) and is never copied again; the markers go with the
+ *   old file (review #62);
  * - no value ever reaches a log or an [Outcome] (only counts and the failed stage).
  */
 @Singleton
@@ -53,6 +56,14 @@ class LegacyTokenMigration internal constructor(
         }
     }
 
+    /**
+     * Called when the user removes [key] (`TokenRepository.removeToken`): while the old file
+     * exists, the key is marked so that a later copy does not bring it back. Never throws.
+     */
+    fun markRemoved(key: String) {
+        runCatching { if (legacy.exists()) target.set(removedMarker(key), "1") }
+    }
+
     fun migrate(): Outcome {
         if (!legacy.exists()) return Outcome.NothingToMigrate
         if (target.contains(COPIED_MARKER)) return deleteOld(copied = 0, kept = 0)
@@ -61,9 +72,11 @@ class LegacyTokenMigration internal constructor(
         } catch (e: Exception) {
             return Outcome.Failed(Stage.READ_OLD, e.javaClass.simpleName)
         }
+        val removed = old.keys.filterTo(HashSet()) { target.contains(removedMarker(it)) }
+        val toKeep = old.filterKeys { it !in removed }
         var copied = 0
         try {
-            old.forEach { (key, value) ->
+            toKeep.forEach { (key, value) ->
                 if (target.get(key) == null) {
                     target.set(key, value)
                     copied++
@@ -72,14 +85,14 @@ class LegacyTokenMigration internal constructor(
         } catch (e: Exception) {
             return Outcome.Failed(Stage.WRITE_NEW, e.javaClass.simpleName)
         }
-        val missing = old.keys.count { target.get(it) == null }
+        val missing = toKeep.keys.count { target.get(it) == null }
         if (missing > 0) return Outcome.Failed(Stage.VERIFY, "$missing missing")
         try {
             target.set(COPIED_MARKER, "1")
         } catch (e: Exception) {
             return Outcome.Failed(Stage.WRITE_NEW, e.javaClass.simpleName)
         }
-        return deleteOld(copied = copied, kept = old.size - copied)
+        return deleteOld(copied = copied, kept = toKeep.size - copied)
     }
 
     private fun deleteOld(copied: Int, kept: Int): Outcome {
@@ -89,8 +102,11 @@ class LegacyTokenMigration internal constructor(
             return Outcome.Failed(Stage.DELETE_OLD, e.javaClass.simpleName)
         }
         if (!deleted) return Outcome.Failed(Stage.DELETE_OLD, "not deleted")
-        // The old file is gone: the marker has nothing left to protect (a leftover one is harmless).
-        runCatching { target.remove(COPIED_MARKER) }
+        // The old file is gone: the markers have nothing left to protect (a leftover one is harmless).
+        runCatching {
+            target.remove(COPIED_MARKER)
+            target.keys().filter { it.startsWith(REMOVED_PREFIX) }.forEach(target::remove)
+        }
         return Outcome.Migrated(copied = copied, kept = kept)
     }
 
@@ -141,6 +157,11 @@ class LegacyTokenMigration internal constructor(
          * key (`\w+`), so it is never taken for a token (`TokenRepository.getAllTokenKeys`).
          */
         const val COPIED_MARKER = "@legacy_tokens_copied"
+
+        /** Prefix of the removal markers ([markRemoved]); `@` keeps them from being taken for tokens. */
+        const val REMOVED_PREFIX = "@legacy_removed:"
+
+        fun removedMarker(key: String) = REMOVED_PREFIX + key
 
         private const val TAG = "LegacyTokenMigration"
         private const val FILE_NAME = "phasma_secure_tokens"

@@ -173,6 +173,33 @@ class LegacyTokenMigrationTest {
     }
 
     @Test
+    fun `a token removed before the copy is confirmed does not come back`() {
+        // Review #62 point 4: a run copied the tokens but could not confirm it (no marker), the
+        // old file stays. In the next process the old file cannot be read, and the user removes
+        // a token in the settings.
+        val legacy = FakeLegacy(oldTokens)
+        val memory = InMemorySecretStore()
+        val noMarker = object : SecretStore by memory {
+            override fun set(key: String, value: String) {
+                if (key == LegacyTokenMigration.COPIED_MARKER) throw IllegalStateException("disk full")
+                memory.set(key, value)
+            }
+        }
+        assertEquals(Outcome.Failed(Stage.WRITE_NEW, "IllegalStateException"), migration(legacy, noMarker).migrate())
+
+        legacy.readError = GeneralSecurityException("keystore locked")
+        TokenRepository(memory, migration(legacy, memory)).removeToken("API_KEY")
+
+        // Next start: the old file reads again.
+        legacy.readError = null
+        assertEquals(Outcome.Migrated(copied = 0, kept = 1), migration(legacy, memory).migrate())
+        assertEquals(null, memory.get("API_KEY"))
+        assertEquals("secret-f1", memory.get("TOKEN_F1"))
+        assertFalse(legacy.exists())
+        assertEquals("no removal marker left once the old file is gone", setOf("TOKEN_F1"), memory.keys())
+    }
+
+    @Test
     fun `token repository migrates before its first read`() {
         val store = InMemorySecretStore()
         val repo = TokenRepository(store, migration(FakeLegacy(oldTokens), store))

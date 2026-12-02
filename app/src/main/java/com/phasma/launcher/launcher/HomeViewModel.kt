@@ -6,9 +6,17 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.HomeAppEntity
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.phasma.launcher.core.theme.supportsRealBlur
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.screenstates.NavigationEngine
+import com.phasma.launcher.settings.BottomZoneIndicator
+import com.phasma.launcher.settings.BottomZoneIndicatorSettings
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScrollRequest
@@ -18,6 +26,8 @@ import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
+import com.phasma.launcher.wallpaper.ParallaxPreferences
+import com.phasma.launcher.wallpaper.ParallaxSettings
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import com.phasma.launcher.widgets.GridRect
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -58,7 +68,29 @@ class HomeViewModel @Inject constructor(
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     val parallaxController: ParallaxController,
+    parallaxSettings: ParallaxSettings,
+    bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
+    themeSettings: ThemeSettingsRepository,
 ) : ViewModel() {
+
+    /** Parallax on/off and amplitude (settings, T-64), applied by `HomeScreen`. */
+    val parallax: StateFlow<ParallaxPreferences> = parallaxSettings.preferences
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ParallaxPreferences())
+
+    /**
+     * Small copy of the wallpaper, blurred behind the glass surfaces (T-71). Decoded only when a
+     * real blur is drawn: glass style on Android 12+ (review #62); null otherwise.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val backdrop: StateFlow<Bitmap?> = themeSettings.settings
+        .map { it.style == LauncherStyle.GLASSY && supportsRealBlur }
+        .distinctUntilChanged()
+        .flatMapLatest { blurred -> if (blurred) wallpaperRepository.activeBackdrop else flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Indicator of the bottom zone while a Screen State is active (T-68). */
+    val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
     /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
@@ -154,11 +186,11 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        // Auto-enable lock screen overlay on first launch
+        // Auto-enable the lock screen on first launch (activity mode by default, T-62)
         viewModelScope.launch {
             val isEnabled = lockScreenManager.isLockScreenEnabled.first()
             if (!isEnabled) {
-                lockScreenManager.enable(useDeviceAdmin = false)
+                lockScreenManager.enable()
             }
         }
 
@@ -204,14 +236,6 @@ class HomeViewModel @Inject constructor(
      */
     fun onDownloadDepthModel() {
         viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
-    }
-
-    fun setPageTransition(transition: PageTransition) {
-        viewModelScope.launch {
-            if (!pageTransitionSettings.setTransition(transition)) {
-                _messages.tryEmit("Transition non enregistrée (erreur de stockage) : réessayez")
-            }
-        }
     }
 
     /**
@@ -359,18 +383,6 @@ class HomeViewModel @Inject constructor(
     }
 
     // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
-
-    fun setHideAppLabels(hide: Boolean) {
-        viewModelScope.launch {
-            try {
-                homeAppsRepository.setHideAppLabels(hide)
-            } catch (e: IOException) {
-                // The switch follows the saved value, which did not change.
-                Log.w(TAG, "Hide app labels not saved", e)
-                _messages.tryEmit("Réglage non enregistré (erreur de stockage) : réessayez")
-            }
-        }
-    }
 
     /** Page "+": one more empty page at the end. */
     fun addPage() {
