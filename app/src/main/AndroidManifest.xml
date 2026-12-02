@@ -34,6 +34,20 @@
     <!-- T-90 : le widget « Minuteur » confie la sonnerie à l'horloge du téléphone (AlarmClock.ACTION_SET_TIMER). -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
+    <!-- T-91 : météo de « Ma position » (approximative, demandée seulement si l'utilisateur la choisit). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
+    <!-- T-92 : widgets santé. Health Connect (lecture seule) et, en repli, le podomètre du téléphone. -->
+    <uses-permission android:name="android.permission.health.READ_STEPS" />
+    <uses-permission android:name="android.permission.health.READ_DISTANCE" />
+    <uses-permission android:name="android.permission.health.READ_ACTIVE_CALORIES_BURNED" />
+    <uses-permission android:name="android.permission.health.READ_HEART_RATE" />
+    <uses-permission android:name="android.permission.health.READ_SLEEP" />
+    <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
+
+    <!-- T-93 : widgets agenda et condition « Agenda » des Screen States (lecture seule). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- Query installed packages (app drawer) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -47,6 +61,8 @@
         <intent>
             <action android:name="com.phasma.launcher.sdk.action.BIND_WIDGET" />
         </intent>
+        <!-- Health Connect sur Android 13 et moins (application à part, T-92). -->
+        <package android:name="com.google.android.apps.healthdata" />
     </queries>
 
     <application
@@ -57,6 +73,38 @@
         android:roundIcon="@mipmap/ic_launcher_round"
         android:supportsRtl="true"
         android:theme="@style/Theme.Phasma">
+
+        <!-- ==================== SANTÉ (T-92) ==================== -->
+        <!-- Explication de l'usage des données de santé, exigée par Health Connect pour accorder
+             les permissions (Android 13 et moins : action de Health Connect ; 14 et plus : alias). -->
+        <activity
+            android:name=".widgets.official.health.HealthPrivacyActivity"
+            android:exported="true"
+            android:label="@string/app_name">
+            <intent-filter>
+                <action android:name="androidx.health.ACTION_SHOW_PERMISSIONS_RATIONALE" />
+            </intent-filter>
+        </activity>
+        <activity-alias
+            android:name=".HealthPermissionsUsage"
+            android:exported="true"
+            android:permission="android.permission.START_VIEW_PERMISSION_USAGE"
+            android:targetActivity=".widgets.official.health.HealthPrivacyActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW_PERMISSION_USAGE" />
+                <category android:name="android.intent.category.HEALTH_PERMISSIONS" />
+            </intent-filter>
+        </activity-alias>
+
+        <!-- ==================== F1 TV (T-95) ==================== -->
+        <activity
+            android:name=".widgets.official.f1live.F1AccountActivity"
+            android:exported="false"
+            android:label="Compte F1 TV" />
+        <activity
+            android:name=".widgets.official.f1live.F1LoginActivity"
+            android:exported="false"
+            android:label="Connexion formula1.com" />
 
         <!-- ==================== LAUNCHER ==================== -->
 

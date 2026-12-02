@@ -8,6 +8,24 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.dev.ClaudeWidget
+import com.phasma.launcher.widgets.official.dev.GitHubInboxWidget
+import com.phasma.launcher.widgets.official.dev.GitHubRepoWidget
+import com.phasma.launcher.widgets.official.f1live.F1LiveDriverWidget
+import com.phasma.launcher.widgets.official.f1live.F1LivePointsWidget
+import com.phasma.launcher.widgets.official.f1live.F1LiveTimingWidget
+import com.phasma.launcher.widgets.official.f1.F1DriversWidget
+import com.phasma.launcher.widgets.official.f1.F1LastRaceWidget
+import com.phasma.launcher.widgets.official.f1.F1NextRaceWidget
+import com.phasma.launcher.widgets.official.f1.F1TeamsWidget
+import com.phasma.launcher.widgets.official.calendar.AgendaWidget
+import com.phasma.launcher.widgets.official.calendar.NextEventWidget
+import com.phasma.launcher.widgets.official.health.HeartWidget
+import com.phasma.launcher.widgets.official.health.SleepWidget
+import com.phasma.launcher.widgets.official.health.StepsWeekWidget
+import com.phasma.launcher.widgets.official.health.StepsWidget
+import com.phasma.launcher.widgets.official.weather.WeatherWeekWidget
+import com.phasma.launcher.widgets.official.weather.WeatherWidget
 
 /**
  * Draws the official widget [widgetId] of [kind] (T-74, T-90) with its settings, and its settings
@@ -38,6 +56,24 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.BATTERY -> BatteryWidget(modifier)
         OfficialWidgetKind.MOON -> MoonWidget(modifier)
         OfficialWidgetKind.NOTE -> NoteWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WEATHER -> WeatherWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WEATHER_WEEK -> WeatherWeekWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STEPS -> StepsWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STEPS_WEEK -> StepsWeekWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.HEART -> HeartWidget(modifier)
+        OfficialWidgetKind.SLEEP -> SleepWidget(modifier)
+        OfficialWidgetKind.AGENDA -> AgendaWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.NEXT_EVENT -> NextEventWidget(modifier)
+        OfficialWidgetKind.F1_DRIVERS -> F1DriversWidget(modifier)
+        OfficialWidgetKind.F1_TEAMS -> F1TeamsWidget(modifier)
+        OfficialWidgetKind.F1_NEXT -> F1NextRaceWidget(modifier)
+        OfficialWidgetKind.F1_LAST -> F1LastRaceWidget(modifier)
+        OfficialWidgetKind.F1_LIVE_TIMING -> F1LiveTimingWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.F1_LIVE_POINTS -> F1LivePointsWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.F1_LIVE_DRIVER -> F1LiveDriverWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.GITHUB_INBOX -> GitHubInboxWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.GITHUB_REPO -> GitHubRepoWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.CLAUDE -> ClaudeWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {
@@ -45,7 +81,7 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
             kind = kind,
             initial = settings,
             onSave = { saved ->
-                // Keys of the dialog's fields that are no longer in `saved` were cleared (a switch turned off).
+                // Keys of the dialog's fields that are no longer in `saved` were cleared (place, toggle).
                 val cleared = OfficialSettingsSpec.keysOf(kind) - saved.filterValues { it.isNotEmpty() }.keys
                 handle.update { old -> old - cleared + saved.filterValues { it.isNotEmpty() } }
                 editing = false

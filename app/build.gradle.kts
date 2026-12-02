@@ -136,6 +136,9 @@ dependencies {
     // Security (encrypted token storage)
     implementation(libs.security.crypto)
 
+    // Health Connect (T-92) : pas, cardio, sommeil écrits par OHealth, Samsung Health, Google Fit…
+    implementation(libs.health.connect)
+
     // Coroutines
     implementation(libs.kotlinx.coroutines.android)
 
