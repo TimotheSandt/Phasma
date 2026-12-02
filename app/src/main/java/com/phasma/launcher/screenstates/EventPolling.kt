@@ -19,11 +19,14 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import javax.inject.Inject
@@ -81,6 +84,7 @@ class EventPollingManager @Inject constructor(
     private val widgetDao: WidgetDao,
     private val jsonWidgets: JsonWidgetRepository,
     private val refresher: WidgetDataRefresher,
+    private val stateWidgets: ScreenStateWidgets,
     webSocketClient: WidgetWebSocketClient,
     originMigration: TokenOriginMigration,
 ) {
@@ -122,10 +126,13 @@ class EventPollingManager @Inject constructor(
     private var job: Job? = null
 
     /** Starts following the engine once (later calls do nothing). Returns immediately. */
+    @OptIn(ExperimentalCoroutinesApi::class)
     @Synchronized
     fun start() {
         if (job?.isActive == true) return
-        job = scope.launch { EventPollingFollower(manager.activeState, ::targetsOf, loop).follow() }
+        // T-82: the widgets of the state's page (or those chosen before, while it has none).
+        val withWidgets = manager.activeState.flatMapLatest { state -> state?.let(stateWidgets::withEffectiveWidgets) ?: flowOf(null) }
+        job = scope.launch { EventPollingFollower(withWidgets, ::targetsOf, loop).follow() }
     }
 
     private suspend fun targetsOf(state: ScreenState): List<EventTarget> =

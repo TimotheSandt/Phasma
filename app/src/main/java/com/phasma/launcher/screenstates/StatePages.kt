@@ -106,6 +106,16 @@ object StatePages {
     fun moveTitle(title: StateTitle, x: Float, y: Float): StateTitle =
         title.copy(x = x.coerceIn(0f, 1f), y = y.coerceIn(0f, 1f))
 
+    /** Widget ids of a state's page, top to bottom then left to right ([widgets]: id, y, x). */
+    fun pageWidgetOrder(widgets: List<Triple<String, Float, Float>>): List<String> =
+        widgets.sortedWith(compareBy<Triple<String, Float, Float>>({ it.second }, { it.third }, { it.first })).map { it.first }
+
+    /**
+     * Widgets of a state (T-82): those of its page; while its page holds none, the [legacy] list
+     * chosen with "Widgets affichés" before T-82 (states made from a widget's trigger keep theirs).
+     */
+    fun effectiveWidgetIds(pageWidgets: List<String>, legacy: List<String>): List<String> = pageWidgets.ifEmpty { legacy }
+
     /** One step of the TalkBack moves (left, right, up, down). */
     const val NUDGE = 0.1f
 

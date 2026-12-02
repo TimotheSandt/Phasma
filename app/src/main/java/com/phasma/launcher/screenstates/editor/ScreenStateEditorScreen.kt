@@ -2,19 +2,25 @@ package com.phasma.launcher.screenstates.editor
 
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -23,6 +29,7 @@ import androidx.compose.material3.Card
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -39,15 +46,18 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.phasma.launcher.core.data.entity.DisplayMode
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.StateTrigger
@@ -138,8 +148,9 @@ private fun StateList(
             TextButton(onClick = onClose) { Text("Fermer") }
         }
         Text(
-            "Un Screen State remplace l'accueil quand son déclencheur est rempli (ou quand vous l'activez). " +
-                "La plus haute priorité gagne.",
+            "Un Screen State remplace l'accueil par sa propre page quand son déclencheur est rempli (ou quand " +
+                "vous l'activez), avec à sa gauche une page à son nom. La plus haute priorité gagne. Ses widgets et ses " +
+                "apps se posent sur sa page, comme sur une page d'accueil.",
             style = MaterialTheme.typography.bodySmall,
         )
         Button(onClick = onNew) { Text("Nouvel état") }
@@ -161,13 +172,17 @@ private fun StateList(
             val active = state.id == activeId
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        ColorDot(state.accentColor, 14.dp)
+                        Text(
+                            state.name,
+                            style = MaterialTheme.typography.titleMedium,
+                            modifier = Modifier.padding(start = 8.dp).weight(1f),
+                        )
+                        if (active) Text("Actif", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
+                    }
                     Text(
-                        if (active) "${state.name} · actif" else state.name,
-                        style = MaterialTheme.typography.titleMedium,
-                    )
-                    Text(
-                        "${ScreenStateForms.describe(state.trigger, widgets)} · priorité ${state.priority} · " +
-                            "${state.widgetIds.size} widget(s)",
+                        "${ScreenStateForms.describe(state.trigger, widgets)} · priorité ${state.priority}",
                         style = MaterialTheme.typography.bodySmall,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -188,7 +203,7 @@ private fun StateList(
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Supprimer « ${state.name} » ?") },
-            text = { Text("L'état et sa page suspendue éventuelle sont supprimés. Les widgets restent sur l'accueil.") },
+            text = { Text("L'état, sa page et sa page suspendue éventuelle sont supprimés. Les apps restent dans le tiroir.") },
             confirmButton = {
                 TextButton(onClick = { onDelete(state); toDelete = null }) { Text("Supprimer") }
             },
@@ -228,58 +243,60 @@ private fun StateForm(
             )
         }
 
-        ErrorTextField(
-            label = "Nom",
-            value = form.name,
-            onValueChange = { onChange(form.copy(name = it)) },
-            error = errors[FormField.Name],
-        )
-
-        Section("Déclencheur")
-        TriggerKind.entries.forEach { kind ->
-            RadioRow(kind.label, selected = form.kind == kind) { onChange(form.copy(kind = kind)) }
-        }
-        if (form.kind == TriggerKind.API || form.kind == TriggerKind.COMBINED) {
-            ConditionEditor(form, widgets, errors, onChange)
-        }
-        if (form.kind == TriggerKind.SCHEDULE || form.kind == TriggerKind.COMBINED) {
-            ScheduleEditor(form, errors, onChange)
-        }
-
-        Section("Priorité")
-        ErrorTextField(
-            label = "Priorité (${ScreenStateForms.MIN_PRIORITY} à ${ScreenStateForms.MAX_PRIORITY}, la plus haute gagne)",
-            value = form.priority,
-            onValueChange = { onChange(form.copy(priority = it)) },
-            error = errors[FormField.Priority],
-            keyboardType = KeyboardType.Number,
-        )
-
-        Section("Widgets affichés")
-        if (widgets.isEmpty()) {
-            Text("Aucun widget JSON ni widget PHASMA sur l'accueil (« Importer un widget JSON » ou « Ajouter un widget »).", style = MaterialTheme.typography.bodySmall)
-        }
-        widgets.forEach { widget ->
-            CheckRow(widget.label, checked = widget.widgetId in form.widgetIds) { checked ->
-                onChange(form.copy(widgetIds = if (checked) form.widgetIds + widget.widgetId else form.widgetIds - widget.widgetId))
+        FormCard("Nom et couleur", "La couleur sert à son nom et à ses boutons.") {
+            ErrorTextField(
+                label = "Nom",
+                value = form.name,
+                onValueChange = { onChange(form.copy(name = it)) },
+                error = errors[FormField.Name],
+            )
+            val color = form.accentColor ?: form.base?.accentColor ?: ScreenState(id = "", name = "").accentColor
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+                STATE_COLORS.forEach { (value, label) ->
+                    ColorSwatch(value, label, selected = value == color) { onChange(form.copy(accentColor = value)) }
+                }
             }
         }
-        errors[FormField.Widgets]?.let { ErrorText(it) }
 
-        Section("Affichage")
-        RadioRow("Remplacer l'accueil", selected = form.displayMode == DisplayMode.FULL_REPLACE) {
-            onChange(form.copy(displayMode = DisplayMode.FULL_REPLACE))
+        FormCard("Quand s'active-t-il ?", TRIGGER_HELP.getValue(form.kind)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                TriggerKind.entries.forEach { kind ->
+                    FilterChip(selected = form.kind == kind, onClick = { onChange(form.copy(kind = kind)) }, label = { Text(kind.label) })
+                }
+            }
+            if (form.kind == TriggerKind.API || form.kind == TriggerKind.COMBINED) {
+                ConditionEditor(form, widgets, errors, onChange)
+            }
+            if (form.kind == TriggerKind.SCHEDULE || form.kind == TriggerKind.COMBINED) {
+                ScheduleEditor(form, errors, onChange)
+            }
         }
-        RadioRow("Page à gauche (bientôt)", selected = form.displayMode == DisplayMode.OVERLAY_LEFT, enabled = false) {}
+
+        FormCard("Priorité", "Quand plusieurs états sont prêts en même temps, le plus prioritaire s'affiche.") {
+            ErrorTextField(
+                label = "Priorité (${ScreenStateForms.MIN_PRIORITY} à ${ScreenStateForms.MAX_PRIORITY})",
+                value = form.priority,
+                onValueChange = { onChange(form.copy(priority = it)) },
+                error = errors[FormField.Priority],
+                keyboardType = KeyboardType.Number,
+            )
+        }
         errors[FormField.DisplayMode]?.let { ErrorText(it) }
 
-        Section("Écran verrouillé quand l'état est suspendu")
-        RadioRow("Garder cet état", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.KEEP_SCREEN_STATE) {
-            onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.KEEP_SCREEN_STATE))
+        FormCard("Écran verrouillé quand l'état est suspendu", null) {
+            RadioRow("Garder cet état", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.KEEP_SCREEN_STATE) {
+                onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.KEEP_SCREEN_STATE))
+            }
+            RadioRow("Revenir à l'état par défaut", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.REVERT_TO_DEFAULT) {
+                onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.REVERT_TO_DEFAULT))
+            }
         }
-        RadioRow("Revenir à l'état par défaut", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.REVERT_TO_DEFAULT) {
-            onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.REVERT_TO_DEFAULT))
-        }
+
+        Text(
+            "Widgets et apps : activez l'état, puis modifiez sa page comme une page d'accueil (appui long). " +
+                "Les widgets s'y mettent à jour à leur propre rythme.",
+            style = MaterialTheme.typography.bodySmall,
+        )
 
         HorizontalDivider()
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -313,10 +330,13 @@ private fun ConditionEditor(
         error = errors[FormField.Field],
         onPick = { id -> onChange(form.copy(field = id)) },
     )
-    Text("Opérateur", style = MaterialTheme.typography.labelLarge)
-    ConditionOperator.entries.forEach { op ->
-        RadioRow(op.label, selected = form.operator == op) { onChange(form.copy(operator = op)) }
-    }
+    Picker(
+        label = "Opérateur",
+        current = form.operator.label,
+        options = ConditionOperator.entries.map { it.name to it.label },
+        error = null,
+        onPick = { name -> ConditionOperator.entries.firstOrNull { it.name == name }?.let { onChange(form.copy(operator = it)) } },
+    )
     ErrorTextField(
         label = "Valeur",
         value = form.value,
@@ -358,10 +378,55 @@ private fun ScheduleEditor(form: ScreenStateForm, errors: Map<FormField, String>
     TextButton(onClick = { onChange(form.copy(slots = form.slots + SlotForm())) }) { Text("Ajouter un créneau") }
 }
 
+/** One part of the form (T-82): a card with its [title] and a line of [help]. */
 @Composable
-private fun Section(title: String) {
-    Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 8.dp))
+private fun FormCard(title: String, help: String?, content: @Composable ColumnScope.() -> Unit) {
+    Card(modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium)
+            help?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            content()
+        }
+    }
 }
+
+@Composable
+private fun ColorDot(color: Long, size: Dp) {
+    Box(Modifier.size(size).background(Color(color.toInt()), CircleShape))
+}
+
+@Composable
+private fun ColorSwatch(color: Long, label: String, selected: Boolean, onClick: () -> Unit) {
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = Modifier
+            .size(32.dp)
+            .background(Color(color.toInt()), CircleShape)
+            .then(if (selected) Modifier.border(3.dp, MaterialTheme.colorScheme.onSurface, CircleShape) else Modifier)
+            .selectable(selected = selected, role = Role.RadioButton, onClick = onClick)
+            .semantics { contentDescription = label },
+    )
+}
+
+/** Colours offered for a state (T-82): value and name read by TalkBack. */
+private val STATE_COLORS = listOf(
+    0xFFBB86FC to "Violet",
+    0xFF2196F3 to "Bleu",
+    0xFF00BFA5 to "Turquoise",
+    0xFF4CAF50 to "Vert",
+    0xFFFFC107 to "Jaune",
+    0xFFFF7043 to "Orange",
+    0xFFE53935 to "Rouge",
+    0xFFEC407A to "Rose",
+)
+
+/** One line on what each kind of trigger does (T-82). */
+private val TRIGGER_HELP = mapOf(
+    TriggerKind.MANUAL to "Seulement quand vous l'activez (liste ci-dessus, ou « Changer d'état » sur sa page).",
+    TriggerKind.API to "Quand un champ d'un widget remplit la condition (par exemple, un match commence).",
+    TriggerKind.SCHEDULE to "Pendant les créneaux choisis, chaque semaine.",
+    TriggerKind.COMBINED to "Pendant les créneaux, et seulement si la condition du widget est remplie.",
+)
 
 @Composable
 private fun ErrorText(message: String) {
