@@ -22,7 +22,9 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 
 | T-96 GitHub et T-97 Claude : parseur GraphQL et REST, requête, client (jeton, cache, 401, sans jeton), statut d'un dépôt, réglage du dépôt, liens Claude (`feat/t96-github-claude`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `GitHubTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 
-Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-66), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
+| T-98 onglet « PHASMA » en tuiles par catégorie (`feat/t98-selecteur-categories`) ; CI de la pile complète T-90 à T-97 | `./gradlew :app:testDebugUnitTest :app:lintDebug` ; CI « Build, tests, lint » lancée à la main (panne des déclencheurs GitHub), run 46936505178 sur `feat/t96-github-claude` | Vert : `WidgetPickerCatalogTest` ; CI verte, 0 avertissement `w:`, APK `phasma-debug-apk` produit |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-67), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
 
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 
