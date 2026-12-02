@@ -28,8 +28,7 @@ class ScreenStateAodWidgetSource @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observe(): Flow<AodWidgets> =
-        // T-82: the widgets of the state's page (or those chosen before, while it has none).
-        combine(engine.aodState.flatMapLatest { state -> state?.let(stateWidgets::withEffectiveWidgets) ?: flowOf(null) }, widgetDao.observeJsonWidgets()) { state, widgets ->
+        combine(stateWithWidgets(), widgetDao.observeJsonWidgets()) { state, widgets ->
             AodWidgetChoice.choose(state?.name, state?.widgetIds.orEmpty(), widgets, SystemWidgetPlacement::pageIndexOf)
         }
             .distinctUntilChanged()
@@ -41,4 +40,11 @@ class ScreenStateAodWidgetSource @Inject constructor(
                     )
                 }
             }
+
+    /** T-82: the AOD state with the widgets of its page (or those chosen before, while it has none). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun stateWithWidgets(): Flow<ScreenState?> =
+        engine.aodState.flatMapLatest { state ->
+            if (state == null) flowOf(null) else stateWidgets.withEffectiveWidgets(state)
+        }
 }
