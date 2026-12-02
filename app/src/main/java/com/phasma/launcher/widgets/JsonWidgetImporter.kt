@@ -227,7 +227,7 @@ class JsonWidgetImporter @Inject constructor(
         at: GridRect?,
     ): WidgetEntity {
         val pageIndex = SystemWidgetPlacement.pageIndexOf(pageId)
-        if (pageIndex == null || pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
+        if (pageIndex == null || !pageBounds.exists(pageIndex)) throw WidgetPageGoneException()
         val shownFields = JsonWidgetDisplay.shownFields(ready.config).size // same rows as the card
         // One grid for widgets and pinned apps (Q-10): the card goes around both.
         val occupied = WidgetGrid.resolveHome(

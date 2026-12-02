@@ -20,6 +20,7 @@ import com.phasma.launcher.settings.BottomZoneIndicatorSettings
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScrollRequest
+import com.phasma.launcher.screenstates.StatePageStore
 import com.phasma.launcher.screenstates.ui.ScreenStateActions
 import com.phasma.launcher.screenstates.ui.ScreenStateMenu
 import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,6 +74,7 @@ class HomeViewModel @Inject constructor(
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     private val favoritePages: FavoritePageFiller,
+    private val statePages: StatePageStore,
     val parallaxController: ParallaxController,
     parallaxSettings: ParallaxSettings,
     bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
@@ -150,6 +153,27 @@ class HomeViewModel @Inject constructor(
 
     /** Active Screen State, null = the Default State is shown. */
     val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
+
+    /**
+     * Page of the active Screen State (T-81): its own grid, shown at home while it is active;
+     * given the first time the state is shown. Null without an active state (or while it is given).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeStatePage: StateFlow<Int?> = screenStateManager.activeState
+        .map { it?.id }
+        .distinctUntilChanged()
+        .mapLatest { id -> id?.let { pageOfState(it) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private suspend fun pageOfState(stateId: String): Int? = try {
+        statePages.ensurePage(stateId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Screen State page not given", e)
+        _messages.tryEmit("Page du Screen State indisponible (erreur de stockage)")
+        null
+    }
 
     /** Suspended states, oldest first: the left pages of the axis ([com.phasma.launcher.screenstates.NavigationAxis]). */
     val suspendedStateIds: StateFlow<List<String>> = navigationEngine.suspendedPages

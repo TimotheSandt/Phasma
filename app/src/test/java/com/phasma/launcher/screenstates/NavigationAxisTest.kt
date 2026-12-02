@@ -38,6 +38,21 @@ class NavigationAxisTest {
     }
 
     @Test
+    fun `an active state has its name page left of home, the suspended ones one step further`() {
+        val active = NavigationAxis(listOf("bourse"), homePageCount = 2, activeStateId = "f1")
+        assertEquals(4, active.pagerPageCount)
+        assertEquals(2, active.homePagerIndex)
+        assertEquals(
+            listOf(AxisPage.Suspended("bourse"), AxisPage.ActiveName("f1"), AxisPage.Home(0), AxisPage.Home(1)),
+            (0 until active.pagerPageCount).map(active::pageAt),
+        )
+        assertEquals(-2, active.axisIndexOfState("bourse"))
+        assertNull(active.axisIndexOfState("f1")) // not suspended
+        assertEquals(listOf("suspended:bourse", "active:f1", "home:0", "home:1"), (0 until 4).map(active::keyAt))
+        assertEquals(0, active.homeActionPage(1))
+    }
+
+    @Test
     fun `in edit mode the add page comes after the last home page`() {
         assertEquals(6, editing.pagerPageCount)
         assertEquals(2, editing.homePagerIndex)

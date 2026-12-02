@@ -21,8 +21,14 @@ class ScreenStateRepository @Inject constructor(
 
     suspend fun get(id: String): ScreenState? = dao.getScreenStateById(id)?.let(ScreenState::fromEntity)
 
-    /** Inserts or replaces. An [StateTrigger.Invalid] trigger cannot be saved. */
-    suspend fun save(state: ScreenState) = dao.insertScreenState(state.toEntity())
+    /**
+     * Inserts or replaces. An [StateTrigger.Invalid] trigger cannot be saved. The page a state
+     * already has (T-81) is kept when [state] was read before it got one ([StatePages.keepPage]).
+     */
+    suspend fun save(state: ScreenState) {
+        val stored = dao.getScreenStateById(state.id)?.pagesJson
+        dao.insertScreenState(state.copy(pagesJson = StatePages.keepPage(stored, state.pagesJson)).toEntity())
+    }
 
     /** Deletes the state and its left page; the engine notices it on its next evaluation. */
     suspend fun delete(id: String) = dao.deleteScreenStateAndSuspension(id)

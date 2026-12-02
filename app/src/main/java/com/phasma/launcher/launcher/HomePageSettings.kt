@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import com.phasma.launcher.screenstates.StatePages
 import com.phasma.launcher.widgets.WidgetPageBounds
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -30,6 +31,10 @@ class HomePageSettings @Inject constructor(
         .distinctUntilChanged()
 
     override suspend fun homePageCount(): Int = pageCount.first()
+
+    /** A home page, or the page of a Screen State (T-81, [StatePages]). */
+    override suspend fun exists(pageIndex: Int): Boolean =
+        StatePages.isStatePage(pageIndex) || pageIndex in 0 until homePageCount()
 
     suspend fun setPageCount(count: Int) {
         dataStore.edit { it[KEY] = HomeAppGrid.clampPageCount(count) }
