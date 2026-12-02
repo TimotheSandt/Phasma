@@ -541,31 +541,32 @@ private fun PinnedAppCell(
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }
-        } else
-        // A larger square shows a larger icon and label (Q-22); a hidden name stays TalkBack's description (R-26).
-        ScaledContent(scale = WidgetSizing.appScale(rect), modifier = Modifier.fillMaxSize()) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = if (hideLabel && folderApps == null) Modifier.semantics { contentDescription = app.label } else Modifier,
-            ) {
-                if (folderApps != null) {
-                    FolderIcon(folderApps, 48.dp)
-                } else {
-                    // Same drawing as everywhere (monochrome in "Matrice", T-107).
-                    AppIconImage(app, 48.dp)
+        } else {
+            // A larger square shows a larger icon and label (Q-22); a hidden name stays TalkBack's description (R-26).
+            ScaledContent(scale = WidgetSizing.appScale(rect), modifier = Modifier.fillMaxSize()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = if (hideLabel && folderApps == null) Modifier.semantics { contentDescription = app.label } else Modifier,
+                ) {
+                    if (folderApps != null) {
+                        FolderIcon(folderApps, 48.dp)
+                    } else {
+                        // Same drawing as everywhere (monochrome in "Matrice", T-107).
+                        AppIconImage(app, 48.dp)
+                    }
+                    if (!hideLabel) Text(
+                        text = app.label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color.White,
+                        // Readable on a light wallpaper (UI audit P1-4).
+                        style = TextStyle(shadow = OnWallpaper.labelShadow),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
                 }
-                if (!hideLabel) Text(
-                    text = app.label,
-                    fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    color = Color.White,
-                    // Readable on a light wallpaper (UI audit P1-4).
-                    style = TextStyle(shadow = OnWallpaper.labelShadow),
-                    modifier = Modifier.padding(top = 4.dp),
-                )
             }
         }
         when (selection) {
