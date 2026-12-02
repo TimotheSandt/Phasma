@@ -1,5 +1,6 @@
 package com.phasma.launcher.core.theme
 
+import androidx.compose.foundation.isSystemInDarkTheme
 import android.os.Build
 import androidx.compose.foundation.border
 import androidx.compose.foundation.background
@@ -183,11 +184,13 @@ fun LauncherSurface(
 
 /**
  * [PhasmaTheme] with the launcher [settings] (T-71): the accent becomes the colour scheme's
- * primary (none chosen: the system colours), and [LocalLauncherTheme] is provided.
+ * primary (none chosen: the system colours), and [LocalLauncherTheme] is provided. [darkTheme]:
+ * the home screen passes true (its menus and dialogs sit on dark glass, UI audit P1-13, Q-38
+ * point 8); the settings follow the system.
  */
 @Composable
-fun PhasmaLauncherTheme(settings: PhasmaThemeSettings, content: @Composable () -> Unit) {
-    PhasmaTheme(accent = settings.accentArgb?.let { Color(it) }) {
+fun PhasmaLauncherTheme(settings: PhasmaThemeSettings, darkTheme: Boolean = isSystemInDarkTheme(), content: @Composable () -> Unit) {
+    PhasmaTheme(darkTheme = darkTheme, accent = settings.accentArgb?.let { Color(it) }) {
         val values = LauncherThemeValues.from(settings, MaterialTheme.colorScheme.primary)
         CompositionLocalProvider(LocalLauncherTheme provides values, content = content)
     }

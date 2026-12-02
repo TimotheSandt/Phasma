@@ -19,6 +19,19 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import com.phasma.launcher.core.theme.ItemActionBar
+import com.phasma.launcher.core.theme.ItemActionButton
+import com.phasma.launcher.core.theme.ItemActionDivider
+import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.PhasmaIcons
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.Scrim
+import com.phasma.launcher.core.theme.selectionOutline
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
@@ -113,6 +126,54 @@ data class WidgetPlacement(
 private const val REMOVE_LABEL = "Retirer le widget"
 private const val EDIT_LABEL = "Modifier le widget"
 private const val DEPTH_LABEL = "Changer la profondeur du widget"
+private const val SETTINGS_LABEL = "Paramètres du widget"
+private const val CONFIGURE_LABEL = "Configurer le widget"
+private const val FAVORITE_LABEL = "Ajouter aux favoris"
+
+/**
+ * Icons of a selected widget (T-84, Timothe's feedback of 2026-12-02), right under it, or right
+ * above it when it ends on one of the last two rows: "Profondeur" (with depth layers), "Paramètres"
+ * ([settings]: label to action, in a menu) and "Retirer". Leaving the selection is a tap elsewhere.
+ */
+@Composable
+private fun WidgetActionBar(
+    rect: GridRect,
+    cellHeight: Dp,
+    grid: GridSize,
+    canChangeDepth: Boolean,
+    onDepth: () -> Unit,
+    settings: List<Pair<String, () -> Unit>>,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var settingsOpen by remember { mutableStateOf(false) }
+    ItemActionBar(itemHeight = cellHeight * rect.height, above = WidgetActionBarPlacement.above(rect, grid), onDismiss = onDismiss) {
+        if (canChangeDepth) ItemActionButton(PhasmaIcons.Layers, DEPTH_LABEL, onClick = onDepth)
+        Box {
+            ItemActionButton(Icons.Filled.Settings, SETTINGS_LABEL) { settingsOpen = true }
+            DropdownMenu(expanded = settingsOpen, onDismissRequest = { settingsOpen = false }) {
+                settings.forEach { (label, run) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { settingsOpen = false; run() })
+                }
+            }
+        }
+        ItemActionDivider()
+        ItemActionButton(Icons.Filled.Close, REMOVE_LABEL, tint = OnWallpaper.error, onClick = onRemove)
+    }
+}
+
+/** Where the icons of a selected widget go (T-84). Pure, unit tested. */
+object WidgetActionBarPlacement {
+    /** Above the widget when it ends on one of the last two rows (the bar would cover the dock), else under it. */
+    fun above(rect: GridRect, grid: GridSize): Boolean = rect.bottom >= grid.rows - 1 && rect.y > 0
+}
+
+/** The activity of [this] context, if any (needed to open a widget's settings screen). */
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
  * Widgets of one home page (T-33), drawn in the page's grid shared with the pinned apps (Q-10):
@@ -149,11 +210,14 @@ fun BoxScope.HomeWidgetLayer(
     depthScene: WallpaperDepthScene? = null,
     onEditJson: ((String) -> Unit)? = null,
     fastWidgetIds: Set<String> = emptySet(),
+    /** A widget moved or resized over others, which make room (T-84): its id, the area, `onFailed`. */
+    onArrange: ((String, GridRect, () -> Unit) -> Unit)? = null,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
     favoritesViewModel: WidgetFavoritesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     LaunchedEffect(jsonViewModel) {
         jsonViewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
@@ -189,11 +253,20 @@ fun BoxScope.HomeWidgetLayer(
                 if (widget.type == WidgetType.SYSTEM) viewModel.sizeSpec(widget.appWidgetId) else null
             }
             val limits = spec?.let { WidgetSizing.minSpans(it, cellWidth.value, cellHeight.value) } ?: SpanLimits()
-            val others = shown.filterKeys { it != id }.values.toList() + appAreas
+            val othersByKey = shown.filterKeys { it != id } + layout.placed.filterKeys(WidgetGrid::isAppKey)
+            val others = othersByKey.values.toList()
             val place: (GridRect) -> Unit = { target ->
                 val token = pending.put(id, target)
                 viewModel.updatePlacement(widget, target, grid) { pending.failed(id, token) }
             }
+            // T-84: over other items, they make room if they can (null: not offered).
+            val arrange: ((GridRect) -> Unit)? = onArrange?.let { push ->
+                { target ->
+                    val token = pending.put(id, target)
+                    push(id, target) { pending.failed(id, token) }
+                }
+            }
+            val canArrange: (GridRect) -> Boolean = { target -> arrange != null && GridPush.canArrange(target, othersByKey, grid) }
             GridWidget(
                 rect = rect,
                 cellWidth = cellWidth,
@@ -204,7 +277,30 @@ fun BoxScope.HomeWidgetLayer(
                 limits = limits,
                 onSelect = { onSelect(id) },
                 onPlace = place,
+                canArrange = canArrange,
+                onArrange = { target -> arrange?.invoke(target) },
                 onRemove = { remove(widget) },
+                actionBar = {
+                    // T-84: icons right under the widget (above it on the last rows).
+                    WidgetActionBar(
+                        rect = rect,
+                        cellHeight = cellHeight,
+                        grid = grid,
+                        canChangeDepth = canChangeDepth,
+                        onDepth = { depthMenuFor = id },
+                        settings = buildList {
+                            if (onEditJson != null && widget.type == WidgetType.JSON) {
+                                add(EDIT_LABEL to { onSelect(null); onEditJson(id) })
+                            }
+                            if (widget.type == WidgetType.SYSTEM && activity != null && viewModel.canReconfigure(widget.appWidgetId)) {
+                                add(CONFIGURE_LABEL to { viewModel.reconfigure(activity, widget.appWidgetId) })
+                            }
+                            add(FAVORITE_LABEL to { depthMenuFor = null; favoriteFor = widget })
+                        },
+                        onRemove = { remove(widget) },
+                        onDismiss = { depthMenuFor = null },
+                    )
+                },
                 depth = DepthSetting(
                     scene = depthScene,
                     stored = widget.depthLayerIndex,
@@ -242,6 +338,8 @@ fun BoxScope.HomeWidgetLayer(
                     onResize = place,
                     grow = GridResize.grow(rect, limits, others, grid),
                     shrink = GridResize.shrink(rect, limits),
+                    canArrange = canArrange,
+                    onArrange = { target -> arrange?.invoke(target) },
                 )
             }
         }
@@ -252,27 +350,6 @@ fun BoxScope.HomeWidgetLayer(
             widgets = widgets.filter { it.widgetId in overflow },
             onRemove = ::remove,
             modifier = Modifier.align(Alignment.BottomStart),
-        )
-    }
-    if (selectedId != null && selectedId in shown) {
-        val selectedJson = widgets.firstOrNull { it.widgetId == selectedId && it.type == WidgetType.JSON }
-        EditToolbar(
-            onDepth = if (canChangeDepth) ({ depthMenuFor = selectedId }) else null,
-            onEdit = if (onEditJson != null && selectedJson != null) ({
-                depthMenuFor = null
-                onSelect(null)
-                onEditJson(selectedJson.widgetId)
-            }) else null,
-            onFavorite = {
-                depthMenuFor = null
-                favoriteFor = widgets.firstOrNull { it.widgetId == selectedId }
-            },
-            onRemove = { widgets.firstOrNull { it.widgetId == selectedId }?.let(::remove) },
-            onDone = {
-                depthMenuFor = null
-                onSelect(null)
-            },
-            modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f),
         )
     }
     // T-73: the selected widget goes to a favorite group (a template of it, not the placed widget).
@@ -308,7 +385,10 @@ private fun GridWidget(
     limits: SpanLimits,
     onSelect: () -> Unit,
     onPlace: (GridRect) -> Unit,
+    canArrange: (GridRect) -> Boolean,
+    onArrange: (GridRect) -> Unit,
     onRemove: () -> Unit,
+    actionBar: @Composable () -> Unit,
     depth: DepthSetting,
     content: @Composable () -> Unit,
 ) {
@@ -318,11 +398,12 @@ private fun GridWidget(
     var drag by remember { mutableStateOf(Offset.Zero) }
     var returning by remember { mutableStateOf<Job?>(null) }
     // The gesture coroutine lives as long as the widget: it reads the latest values through these.
-    val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace))
+    val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace, canArrange, onArrange))
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val anchor = remember { DepthAnchor() }
+    val haptics = LocalHapticFeedback.current
     val moves = WIDGET_MOVES
     Box(
         modifier = Modifier
@@ -353,7 +434,10 @@ private fun GridWidget(
             }
             .widgetGestures(
                 isSelected = { current.selected },
-                onLongPress = { current.onSelect() },
+                onLongPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress) // UI audit P1-5
+                    current.onSelect()
+                },
                 // Both ways into a drag (long press, or a selected widget picked up again):
                 // a return animation still running would otherwise keep writing `drag`.
                 onDragStart = {
@@ -363,9 +447,15 @@ private fun GridWidget(
                 onDrag = { delta -> drag += delta },
                 onDragEnd = {
                     val ctx = current
-                    val target = WidgetGrid.drop(ctx.rect, GridResize.alongLayout(drag.x, rtl), drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
+                    val dx = GridResize.alongLayout(drag.x, rtl)
+                    val target = WidgetGrid.drop(ctx.rect, dx, drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
+                    // Over other items: they make room if they can (T-84).
+                    val wanted = WidgetGrid.snap(ctx.rect, dx, drag.y, cellWidthPx, cellHeightPx)
                     if (target != ctx.rect) {
                         ctx.onPlace(target)
+                        drag = Offset.Zero
+                    } else if (wanted != ctx.rect && ctx.canArrange(wanted)) {
+                        ctx.onArrange(wanted)
                         drag = Offset.Zero
                     } else {
                         returning = scope.launch {
@@ -377,11 +467,10 @@ private fun GridWidget(
             // Drag and parallax through a graphicsLayer; nearer wallpaper layers drawn over it (T-30).
             .wallpaperDepth(depth.scene, depth.stored, anchor) { drag }
             .padding(4.dp)
-            .then(
-                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
-            )
+            .selectionOutline(selected)
     ) {
         content()
+        if (selected) actionBar()
         DropdownMenu(expanded = depth.showMenu, onDismissRequest = depth.onDismiss) {
             val current = WidgetDepth.effectiveDepth(depth.stored, depth.scene?.layerCount ?: 0)
             depth.choices.forEach { choice ->
@@ -419,33 +508,9 @@ private class DragContext(
     val selected: Boolean,
     val onSelect: () -> Unit,
     val onPlace: (GridRect) -> Unit,
+    val canArrange: (GridRect) -> Boolean,
+    val onArrange: (GridRect) -> Unit,
 )
-
-@Composable
-private fun EditToolbar(
-    onDepth: (() -> Unit)?,
-    onEdit: (() -> Unit)?,
-    onFavorite: () -> Unit,
-    onRemove: () -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        color = Color.Black.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(16.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-            if (onEdit != null) TextButton(onClick = onEdit) { Text("Modifier", color = Color.White) }
-            if (onDepth != null) TextButton(onClick = onDepth) { Text("Profondeur", color = Color.White) }
-            TextButton(onClick = onFavorite) { Text("Favori", color = Color.White) }
-            TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
-            TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
-        }
-    }
-}
 
 /** Widgets with no room left on the grid (e.g. stacked by an older version): listed so they can be removed. */
 @Composable
@@ -487,8 +552,8 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
     val scale = if (current == null || current.dsl != null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color.Black.copy(alpha = 0.4f),
-        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = Scrim.CARD),
+        shape = LocalLauncherTheme.current.shape,
     ) {
         ScaledContent(scale = scale, modifier = Modifier.fillMaxSize().clipToBounds()) {
             Column(modifier = Modifier.clipToBounds().padding(12.dp)) {
@@ -552,7 +617,7 @@ private fun JsonWidgetStatusLine(status: JsonWidgetStatus, modifier: Modifier) {
         is JsonWidgetStatus.Failed -> buildString {
             append("Erreur : ").append(status.message)
             status.lastUpdate?.let { append(" (données de ").append(it).append(")") }
-        } to Color(0xFFFFB4AB)
+        } to OnWallpaper.error
     }
     Text(
         statusText,

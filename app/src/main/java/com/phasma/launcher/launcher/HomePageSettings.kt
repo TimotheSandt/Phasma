@@ -38,9 +38,9 @@ class HomePageSettings @Inject constructor(
     override suspend fun exists(pageIndex: Int): Boolean =
         pageIndex in 0 until homePageCount() || isGivenStatePage(pageIndex)
 
-    /** [page] is the normal page of an existing Screen State (T-81), not any index from 1000 up. */
+    /** [page] is one of the pages of an existing Screen State (T-81, T-86), not any index from 1000 up. */
     suspend fun isGivenStatePage(page: Int): Boolean =
-        StatePages.isStatePage(page) && screenStates.getAllScreenStates().first().any { StatePages.decode(it.pagesJson).page == page }
+        StatePages.isStatePage(page) && screenStates.getAllScreenStates().first().any { page in StatePages.decode(it.pagesJson).pages }
 
     suspend fun setPageCount(count: Int) {
         dataStore.edit { it[KEY] = HomeAppGrid.clampPageCount(count) }

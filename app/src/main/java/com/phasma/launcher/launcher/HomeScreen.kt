@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +102,8 @@ import java.io.File
 import android.content.Intent
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
+import com.phasma.launcher.core.theme.Scrim
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.settings.BottomZoneIndicator
 import com.phasma.launcher.settings.SettingsActivity
 
@@ -144,11 +147,8 @@ fun HomeScreen(
     // T-30: widgets behind a depth layer read these while drawing only (no recomposition).
     val parallaxOffset = viewModel.parallaxController.offset.collectAsStateWithLifecycle()
     val wallpaperBounds = remember { mutableStateOf(Rect.Zero) }
-    val depthScene = remember(activeWallpaperLayers, parallaxOffset) {
-        activeWallpaperLayers.takeIf { it.size > 1 }?.let { layers ->
-            WallpaperDepthScene(layers.map { it.asImageBitmap() }, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA)
-        }
-    }
+    // The renderer's images, shared with the depth scene: one copy, drawn the same way.
+    val wallpaperImages = remember(activeWallpaperLayers) { activeWallpaperLayers.map { it.asImageBitmap() } }
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -161,17 +161,31 @@ fun HomeScreen(
     var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
     // T-43: suspended states (left, negative axis), home pages, then in edit mode the "+" page (R-26).
-    // T-81: an active Screen State adds its name page left of home, and home shows its own page.
-    val activeStatePage by viewModel.activeStatePage.collectAsStateWithLifecycle()
+    // T-81 / T-86: an active Screen State adds its name page left of home, and every home page is
+    // replaced by the state's own pages (its own grids, its own number of pages).
+    val activeStatePages by viewModel.activeStatePages.collectAsStateWithLifecycle()
     val activeStateId = activeScreenState?.id
-    val axis = remember(suspendedStateIds, pageCount, editing, activeStateId) {
-        NavigationAxis(suspendedStateIds, pageCount, showAddPage = HomePages.canAddPage(pageCount, editing), activeStateId = activeStateId)
+    // Grid page of each home position: the home pages, or the state's pages (null while they are given).
+    val gridPages: List<Int>? = if (activeStateId != null) activeStatePages else remember(pageCount) { (0 until pageCount).toList() }
+    val shownPageCount = gridPages?.size ?: 1
+    val axis = remember(suspendedStateIds, shownPageCount, editing, activeStateId) {
+        NavigationAxis(suspendedStateIds, shownPageCount, showAddPage = HomePages.canAddPage(shownPageCount, editing), activeStateId = activeStateId)
     }
     val currentAxis by rememberUpdatedState(axis)
     val pagerState = rememberPagerState(
         initialPage = axis.homePagerIndex,
         pageCount = { currentAxis.pagerPageCount }
     )
+    // T-30: widgets behind a layer redraw that layer while the pages move (the pager's position is
+    // read while drawing), with the very offset state the wallpaper uses: no frame of lag between them.
+    val depthScene = remember(wallpaperImages, parallaxOffset, pagerState) {
+        wallpaperImages.takeIf { it.size > 1 }?.let { images ->
+            WallpaperDepthScene(images, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA) {
+                pagerState.currentPage
+                pagerState.currentPageOffsetFraction
+            }
+        }
+    }
     // Leaving edit mode on the "+" page, or deleting the last page: back to the last page that exists.
     LaunchedEffect(axis) {
         val last = axis.pagerPageCount - 1
@@ -179,12 +193,10 @@ fun HomeScreen(
     }
     // Home page targeted by the actions: never a left page; the "+" page targets the last one.
     val targetPage = { currentAxis.homeActionPage(pagerState.currentPage) }
-    // Grid shown at a pager index: a home page, or the active Screen State's page at home (T-81).
-    val currentStatePage by rememberUpdatedState(activeStatePage.takeIf { activeStateId != null })
+    // Grid shown at a pager index: a home page, or a page of the active Screen State (T-81, T-86).
+    val currentGridPages by rememberUpdatedState(gridPages)
     val gridPageAt: (Int) -> Int? = { pagerIndex ->
-        (currentAxis.pageAt(pagerIndex) as? AxisPage.Home)?.index?.let { index ->
-            if (index == 0 && currentAxis.activeStateId != null) currentStatePage else index
-        }
+        (currentAxis.pageAt(pagerIndex) as? AxisPage.Home)?.index?.let { index -> currentGridPages?.getOrNull(index) }
     }
     // A widget goes on the grid shown, the state's page included.
     val widgetTargetPage = { gridPageAt(pagerState.currentPage) ?: targetPage() }
@@ -222,7 +234,15 @@ fun HomeScreen(
     SideEffect {
         dragController.verticalEdges = showDrawer
         dragController.onDrop = { drag, at ->
-            if (showDrawer) {
+            if (!showDrawer && DragGeometry.isRemoveDrop(drag.source, at, dragController.removeZone)) {
+                // T-84: on the "Retirer" zone the app leaves home (it stays in the drawer).
+                when (val source = drag.source) {
+                    is DragSource.Home -> viewModel.removePinned(source.entity)
+                    DragSource.Dock -> viewModel.removeFromDock(drag.app)
+                    is DragSource.Folder -> viewModel.removeFromFolder(source.folderId, drag.app)
+                    DragSource.Drawer -> Unit
+                }
+            } else if (showDrawer) {
                 // In the drawer: onto a category tile, which becomes the app's category.
                 dragController.categoryTiles.entries.firstOrNull { it.value.contains(at) }?.key?.let { category ->
                     dragController.onCategoryDrop?.invoke(drag.app, category)
@@ -272,6 +292,7 @@ fun HomeScreen(
             onPageTap = { editing = false }, // T-80: a tap on an empty area ends edit mode
             onEditWidget = widgetEditor::edit,
             onOpenFolder = { openFolderId = it.id }, // T-79
+            onArrange = viewModel::arrange, // T-84
         )
     }
     // T-79: an app dragged out of the open folder closes it, so the pages and the dock show.
@@ -323,8 +344,8 @@ fun HomeScreen(
         // ── Layer 0: Wallpaper ──────────────────────────────────────────────
         if (activeWallpaperLayers.isNotEmpty()) {
             WallpaperRenderer(
-                parallaxController = viewModel.parallaxController,
-                layers = activeWallpaperLayers,
+                images = wallpaperImages,
+                offset = parallaxOffset,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (activeWallpaper != null) {
@@ -392,20 +413,22 @@ fun HomeScreen(
             val homeIndex = (axisPage as? AxisPage.Home)?.index
             val transition = Modifier.pageTransition(pagerState, page, pageTransition, isRtl) // T-16
             // OVERLAY_LEFT is not implemented: it shows the same page as FULL_REPLACE (docs/GAPS.md).
-            val shownState = activeScreenState?.takeIf { homeIndex == 0 }
+            // T-86: every home position shows a page of the active state.
+            val shownState = activeScreenState?.takeIf { homeIndex != null }
             // T-46: the home page fades in when the active Screen State changes (on, off, other).
-            val stateTransition = if (homeIndex == 0) rememberScreenStateTransition(activeScreenState?.id) else Modifier
+            val stateTransition = if (homeIndex != null) rememberScreenStateTransition(activeScreenState?.id) else Modifier
             when {
                 // T-44 / T-81: name page of a suspended Screen State, then of the active one.
                 axisPage is AxisPage.Suspended -> StateNamePage(axisPage.stateId, active = false, modifier = Modifier.fillMaxSize().then(transition))
                 axisPage is AxisPage.ActiveName -> StateNamePage(axisPage.stateId, active = true, modifier = Modifier.fillMaxSize().then(transition))
                 axisPage is AxisPage.AddPage || homeIndex == null ->
                     AddPagePage(onAdd = viewModel::addPage, modifier = transition, onTapEmpty = { editing = false })
-                // T-43 / T-81: an active Screen State replaces home by its own page, a normal grid.
-                shownState != null && activeStatePage == null ->
+                // T-43 / T-81 / T-86: an active Screen State replaces the home pages by its own, normal grids.
+                gridPages?.getOrNull(homeIndex) == null ->
                     Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) // page being given
                 else -> {
-                    val gridPage = if (shownState != null) activeStatePage ?: homeIndex else homeIndex
+                    val pages = gridPages
+                    val gridPage = pages[homeIndex]
                     val pagePinned = remember(pinnedApps, appsByKey, gridPage) {
                         // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
                         // A folder (T-79) shows its installed apps.
@@ -424,7 +447,7 @@ fun HomeScreen(
                         // widgets can sit behind wallpaper layers (T-30).
                         HomeAppsGrid(
                             page = gridPage,
-                            pageCount = pageCount,
+                            pages = pages,
                             pinned = pagePinned,
                             allPinned = pinnedApps,
                             actions = homeAppActions,
@@ -434,15 +457,25 @@ fun HomeScreen(
                             fastWidgetIds = activeScreenState?.widgetIds?.toSet().orEmpty(),
                             // T-81: on the state's page every widget runs at its own pace.
                             allWidgetsFast = shownState != null,
+                            // Over the grid (its rows come from the screen height, not from what is left):
+                            // "Supprimer la page" only when the page can be deleted, not during a drag (T-84).
+                            overlay = { pageHasWidgets ->
+                                val deletable = if (shownState == null) {
+                                    HomePages.showDeleteButton(pageCount, pageHasWidgets)
+                                } else {
+                                    HomePages.showStateDeleteButton(pages.size, pagePinned.isNotEmpty(), pageHasWidgets)
+                                }
+                                if (editing && !dragController.moved && deletable) {
+                                    DeletePageButton(
+                                        page = homeIndex,
+                                        onClick = {
+                                            if (shownState == null) viewModel.requestDeletePage(homeIndex) else viewModel.deleteStatePage(homeIndex)
+                                        },
+                                        modifier = Modifier.align(Alignment.TopCenter),
+                                    )
+                                }
+                            },
                         )
-                        // Over the grid (its rows come from the screen height, not from what is left).
-                        if (editing && shownState == null) {
-                            DeletePageButton(
-                                page = homeIndex,
-                                onClick = { viewModel.requestDeletePage(homeIndex) },
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            )
-                        }
                         if (homeIndex == 0) HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
                     }
                 }
@@ -521,6 +554,16 @@ fun HomeScreen(
                 .padding(12.dp)
         )
 
+        // ── "Retirer" zone while an app of home is dragged (T-84) ───────────
+        val dragging = dragController.drag
+        if (!showDrawer && dragController.moved && dragging != null && DragGeometry.canRemove(dragging.source)) {
+            RemoveDropZone(
+                active = dragController.overRemoveZone,
+                onPositioned = { dragController.removeZone = it },
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+            )
+        }
+
         // ── Depth model download status (T-22) ──────────────────────────────
         DepthModelStatus(
             state = depthModelState,
@@ -563,7 +606,7 @@ fun HomeScreen(
                         launchSafely(context, app.launchIntent)
                         showDrawer = false
                     },
-                    onAddToHome = { app -> viewModel.addToHome(app, targetPage()) },
+                    onAddToHome = { app -> viewModel.addToHome(app, widgetTargetPage()) },
                     onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
                     navigation = drawerNavigation,
@@ -605,6 +648,22 @@ fun HomeScreen(
         // ── Onboarding (T-63), over everything while it is not finished ─────
         OnboardingHost(viewModel = onboardingViewModel, onAddWidget = { addSystemWidget.launch() })
 
+        // ── Edges where a dragged app acts, lit while it is held there (T-85) ──
+        if (dragController.moved) {
+            val hints = if (showDrawer) {
+                val label = DragEdgeHints.drawer(inCategory = drawerNavigation.view == DrawerView.CATEGORIES && drawerNavigation.openCategoryId != null)
+                DragEdge.entries.associateWith { label }
+            } else {
+                val homePage = (axis.pageAt(pagerState.currentPage) as? AxisPage.Home)?.index
+                val canAdd = axis.homePageCount < HomeAppGrid.MAX_PAGES
+                buildMap {
+                    DragEdgeHints.home(forward = isRtl, homePage, axis.homePageCount, canAdd)?.let { put(DragEdge.LEFT, it) }
+                    DragEdgeHints.home(forward = !isRtl, homePage, axis.homePageCount, canAdd)?.let { put(DragEdge.RIGHT, it) }
+                }
+            }
+            DragEdgeIndicators(hints = hints, active = dragController.edge)
+        }
+
         // ── The dragged app under the finger (T-78) ─────────────────────────
         AppDragOverlay(dragController, appsByKey)
     }
@@ -621,6 +680,9 @@ private fun openPickerOnKey(event: KeyEvent, open: () -> Unit): Boolean {
     if (event.type == KeyEventType.KeyUp) open()
     return true
 }
+
+/** Swipe down that closes the drawer (150 px before, about 56 dp on most phones). */
+private const val DRAWER_CLOSE_DP = 56
 
 /** Black veil over the wallpaper for icon readability (also applied to layers drawn over widgets, T-30). */
 private const val WALLPAPER_DIM_ALPHA = 0.25f
@@ -665,7 +727,7 @@ fun AppDrawerOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(Color.Black.copy(alpha = Scrim.DRAWER))
     ) {
         // Scrim tap dismisses the drawer
         Box(
@@ -682,17 +744,19 @@ fun AppDrawerOverlay(
             onAddToDock = onAddToDock,
             categories = categories,
             navigation = navigation,
+            onClose = onDismiss,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 24.dp) // leave a small scrim strip at top
                 .pointerInput(Unit) {
                     var cumulativeDown = 0f
+                    // In dp, the same on every screen density (UI audit P2-13).
+                    val closePx = DRAWER_CLOSE_DP.dp.toPx()
                     detectVerticalDragGestures(
                         onDragEnd = { cumulativeDown = 0f },
                         onDragCancel = { cumulativeDown = 0f },
                         onVerticalDrag = { _, dragAmount ->
                             cumulativeDown += dragAmount
-                            if (cumulativeDown > 150f) {
+                            if (cumulativeDown > closePx) {
                                 onDismiss()
                                 cumulativeDown = 0f
                             }
@@ -814,8 +878,8 @@ private fun DepthModelStatus(state: DownloadState, modifier: Modifier = Modifier
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Color.Black.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = Scrim.BAR),
+        shape = LocalLauncherTheme.current.shape,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(message, color = Color.White, style = MaterialTheme.typography.bodySmall)
