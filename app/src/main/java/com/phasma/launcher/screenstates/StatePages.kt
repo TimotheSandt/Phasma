@@ -62,6 +62,9 @@ data class StatePageLayout(
 ) {
     /** Indices of the pages of the state, in order; empty until it has a first page. */
     val pages: List<Int> get() = page?.let { first -> (0 until pageCount).map { StatePages.pageIndex(first, it) } }.orEmpty()
+
+    /** Grid of the state's name page (T-104, its « page à gauche »), once it has a first page. */
+    val namePage: Int? get() = page?.let(StatePages::namePageIndex)
 }
 
 /**
@@ -90,6 +93,12 @@ object StatePages {
     /** Index of page [position] (0 = the first one) of the state whose first page is [first]. */
     fun pageIndex(first: Int, position: Int): Int =
         if (position <= 0) first else EXTRA_FIRST + (first - FIRST_PAGE) * MAX_PAGES + position
+
+    /**
+     * Grid index of the name page of the state whose first page is [first] (T-104): slot 0 of the
+     * state's block of extra pages, which [pageIndex] never gives (its extra pages start at 1).
+     */
+    fun namePageIndex(first: Int): Int = EXTRA_FIRST + (first - FIRST_PAGE) * MAX_PAGES
 
     /** [count] clamped to 1 .. [MAX_PAGES]. */
     fun clampPageCount(count: Int): Int = count.coerceIn(1, MAX_PAGES)

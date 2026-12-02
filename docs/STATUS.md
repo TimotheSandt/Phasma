@@ -21,8 +21,9 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 | Revue de #97 : champs périmés vidés (test rouge puis vert), verrou GitHub limité au cache, WebView F1 en https formula1.com seulement et sans cookies tiers, retrait de la permission Agenda journalisé | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `OfficialFieldsTest` (`stale fields are dropped…`), `GitHubTest` |
 | Suivi de la revue de #97 : dépôt GitHub `.` / `..` refusé, jeton F1 TV refusé (401 / 403) = « jeton refusé » sans nouvel essai jusqu'à un nouveau jeton ou un « Tester le direct » réussi (revue de #98), connexion F1 par Google / Apple notée dans R-65 (`fix/revue-97`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `GitHubTest`, `F1LiveTest` (`a refused token is reported`, `a refused token is not tried again…`) |
 | T-100 à T-103 : plus d'indication sous la barre d'édition ; conditions typées (oui/non, nombre, liste), plusieurs conditions en ET / OU (codec, signal, formulaire, erreurs par carte), agendas choisis (`feat/t100-conditions`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `MultiConditionsTest` (7 tests) et toute la suite (1057 tests) ; lint sans erreur |
+| T-104 page de gauche d'un état en grille : index de la page du nom distinct de toutes les pages d'état (`feat/t104-page-gauche`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `StatePagesTest` et toute la suite ; lint sans erreur |
 
-Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-68, R-70, R-71), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-68, R-70 à R-72), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
 
 ## 2026-12-02 — jalon Retours v0.10 (`milestone/retours-v0.10`, Q-38)
 

@@ -99,4 +99,16 @@ class StatePagesTest {
         assertEquals(0.125f, StatePages.snapToGrid(0f, 0.5f, 4, 6).first, 1e-6f)
         assertEquals(1f - 1f / 12, StatePages.snapToGrid(0.5f, 1f, 4, 6).second, 1e-6f)
     }
+
+    @Test
+    fun `the name page grid never meets a page of any state (T-104)`() {
+        val firsts = (StatePages.FIRST_PAGE until StatePages.FIRST_PAGE + 50).toList()
+        val pages = firsts.flatMap { first -> (0 until StatePages.MAX_PAGES).map { StatePages.pageIndex(first, it) } }.toSet()
+        val names = firsts.map(StatePages::namePageIndex)
+        assertEquals(names.size, names.toSet().size)
+        assertTrue(names.none { it in pages })
+        assertTrue(names.all(StatePages::isStatePage))
+        assertEquals(StatePages.namePageIndex(1003), StatePageLayout(page = 1003).namePage)
+        assertEquals(null, StatePageLayout().namePage)
+    }
 }

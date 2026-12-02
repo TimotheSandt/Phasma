@@ -195,8 +195,16 @@ fun HomeScreen(
     val targetPage = { currentAxis.homeActionPage(pagerState.currentPage) }
     // Grid shown at a pager index: a home page, or a page of the active Screen State (T-81, T-86).
     val currentGridPages by rememberUpdatedState(gridPages)
+    // T-104: the name page of a state (left of home) is a grid too.
+    val stateNamePages by viewModel.stateNamePages.collectAsStateWithLifecycle()
+    val currentNamePages by rememberUpdatedState(stateNamePages)
     val gridPageAt: (Int) -> Int? = { pagerIndex ->
-        (currentAxis.pageAt(pagerIndex) as? AxisPage.Home)?.index?.let { index -> currentGridPages?.getOrNull(index) }
+        when (val p = currentAxis.pageAt(pagerIndex)) {
+            is AxisPage.Home -> currentGridPages?.getOrNull(p.index)
+            is AxisPage.ActiveName -> currentNamePages[p.stateId]
+            is AxisPage.Suspended -> currentNamePages[p.stateId]
+            else -> null
+        }
     }
     // A widget goes on the grid shown, the state's page included.
     val widgetTargetPage = { gridPageAt(pagerState.currentPage) ?: targetPage() }
@@ -417,10 +425,29 @@ fun HomeScreen(
             val shownState = activeScreenState?.takeIf { homeIndex != null }
             // T-46: the home page fades in when the active Screen State changes (on, off, other).
             val stateTransition = if (homeIndex != null) rememberScreenStateTransition(activeScreenState?.id) else Modifier
+            // T-104: the name page shows its own grid (apps and widgets) under the name and buttons.
+            val namePageState = (axisPage as? AxisPage.Suspended)?.stateId ?: (axisPage as? AxisPage.ActiveName)?.stateId
+            val nameGrid = namePageState?.let { stateNamePages[it] }
             when {
                 // T-44 / T-81: name page of a suspended Screen State, then of the active one.
-                axisPage is AxisPage.Suspended -> StateNamePage(axisPage.stateId, active = false, modifier = Modifier.fillMaxSize().then(transition))
-                axisPage is AxisPage.ActiveName -> StateNamePage(axisPage.stateId, active = true, modifier = Modifier.fillMaxSize().then(transition))
+                namePageState != null -> Box(modifier = Modifier.fillMaxSize().then(transition)) {
+                    if (nameGrid != null) {
+                        val namePinned = remember(pinnedApps, appsByKey, nameGrid) { pinnedOf(pinnedApps, appsByKey, nameGrid) }
+                        HomeAppsGrid(
+                            page = nameGrid,
+                            pages = listOf(nameGrid),
+                            pinned = namePinned,
+                            allPinned = pinnedApps,
+                            actions = homeAppActions,
+                            modifier = Modifier.fillMaxSize(),
+                            depthScene = depthScene,
+                            fastWidgetIds = emptySet(),
+                            allWidgetsFast = axisPage is AxisPage.ActiveName,
+                            overlay = {},
+                        )
+                    }
+                    StateNamePage(namePageState, active = axisPage is AxisPage.ActiveName, modifier = Modifier.fillMaxSize())
+                }
                 axisPage is AxisPage.AddPage || homeIndex == null ->
                     AddPagePage(onAdd = viewModel::addPage, modifier = transition, onTapEmpty = { editing = false })
                 // T-43 / T-81 / T-86: an active Screen State replaces the home pages by its own, normal grids.
@@ -429,19 +456,7 @@ fun HomeScreen(
                 else -> {
                     val pages = gridPages
                     val gridPage = pages[homeIndex]
-                    val pagePinned = remember(pinnedApps, appsByKey, gridPage) {
-                        // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
-                        // A folder (T-79) shows its installed apps.
-                        pinnedApps.filter { it.page == gridPage }
-                            .mapNotNull { entity ->
-                                val folder = HomeFolders.of(entity)
-                                if (folder != null) {
-                                    PinnedApp(entity, folderAppInfo(entity, folder), folder.apps.mapNotNull { appsByKey[it] })
-                                } else {
-                                    appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) }
-                                }
-                            }
-                    }
+                    val pagePinned = remember(pinnedApps, appsByKey, gridPage) { pinnedOf(pinnedApps, appsByKey, gridPage) }
                     Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) {
                         // One grid for widgets and apps on the whole page except the dock (Q-10);
                         // widgets can sit behind wallpaper layers (T-30).
@@ -894,3 +909,18 @@ private fun DepthModelStatus(state: DownloadState, modifier: Modifier = Modifier
         }
     }
 }
+
+/**
+ * Apps of grid page [page]: apps not (or no longer) installed are hidden (HomeViewModel removes
+ * them); a folder (T-79) shows its installed apps.
+ */
+private fun pinnedOf(pinnedApps: List<com.phasma.launcher.core.data.entity.HomeAppEntity>, appsByKey: Map<ComponentKey, AppInfo>, page: Int): List<PinnedApp> =
+    pinnedApps.filter { it.page == page }
+        .mapNotNull { entity ->
+            val folder = HomeFolders.of(entity)
+            if (folder != null) {
+                PinnedApp(entity, folderAppInfo(entity, folder), folder.apps.mapNotNull { appsByKey[it] })
+            } else {
+                appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) }
+            }
+        }
