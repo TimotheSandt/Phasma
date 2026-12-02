@@ -46,7 +46,7 @@ class LauncherActivity : ComponentActivity() {
             // Nothing is drawn until the stored theme is read: no flash of the default one (review #62).
             val theme by themeSettings.settings.collectAsStateWithLifecycle(initialValue = null)
             theme?.let { settings ->
-                PhasmaLauncherTheme(settings) {
+                PhasmaLauncherTheme(settings, darkTheme = true) {
                     HomeScreen(modifier = Modifier.fillMaxSize())
                 }
             }

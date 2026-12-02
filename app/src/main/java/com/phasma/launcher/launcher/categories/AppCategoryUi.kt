@@ -57,6 +57,22 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import kotlinx.coroutines.withTimeoutOrNull
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.semantics.onClick
+import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.Radius
+import com.phasma.launcher.core.theme.Spacing
+import com.phasma.launcher.launcher.DragSource
+import com.phasma.launcher.launcher.LocalAppDrag
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.launcher.AppInfo
 
@@ -73,13 +89,15 @@ class DrawerCategories(
 )
 
 /**
- * Overview of the drawer (T-77, Timothe's feedback of 2026-12-02): one square tile per category,
- * two per row, showing a preview of its apps ([CategoryPreviewLayout]: three large icons, then
- * smaller and smaller ones, the rest as "+N"), its name and its number of apps; then a "+" tile
- * to add a category. A tap opens the category ([onOpen]); a long press offers "Renommer" and
- * "Supprimer" ("Autres" cannot be deleted). In the launcher theme ([LocalLauncherTheme]).
- * [onTilePositioned] gets each tile's bounds in the root (null once it leaves the screen), for
- * the drop of a dragged app (T-78); [highlighted] is the tile under it.
+ * Overview of the drawer (T-77, T-85, Timothe's feedback of 2026-12-02): one tile per category,
+ * two per row, in the launcher theme ([LocalLauncherTheme]): its name on top, then a 2 × 2 grid
+ * ([CategoryTileLayout]): three apps as large icons, which launch ([onAppClick]) or are dragged
+ * like any app of the drawer (long press, T-78; released without moving: [onChangeCategory]),
+ * and the rest of the category in the fourth cell. Then a "+" tile to add a category. A tap on
+ * the tile (name, rest, background) opens the category ([onOpen]); a long press offers
+ * "Renommer" and "Supprimer" ("Autres" cannot be deleted). [onTilePositioned] gets each tile's
+ * bounds in the root (null once it leaves the screen), for the drop of a dragged app (T-78);
+ * [highlighted] is the tile under it.
  */
 @Composable
 fun CategoryOverview(
@@ -92,6 +110,8 @@ fun CategoryOverview(
     modifier: Modifier = Modifier,
     onTilePositioned: ((Long, Rect?) -> Unit)? = null,
     highlighted: Long? = null,
+    onAppClick: (AppInfo) -> Unit = {},
+    onChangeCategory: ((AppInfo) -> Unit)? = null,
 ) {
     var renaming by remember { mutableStateOf<AppCategory?>(null) }
     var deleting by remember { mutableStateOf<AppCategory?>(null) }
@@ -116,6 +136,8 @@ fun CategoryOverview(
                     highlighted = highlighted == category.id,
                     onOpen = { onOpen(category) },
                     onLongPress = { menu = true },
+                    onAppClick = onAppClick,
+                    onChangeCategory = onChangeCategory,
                     actions = listOfNotNull(
                         CustomAccessibilityAction(RENAME_LABEL) { renaming = category; true },
                         if (category.isOther) null else CustomAccessibilityAction(DELETE_LABEL) { deleting = category; true },
@@ -180,7 +202,7 @@ private fun Modifier.drawerTile(highlighted: Boolean = false): Modifier {
         .then(if (border != null) Modifier.border(if (highlighted) 2.dp else 1.dp, border, theme.tileShape) else Modifier)
 }
 
-/** Square tile of one category: preview of its apps, then its name and count. */
+/** Tile of one category: its name and count on top, then three large apps and the rest (T-85). */
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CategoryTile(
@@ -189,63 +211,53 @@ private fun CategoryTile(
     highlighted: Boolean,
     onOpen: () -> Unit,
     onLongPress: () -> Unit,
+    onAppClick: (AppInfo) -> Unit,
+    onChangeCategory: ((AppInfo) -> Unit)?,
     actions: List<CustomAccessibilityAction>,
     modifier: Modifier = Modifier,
 ) {
     val theme = LocalLauncherTheme.current
+    val tile = CategoryTileLayout.of(apps.size)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
             .drawerTile(highlighted)
             .combinedClickable(onClick = onOpen, onLongClick = onLongPress, onClickLabel = "Ouvrir la catégorie", role = Role.Button)
-            .semantics(mergeDescendants = true) {
+            .semantics {
                 contentDescription = "${category.name}, ${appCountLabel(apps.size)}"
                 if (actions.isNotEmpty()) customActions = actions
             }
-            .padding(10.dp),
+            .padding(Spacing.m),
     ) {
-        BoxWithConstraints(modifier = Modifier.weight(1f).fillMaxWidth()) {
-            if (apps.isEmpty()) {
-                Text(
-                    "Vide",
-                    color = theme.contentColor.copy(alpha = 0.6f),
-                    fontSize = 12.sp,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            } else {
-                CategoryPreview(apps, maxWidth.value, maxHeight.value)
-            }
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.s)) {
+            Text(
+                category.name,
+                color = theme.contentColor,
+                fontSize = 15.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f),
+            )
+            Text(
+                "${apps.size}",
+                color = theme.contentColor.copy(alpha = OnWallpaper.TERTIARY),
+                fontSize = 12.sp,
+                maxLines = 1,
+                modifier = Modifier.padding(start = Spacing.xs),
+            )
         }
-        Text(
-            category.name,
-            color = theme.contentColor,
-            fontSize = 14.sp,
-            fontWeight = FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.padding(top = 6.dp),
-        )
-        Text(appCountLabel(apps.size), color = theme.contentColor.copy(alpha = 0.7f), fontSize = 11.sp, maxLines = 1)
-    }
-}
-
-/** Icons of [apps] laid out by [CategoryPreviewLayout] in [widthDp] × [heightDp]. */
-@Composable
-private fun CategoryPreview(apps: List<AppInfo>, widthDp: Float, heightDp: Float) {
-    val preview = remember(apps.size, widthDp, heightDp) { CategoryPreviewLayout.layout(apps.size, widthDp, heightDp) }
-    val gap = CategoryPreviewLayout.GAP_DP.dp
-    Column(verticalArrangement = Arrangement.spacedBy(gap)) {
-        var index = 0
-        preview.rows.forEachIndexed { rowIndex, row ->
-            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
-                repeat(row.count) { slot ->
-                    val isPlus = preview.overflow > 0 && rowIndex == preview.rows.lastIndex && slot == row.count - 1
-                    if (isPlus) {
-                        PlusSlot(preview.overflow, row.iconDp)
-                    } else {
-                        AppIconImage(apps[index], row.iconDp.dp)
-                        index++
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.s)) {
+            for (row in 0..1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.s)) {
+                    for (col in 0..1) {
+                        val index = row * 2 + col
+                        val cell = Modifier.weight(1f).aspectRatio(1f)
+                        when {
+                            index < tile.large -> TileApp(apps[index], onAppClick, onChangeCategory, cell)
+                            index == 3 && tile.hasRest -> RestCell(apps.drop(CategoryTileLayout.FEATURED), tile, onOpen, cell)
+                            else -> Box(cell)
+                        }
                     }
                 }
             }
@@ -253,6 +265,93 @@ private fun CategoryPreview(apps: List<AppInfo>, widthDp: Float, heightDp: Float
     }
 }
 
+/**
+ * One large app of a category tile (T-85): a tap launches it; a long press then a drag moves it
+ * like an app of the list (T-78, [LocalAppDrag]); released without moving, "Changer de catégorie".
+ */
+@Composable
+private fun TileApp(app: AppInfo, onAppClick: (AppInfo) -> Unit, onChangeCategory: ((AppInfo) -> Unit)?, modifier: Modifier) {
+    val dragController = LocalAppDrag.current
+    val currentApp by rememberUpdatedState(app)
+    val currentClick by rememberUpdatedState(onAppClick)
+    val currentChange by rememberUpdatedState(onChangeCategory)
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val dragged = dragController != null && dragController.isDraggingFrom(DragSource.Drawer) && dragController.drag?.app?.key == app.key
+    Box(
+        contentAlignment = Alignment.Center,
+        modifier = modifier
+            .onGloballyPositioned { coordinates = it }
+            .pointerInput(Unit) {
+                // The down is consumed: the tile's own tap and long press (open, rename) stay out of it.
+                awaitEachGesture {
+                    val down = awaitFirstDown()
+                    down.consume()
+                    var tapped = false
+                    val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                        while (true) {
+                            val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
+                            if (!change.pressed) {
+                                tapped = !change.isConsumed
+                                change.consume()
+                                break
+                            }
+                            if (change.isConsumed || (change.position - down.position).getDistance() > viewConfiguration.touchSlop) break
+                        }
+                    } == null
+                    if (tapped) currentClick(currentApp)
+                    if (held) {
+                        val at = coordinates
+                        if (dragController != null && at != null && at.isAttached) {
+                            dragController.start(currentApp, DragSource.Drawer, at.localToRoot(down.position)) { currentChange?.invoke(currentApp) }
+                        } else {
+                            currentChange?.invoke(currentApp)
+                        }
+                    }
+                }
+            }
+            .graphicsLayer { alpha = if (dragged) 0.3f else 1f }
+            .semantics(mergeDescendants = true) {
+                contentDescription = app.label
+                onClick(label = "Ouvrir") { onAppClick(app); true }
+                onChangeCategory?.let { change -> customActions = listOf(CustomAccessibilityAction(CHANGE_CATEGORY_LABEL) { change(app); true }) }
+            },
+    ) {
+        BoxWithConstraints(contentAlignment = Alignment.Center, modifier = Modifier.fillMaxSize()) {
+            AppIconImage(app, maxWidth * 0.86f)
+        }
+    }
+}
+
+/** Fourth cell of a category tile when it has more than four apps: the rest as small icons, "+N" last (T-85). */
+@Composable
+private fun RestCell(rest: List<AppInfo>, tile: CategoryTileLayout.Tile, onOpen: () -> Unit, modifier: Modifier) {
+    val theme = LocalLauncherTheme.current
+    BoxWithConstraints(
+        modifier = modifier
+            .clip(RoundedCornerShape(Radius.s))
+            .background(theme.contentColor.copy(alpha = 0.10f))
+            .clickable(role = Role.Button, onClickLabel = "Ouvrir la catégorie", onClick = onOpen)
+            .padding(Spacing.xs),
+    ) {
+        val icon = (maxWidth - Spacing.xs) / 2
+        Column(verticalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+            for (row in 0..1) {
+                Row(horizontalArrangement = Arrangement.spacedBy(Spacing.xs)) {
+                    for (col in 0..1) {
+                        val index = row * 2 + col
+                        when {
+                            index < tile.restIcons -> AppIconImage(rest[index], icon)
+                            index == tile.restIcons && tile.restMore > 0 -> PlusSlot(tile.restMore, icon.value)
+                            else -> Box(Modifier.size(icon))
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "+N" in the last small slot of the rest cell. */
 @Composable
 private fun PlusSlot(count: Int, sizeDp: Float) {
     val theme = LocalLauncherTheme.current
@@ -286,12 +385,12 @@ private fun AddCategoryTile(onClick: () -> Unit) {
         contentAlignment = Alignment.Center,
         modifier = Modifier
             .fillMaxWidth()
-            .aspectRatio(1f)
+            .heightIn(min = 120.dp)
             .drawerTile()
             .clickable(role = Role.Button, onClickLabel = "Nouvelle catégorie", onClick = onClick)
             .semantics { contentDescription = "Nouvelle catégorie" },
     ) {
-        Text("+", color = theme.contentColor, fontSize = 40.sp)
+        Icon(Icons.Filled.Add, contentDescription = null, tint = theme.contentColor, modifier = Modifier.size(32.dp))
     }
 }
 

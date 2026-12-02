@@ -27,4 +27,14 @@ class DrawerModeTest {
         assertEquals(DrawerView.CATEGORIES to null, DrawerNavigation.restore(listOf("GONE", 4L)))
         assertEquals(DrawerView.CATEGORIES to null, DrawerNavigation.restore(emptyList()))
     }
+
+    @Test
+    fun `Back goes up one level at a time, the full list first back to the tiles, then out of the drawer`() {
+        assertEquals(DrawerMode.Back.CLEAR_SEARCH, DrawerMode.back(true, DrawerView.LIST, searching = true, openCategoryId = null))
+        assertEquals(DrawerMode.Back.CLOSE_CATEGORY, DrawerMode.back(true, DrawerView.CATEGORIES, searching = false, openCategoryId = 4))
+        assertEquals(DrawerMode.Back.SHOW_CATEGORIES, DrawerMode.back(true, DrawerView.LIST, searching = false, openCategoryId = null))
+        assertEquals(DrawerMode.Back.CLOSE_DRAWER, DrawerMode.back(true, DrawerView.CATEGORIES, searching = false, openCategoryId = null))
+        // Without categories the list is all there is: Back leaves the drawer.
+        assertEquals(DrawerMode.Back.CLOSE_DRAWER, DrawerMode.back(false, DrawerView.LIST, searching = false, openCategoryId = null))
+    }
 }
