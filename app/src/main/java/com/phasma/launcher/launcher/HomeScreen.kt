@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -229,7 +230,15 @@ fun HomeScreen(
     SideEffect {
         dragController.verticalEdges = showDrawer
         dragController.onDrop = { drag, at ->
-            if (showDrawer) {
+            if (!showDrawer && DragGeometry.isRemoveDrop(drag.source, at, dragController.removeZone)) {
+                // T-84: on the "Retirer" zone the app leaves home (it stays in the drawer).
+                when (val source = drag.source) {
+                    is DragSource.Home -> viewModel.removePinned(source.entity)
+                    DragSource.Dock -> viewModel.removeFromDock(drag.app)
+                    is DragSource.Folder -> viewModel.removeFromFolder(source.folderId, drag.app)
+                    DragSource.Drawer -> Unit
+                }
+            } else if (showDrawer) {
                 // In the drawer: onto a category tile, which becomes the app's category.
                 dragController.categoryTiles.entries.firstOrNull { it.value.contains(at) }?.key?.let { category ->
                     dragController.onCategoryDrop?.invoke(drag.app, category)
@@ -442,15 +451,18 @@ fun HomeScreen(
                             fastWidgetIds = activeScreenState?.widgetIds?.toSet().orEmpty(),
                             // T-81: on the state's page every widget runs at its own pace.
                             allWidgetsFast = shownState != null,
+                            // Over the grid (its rows come from the screen height, not from what is left):
+                            // "Supprimer la page" only when the page can be deleted, not during a drag (T-84).
+                            overlay = { pageHasWidgets ->
+                                if (editing && shownState == null && !dragController.moved && HomePages.showDeleteButton(pageCount, pageHasWidgets)) {
+                                    DeletePageButton(
+                                        page = homeIndex,
+                                        onClick = { viewModel.requestDeletePage(homeIndex) },
+                                        modifier = Modifier.align(Alignment.TopCenter),
+                                    )
+                                }
+                            },
                         )
-                        // Over the grid (its rows come from the screen height, not from what is left).
-                        if (editing && shownState == null) {
-                            DeletePageButton(
-                                page = homeIndex,
-                                onClick = { viewModel.requestDeletePage(homeIndex) },
-                                modifier = Modifier.align(Alignment.TopCenter),
-                            )
-                        }
                         if (homeIndex == 0) HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
                     }
                 }
@@ -528,6 +540,16 @@ fun HomeScreen(
                 .focusable()
                 .padding(12.dp)
         )
+
+        // ── "Retirer" zone while an app of home is dragged (T-84) ───────────
+        val dragging = dragController.drag
+        if (!showDrawer && dragController.moved && dragging != null && DragGeometry.canRemove(dragging.source)) {
+            RemoveDropZone(
+                active = dragController.overRemoveZone,
+                onPositioned = { dragController.removeZone = it },
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding(),
+            )
+        }
 
         // ── Depth model download status (T-22) ──────────────────────────────
         DepthModelStatus(

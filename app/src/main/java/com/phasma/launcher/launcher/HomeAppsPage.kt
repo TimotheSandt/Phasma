@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -184,6 +185,8 @@ fun HomeAppsGrid(
     depthScene: WallpaperDepthScene? = null,
     fastWidgetIds: Set<String> = emptySet(),
     allWidgetsFast: Boolean = false,
+    /** Drawn over the grid, told whether the page holds widgets (T-84: "Supprimer la page"). */
+    overlay: (@Composable BoxScope.(pageHasWidgets: Boolean) -> Unit)? = null,
     widgetsViewModel: SystemWidgetsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -317,6 +320,7 @@ fun HomeAppsGrid(
                 )
             }
         }
+        overlay?.invoke(this, widgets.isNotEmpty())
     }
 }
 

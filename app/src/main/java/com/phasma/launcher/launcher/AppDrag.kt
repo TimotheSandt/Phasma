@@ -100,6 +100,13 @@ object DragGeometry {
         val left = centers.count { it < x }
         return if (rtl) centers.size - left else left
     }
+
+    /** Whether an app from [source] can be removed by dropping it on the "Retirer" zone (T-84): not one from the drawer. */
+    fun canRemove(source: DragSource): Boolean = source !is DragSource.Drawer
+
+    /** True when an app from [source] let go at [at] lands on the "Retirer" [zone] (T-84). */
+    fun isRemoveDrop(source: DragSource, at: Offset, zone: Rect?): Boolean =
+        canRemove(source) && zone != null && zone.contains(at)
 }
 
 /**
@@ -129,6 +136,13 @@ class AppDragController {
     /** Category tile under the finger in the drawer, highlighted. */
     var hoveredCategory by mutableStateOf<Long?>(null)
         private set
+
+    /** Finger over the "Retirer" zone (T-84), highlighted. */
+    var overRemoveZone by mutableStateOf(false)
+        private set
+
+    /** The "Retirer" zone as drawn (root coordinates) while it shows; null otherwise. */
+    var removeZone: Rect? = null
 
     /** In the drawer, the top and bottom edges count too. */
     var verticalEdges = false
@@ -167,6 +181,7 @@ class AppDragController {
         val local = rootPosition - trackerOrigin
         edge = DragGeometry.edgeAt(local.x, local.y, rootSize.width, rootSize.height, edgePx, verticalEdges)
         hoveredCategory = categoryTiles.entries.firstOrNull { it.value.contains(rootPosition) }?.key
+        overRemoveZone = DragGeometry.isRemoveDrop(current.source, rootPosition, removeZone)
     }
 
     internal fun release(rootPosition: Offset) {
@@ -184,6 +199,7 @@ class AppDragController {
         moved = false
         edge = null
         hoveredCategory = null
+        overRemoveZone = false
     }
 
     /** True when the app from [source] is the one being dragged (drawn faded at its place). */
