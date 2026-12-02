@@ -36,9 +36,12 @@ class ThemeSettingsRepositoryTest {
     fun `defaults before any change`() = runBlocking {
         val settings = repository.settings.first()
         assertEquals(PhasmaThemeSettings.DEFAULT, settings)
-        assertEquals(LauncherStyle.GLASSY, settings.style)
+        // T-106: the "Matrice" look, red accent, dot font and monochrome icons.
+        assertEquals(LauncherStyle.MATRIX, settings.style)
         assertEquals(20, settings.cornerRadiusDp)
-        assertEquals(null, settings.accentArgb)
+        assertEquals(PhasmaThemeSettings.DEFAULT_ACCENT, settings.accentArgb)
+        assertTrue(settings.dotFont)
+        assertTrue(settings.monochromeIcons)
     }
 
     @Test
@@ -46,7 +49,9 @@ class ThemeSettingsRepositoryTest {
         assertTrue(repository.setStyle(LauncherStyle.OPAQUE))
         assertTrue(repository.setCornerRadius(8))
         assertTrue(repository.setAccent(0xFF64B5F6.toInt()))
-        assertEquals(PhasmaThemeSettings(LauncherStyle.OPAQUE, 8, 0xFF64B5F6.toInt()), repository.settings.first())
+        assertTrue(repository.setDotFont(false))
+        assertTrue(repository.setMonochromeIcons(false))
+        assertEquals(PhasmaThemeSettings(LauncherStyle.OPAQUE, 8, 0xFF64B5F6.toInt(), dotFont = false, monochromeIcons = false), repository.settings.first())
     }
 
     @Test
@@ -74,7 +79,7 @@ class ThemeSettingsRepositoryTest {
             it[stringPreferencesKey("theme_style")] = "NEON"
             it[stringPreferencesKey("theme_accent")] = "#XYZ"
         }
-        assertEquals(PhasmaThemeSettings(LauncherStyle.GLASSY, 32, null), repository.settings.first())
+        assertEquals(PhasmaThemeSettings(LauncherStyle.MATRIX, 32, null), repository.settings.first())
     }
 
     @Test
@@ -90,6 +95,8 @@ class ThemeSettingsRepositoryTest {
         repository.setStyle(LauncherStyle.OPAQUE)
         repository.setCornerRadius(4)
         repository.setAccent(0xFFFFFFFF.toInt())
+        repository.setDotFont(false)
+        repository.setMonochromeIcons(false)
         assertTrue(repository.reset())
         assertEquals(PhasmaThemeSettings.DEFAULT, repository.settings.first())
     }
