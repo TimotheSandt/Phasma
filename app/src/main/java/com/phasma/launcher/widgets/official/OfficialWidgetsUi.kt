@@ -161,15 +161,16 @@ internal fun WidgetMessage(text: String, modifier: Modifier = Modifier) {
     }
 }
 
-/** Starts [intent], or says it could not ([what] = « l'horloge »…) instead of crashing. */
-internal fun Context.launchOrToast(intent: Intent, what: String) {
-    try {
-        startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-    } catch (e: ActivityNotFoundException) {
-        Toast.makeText(this, "Impossible d'ouvrir $what sur ce téléphone", Toast.LENGTH_SHORT).show()
-    } catch (e: SecurityException) {
-        Toast.makeText(this, "Impossible d'ouvrir $what sur ce téléphone", Toast.LENGTH_SHORT).show()
-    }
+/** Starts [intent], or says it could not ([what] = « l'horloge »…) instead of crashing; true when started. */
+internal fun Context.launchOrToast(intent: Intent, what: String): Boolean = try {
+    startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+    true
+} catch (e: ActivityNotFoundException) {
+    Toast.makeText(this, "Impossible d'ouvrir $what sur ce téléphone", Toast.LENGTH_SHORT).show()
+    false
+} catch (e: SecurityException) {
+    Toast.makeText(this, "Impossible d'ouvrir $what sur ce téléphone", Toast.LENGTH_SHORT).show()
+    false
 }
 
 /**

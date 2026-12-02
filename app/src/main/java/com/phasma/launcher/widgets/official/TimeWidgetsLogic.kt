@@ -61,6 +61,8 @@ data class StopwatchState(
     val accumulated: Long = 0,
     /** Total time at each lap, oldest first (at most [MAX_LAPS]). */
     val laps: List<Long> = emptyList(),
+    /** Total time at the end of the last lap dropped by [MAX_LAPS] (start of the oldest kept lap). */
+    val lapBase: Long = 0,
 ) {
     val running: Boolean get() = runningSince != null
 
@@ -68,19 +70,26 @@ data class StopwatchState(
 
     fun start(now: Long): StopwatchState = if (running) this else copy(runningSince = now)
 
-    fun pause(now: Long): StopwatchState = if (!running) this else StopwatchState(null, elapsed(now), laps)
+    fun pause(now: Long): StopwatchState = if (!running) this else copy(runningSince = null, accumulated = elapsed(now))
 
     fun reset(): StopwatchState = StopwatchState()
 
-    fun lap(now: Long): StopwatchState = if (!running) this else copy(laps = (laps + elapsed(now)).takeLast(MAX_LAPS))
+    fun lap(now: Long): StopwatchState {
+        if (!running) return this
+        val all = laps + elapsed(now)
+        if (all.size <= MAX_LAPS) return copy(laps = all)
+        val dropped = all.size - MAX_LAPS
+        return copy(laps = all.drop(dropped), lapBase = all[dropped - 1])
+    }
 
     /** Duration of each lap, newest first (what the widget lists). */
-    fun lapDurations(): List<Long> = laps.mapIndexed { i, t -> t - (laps.getOrNull(i - 1) ?: 0) }.reversed()
+    fun lapDurations(): List<Long> = laps.mapIndexed { i, t -> t - (laps.getOrNull(i - 1) ?: lapBase) }.reversed()
 
     fun toSettings(): Map<String, String> = buildMap {
         runningSince?.let { put(KEY_SINCE, it.toString()) }
         if (accumulated > 0) put(KEY_ACC, accumulated.toString())
         if (laps.isNotEmpty()) put(KEY_LAPS, laps.joinToString(","))
+        if (lapBase > 0) put(KEY_LAP_BASE, lapBase.toString())
     }
 
     companion object {
@@ -88,12 +97,14 @@ data class StopwatchState(
         private const val KEY_SINCE = "sw.since"
         private const val KEY_ACC = "sw.acc"
         private const val KEY_LAPS = "sw.laps"
-        val KEYS = setOf(KEY_SINCE, KEY_ACC, KEY_LAPS)
+        private const val KEY_LAP_BASE = "sw.lapbase"
+        val KEYS = setOf(KEY_SINCE, KEY_ACC, KEY_LAPS, KEY_LAP_BASE)
 
         fun fromSettings(settings: Map<String, String>): StopwatchState = StopwatchState(
             runningSince = settings[KEY_SINCE]?.toLongOrNull(),
             accumulated = settings[KEY_ACC]?.toLongOrNull()?.coerceAtLeast(0) ?: 0,
             laps = settings[KEY_LAPS]?.split(',')?.mapNotNull { it.trim().toLongOrNull() }.orEmpty(),
+            lapBase = settings[KEY_LAP_BASE]?.toLongOrNull()?.coerceAtLeast(0) ?: 0,
         )
     }
 }
@@ -184,6 +195,12 @@ object Countdown {
         // Round up while counting down: 59.5 s before the target still shows « 1 min ».
         val m = if (past) -minutesTotal else minutesTotal + if (ChronoUnit.SECONDS.between(now, target) % 60 > 0) 1 else 0
         return Remaining(m / 1_440, m / 60 % 24, m % 60, past)
+    }
+
+    /** Text of a past target seen on [today]: calendar days, so yesterday is never « 0 j ». */
+    fun pastText(target: ZonedDateTime, today: LocalDate): String {
+        val since = -daysUntil(target, today)
+        return if (since <= 0) "C'est aujourd'hui !" else "Passé depuis $since j"
     }
 
     /** Whole calendar days to [target]'s date (0 = today), for « J-12 ». */

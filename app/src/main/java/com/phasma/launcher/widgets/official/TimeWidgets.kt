@@ -230,8 +230,10 @@ internal fun TimerWidget(handle: OfficialSettingsHandle, onSettings: () -> Unit,
                             .putExtra(AlarmClock.EXTRA_LENGTH, seconds)
                             .putExtra(AlarmClock.EXTRA_MESSAGE, "PHASMA")
                             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-                        context.launchOrToast(intent, "l'horloge (minuteur)")
-                        handle.update { it - TimerState.KEYS + TimerState.start(System.currentTimeMillis(), seconds).toSettings() }
+                        // The countdown only starts when the clock app took the timer (it is the one that rings).
+                        if (context.launchOrToast(intent, "l'horloge (minuteur)")) {
+                            handle.update { it - TimerState.KEYS + TimerState.start(System.currentTimeMillis(), seconds).toSettings() }
+                        }
                     }
                 }
             }
@@ -293,7 +295,7 @@ internal fun CountdownWidget(settings: Map<String, String>, onSettings: () -> Un
         Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text(title, color = WidgetMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
-                r.past -> Text(if (days == 0L) "C'est aujourd'hui !" else "Passé depuis ${r.days} j", color = WidgetText, fontSize = 18.sp)
+                r.past -> Text(Countdown.pastText(target.at, nowAt.toLocalDate()), color = WidgetText, fontSize = 18.sp)
                 !target.hasTime && days > 0 -> Text(if (days == 1L) "Demain" else "J-$days", color = WidgetText, fontSize = 34.sp, fontWeight = FontWeight.Light)
                 !target.hasTime -> Text("Aujourd'hui", color = WidgetText, fontSize = 26.sp)
                 r.days > 0 -> Text("${r.days} j ${r.hours} h", color = WidgetText, fontSize = 30.sp, fontWeight = FontWeight.Light)
