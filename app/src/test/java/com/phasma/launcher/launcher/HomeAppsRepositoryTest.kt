@@ -13,6 +13,7 @@ import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeGridSize
 import com.phasma.launcher.widgets.SystemWidgetRepository
+import com.phasma.launcher.widgets.WidgetGrid
 import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
@@ -536,5 +537,40 @@ class HomeAppsRepositoryTest {
         override suspend fun deleteDataOf(widgetId: String) = error("unused")
         override suspend fun upsertData(data: com.phasma.launcher.core.data.entity.WidgetDataEntity) = error("unused")
         override suspend fun deleteAllForPage(pageId: String) = error("unused")
+    }
+
+    @Test
+    fun `an app grown over its neighbour pushes it to the nearest free cell, in one write`() = runBlocking {
+        val a = repository.add(maps, 0)!!
+        val b = repository.add(mail, 0)!!
+        // b at (1, 0): a 2 x 2 square from (0, 0) covers it; it goes to (2, 0), the nearest free cell.
+        assertTrue(repository.arrange(0, WidgetGrid.appKey(a.id), GridRect(0, 0, 2, 2)))
+        assertEquals(listOf(0, 0, 2, 2), dao.rows.single { it.id == a.id }.let { listOf(it.cellX, it.cellY, it.spanX, it.spanY) })
+        assertEquals(listOf(2, 0, 1, 1), dao.rows.single { it.id == b.id }.let { listOf(it.cellX, it.cellY, it.spanX, it.spanY) })
+        // An app stays square.
+        assertFalse(repository.arrange(0, WidgetGrid.appKey(a.id), GridRect(0, 0, 3, 2)))
+    }
+
+    @Test
+    fun `a widget moved over apps pushes them, refused when they find no room`() = runBlocking {
+        widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 3f, width = 2, height = 2)
+        val a = repository.add(maps, 0)!!
+        assertEquals(listOf(0, 0), listOf(a.cellX, a.cellY))
+        assertTrue(repository.arrange(0, "w", GridRect(0, 0, 2, 2)))
+        assertEquals(listOf(0f, 0f), widgets.rows.single().let { listOf(it.x, it.y) })
+        val moved = dao.rows.single { it.id == a.id }
+        assertFalse(GridRect(0, 0, 2, 2).overlaps(GridRect(moved.cellX, moved.cellY, 1, 1)))
+        // A widget as large as the grid leaves no room for the app: refused, nothing written.
+        assertFalse(repository.arrange(0, "w", GridRect(0, 0, 4, 5)))
+        assertEquals(listOf(0f, 0f, 2, 2), widgets.rows.single().let { listOf(it.x, it.y, it.width, it.height) })
+    }
+
+    @Test
+    fun `a failed widget write leaves the apps as they were`() = runBlocking {
+        widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 3f, width = 2, height = 2)
+        val a = repository.add(maps, 0)!!
+        dao.failWidgetWrites = true
+        assertFalse(repository.arrange(0, "w", GridRect(0, 0, 2, 2)))
+        assertEquals(listOf(0, 0), dao.rows.single { it.id == a.id }.let { listOf(it.cellX, it.cellY) })
     }
 }

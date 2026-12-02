@@ -66,6 +66,27 @@ class FakeHomeAppDao(private val widgetRows: MutableList<WidgetEntity>? = null) 
         synchronized(widgets) { widgets.replaceAll { if (it.widgetId == widgetId) it.copy(pageId = pageId) else it } }
     }
 
+    override suspend fun setWidgetArea(widgetId: String, x: Float, y: Float, width: Int, height: Int) {
+        if (failWidgetWrites) throw IllegalStateException("disk I/O error")
+        val widgets = widgetRows ?: return
+        synchronized(widgets) {
+            widgets.replaceAll { if (it.widgetId == widgetId) it.copy(x = x, y = y, width = width, height = height) else it }
+        }
+    }
+
+    /** Like Room's @Transaction: on failure, both tables go back to their state before the call. */
+    override suspend fun arrange(rewritten: List<HomeAppEntity>, widgetAreas: Map<String, List<Int>>) {
+        val appsBefore = synchronized(rows) { rows.toList() }
+        val widgetsBefore = widgetRows?.let { synchronized(it) { it.toList() } }
+        try {
+            super.arrange(rewritten, widgetAreas)
+        } catch (e: Exception) {
+            synchronized(rows) { rows.clear(); rows += appsBefore; publish() }
+            if (widgetRows != null && widgetsBefore != null) synchronized(widgetRows) { widgetRows.clear(); widgetRows += widgetsBefore }
+            throw e
+        }
+    }
+
     /** Like Room's @Transaction: on failure, both tables go back to their state before the call. */
     override suspend fun deletePage(removedIds: List<Long>, rewritten: List<HomeAppEntity>, widgetPages: Map<String, String>) {
         val appsBefore = synchronized(rows) { rows.toList() }
