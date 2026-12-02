@@ -12,6 +12,8 @@ L'APK debug a le même nom de paquet que la release (`com.phasma.launcher`) : ce
 
 **Release v0.10.0 (v0.5 à « Retours accueil » en une fois)** : faire, dans l'ordre, R-21 à R-25 et R-29 (v0.5, Screen States), R-30 à R-32 (v0.6, éditeur de widgets et temps réel), R-34 à R-40 (v0.7, AOD, réglages, thème, premier lancement), R-33 et R-41 à R-43 (Widgets+), R-44 (Apps+), puis R-45 à R-50 (Retours accueil). Les pages des Screen States ont changé avec T-81 : là où R-24 ou R-25 décrivent l'ancienne page suspendue ou l'ancien choix « Widgets affichés », R-49 et R-50 font foi.
 
+**Jalon « Widgets de base » (`milestone/widgets-base`)** : R-60 (horloges, chrono, minuteur, outils), R-61 (météo), R-62 (santé, avec OHealth partagé vers Health Connect), R-63 (agenda et condition « Agenda »), R-64 (F1 sans compte), R-65 (F1 TV en direct : de préférence pendant le GP d'Abu Dhabi, 4 au 6 décembre 2026), R-66 (GitHub et Claude). Tous les nouveaux widgets sont dans l'onglet « PHASMA » du sélecteur, rangés par section.
+
 | ID | Fonction | Étapes | Attendu | Résultat |
 |---|---|---|---|---|
 | R-01 | T-03 launcher par défaut | Appui sur Home, choisir PHASMA « Toujours » | PHASMA s'ouvre à chaque appui sur Home ; le retour ne ferme pas le launcher | |
