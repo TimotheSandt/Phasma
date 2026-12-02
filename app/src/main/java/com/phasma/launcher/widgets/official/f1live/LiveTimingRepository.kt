@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import com.phasma.launcher.widgets.official.f1.F1DataException
+import com.phasma.launcher.widgets.official.f1.F1TokenRefused
 import com.phasma.launcher.widgets.official.f1.F1Race
 import com.phasma.launcher.widgets.official.f1.F1SessionTime
 import com.phasma.launcher.widgets.official.f1.JolpicaClient
@@ -58,6 +59,8 @@ object LiveWindow {
 sealed interface LiveUi {
     data object NeedsLogin : LiveUi
     data class Expired(val since: Instant) : LiveUi
+    /** The feed refused the token (HTTP 401 / 403): sign in again, or « Tester le direct » (revue #98). */
+    data object Refused : LiveUi
     data class Waiting(val session: F1SessionTime?, val race: String?) : LiveUi
     data object Connecting : LiveUi
     data class Live(val session: LiveSession) : LiveUi
@@ -108,7 +111,7 @@ class LiveTimingConnection internal constructor(client: OkHttpClient, private va
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     val code = response?.code
-                    close(F1DataException(if (code == 401 || code == 403) "Jeton F1 TV refusé (HTTP $code)" else "Direct interrompu", t))
+                    close(if (code == 401 || code == 403) F1TokenRefused("Jeton F1 TV refusé (HTTP $code)", t) else F1DataException("Direct interrompu", t))
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -128,7 +131,7 @@ class LiveTimingConnection internal constructor(client: OkHttpClient, private va
             .build()
         try {
             http.newCall(request).execute().use { response ->
-                if (response.code == 401 || response.code == 403) throw F1DataException("Jeton F1 TV refusé (HTTP ${response.code}) : reconnectez-vous")
+                if (response.code == 401 || response.code == 403) throw F1TokenRefused("Jeton F1 TV refusé (HTTP ${response.code}) : reconnectez-vous")
                 if (!response.isSuccessful) throw F1DataException("Direct F1 indisponible (HTTP ${response.code})")
                 val body = response.body?.string().orEmpty()
                 return LiveNegotiation.connectionToken(body) ?: throw F1DataException("Réponse de connexion F1 inattendue")
@@ -142,6 +145,37 @@ class LiveTimingConnection internal constructor(client: OkHttpClient, private va
         const val BASE = "https://livetiming.formula1.com/signalrcore"
         private const val USER_AGENT = "PHASMA-launcher"
     }
+}
+
+/**
+ * The token the feed last refused (revue #97, #98): the repository does not try it again, so F1
+ * is not called for nothing, until a new token is saved or a successful « Tester le direct »
+ * clears it (a refusal can be passing). Thread-safe.
+ */
+class TokenRefusal {
+    @Volatile
+    private var refused: String? = null
+
+    fun mark(token: String) {
+        refused = token
+    }
+
+    fun clear() {
+        refused = null
+    }
+
+    fun blocks(token: String): Boolean = token == refused
+}
+
+/**
+ * Whether the live feed may be joined with [token] at [nowSeconds] (T-95): the state to show
+ * instead, or null when the token can be used. Pure.
+ */
+fun liveTokenGate(token: F1TvToken?, refusal: TokenRefusal, nowSeconds: Long): LiveUi? = when {
+    token == null -> LiveUi.NeedsLogin
+    refusal.blocks(token.value) -> LiveUi.Refused
+    !token.isValid(nowSeconds) -> LiveUi.Expired(Instant.ofEpochSecond(token.expiresAt))
+    else -> null
 }
 
 /** Negotiation answer of SignalR Core (T-95). Pure. */
@@ -168,6 +202,8 @@ class LiveTimingRepository @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    private val refusal = TokenRefusal()
+
     /** Until when the feed is joined outside a session window (« Essayer pendant 30 min »). */
     @Volatile
     private var forceUntil: Instant = Instant.EPOCH
@@ -177,17 +213,11 @@ class LiveTimingRepository @Inject constructor(
         while (true) {
             val token = withContext(Dispatchers.IO) { tokens.load() }
             val now = Instant.now()
-            when {
-                token == null -> {
-                    emit(LiveUi.NeedsLogin)
-                    delay(30_000)
-                    continue
-                }
-                !token.isValid(now.epochSecond) -> {
-                    emit(LiveUi.Expired(Instant.ofEpochSecond(token.expiresAt)))
-                    delay(30_000)
-                    continue
-                }
+            val blocked = liveTokenGate(token, refusal, now.epochSecond)
+            if (blocked != null) {
+                emit(blocked)
+                delay(30_000)
+                continue
             }
             val race = try {
                 schedule.next()
@@ -218,6 +248,11 @@ class LiveTimingRepository @Inject constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: F1TokenRefused) {
+                Log.w(TAG, "Live timing: ${e.message}")
+                refusal.mark(token!!.value)
+                emit(LiveUi.Refused)
+                continue
             } catch (e: F1DataException) {
                 Log.w(TAG, "Live timing: ${e.message}")
                 emit(LiveUi.Failed(e.message ?: "Direct interrompu"))
@@ -241,6 +276,7 @@ class LiveTimingRepository @Inject constructor(
             if (snapshot == null) {
                 "Connecté, mais aucune donnée en ${timeoutMs / 1_000} s"
             } else {
+                refusal.clear() // the token works again: the widgets may use it
                 val live = LiveState().apply { snapshot(snapshot.topics) }.session()
                 "Connexion réussie : ${snapshot.topics.size} flux reçus (${live.title}, ${live.drivers.size} pilotes)"
             }

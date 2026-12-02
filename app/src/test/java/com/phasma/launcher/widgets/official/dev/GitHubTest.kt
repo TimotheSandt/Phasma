@@ -80,6 +80,11 @@ class GitHubTest {
         assertNull(GitHubParser.repo("a"))
         assertNull(GitHubParser.repo("a/b/c"))
         assertNull(GitHubParser.repo("a b/c"))
+        // Path tricks would point the API somewhere else (revue #97).
+        assertNull(GitHubParser.repo("a/.."))
+        assertNull(GitHubParser.repo("../b"))
+        assertNull(GitHubParser.repo("a/."))
+        assertEquals("a/b.c", GitHubParser.repo("a/b.c"))
         assertNotNull(OfficialSettingsSpec.validate(OfficialWidgetKind.GITHUB_REPO, mapOf("repo" to "nope")))
         assertNull(OfficialSettingsSpec.validate(OfficialWidgetKind.GITHUB_REPO, mapOf("repo" to "a/b")))
     }

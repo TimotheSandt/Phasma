@@ -219,7 +219,10 @@ object JolpicaParser {
     private class FastestLapDto(val rank: String?)
 }
 
-class F1DataException(message: String, cause: Throwable? = null) : Exception(message, cause)
+open class F1DataException(message: String, cause: Throwable? = null) : Exception(message, cause)
+
+/** The F1 TV token was refused by the feed (HTTP 401 / 403): a new sign-in is needed (T-95). */
+class F1TokenRefused(message: String, cause: Throwable? = null) : F1DataException(message, cause)
 
 /** Team colours of the 2026 grid (Jolpica `constructorId`), grey for an unknown team. Pure. */
 object F1Teams {

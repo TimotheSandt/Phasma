@@ -123,7 +123,8 @@ object GitHubParser {
         val parts = t.split('/')
         if (parts.size != 2) return null
         val ok = Regex("^[A-Za-z0-9_.-]+$")
-        return if (parts.all { it.isNotEmpty() && ok.matches(it) }) t else null
+        // « . » and « .. » would move the API path elsewhere (revue #97).
+        return if (parts.all { it.isNotEmpty() && ok.matches(it) && it != "." && it != ".." }) t else null
     }
 
     private fun parse(json: String): JsonObject = try {
