@@ -10,7 +10,9 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 |---|---|---|
 | T-90 widgets de base : logique des horloges, chronomètre, minuteur, compte à rebours, horloges du monde, lune, réveil, batterie, réglages par widget (`feat/t90-widgets-base`) | `./gradlew :app:testDebugUnitTest` puis `./gradlew :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (13 tests), `OfficialSettingsTest` (8), `OfficialWidgetsTest` et toute la suite passent ; lint sans erreur ; `compileDebugKotlin --rerun` sans avertissement `w:` |
 
-Non vérifié : l'affichage et les gestes des widgets sur appareil (recette R-60), la sonnerie du minuteur par l'horloge du téléphone.
+| T-91 météo : parseur Open-Meteo, codes WMO, pluie des deux heures, réglage du lieu, client (cache 15 min, erreurs HTTP, recherche en français) (`feat/t91-meteo`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `WeatherTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 et R-61), la sonnerie du minuteur par l'horloge du téléphone, la demande de position.
 
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 

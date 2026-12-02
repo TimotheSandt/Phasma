@@ -8,6 +8,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.weather.WeatherWeekWidget
+import com.phasma.launcher.widgets.official.weather.WeatherWidget
 
 /**
  * Draws the official widget [widgetId] of [kind] (T-74, T-90) with its settings, and its settings
@@ -38,6 +40,8 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.BATTERY -> BatteryWidget(modifier)
         OfficialWidgetKind.MOON -> MoonWidget(modifier)
         OfficialWidgetKind.NOTE -> NoteWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WEATHER -> WeatherWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WEATHER_WEEK -> WeatherWeekWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {
@@ -45,7 +49,7 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
             kind = kind,
             initial = settings,
             onSave = { saved ->
-                // Keys of the dialog's fields that are no longer in `saved` were cleared (a switch turned off).
+                // Keys of the dialog's fields that are no longer in `saved` were cleared (place, toggle).
                 val cleared = OfficialSettingsSpec.keysOf(kind) - saved.filterValues { it.isNotEmpty() }.keys
                 handle.update { old -> old - cleared + saved.filterValues { it.isNotEmpty() } }
                 editing = false

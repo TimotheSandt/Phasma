@@ -314,3 +314,4 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Les réglages d'un widget officiel retiré restent dans DataStore (clé `official_settings.<widgetId>`, quelques octets) : pas de ménage.
 - Phase de la lune : mois synodique moyen, précision d'environ une demi-journée (pas d'éphémérides) ; hémisphère nord seulement (côté éclairé).
 - Horloge : le choix d'un fuseau se fait en tapant son identifiant (`Asia/Tokyo`) ; les horloges du monde ont une recherche par ville.
+- T-91 météo : affichage, demande de position et recherche de ville vérifiés à la main seulement (R-61). Le cache des prévisions est en mémoire : après un redémarrage du launcher, un appel par lieu. Open-Meteo est gratuit pour un usage non commercial, sans garantie de service. « Ma position » n'a pas de nom de ville (pas de géocodage inverse) et suit la dernière position connue de moins de 30 min.

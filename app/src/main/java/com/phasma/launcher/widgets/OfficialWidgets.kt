@@ -8,6 +8,7 @@ import java.util.UUID
 /** Section of the picker's « PHASMA » tab that lists an official widget (T-90). */
 enum class OfficialCategory(val label: String) {
     CLOCKS("Horloges et temps"),
+    WEATHER("Météo"),
     TOOLS("Outils"),
     F1("Formule 1"),
 }
@@ -87,6 +88,22 @@ enum class OfficialWidgetKind(
         description = "Heure du prochain réveil du téléphone et temps restant",
         sizes = listOf(2 to 1, 2 to 2),
         category = OfficialCategory.CLOCKS,
+    ),
+    WEATHER(
+        id = "weather",
+        label = "Météo",
+        description = "Temps actuel, min et max, prochaines heures, pluie dans l'heure (Open-Meteo)",
+        sizes = listOf(4 to 2, 2 to 2, 2 to 1),
+        category = OfficialCategory.WEATHER,
+        configurable = true,
+    ),
+    WEATHER_WEEK(
+        id = "weather-week",
+        label = "Prévisions 7 jours",
+        description = "Ciel, min, max et risque de pluie des sept prochains jours (Open-Meteo)",
+        sizes = listOf(4 to 2, 4 to 3, 2 to 3),
+        category = OfficialCategory.WEATHER,
+        configurable = true,
     ),
     BATTERY(
         id = "battery",

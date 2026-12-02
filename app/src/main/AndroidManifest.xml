@@ -34,6 +34,9 @@
     <!-- T-90 : le widget « Minuteur » confie la sonnerie à l'horloge du téléphone (AlarmClock.ACTION_SET_TIMER). -->
     <uses-permission android:name="com.android.alarm.permission.SET_ALARM" />
 
+    <!-- T-91 : météo de « Ma position » (approximative, demandée seulement si l'utilisateur la choisit). -->
+    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />
+
     <!-- Query installed packages (app drawer) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />

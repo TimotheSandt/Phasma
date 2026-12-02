@@ -25,6 +25,11 @@ sealed interface SettingField {
 
     /** Time zones picked from the list (comma-separated ids). */
     data class Zones(override val key: String, override val label: String) : SettingField
+
+    /** A place found by name (Open-Meteo geocoding) or « Ma position » (T-91); keys of [WeatherPlaceSetting]. */
+    data class Place(override val label: String) : SettingField {
+        override val key: String get() = WeatherPlaceSetting.NAME
+    }
 }
 
 /**
@@ -61,11 +66,14 @@ object OfficialSettingsSpec {
             SettingField.Text(TARGET, "Date", hint = "AAAA-MM-JJ ou JJ/MM/AAAA, heure facultative : 2027-07-14 18:30"),
         )
         OfficialWidgetKind.NOTE -> listOf(SettingField.Text(TEXT, "Note", multiline = true))
+        OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> listOf(SettingField.Place("Lieu"))
         else -> emptyList()
     }
 
-    /** Every settings key the dialog of [kind] writes. */
-    fun keysOf(kind: OfficialWidgetKind): Set<String> = fieldsFor(kind).mapTo(HashSet()) { it.key }
+    /** Every settings key the dialog of [kind] writes (a place writes several). */
+    fun keysOf(kind: OfficialWidgetKind): Set<String> = fieldsFor(kind).flatMapTo(HashSet()) { field ->
+        if (field is SettingField.Place) WeatherPlaceSetting.KEYS else setOf(field.key)
+    }
 
     /** Message of the first invalid value of [values] for [kind], or null when they can be saved. */
     fun validate(kind: OfficialWidgetKind, values: Map<String, String>): String? {
@@ -83,16 +91,48 @@ object OfficialSettingsSpec {
                 text.split(',', ';', ' ').none { it.trim().replace(',', '.').toDoubleOrNull() != null }
             ) return "Écrivez des minutes séparées par des virgules (ex. 1, 5, 10)"
         }
+        if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK) {
+            if (WeatherPlaceSetting.read(values) == null) return "Choisissez une ville ou « Ma position »"
+        }
         return null
     }
 
     /** Settings a new widget of [kind] needs before showing anything useful (opened at once). */
     fun needsSetupFirst(kind: OfficialWidgetKind, values: Map<String, String>): Boolean = when (kind) {
         OfficialWidgetKind.COUNTDOWN -> values[TARGET].isNullOrBlank()
+        OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> WeatherPlaceSetting.read(values) == null
         else -> false
     }
 
     /** Zone of a clock: the setting when valid, else [default]. */
     fun zoneOf(values: Map<String, String>, default: ZoneId): ZoneId =
         values[ZONE]?.trim()?.takeIf { it.isNotEmpty() }?.let { runCatching { ZoneId.of(it) }.getOrNull() } ?: default
+}
+
+/** Place of a weather widget in its settings (T-91). Pure. */
+object WeatherPlaceSetting {
+    const val NAME = "place.name"
+    const val LAT = "place.lat"
+    const val LON = "place.lon"
+    const val HERE = "place.here"
+    val KEYS = setOf(NAME, LAT, LON, HERE)
+
+    sealed interface Choice {
+        data object Here : Choice
+        data class Fixed(val place: com.phasma.launcher.widgets.official.weather.GeoPlace) : Choice
+    }
+
+    /** The stored choice, or null when none (or broken coordinates). */
+    fun read(values: Map<String, String>): Choice? {
+        if (values[HERE] == "true") return Choice.Here
+        val name = values[NAME]?.takeIf { it.isNotBlank() } ?: return null
+        val lat = values[LAT]?.toDoubleOrNull()?.takeIf { it in -90.0..90.0 } ?: return null
+        val lon = values[LON]?.toDoubleOrNull()?.takeIf { it in -180.0..180.0 } ?: return null
+        return Choice.Fixed(com.phasma.launcher.widgets.official.weather.GeoPlace(name, lat, lon))
+    }
+
+    fun write(choice: Choice): Map<String, String> = when (choice) {
+        Choice.Here -> mapOf(HERE to "true")
+        is Choice.Fixed -> mapOf(NAME to choice.place.name, LAT to choice.place.latitude.toString(), LON to choice.place.longitude.toString())
+    }
 }
