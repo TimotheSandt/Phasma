@@ -19,4 +19,12 @@ class DrawerModeTest {
         assertEquals(flat, DrawerMode.of(true, DrawerView.LIST, searching = false, openCategoryId = 4))
         assertEquals(flat, DrawerMode.of(false, DrawerView.CATEGORIES, searching = false, openCategoryId = null))
     }
+
+    @Test
+    fun `the view and the open category survive their saved form, an unreadable one gives the tiles`() {
+        assertEquals(DrawerView.CATEGORIES to 4L, DrawerNavigation.restore(DrawerNavigation.save(DrawerView.CATEGORIES, 4L)))
+        assertEquals(DrawerView.LIST to null, DrawerNavigation.restore(DrawerNavigation.save(DrawerView.LIST, null)))
+        assertEquals(DrawerView.CATEGORIES to null, DrawerNavigation.restore(listOf("GONE", 4L)))
+        assertEquals(DrawerView.CATEGORIES to null, DrawerNavigation.restore(emptyList()))
+    }
 }
