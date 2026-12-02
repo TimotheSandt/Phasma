@@ -246,6 +246,9 @@ fun AppDrawer(
                     { id, bounds -> if (bounds == null) controller.categoryTiles.remove(id) else controller.categoryTiles[id] = bounds }
                 },
                 highlighted = dragController?.hoveredCategory,
+                // T-85: the large apps of a tile launch, or are dragged like any app.
+                onAppClick = onAppClick,
+                onChangeCategory = { changingCategoryOf = it },
             )
         } else {
             if (categoryFilter != null && openCategory != null) {
