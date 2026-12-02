@@ -15,7 +15,7 @@ Source : `docs/CustomLauncher_Roadmap_Kanban.md` (v0.1 à v0.7), recalé sur l'�
 |---|---|---|
 | v0.1 | Squelette, launcher HOME, grille, dock, lock screen overlay (T-01 à T-10) | Tag local `v0.1` (non poussé). Non audité. |
 | v0.2 | Fond d'écran statique, multi-pages, AppDrawer, Room + DataStore (T-11 à T-20) | `main` = « chore: prepare v0.2 », tag local `v0.2`. Non audité. |
-| **Méthode** | Wrapper Gradle, CI, CodeRabbit, CLAUDE.md, docs de suivi, lint sans erreur | En cours (`chore/methode`, `fix/lint-erreurs`). |
+| **Méthode** | Wrapper Gradle, CI, CodeRabbit (remplacé par la revue Claude le 2026-12-02), CLAUDE.md, docs de suivi, lint sans erreur | En cours (`chore/methode`, `fix/lint-erreurs`). |
 | **Audit** | Statut prouvé de T-01 à T-20 (et repérage de T-21+ déjà commencées) ; premiers tests JVM | Prochain travail. |
 | v0.3 | Profondeur IA et parallax (T-21 à T-30) | Commencé : travail non commité de Timothe rangé sur `feat/v0.3-profondeur` ; inférence TFLite, téléchargement, inpainting et benchmark GPU encore en stub. |
 | v0.4 | Widgets (T-31 à T-40) | Squelettes présents, polling en stub. |

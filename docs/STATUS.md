@@ -2,6 +2,14 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — revue de code par Claude (remplace CodeRabbit)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Revue automatique d'une PR | PR #73, workflow `Revue Claude` (`.github/workflows/claude-review.yml`), runs 46801913509 (annulé par le push suivant, comme prévu) et 46801966767 | Run 46801966767 vert ; commentaire de synthèse « Revue Claude » publié par `github-actions[bot]` sur la PR #73. Même workflow vérifié sur phasma-linux #5 (runs 46801779779 et 46801963256, deux synthèses publiées). |
+
+Non vérifié : `@claude` dans un commentaire (job `mention`) ; dans la conversation d'une PR il ne marchera qu'une fois le workflow sur `main`.
+
 ## 2026-11-30 — inventaire initial (Linux, JDK 21, Gradle 8.11.1, SDK Android Platform 35 / Build-Tools 34)
 
 | Vérification | Commande | Résultat |
