@@ -106,14 +106,24 @@ class DrawerNavigation {
     companion object {
         /** Keeps the view and the open category across a rotation or the death of the process. */
         val saver: Saver<DrawerNavigation, Any> = listSaver<DrawerNavigation, Any>(
-            save = { listOf(it.view.name, it.openCategoryId ?: NO_CATEGORY) },
+            save = { save(it.view, it.openCategoryId) },
             restore = { saved ->
+                val (view, category) = restore(saved)
                 DrawerNavigation().apply {
-                    view = DrawerView.entries.firstOrNull { it.name == saved[0] } ?: DrawerView.CATEGORIES
-                    openCategoryId = (saved[1] as Long).takeIf { it != NO_CATEGORY }
+                    this.view = view
+                    openCategoryId = category
                 }
             },
         )
+
+        /** The saved form of a view and an open category (Bundle-safe: a name and a Long). Pure, unit tested. */
+        internal fun save(view: DrawerView, openCategoryId: Long?): List<Any> = listOf(view.name, openCategoryId ?: NO_CATEGORY)
+
+        /** Back from [save]; anything unreadable gives the tiles. */
+        internal fun restore(saved: List<Any>): Pair<DrawerView, Long?> {
+            val view = DrawerView.entries.firstOrNull { it.name == saved.getOrNull(0) } ?: return DrawerView.CATEGORIES to null
+            return view to (saved.getOrNull(1) as? Long)?.takeIf { it != NO_CATEGORY }
+        }
 
         private const val NO_CATEGORY = -1L
     }
