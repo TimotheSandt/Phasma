@@ -37,6 +37,11 @@ Non vérifiés ici : `./gradlew :app:connectedAndroidTest` (appareil ou émulate
 - Commits petits : `type(ID): résumé` en français, `ID` = `T-xx`, `US-xx` ou un thème court (`lint`, `ci`, `git`). Les `git mv` vont dans des commits séparés.
 - Interdits : push forcé, `--no-verify`, réécriture d'historique partagé, suppression d'une branche non fusionnée, secrets ou gros binaires (modèles, APK) dans le dépôt. Les protections GitHub ne sont pas modifiées sans demande (plan gratuit : de toute façon indisponibles sur ce dépôt privé).
 
+## Revue de code
+- Chaque PR vers `main`, `dev` ou `milestone/**` (hors brouillon) est revue par Claude : `.github/workflows/claude-review.yml` (action `anthropics/claude-code-action`, secret `CLAUDE_CODE_OAUTH_TOKEN`, abonnement de Timothe). CodeRabbit n'est plus utilisé (les remarques « CodeRabbit #xx » des docs sont historiques).
+- La revue publie des commentaires en ligne et une synthèse « Revue Claude ».
+- `@claude` dans un commentaire de revue relance Claude sur la PR (job `mention`). Dans un commentaire de conversation, il ne répond qu'une fois le workflow présent sur `main` (limite GitHub : `issue_comment` lit `main`).
+
 ## Règles de travail
 - **Preuve avant case cochée** : « Fait » exige fichier + symbole, et un test ou une commande de démo avec son résultat. Sinon « Partiel » ou « Absent ». Jamais de mémoire.
 - **Ne pas casser l'existant** : avant un refactoring, un test fige le comportement.
@@ -45,7 +50,7 @@ Non vérifiés ici : `./gradlew :app:connectedAndroidTest` (appareil ou émulate
 - Respecter les couches de `docs/ARCHITECTURE.md` (« Layering rule ») : `core` en bas (n'importe aucune fonctionnalité), `launcher` en haut (assemble tout, n'est importé par personne), entre fonctionnalités suivre l'arbre. Vérifié par `CoreLayeringTest` et `LauncherLayeringTest`.
 - Chaque ajout met à jour `docs/STATUS.md` (et `FEATURES.md`), sans réécrire le reste.
 - **Bug** : branche `fix/`, d'abord un test qui échoue, puis la correction.
-- **Retour de PR** : attendre la fin de tous les jobs CI et de la revue CodeRabbit, puis un seul tri : corriger maintenant / jalon ultérieur / désaccord argumenté.
+- **Retour de PR** : attendre la fin de tous les jobs CI et de la revue Claude (job `revue`, commentaire de synthèse « Revue Claude »), puis un seul tri : corriger maintenant / jalon ultérieur / désaccord argumenté.
 - **Fin de jalon** : notes de version, description de la PR `dev` → `main`, vérification depuis un clone propre, commande exacte d'ouverture de la PR, puis s'arrêter.
 
 ## Définition de « terminé »
