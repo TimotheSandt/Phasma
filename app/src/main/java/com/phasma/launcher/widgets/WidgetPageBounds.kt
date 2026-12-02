@@ -9,4 +9,10 @@ package com.phasma.launcher.widgets
  */
 fun interface WidgetPageBounds {
     suspend fun homePageCount(): Int
+
+    /**
+     * True when widgets can go on page [pageIndex]: a home page, or a page the launcher adds
+     * (the page of a Screen State, T-81, overridden by the launcher).
+     */
+    suspend fun exists(pageIndex: Int): Boolean = pageIndex in 0 until homePageCount()
 }

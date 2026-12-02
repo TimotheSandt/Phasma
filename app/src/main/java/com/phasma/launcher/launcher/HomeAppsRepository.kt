@@ -4,6 +4,7 @@ import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.screenstates.DefaultStateRepository
+import com.phasma.launcher.screenstates.StatePages
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeGridSize
@@ -110,9 +111,12 @@ class HomeAppsRepository @Inject constructor(
         return Pages(stored, shown, blocked)
     }
 
-    /** [readPages] for every Default State that has apps (at least one, empty, entry). */
+    /**
+     * [readPages] for every Default State that has apps (at least one, empty, entry), home pages
+     * only: the pages of the Screen States (T-81) are never counted, moved nor renumbered with them.
+     */
     private suspend fun readAllPages(pageCount: Int, grid: GridSize): List<Pages> =
-        dao.getAll().groupBy { it.defaultStateId }.values
+        dao.getAll().filterNot { StatePages.isStatePage(it.page) }.groupBy { it.defaultStateId }.values
             .map { readPages(pageCount, grid, it) }
             .ifEmpty { listOf(readPages(pageCount, grid, emptyList())) }
 
@@ -150,7 +154,7 @@ class HomeAppsRepository @Inject constructor(
             val stateId = activeId()
             val grid = gridSize.current()
             val count = settings.pageCount.first()
-            if (page !in 0 until count) return@withLock null
+            if (!pageExists(page, count)) return@withLock null
             val pages = readPages(count, grid, dao.getFor(stateId))
             val probe = HomeAppEntity(
                 page = page,
@@ -180,7 +184,7 @@ class HomeAppsRepository @Inject constructor(
     suspend fun move(id: Long, page: Int, cell: GridRect): Boolean = placementLock.withLock {
         val grid = gridSize.current()
         val count = settings.pageCount.first()
-        if (page !in 0 until count) return@withLock false
+        if (!pageExists(page, count)) return@withLock false
         val pages = readPages(count, grid, dao.getFor(activeId()))
         val app = pages.stored.firstOrNull { it.id == id } ?: return@withLock false
         // Its own stored cell does not block it.
@@ -203,7 +207,7 @@ class HomeAppsRepository @Inject constructor(
     suspend fun moveToPage(id: Long, page: Int): Boolean = placementLock.withLock {
         val grid = gridSize.current()
         val count = settings.pageCount.first()
-        if (page !in 0 until count) return@withLock false
+        if (!pageExists(page, count)) return@withLock false
         val pages = readPages(count, grid, dao.getFor(activeId()))
         val app = pages.stored.firstOrNull { it.id == id } ?: return@withLock false
         val others = pages.shown.filter { it.id != id }
@@ -336,6 +340,9 @@ class HomeAppsRepository @Inject constructor(
     } catch (e: Exception) {
         null
     }
+
+    /** A home page, or the page of a Screen State (T-81). */
+    private suspend fun pageExists(page: Int, count: Int) = page in 0 until count || settings.isGivenStatePage(page)
 
     private fun HomeAppEntity.at(area: GridRect) =
         copy(cellX = area.x, cellY = area.y, spanX = area.width, spanY = area.height)

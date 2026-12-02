@@ -18,6 +18,8 @@ import org.junit.rules.TemporaryFolder
 /** T-64: the settings screen reads and writes the home settings the launcher uses. */
 class LauncherHomePreferencesTest {
 
+    private val stateDao = com.phasma.launcher.screenstates.FakeScreenStateDao()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -25,7 +27,7 @@ class LauncherHomePreferencesTest {
     private val dataStore by lazy {
         PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }
     }
-    private val homePageSettings by lazy { HomePageSettings(dataStore) }
+    private val homePageSettings by lazy { HomePageSettings(dataStore, stateDao) }
     private val transitions by lazy { PageTransitionSettings(dataStore) }
     private val preferences by lazy { LauncherHomePreferences(homePageSettings, transitions) }
 

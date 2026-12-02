@@ -164,7 +164,8 @@ private data class AppSelection(val id: Long, val mode: AppMode)
  * Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress],
  * R-26); a tap there ends the selection. Names are hidden with [LocalHideAppLabels].
  * With [depthScene], widgets can sit behind wallpaper layers (T-30). [fastWidgetIds]: widgets shown
- * by the active Screen State, refreshed at their fast cadence (official widgets, T-74).
+ * by the active Screen State, refreshed at their fast cadence (official widgets, T-74); with
+ * [allWidgetsFast] (the page of a Screen State, T-81) every widget of the page is.
  */
 @Composable
 fun HomeAppsGrid(
@@ -176,6 +177,7 @@ fun HomeAppsGrid(
     modifier: Modifier = Modifier,
     depthScene: WallpaperDepthScene? = null,
     fastWidgetIds: Set<String> = emptySet(),
+    allWidgetsFast: Boolean = false,
     widgetsViewModel: SystemWidgetsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -264,7 +266,7 @@ fun HomeAppsGrid(
                 },
                 depthScene = depthScene,
                 onEditJson = actions.onEditWidget,
-                fastWidgetIds = fastWidgetIds,
+                fastWidgetIds = if (allWidgetsFast) widgets.mapTo(HashSet()) { it.widgetId } else fastWidgetIds,
                 viewModel = widgetsViewModel,
             )
             pinned.forEach { item ->
