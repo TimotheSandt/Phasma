@@ -393,14 +393,19 @@ class HomeViewModel @Inject constructor(
 
     /**
      * Pinned [app] dropped on cell ([column], [row]) of page [page] (T-78): moved there keeping
-     * its size, else to the first free area of that page; a message when the page is full.
+     * its size, else (another page) to the first free area of that page; a message when the page
+     * is full, or when the place is taken on its own page (it stays where it was).
      */
     fun dropPinned(app: HomeAppEntity, page: Int, column: Int, row: Int) {
         viewModelScope.launch {
             val target = GridRect(column, row, app.spanX, app.spanY)
             if (app.page == page && app.cellX == column && app.cellY == row) return@launch
             if (homeAppsRepository.move(app.id, page, target)) return@launch
-            if (app.page != page && !homeAppsRepository.moveToPage(app.id, page)) _messages.tryEmit("Plus de place sur la page ${page + 1}")
+            when {
+                // Same page: an app is not pushed elsewhere on the page it is already on.
+                app.page == page -> _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                !homeAppsRepository.moveToPage(app.id, page) -> _messages.tryEmit("Plus de place sur la page ${page + 1}")
+            }
         }
     }
 
