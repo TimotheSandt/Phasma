@@ -78,6 +78,9 @@ class DockAppsTest {
 
 class DockLayoutTest {
 
+    private fun k(n: Int) = ComponentKey("pkg$n", "pkg$n.Main")
+    private val seven = (1..7).map(::k)
+
     private fun assertFloats(expected: List<Float>, actual: List<Float>) {
         assertEquals(expected.size, actual.size)
         expected.zip(actual).forEach { (e, a) -> assertEquals(e, a, 0.01f) }
