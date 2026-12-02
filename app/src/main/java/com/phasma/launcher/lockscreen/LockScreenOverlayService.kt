@@ -15,7 +15,9 @@ import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.R
 import com.phasma.launcher.core.ComposeViewLifecycleOwner
-import com.phasma.launcher.core.theme.PhasmaTheme
+import com.phasma.launcher.core.theme.PhasmaLauncherTheme
+import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
@@ -50,6 +52,9 @@ class LockScreenOverlayService : Service() {
         private const val NOTIFICATION_ID = 1001
         private const val TAG = "LockScreenOverlay"
     }
+
+    @Inject
+    lateinit var themeSettings: ThemeSettingsRepository
 
     @Inject
     lateinit var lockScreenManager: LockScreenManager
@@ -110,7 +115,8 @@ class LockScreenOverlayService : Service() {
                 val activeWallpaper by wallpaperRepository.activeWallpaper
                     .collectAsStateWithLifecycle(initialValue = null)
                 val screenState by lockScreenManager.screenState.collectAsStateWithLifecycle()
-                PhasmaTheme {
+                val theme by themeSettings.settings.collectAsStateWithLifecycle(initialValue = PhasmaThemeSettings.DEFAULT)
+                PhasmaLauncherTheme(theme, darkTheme = true) {
                     LockScreenUI(
                         onUnlock = ::removeOverlay,
                         wallpaperPath = activeWallpaper?.originalImagePath,

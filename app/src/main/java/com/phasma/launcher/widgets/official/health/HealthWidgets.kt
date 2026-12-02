@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets.official.health
 
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import android.Manifest
 import android.content.Intent
 import android.net.Uri
@@ -294,7 +295,7 @@ fun HeartWidget(modifier: Modifier = Modifier, viewModel: HealthViewModel = hilt
     HealthCard(modifier, null, { viewModel.heart() }) { h ->
         Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("♥ Cardio", color = HeartColor, fontSize = 11.sp)
-            Text(h.lastBpm?.let { "$it bpm" } ?: "—", color = WidgetText, fontSize = 24.sp, fontWeight = FontWeight.Light)
+            Text(h.lastBpm?.let { "$it bpm" } ?: "—", color = WidgetText, fontSize = 24.sp, style = LocalLauncherTheme.current.displayStyle)
             h.lastAt?.let { Text("à ${it.toLocalTime().format(DateTimeFormatter.ofPattern("HH:mm"))}", color = WidgetMuted, fontSize = 10.sp) }
             if (h.minBpm != null && h.maxBpm != null) Text("Aujourd'hui ${h.minBpm}–${h.maxBpm}", color = WidgetMuted, fontSize = 10.sp)
         }
@@ -310,7 +311,7 @@ fun SleepWidget(modifier: Modifier = Modifier, viewModel: HealthViewModel = hilt
             if (s == null) {
                 Text("Pas de nuit enregistrée", color = WidgetMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
             } else {
-                Text(HealthFormat.duration(s.asleep), color = WidgetText, fontSize = 24.sp, fontWeight = FontWeight.Light)
+                Text(HealthFormat.duration(s.asleep), color = WidgetText, fontSize = 24.sp, style = LocalLauncherTheme.current.displayStyle)
                 val hm = DateTimeFormatter.ofPattern("HH:mm")
                 Text("${s.start.format(hm)} → ${s.end.format(hm)}", color = WidgetMuted, fontSize = 10.sp)
             }
