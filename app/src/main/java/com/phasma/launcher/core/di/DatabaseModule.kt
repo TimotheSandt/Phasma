@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.room.Room
 import com.phasma.launcher.core.data.AppDatabase
 import com.phasma.launcher.core.data.Migrations
+import com.phasma.launcher.core.data.dao.AppCategoryDao
 import com.phasma.launcher.core.data.dao.DefaultStateDao
 import com.phasma.launcher.core.data.dao.FavoriteDao
 import com.phasma.launcher.core.data.dao.HomeAppDao
@@ -56,4 +57,7 @@ object DatabaseModule {
 
     @Provides
     fun provideFavoriteDao(db: AppDatabase): FavoriteDao = db.favoriteDao()
+
+    @Provides
+    fun provideAppCategoryDao(db: AppDatabase): AppCategoryDao = db.appCategoryDao()
 }
