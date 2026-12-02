@@ -6,6 +6,13 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.activity.compose.BackHandler
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.TextButton
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -41,19 +48,31 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phasma.launcher.R
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.launcher.categories.AppDrawerFilter
 import com.phasma.launcher.launcher.categories.CHANGE_CATEGORY_LABEL
-import com.phasma.launcher.launcher.categories.CategoryChipsRow
+import com.phasma.launcher.launcher.categories.CategoryOverview
 import com.phasma.launcher.launcher.categories.ChangeCategoryDialog
 import com.phasma.launcher.launcher.categories.DrawerCategories
 
+/** What the drawer shows when no search is typed (T-77). */
+enum class DrawerView {
+    /** One tile per category with a preview of its apps; a tap opens the category. */
+    CATEGORIES,
+
+    /** Every app, sorted by label. */
+    LIST,
+}
+
 /**
- * Full-screen app drawer with search, sorted by label.
- * Shown full screen by a swipe up from anywhere on the home screen, dock included (Q-21; it
- * was also the last page of the pager until the v0.4 fixes). With [onAddToHome] / [onAddToDock],
- * a long press on an app (or the TalkBack action) offers "Ajouter à l'accueil" / "Ajouter au dock" (T-05).
- * With [categories] (T-70), a row of category chips filters the list ("Toutes" by default) and the
- * long press also offers "Changer de catégorie"; the alphabetical order and the search stay.
+ * Full-screen app drawer with search (T-77, Timothe's feedback of 2026-12-02).
+ * Shown full screen by a swipe up from anywhere on the home screen, dock included (Q-21).
+ * With [categories] (T-70) it opens on the overview ([CategoryOverview]): one square tile per
+ * category with a preview of its apps; a tap on a tile shows the apps of that category (Back or
+ * the arrow returns to the tiles). The button at the top switches to the full list, sorted by
+ * label, and back. A search always lists the matching apps of every category.
+ * With [onAddToHome] / [onAddToDock], a long press on an app (or the TalkBack action) offers
+ * "Ajouter à l'accueil" / "Ajouter au dock" (T-05), and "Changer de catégorie" with [categories].
  */
 @Composable
 fun AppDrawer(
@@ -65,56 +84,87 @@ fun AppDrawer(
     categories: DrawerCategories? = null,
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var selectedCategory by rememberSaveable { mutableStateOf<Long?>(null) }
-    // A deleted category falls back to "Toutes".
-    val selected = selectedCategory?.takeIf { id -> categories?.categories?.any { it.id == id } == true }
+    var view by rememberSaveable { mutableStateOf(DrawerView.CATEGORIES) }
+    var openCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
     val assignment = categories?.assignment.orEmpty()
-    val filteredApps = remember(apps, searchQuery, selected, assignment) {
-        AppDrawerFilter.filter(apps, searchQuery, selected, assignment, AppInfo::label, AppInfo::packageName)
-    }
+    val hasCategories = categories != null && categories.categories.isNotEmpty()
+    val searching = searchQuery.isNotBlank()
+    // A deleted category closes.
+    val openCategory = openCategoryId?.let { id -> categories?.categories?.firstOrNull { it.id == id } }
+    val showOverview = hasCategories && view == DrawerView.CATEGORIES && !searching && openCategory == null
+    val categoryFilter = openCategory?.id?.takeIf { hasCategories && view == DrawerView.CATEGORIES && !searching }
+    BackHandler(enabled = categoryFilter != null) { openCategoryId = null }
     var changingCategoryOf by remember { mutableStateOf<AppInfo?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
-        TextField(
-            value = searchQuery,
-            onValueChange = { searchQuery = it },
-            placeholder = { Text(stringResource(R.string.search_apps)) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(16.dp),
-            singleLine = true,
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            TextField(
+                value = searchQuery,
+                onValueChange = { searchQuery = it },
+                placeholder = { Text(stringResource(R.string.search_apps)) },
+                modifier = Modifier.weight(1f),
+                singleLine = true,
+            )
+            if (hasCategories) {
+                TextButton(
+                    onClick = {
+                        view = if (view == DrawerView.CATEGORIES) DrawerView.LIST else DrawerView.CATEGORIES
+                        openCategoryId = null
+                    },
+                ) {
+                    Text(if (view == DrawerView.CATEGORIES) "Liste complète" else "Catégories", color = LocalLauncherTheme.current.contentColor)
+                }
+            }
+        }
 
-        if (categories != null && categories.categories.isNotEmpty()) {
-            val counts = remember(apps, assignment) { AppDrawerFilter.counts(apps, assignment, AppInfo::packageName) }
-            CategoryChipsRow(
+        if (showOverview) {
+            val appsByCategory = remember(apps, assignment) {
+                apps.groupBy { assignment[it.packageName]?.categoryId }
+                    .mapNotNull { (id, list) -> id?.let { it to list } }
+                    .toMap()
+            }
+            CategoryOverview(
                 categories = categories.categories,
-                counts = counts,
-                totalCount = apps.size,
-                selected = selected,
-                onSelect = { selectedCategory = it },
+                appsByCategory = appsByCategory,
+                onOpen = { openCategoryId = it.id },
                 onAdd = categories.onAdd,
                 onRename = categories.onRename,
                 onDelete = categories.onDelete,
-                modifier = Modifier.padding(bottom = 8.dp),
             )
-        }
-
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(4),
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp)
-        ) {
-            // One item per launcher activity: an app may have several, so the package is not a key.
-            items(filteredApps, key = { "${it.packageName}/${it.className}" }) { app ->
-                AppGridItem(
-                    app = app,
-                    onClick = { onAppClick(app) },
-                    onAddToHome = onAddToHome?.let { add -> { add(app) } },
-                    onAddToDock = onAddToDock?.let { add -> { add(app) } },
-                    onChangeCategory = categories?.let { { changingCategoryOf = app } },
-                )
+        } else {
+            if (categoryFilter != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    IconButton(onClick = { openCategoryId = null }) {
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour aux catégories", tint = LocalLauncherTheme.current.contentColor)
+                    }
+                    Text(openCategory.name, color = LocalLauncherTheme.current.contentColor, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+            }
+            val filteredApps = remember(apps, searchQuery, categoryFilter, assignment) {
+                AppDrawerFilter.filter(apps, searchQuery, categoryFilter, assignment, AppInfo::label, AppInfo::packageName)
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(horizontal = 8.dp)
+            ) {
+                // One item per launcher activity: an app may have several, so the package is not a key.
+                items(filteredApps, key = { "${it.packageName}/${it.className}" }) { app ->
+                    AppGridItem(
+                        app = app,
+                        onClick = { onAppClick(app) },
+                        onAddToHome = onAddToHome?.let { add -> { add(app) } },
+                        onAddToDock = onAddToDock?.let { add -> { add(app) } },
+                        onChangeCategory = categories?.let { { changingCategoryOf = app } },
+                    )
+                }
             }
         }
     }
