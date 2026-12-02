@@ -85,6 +85,7 @@ class PageTransitionSettingsTest {
         dataStore.edit { it[stringPreferencesKey("home_page_transition")] = "ZOOM" }
         assertEquals(PageTransition.SLIDE, settings.transition.first())
     }
+
     @Test
     fun `an unreadable file gives the default transition instead of crashing, then the saved one once readable`() = runBlocking {
         settings.setTransition(PageTransition.FADE)
