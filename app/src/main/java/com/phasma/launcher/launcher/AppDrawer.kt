@@ -86,6 +86,29 @@ internal object DrawerMode {
         val inCategories = hasCategories && view == DrawerView.CATEGORIES && !searching
         return Shown(overview = inCategories && openCategoryId == null, categoryId = openCategoryId.takeIf { inCategories })
     }
+
+    /** What Back does in the drawer, one level at a time (Timothe's feedback of 2026-12-02). */
+    enum class Back {
+        /** Empties the search field. */
+        CLEAR_SEARCH,
+
+        /** From the apps of a category to the tiles. */
+        CLOSE_CATEGORY,
+
+        /** From the full list to the tiles. */
+        SHOW_CATEGORIES,
+
+        /** Closes the drawer. */
+        CLOSE_DRAWER,
+    }
+
+    /** Back for a drawer showing [view], [openCategoryId] (null = none) and a search when [searching]. */
+    fun back(hasCategories: Boolean, view: DrawerView, searching: Boolean, openCategoryId: Long?): Back = when {
+        searching -> Back.CLEAR_SEARCH
+        view == DrawerView.CATEGORIES && openCategoryId != null -> Back.CLOSE_CATEGORY
+        hasCategories && view == DrawerView.LIST -> Back.SHOW_CATEGORIES
+        else -> Back.CLOSE_DRAWER
+    }
 }
 
 /** What the drawer shows (T-77), hoisted so that a drag held against an edge can go back up (T-78). */
@@ -154,6 +177,7 @@ fun AppDrawer(
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categories: DrawerCategories? = null,
     navigation: DrawerNavigation = rememberDrawerNavigation(),
+    onClose: (() -> Unit)? = null,
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val view = navigation.view
@@ -167,7 +191,15 @@ fun AppDrawer(
     val mode = DrawerMode.of(hasCategories, view, searching, openCategory?.id)
     val showOverview = mode.overview
     val categoryFilter = mode.categoryId
-    BackHandler(enabled = categoryFilter != null) { navigation.openCategoryId = null }
+    // Back goes up one level: search, category, full list, then out of the drawer ([onClose]).
+    BackHandler(enabled = onClose != null || searching || categoryFilter != null || (hasCategories && view == DrawerView.LIST)) {
+        when (DrawerMode.back(hasCategories, view, searching, categoryFilter)) {
+            DrawerMode.Back.CLEAR_SEARCH -> searchQuery = ""
+            DrawerMode.Back.CLOSE_CATEGORY -> navigation.openCategoryId = null
+            DrawerMode.Back.SHOW_CATEGORIES -> navigation.view = DrawerView.CATEGORIES
+            DrawerMode.Back.CLOSE_DRAWER -> onClose?.invoke()
+        }
+    }
     // T-78: a drop on a tile corrects the category, as "Changer de catégorie" does.
     val onSetCategory = categories?.onSetCategory
     SideEffect { dragController?.onCategoryDrop = onSetCategory?.let { set -> { app, id -> set(app, id) } } }

@@ -2,6 +2,14 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Retours v0.10 (`milestone/retours-v0.10`, Q-38)
+
+Build local disponible (Linux, JDK 21, Gradle 8.11.1, `sdk.dir` corrigé dans `local.properties`) ; la CI fait foi pour la fusion.
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-83 corrections v0.10 : dossier ouvert au lieu de sa première app, Retour dans le tiroir, couches redessinées sur un widget alignées (`fix/retours-v010-bugs`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 953 tests, 0 échec, dont `DrawerModeTest` (Retour) et `DepthPlacementTest` (3) ; aucun avertissement Kotlin (`w:`) ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-51). |
+
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 
 Pas de build local dans l'environnement de travail (dépôt Google Maven injoignable) : la CI (`.github/workflows/ci.yml`) fait foi.
