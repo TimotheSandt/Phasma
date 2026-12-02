@@ -23,6 +23,7 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 | T-100 à T-103 : plus d'indication sous la barre d'édition ; conditions typées (oui/non, nombre, liste), plusieurs conditions en ET / OU (codec, signal, formulaire, erreurs par carte), agendas choisis (`feat/t100-conditions`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `MultiConditionsTest` (7 tests) et toute la suite (1057 tests) ; lint sans erreur |
 | T-104 page de gauche d'un état en grille : index de la page du nom distinct de toutes les pages d'état (`feat/t104-page-gauche`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `StatePagesTest` et toute la suite ; lint sans erreur |
 | T-105 passe UI/UX : compilation, recherche du sélecteur testée (`feat/t105-ui-ux`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `WidgetPickerCatalogTest` (`PHASMA tab search…`) et toute la suite ; lint sans erreur ; rendu non vu (R-73) |
+| Fin du jalon : CI de la tête du jalon après #99 (`feat/t105-ui-ux`, run 46984324630), version 0.11.0 (versionCode 11) | CI « Build, tests, lint » : `./gradlew :app:assembleDebug`, `:app:test`, `:app:lintDebug`, tests instrumentés compilés, release | Vert, 0 avertissement `w:` ; revue Claude « prêt à fusionner » sur #90, #97, #98, #99 |
 
 Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-68, R-70 à R-73), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
 
