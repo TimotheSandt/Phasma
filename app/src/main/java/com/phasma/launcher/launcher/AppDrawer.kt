@@ -36,6 +36,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -70,8 +72,6 @@ enum class DrawerView {
     LIST,
 }
 
-/** What the drawer shows (T-77), hoisted so that a drag held against an edge can go back up (T-78). */
-@Stable
 /** What the drawer shows (T-77): the tiles, the apps of one category, or a flat list. Pure, unit tested. */
 internal object DrawerMode {
 
@@ -88,6 +88,8 @@ internal object DrawerMode {
     }
 }
 
+/** What the drawer shows (T-77), hoisted so that a drag held against an edge can go back up (T-78). */
+@Stable
 class DrawerNavigation {
     var view by mutableStateOf(DrawerView.CATEGORIES)
 
@@ -100,7 +102,26 @@ class DrawerNavigation {
         openCategoryId = null
         return true
     }
+
+    companion object {
+        /** Keeps the view and the open category across a rotation or the death of the process. */
+        val saver: Saver<DrawerNavigation, Any> = listSaver<DrawerNavigation, Any>(
+            save = { listOf(it.view.name, it.openCategoryId ?: NO_CATEGORY) },
+            restore = { saved ->
+                DrawerNavigation().apply {
+                    view = DrawerView.entries.firstOrNull { it.name == saved[0] } ?: DrawerView.CATEGORIES
+                    openCategoryId = (saved[1] as Long).takeIf { it != NO_CATEGORY }
+                }
+            },
+        )
+
+        private const val NO_CATEGORY = -1L
+    }
 }
+
+/** The drawer's [DrawerNavigation], saved like the rest of the screen state. */
+@Composable
+fun rememberDrawerNavigation(): DrawerNavigation = rememberSaveable(saver = DrawerNavigation.saver) { DrawerNavigation() }
 
 /**
  * Full-screen app drawer with search (T-77, Timothe's feedback of 2026-12-02).
@@ -122,7 +143,7 @@ fun AppDrawer(
     onAddToHome: ((AppInfo) -> Unit)? = null,
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categories: DrawerCategories? = null,
-    navigation: DrawerNavigation = remember { DrawerNavigation() },
+    navigation: DrawerNavigation = rememberDrawerNavigation(),
 ) {
     var searchQuery by remember { mutableStateOf("") }
     val view = navigation.view
