@@ -65,7 +65,7 @@ import com.phasma.launcher.wallpaper.DepthAnchor
 import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WidgetDepth
 import com.phasma.launcher.wallpaper.wallpaperDepth
-import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.OfficialWidgetContent
 import com.phasma.launcher.widgets.dsl.render.DslRenderer
 import com.phasma.launcher.widgets.favorites.AddToFavoritesDialog
 import com.phasma.launcher.widgets.favorites.WidgetFavoritesViewModel
@@ -502,14 +502,14 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
     }
 }
 
-/** An official PHASMA widget (T-74); an unknown kind (newer version's row) says so instead of crashing. */
+/** An official PHASMA widget (T-74, T-90, `widgets/official/`); an unknown kind (newer version's row) says so instead of crashing. */
 @Composable
 fun OfficialWidgetItem(widget: WidgetEntity, fast: Boolean, modifier: Modifier = Modifier) {
-    when (OfficialWidgets.kindOf(widget)) {
-        OfficialWidgetKind.F1_LIVE -> F1Widget(fast = fast, modifier = modifier)
+    when (val kind = OfficialWidgets.kindOf(widget)) {
         null -> Surface(modifier = modifier.fillMaxSize(), color = Color.Black.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp)) {
             Text("Widget inconnu", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
         }
+        else -> OfficialWidgetContent(kind, widget.widgetId, fast, modifier)
     }
 }
 
