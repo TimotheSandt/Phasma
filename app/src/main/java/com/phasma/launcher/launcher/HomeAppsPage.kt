@@ -95,6 +95,12 @@ import com.phasma.launcher.core.theme.ItemActionBar
 import com.phasma.launcher.core.theme.ItemActionButton
 import com.phasma.launcher.core.theme.ItemActionDivider
 import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.Scrim
+import com.phasma.launcher.core.theme.Spacing
+import com.phasma.launcher.core.theme.selectionOutline
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontWeight
 import com.phasma.launcher.widgets.WidgetActionBarPlacement
 import com.phasma.launcher.widgets.GROW_LABEL
 import com.phasma.launcher.widgets.GridIcons
@@ -336,13 +342,13 @@ private fun EmptyPageHint(modifier: Modifier = Modifier) {
     Text(
         "Cette page est vide.\nGlissez vers le haut pour voir vos apps, puis appui long sur une app " +
             "et glissez-la vers un bord de l'écran pour la poser ici.",
-        color = Color.White.copy(alpha = 0.8f),
+        color = Color.White.copy(alpha = 0.9f),
         fontSize = 13.sp,
         textAlign = TextAlign.Center,
         modifier = modifier
-            .padding(24.dp)
-            .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .padding(12.dp),
+            .padding(Spacing.xl)
+            .background(Color.Black.copy(alpha = Scrim.HINT), LocalLauncherTheme.current.shape)
+            .padding(Spacing.l),
     )
 }
 
@@ -485,9 +491,7 @@ private fun PinnedAppCell(
             // Faded at its place while it follows the finger (AppDragOverlay).
             .graphicsLayer { alpha = if (draggingThis) 0.3f else 1f }
             .padding(4.dp)
-            .then(
-                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
-            ),
+            .selectionOutline(selected),
         contentAlignment = Alignment.Center,
     ) {
         val hideLabel = LocalHideAppLabels.current
@@ -512,10 +516,13 @@ private fun PinnedAppCell(
                 }
                 if (!hideLabel) Text(
                     text = app.label,
-                    fontSize = 11.sp,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = Color.White,
+                    // Readable on a light wallpaper (UI audit P1-4).
+                    style = TextStyle(shadow = OnWallpaper.labelShadow),
                     modifier = Modifier.padding(top = 4.dp),
                 )
             }

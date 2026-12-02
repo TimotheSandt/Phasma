@@ -103,6 +103,7 @@ import android.content.Intent
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
 import com.phasma.launcher.core.theme.Scrim
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.settings.BottomZoneIndicator
 import com.phasma.launcher.settings.SettingsActivity
 
@@ -877,8 +878,8 @@ private fun DepthModelStatus(state: DownloadState, modifier: Modifier = Modifier
     }
     Surface(
         modifier = modifier.fillMaxWidth(),
-        color = Color.Black.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = Scrim.BAR),
+        shape = LocalLauncherTheme.current.shape,
     ) {
         Column(modifier = Modifier.padding(12.dp)) {
             Text(message, color = Color.White, style = MaterialTheme.typography.bodySmall)

@@ -44,6 +44,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.Elevation
+import com.phasma.launcher.core.theme.MinTouchTarget
+import androidx.compose.ui.draw.shadow
 import kotlin.math.roundToInt
 
 /** TalkBack labels of the resize actions (Q-22). */
@@ -103,7 +106,8 @@ fun Modifier.homeCellGuides(columns: Int, rows: Int): Modifier = drawBehind {
     }
 }
 
-private val HANDLE_SIZE = 32.dp
+private val HANDLE_SIZE = 30.dp
+private val HANDLE_TOUCH = MinTouchTarget
 
 /**
  * Corner handle of a selected item at [rect] (Q-22): dragging it shows the size it would take
@@ -153,7 +157,8 @@ fun BoxScope.ResizeHandle(
         )
     }
     val density = LocalDensity.current
-    val half = with(density) { (HANDLE_SIZE / 2).roundToPx() }
+    // A 48 dp touch area around a smaller visible disc (UI audit P2-8).
+    val half = with(density) { (HANDLE_TOUCH / 2).roundToPx() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -164,8 +169,7 @@ fun BoxScope.ResizeHandle(
                 )
             }
             .zIndex(3f)
-            .size(HANDLE_SIZE)
-            .background(Color.White, CircleShape)
+            .size(HANDLE_TOUCH)
             .semantics {
                 contentDescription = "Poignée de redimensionnement"
                 customActions = buildList {
@@ -199,7 +203,12 @@ fun BoxScope.ResizeHandle(
                 )
             },
     ) {
-        Icon(GridIcons.Resize, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(HANDLE_SIZE).shadow(Elevation.handle, CircleShape).background(Color.White, CircleShape),
+        ) {
+            Icon(GridIcons.Resize, contentDescription = null, tint = Color.Black.copy(alpha = 0.87f), modifier = Modifier.size(18.dp))
+        }
     }
 }
 

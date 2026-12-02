@@ -15,6 +15,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.phasma.launcher.core.theme.LauncherSurface
+import com.phasma.launcher.core.theme.selectionOutline
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -100,7 +101,7 @@ fun Dock(
     LauncherSurface( // T-71: glass or opaque, rounding of the launcher theme
         modifier = modifier
             .padding(horizontal = 16.dp)
-            .then(if (hovered) Modifier.border(2.dp, Color.White, RoundedCornerShape(16.dp)) else Modifier)
+            .selectionOutline(hovered)
             .pointerInput(Unit) {
                 var dockDrag = 0f // plain var — no State, no recomposition
                 detectVerticalDragGestures(
@@ -151,10 +152,7 @@ fun Dock(
                                 .size(ITEM_SIZE)
                                 .zIndex(if (menuFor == app.key) 1f else 0f)
                                 .graphicsLayer { alpha = if (isDragged) 0.3f else 1f }
-                                .then(
-                                    if (menuFor == app.key) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp))
-                                    else Modifier
-                                )
+                                .selectionOutline(menuFor == app.key)
                                 .semantics(mergeDescendants = true) {
                                     // On the container: the name stays even when the icon is missing.
                                     contentDescription = app.label

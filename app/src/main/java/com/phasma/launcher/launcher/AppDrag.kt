@@ -1,7 +1,12 @@
 package com.phasma.launcher.launcher
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.fillMaxHeight
@@ -351,6 +356,13 @@ fun DragEdgeIndicators(hints: Map<DragEdge, String>, active: DragEdge?, modifier
 fun AppDragOverlay(controller: AppDragController, appsByKey: Map<ComponentKey, AppInfo> = emptyMap()) {
     val drag = controller.drag ?: return
     val half = with(LocalDensity.current) { (DRAG_ICON_DP / 2).dp.roundToPx() }
+    // Picked up with a little bounce and a shadow (UI audit P1-6); a tick when it is picked up (P1-5).
+    val lift = remember(drag) { Animatable(1f) }
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(drag) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        lift.animateTo(LIFT_SCALE, Motion.lift())
+    }
     Box(
         modifier = Modifier
             .offset {
@@ -359,9 +371,12 @@ fun AppDragOverlay(controller: AppDragController, appsByKey: Map<ComponentKey, A
             }
             .size(DRAG_ICON_DP.dp)
             .graphicsLayer {
-                scaleX = 1.15f
-                scaleY = 1.15f
-                alpha = 0.92f
+                scaleX = lift.value
+                scaleY = lift.value
+                alpha = 0.95f
+                shadowElevation = Elevation.lifted.toPx()
+                shape = RoundedCornerShape(28)
+                clip = false
             },
     ) {
         DraggedIcon(drag.app, DRAG_ICON_DP.dp, appsByKey)
@@ -369,3 +384,6 @@ fun AppDragOverlay(controller: AppDragController, appsByKey: Map<ComponentKey, A
 }
 
 private const val DRAG_ICON_DP = 56
+
+/** Scale of the app under the finger once picked up. */
+private const val LIFT_SCALE = 1.12f

@@ -27,6 +27,11 @@ import com.phasma.launcher.core.theme.ItemActionButton
 import com.phasma.launcher.core.theme.ItemActionDivider
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.core.theme.PhasmaIcons
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.Scrim
+import com.phasma.launcher.core.theme.selectionOutline
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
@@ -398,6 +403,7 @@ private fun GridWidget(
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val anchor = remember { DepthAnchor() }
+    val haptics = LocalHapticFeedback.current
     val moves = WIDGET_MOVES
     Box(
         modifier = Modifier
@@ -428,7 +434,10 @@ private fun GridWidget(
             }
             .widgetGestures(
                 isSelected = { current.selected },
-                onLongPress = { current.onSelect() },
+                onLongPress = {
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress) // UI audit P1-5
+                    current.onSelect()
+                },
                 // Both ways into a drag (long press, or a selected widget picked up again):
                 // a return animation still running would otherwise keep writing `drag`.
                 onDragStart = {
@@ -458,9 +467,7 @@ private fun GridWidget(
             // Drag and parallax through a graphicsLayer; nearer wallpaper layers drawn over it (T-30).
             .wallpaperDepth(depth.scene, depth.stored, anchor) { drag }
             .padding(4.dp)
-            .then(
-                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
-            )
+            .selectionOutline(selected)
     ) {
         content()
         if (selected) actionBar()
@@ -545,8 +552,8 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
     val scale = if (current == null || current.dsl != null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
     Surface(
         modifier = Modifier.fillMaxSize(),
-        color = Color.Black.copy(alpha = 0.4f),
-        shape = RoundedCornerShape(12.dp),
+        color = Color.Black.copy(alpha = Scrim.CARD),
+        shape = LocalLauncherTheme.current.shape,
     ) {
         ScaledContent(scale = scale, modifier = Modifier.fillMaxSize().clipToBounds()) {
             Column(modifier = Modifier.clipToBounds().padding(12.dp)) {
@@ -610,7 +617,7 @@ private fun JsonWidgetStatusLine(status: JsonWidgetStatus, modifier: Modifier) {
         is JsonWidgetStatus.Failed -> buildString {
             append("Erreur : ").append(status.message)
             status.lastUpdate?.let { append(" (données de ").append(it).append(")") }
-        } to Color(0xFFFFB4AB)
+        } to OnWallpaper.error
     }
     Text(
         statusText,
