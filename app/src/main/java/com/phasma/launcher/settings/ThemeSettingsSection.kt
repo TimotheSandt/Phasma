@@ -1,0 +1,216 @@
+package com.phasma.launcher.settings
+
+import android.graphics.Bitmap
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.selection.selectableGroup
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Canvas
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import com.phasma.launcher.core.theme.GlassBackdrop
+import com.phasma.launcher.core.theme.LauncherStyle
+import com.phasma.launcher.core.theme.LauncherSurface
+import com.phasma.launcher.core.theme.LauncherThemeValues
+import com.phasma.launcher.core.theme.LocalGlassBackdrop
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.ThemeAccents
+import com.phasma.launcher.core.theme.supportsRealBlur
+
+/** "Apparence" (T-71): live preview, style, corner radius, accent colour. */
+@Composable
+internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, viewModel: SettingsViewModel) {
+    SectionHeader("Apparence")
+    // The slider moves the preview at once; the radius is saved when the finger is lifted.
+    var previewRadius by remember(theme.cornerRadiusDp) { mutableIntStateOf(theme.cornerRadiusDp) }
+    ThemePreview(
+        theme = theme.copy(cornerRadiusDp = previewRadius),
+        backdrop = backdrop,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+    )
+    Text(
+        "Style des boutons, du dock et du sélecteur de widgets",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    RadioGroup(
+        choices = LauncherStyle.entries,
+        selected = theme.style,
+        label = { it.label },
+        summary = {
+            when (it) {
+                LauncherStyle.GLASSY ->
+                    if (supportsRealBlur) "Le fond d'écran flouté derrière, un voile clair"
+                    else "Un voile sombre translucide (le flou demande Android 12)"
+                LauncherStyle.OPAQUE -> "Des surfaces sombres pleines"
+            }
+        },
+        onSelect = viewModel::setStyle,
+    )
+    IntSliderRow(
+        title = "Arrondi des coins",
+        value = theme.cornerRadiusDp,
+        range = PhasmaThemeSettings.MIN_RADIUS_DP..PhasmaThemeSettings.MAX_RADIUS_DP,
+        unit = "dp",
+        onPreview = { previewRadius = it },
+        onCommit = viewModel::setCornerRadius,
+    )
+    Text(
+        "Couleur d'accent",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    AccentPicker(selected = theme.accentArgb, onSelect = viewModel::setAccent)
+    ActionRow("Réinitialiser l'apparence", "Verre dépoli, coins de 20 dp, couleurs du système", onClick = viewModel::resetTheme)
+}
+
+/** "Couleurs du système" then the [ThemeAccents.presets], as round swatches. */
+@Composable
+private fun AccentPicker(selected: Int?, onSelect: (Int?) -> Unit) {
+    val choices: List<Pair<String, Int?>> = listOf("Couleurs du système" to null) + ThemeAccents.presets
+    val systemColor = MaterialTheme.colorScheme.primary
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier
+            .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = 16.dp, vertical = 8.dp)
+            .selectableGroup(),
+    ) {
+        choices.forEach { (name, argb) ->
+            val isSelected = argb == selected
+            val color = argb?.let { Color(it) } ?: systemColor
+            Box(
+                contentAlignment = Alignment.Center,
+                modifier = Modifier
+                    .size(44.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (argb == null) Brush.sweepGradient(listOf(color, Color(0xFF4DD0E1), Color(0xFFFFC107), color))
+                        else Brush.linearGradient(listOf(color, color)),
+                    )
+                    .border(if (isSelected) 3.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                    .selectable(selected = isSelected, role = Role.RadioButton, onClick = { onSelect(argb) })
+                    .semantics { contentDescription = name },
+            ) {
+                if (isSelected) Icon(Icons.Filled.Check, contentDescription = null, tint = if (color.isLight()) Color.Black else Color.White)
+            }
+        }
+    }
+}
+
+private fun Color.isLight(): Boolean = (red * 0.299f + green * 0.587f + blue * 0.114f) > 0.6f
+
+/**
+ * Live preview of the theme (T-71): the wallpaper (or a gradient without one), a tile, an edit
+ * button, the "Terminé" button and a dock, drawn by the same [LauncherSurface] as the home.
+ */
+@Composable
+private fun ThemePreview(theme: PhasmaThemeSettings, backdrop: Bitmap?, modifier: Modifier = Modifier) {
+    val image: ImageBitmap = remember(backdrop) { backdrop?.asImageBitmap() ?: previewGradient() }
+    val bounds = remember { mutableStateOf(Rect.Zero) }
+    val values = LauncherThemeValues.from(theme, MaterialTheme.colorScheme.primary)
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .height(230.dp)
+            .clip(RoundedCornerShape(16.dp))
+            .onGloballyPositioned { bounds.value = it.boundsInRoot() }
+            .semantics(mergeDescendants = true) { contentDescription = "Aperçu du thème" },
+    ) {
+        Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
+        val glass = remember(image) { GlassBackdrop(image, bounds) }
+        CompositionLocalProvider(LocalLauncherTheme provides values, LocalGlassBackdrop provides glass) {
+            Column(
+                verticalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier.matchParentSize().padding(12.dp),
+            ) {
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LauncherSurface(modifier = Modifier.size(72.dp), shape = values.tileShape) {
+                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Settings, contentDescription = null) }
+                    }
+                    LauncherSurface {
+                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
+                            Icon(Icons.Filled.Add, contentDescription = null)
+                            Text("Ajouter une page", color = values.contentColor, modifier = Modifier.padding(start = 8.dp))
+                        }
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    LauncherSurface(modifier = Modifier.weight(1f).height(60.dp)) {
+                        Row(
+                            horizontalArrangement = Arrangement.SpaceEvenly,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            repeat(4) { Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.85f))) }
+                        }
+                    }
+                    Box(
+                        contentAlignment = Alignment.Center,
+                        modifier = Modifier.size(48.dp).clip(values.shape).background(values.accent),
+                    ) {
+                        Icon(Icons.Filled.Check, contentDescription = null, tint = if (values.accent.isLight()) Color.Black else Color.White)
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Colourful stand-in wallpaper for the preview, so that the blur shows without a wallpaper. */
+private fun previewGradient(): ImageBitmap {
+    val size = 128
+    val bitmap = ImageBitmap(size, size)
+    CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, Canvas(bitmap), Size(size.toFloat(), size.toFloat())) {
+        drawRect(Brush.linearGradient(listOf(Color(0xFF1A237E), Color(0xFF880E4F), Color(0xFFFF6F00))))
+        drawCircle(Color(0xFF4DD0E1), radius = 22f, center = Offset(36f, 92f))
+        drawCircle(Color(0xFFFFEB3B), radius = 16f, center = Offset(96f, 40f))
+    }
+    return bitmap
+}

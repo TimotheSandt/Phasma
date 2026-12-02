@@ -21,8 +21,20 @@ interface WidgetDao {
     @Query("SELECT * FROM widgets WHERE type = 'JSON'")
     suspend fun getJsonWidgets(): List<WidgetEntity>
 
+    /** The same widgets, live (the AOD picks its widgets among them, T-60). */
+    @Query("SELECT * FROM widgets WHERE type = 'JSON'")
+    fun observeJsonWidgets(): Flow<List<WidgetEntity>>
+
+    /** Official PHASMA widgets (T-74), offered to Screen States. */
+    @Query("SELECT * FROM widgets WHERE type = 'OFFICIAL'")
+    suspend fun getOfficialWidgets(): List<WidgetEntity>
+
     @Query("SELECT * FROM widgets WHERE widgetId = :id")
     suspend fun getById(id: String): WidgetEntity?
+
+    /** The widget, then null once it is removed (Screen State surfaces follow it). */
+    @Query("SELECT * FROM widgets WHERE widgetId = :id")
+    fun observeById(id: String): Flow<WidgetEntity?>
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insert(widget: WidgetEntity)
@@ -62,6 +74,20 @@ interface WidgetDao {
     @Transaction
     suspend fun upsertDataIfPresent(data: WidgetDataEntity): Boolean {
         if (getById(data.widgetId) == null) return false
+        upsertData(data)
+        return true
+    }
+
+    /**
+     * Writes [data] only if its widget still exists and still reads its configuration from
+     * [configPath], in one transaction: a WebSocket message received with a configuration that
+     * the editor has just replaced is not written (revue #56).
+     * @return false, with nothing written, otherwise.
+     */
+    @Transaction
+    suspend fun upsertDataIfConfig(data: WidgetDataEntity, configPath: String?): Boolean {
+        val widget = getById(data.widgetId) ?: return false
+        if (widget.jsonConfigPath != configPath) return false
         upsertData(data)
         return true
     }

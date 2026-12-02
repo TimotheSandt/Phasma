@@ -1,3 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!-- Gear of Android's screen saver settings: PHASMA's settings (exported, T-64). -->
 <dream xmlns:android="http://schemas.android.com/apk/res/android"
-    android:settingsActivity="com.phasma.launcher.settings.SettingsActivity" />
+    android:settingsActivity="com.phasma.launcher/.settings.SettingsActivity" />

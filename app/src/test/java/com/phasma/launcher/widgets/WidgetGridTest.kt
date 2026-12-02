@@ -174,7 +174,11 @@ class SystemWidgetRepositoryTest {
             emit(snapshot)
         }
         override suspend fun getJsonWidgets() = rows.filter { it.type == WidgetType.JSON }
+        override fun observeJsonWidgets(): Flow<List<WidgetEntity>> = error("unused")
+
+        override suspend fun getOfficialWidgets() = rows.filter { it.type == WidgetType.OFFICIAL }
         override suspend fun getById(id: String) = rows.firstOrNull { it.widgetId == id }
+        override fun observeById(id: String): Flow<WidgetEntity?> = error("unused")
         override suspend fun insert(widget: WidgetEntity) {
             rows.removeAll { it.widgetId == widget.widgetId }
             rows += widget
@@ -196,6 +200,24 @@ class SystemWidgetRepositoryTest {
     private val repository = SystemWidgetRepository(dao, WidgetPlacementLock(), WidgetPageBounds { 9 }, PageApps { page -> apps.filter { it.page == page } })
 
     @Test
+    fun `insertAt stores a widget at its own free area (favorite page, T-73)`() = runBlocking {
+        val widget = WidgetEntity("official-f1-x", type = WidgetType.OFFICIAL, pageId = "home:0", x = 0f, y = 2f, width = 4, height = 2)
+        assertTrue(repository.insertAt(widget, grid))
+        assertEquals(widget, dao.rows.last())
+    }
+
+    @Test
+    fun `insertAt refuses a taken area, an area out of the grid or a page that is gone`() = runBlocking {
+        val before = dao.rows.toList()
+        assertFalse(repository.insertAt(WidgetEntity("x", pageId = "home:0", x = 1f, y = 1f, width = 2, height = 2), grid))
+        assertFalse(repository.insertAt(WidgetEntity("y", pageId = "home:0", x = 3f, y = 3f, width = 2, height = 2), grid))
+        assertFalse(repository.insertAt(WidgetEntity("z", pageId = "home:12", x = 0f, y = 0f, width = 1, height = 1), grid))
+        apps += HomeAppEntity(id = 1, page = 0, packageName = "p", className = "p.Main", cellX = 0, cellY = 2, defaultStateId = "d")
+        assertFalse(repository.insertAt(WidgetEntity("w", pageId = "home:0", x = 0f, y = 2f, width = 1, height = 1), grid))
+        assertEquals(before, dao.rows)
+    }
+
+    @Test
     fun `a system widget is stored only once its add went through`() = runBlocking {
         assertFalse(repository.isStored(42))
         repository.add(42, 1, 110f, 40f, grid)
@@ -206,6 +228,31 @@ class SystemWidgetRepositoryTest {
     fun `valid placement is stored`() = runBlocking {
         assertTrue(repository.updatePlacement(a, GridRect(0, 2, 4, 1), grid))
         assertEquals(WidgetEntity("a", pageId = "home:0", x = 0f, y = 2f, width = 4, height = 1), dao.getById("a"))
+    }
+
+    @Test
+    fun `a move from a stale copy keeps the columns stored meanwhile`() = runBlocking {
+        // The depth was changed (T-30) after the UI read `a`: the move must not write it back.
+        dao.update(a.copy(depthLayerIndex = 2))
+        assertTrue(repository.updatePlacement(a, GridRect(0, 2, 2, 2), grid))
+        assertEquals(a.copy(depthLayerIndex = 2, y = 2f), dao.getById("a"))
+    }
+
+    @Test
+    fun `depth is stored on the stored row and clamped`() = runBlocking {
+        dao.update(a.copy(x = 0f, y = 2f)) // moved meanwhile
+        assertTrue(repository.updateDepth("a", 2))
+        assertEquals(a.copy(y = 2f, depthLayerIndex = 2), dao.getById("a"))
+        assertTrue(repository.updateDepth("a", 99))
+        assertEquals(com.phasma.launcher.wallpaper.WidgetDepth.MAX_DEPTH, dao.getById("a")!!.depthLayerIndex)
+        assertTrue(repository.updateDepth("a", -3))
+        assertEquals(0, dao.getById("a")!!.depthLayerIndex)
+    }
+
+    @Test
+    fun `depth of a removed widget is refused`() = runBlocking {
+        assertFalse(repository.updateDepth("gone", 1))
+        assertEquals(listOf(a, b), dao.rows)
     }
 
     @Test

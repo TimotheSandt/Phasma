@@ -40,7 +40,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -62,6 +61,14 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
+import com.phasma.launcher.wallpaper.DepthAnchor
+import com.phasma.launcher.wallpaper.WallpaperDepthScene
+import com.phasma.launcher.wallpaper.WidgetDepth
+import com.phasma.launcher.wallpaper.wallpaperDepth
+import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.dsl.render.DslRenderer
+import com.phasma.launcher.widgets.favorites.AddToFavoritesDialog
+import com.phasma.launcher.widgets.favorites.WidgetFavoritesViewModel
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -105,6 +112,7 @@ data class WidgetPlacement(
 
 private const val REMOVE_LABEL = "Retirer le widget"
 private const val EDIT_LABEL = "Modifier le widget"
+private const val DEPTH_LABEL = "Changer la profondeur du widget"
 
 /**
  * Widgets of one home page (T-33), drawn in the page's grid shared with the pinned apps (Q-10):
@@ -120,6 +128,14 @@ private const val EDIT_LABEL = "Modifier le widget"
  * main thread; an invalid one (out of the grid, over another widget or an app) or a failed save
  * goes back to the last valid position. Remove, "Agrandir" / "Réduire" and moves by one cell are
  * also TalkBack custom actions.
+ *
+ * Depth (T-30): with [depthScene] (wallpaper cut into at least two layers), a widget can be put
+ * behind the nearest layers ("Profondeur" in the edit bar, or a TalkBack action); those layers
+ * are then drawn again over it ([wallpaperDepth]) and it follows the tilt of its layer. Without
+ * it, every widget stays in front of the wallpaper.
+ *
+ * Official widgets (T-74) are drawn natively; [fastWidgetIds] are those an active Screen State
+ * shows, which refresh at their fast cadence (the launcher gives them, widgets never read states).
  */
 @Composable
 fun BoxScope.HomeWidgetLayer(
@@ -130,8 +146,12 @@ fun BoxScope.HomeWidgetLayer(
     cellHeight: Dp,
     selectedId: String?,
     onSelect: (String?) -> Unit,
+    depthScene: WallpaperDepthScene? = null,
+    onEditJson: ((String) -> Unit)? = null,
+    fastWidgetIds: Set<String> = emptySet(),
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
+    favoritesViewModel: WidgetFavoritesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     LaunchedEffect(jsonViewModel) {
@@ -140,6 +160,10 @@ fun BoxScope.HomeWidgetLayer(
     // Positions chosen by the user, shown until the database confirms them (or the save fails).
     val pending = remember { PendingPlacements(mutableStateMapOf()) }
     val currentOnSelect by rememberUpdatedState(onSelect)
+    var depthMenuFor by remember { mutableStateOf<String?>(null) }
+    var favoriteFor by remember { mutableStateOf<WidgetEntity?>(null) }
+    val depthChoices = WidgetDepth.choices(depthScene?.layerCount ?: 0)
+    val canChangeDepth = depthChoices.size > 1
     LaunchedEffect(widgets) {
         val stored = widgets.associate { it.widgetId to WidgetGrid.rectOf(it) }
         pending.confirm(stored)
@@ -153,6 +177,7 @@ fun BoxScope.HomeWidgetLayer(
 
     fun remove(widget: WidgetEntity) {
         if (selectedId == widget.widgetId) onSelect(null)
+        depthMenuFor = null
         if (widget.type == WidgetType.JSON) jsonViewModel.remove(widget) else viewModel.remove(widget)
     }
 
@@ -180,9 +205,19 @@ fun BoxScope.HomeWidgetLayer(
                 onSelect = { onSelect(id) },
                 onPlace = place,
                 onRemove = { remove(widget) },
+                depth = DepthSetting(
+                    scene = depthScene,
+                    stored = widget.depthLayerIndex,
+                    choices = if (canChangeDepth) depthChoices else emptyList(),
+                    showMenu = depthMenuFor == id,
+                    onRequest = { depthMenuFor = id },
+                    onDismiss = { depthMenuFor = null },
+                    onChoose = { depth -> viewModel.updateDepth(widget, depth) },
+                ),
             ) {
                 when (widget.type) {
                     WidgetType.JSON -> JsonWidgetItem(widget = widget, rect = rect, grid = grid, viewModel = jsonViewModel)
+                    WidgetType.OFFICIAL -> OfficialWidgetItem(widget, fast = id in fastWidgetIds)
                     else -> SystemWidgetItem(
                         widget = widget,
                         spec = spec,
@@ -220,12 +255,45 @@ fun BoxScope.HomeWidgetLayer(
         )
     }
     if (selectedId != null && selectedId in shown) {
+        val selectedJson = widgets.firstOrNull { it.widgetId == selectedId && it.type == WidgetType.JSON }
         EditToolbar(
+            onDepth = if (canChangeDepth) ({ depthMenuFor = selectedId }) else null,
+            onEdit = if (onEditJson != null && selectedJson != null) ({
+                depthMenuFor = null
+                onSelect(null)
+                onEditJson(selectedJson.widgetId)
+            }) else null,
+            onFavorite = {
+                depthMenuFor = null
+                favoriteFor = widgets.firstOrNull { it.widgetId == selectedId }
+            },
             onRemove = { widgets.firstOrNull { it.widgetId == selectedId }?.let(::remove) },
-            onDone = { onSelect(null) },
+            onDone = {
+                depthMenuFor = null
+                onSelect(null)
+            },
             modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f),
         )
     }
+    // T-73: the selected widget goes to a favorite group (a template of it, not the placed widget).
+    favoriteFor?.let { widget ->
+        val groups by favoritesViewModel.groups.collectAsStateWithLifecycle()
+        AddToFavoritesDialog(
+            label = favoriteLabel(widget),
+            groups = groups,
+            onDismiss = { favoriteFor = null },
+            onChoose = { groupId, newName ->
+                favoriteFor = null
+                favoritesViewModel.addPlacedToGroup(groupId, newName, widget)
+            },
+        )
+    }
+}
+
+/** Name of a placed widget in the "add to favorites" dialog (the stored name is read when added). */
+private fun favoriteLabel(widget: WidgetEntity): String = when (widget.type) {
+    WidgetType.OFFICIAL -> OfficialWidgets.kindOf(widget)?.label ?: "ce widget"
+    else -> "ce widget"
 }
 
 /** One widget at its area, with the drag and the TalkBack actions. */
@@ -241,6 +309,7 @@ private fun GridWidget(
     onSelect: () -> Unit,
     onPlace: (GridRect) -> Unit,
     onRemove: () -> Unit,
+    depth: DepthSetting,
     content: @Composable () -> Unit,
 ) {
     val density = LocalDensity.current
@@ -253,12 +322,8 @@ private fun GridWidget(
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
-    val moves = listOf(
-        Triple("Déplacer le widget vers la gauche", -1, 0),
-        Triple("Déplacer le widget vers la droite", 1, 0),
-        Triple("Déplacer le widget vers le haut", 0, -1),
-        Triple("Déplacer le widget vers le bas", 0, 1),
-    )
+    val anchor = remember { DepthAnchor() }
+    val moves = WIDGET_MOVES
     Box(
         modifier = Modifier
             .offset(x = cellWidth * rect.x, y = cellHeight * rect.y)
@@ -268,6 +333,9 @@ private fun GridWidget(
                 onLongClick(label = EDIT_LABEL) { onSelect(); true }
                 customActions = buildList {
                     add(CustomAccessibilityAction(REMOVE_LABEL) { onRemove(); true })
+                    if (depth.choices.isNotEmpty()) {
+                        add(CustomAccessibilityAction(DEPTH_LABEL) { onSelect(); depth.onRequest(); true })
+                    }
                     GridResize.grow(rect, limits, others, grid)?.let { target ->
                         add(CustomAccessibilityAction(GROW_LABEL) { onPlace(target); true })
                     }
@@ -306,18 +374,42 @@ private fun GridWidget(
                     }
                 },
             )
-            .graphicsLayer {
-                translationX = drag.x
-                translationY = drag.y
-            }
+            // Drag and parallax through a graphicsLayer; nearer wallpaper layers drawn over it (T-30).
+            .wallpaperDepth(depth.scene, depth.stored, anchor) { drag }
             .padding(4.dp)
             .then(
                 if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
             )
     ) {
         content()
+        DropdownMenu(expanded = depth.showMenu, onDismissRequest = depth.onDismiss) {
+            val current = WidgetDepth.effectiveDepth(depth.stored, depth.scene?.layerCount ?: 0)
+            depth.choices.forEach { choice ->
+                DropdownMenuItem(
+                    text = { Text(WidgetDepth.label(choice) + if (choice == current) " (actuelle)" else "") },
+                    onClick = {
+                        depth.onDismiss()
+                        if (choice != depth.stored) depth.onChoose(choice)
+                    },
+                )
+            }
+        }
     }
 }
+
+/**
+ * Depth of one grid widget (T-30): the wallpaper's layers, the stored `depthLayerIndex`, the
+ * depths offered (empty when the wallpaper has fewer than two layers) and the menu state.
+ */
+private class DepthSetting(
+    val scene: WallpaperDepthScene?,
+    val stored: Int,
+    val choices: List<Int>,
+    val showMenu: Boolean,
+    val onRequest: () -> Unit,
+    val onDismiss: () -> Unit,
+    val onChoose: (Int) -> Unit,
+)
 
 /** Values read by a running drag gesture. */
 private class DragContext(
@@ -330,7 +422,14 @@ private class DragContext(
 )
 
 @Composable
-private fun EditToolbar(onRemove: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+private fun EditToolbar(
+    onDepth: (() -> Unit)?,
+    onEdit: (() -> Unit)?,
+    onFavorite: () -> Unit,
+    onRemove: () -> Unit,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     Surface(
         modifier = modifier
             .fillMaxWidth()
@@ -339,6 +438,9 @@ private fun EditToolbar(onRemove: () -> Unit, onDone: () -> Unit, modifier: Modi
         shape = RoundedCornerShape(16.dp),
     ) {
         Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+            if (onEdit != null) TextButton(onClick = onEdit) { Text("Modifier", color = Color.White) }
+            if (onDepth != null) TextButton(onClick = onDepth) { Text("Profondeur", color = Color.White) }
+            TextButton(onClick = onFavorite) { Text("Favori", color = Color.White) }
             TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
             TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
         }
@@ -381,7 +483,8 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
     val flow = remember(viewModel, widget.widgetId, widget.jsonConfigPath) { viewModel.display(widget) }
     val ui by flow.collectAsStateWithLifecycle(initialValue = null)
     val current = ui
-    val scale = if (current == null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
+    // A DSL widget (T-76) lays itself out in the whole card: not scaled.
+    val scale = if (current == null || current.dsl != null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = Color.Black.copy(alpha = 0.4f),
@@ -399,8 +502,30 @@ private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize,
     }
 }
 
+/** An official PHASMA widget (T-74); an unknown kind (newer version's row) says so instead of crashing. */
 @Composable
-private fun JsonWidgetContent(ui: JsonWidgetUi) {
+fun OfficialWidgetItem(widget: WidgetEntity, fast: Boolean, modifier: Modifier = Modifier) {
+    when (OfficialWidgets.kindOf(widget)) {
+        OfficialWidgetKind.F1_LIVE -> F1Widget(fast = fast, modifier = modifier)
+        null -> Surface(modifier = modifier.fillMaxSize(), color = Color.Black.copy(alpha = 0.4f), shape = RoundedCornerShape(12.dp)) {
+            Text("Widget inconnu", color = Color.White, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+/**
+ * Content of a JSON widget card; also used by the Screen State pages (T-44). A widget with a DSL
+ * (T-76) draws it instead of its title and fields, under a status line shown only while waiting
+ * or on error.
+ */
+@Composable
+internal fun JsonWidgetContent(ui: JsonWidgetUi) {
+    val dsl = ui.dsl
+    if (dsl != null) {
+        if (ui.status !is JsonWidgetStatus.Updated) JsonWidgetStatusLine(ui.status, Modifier.padding(bottom = 4.dp))
+        DslRenderer(dsl, Modifier.fillMaxWidth())
+        return
+    }
     Text(ui.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
     ui.rows.forEach { row ->
         Text(
@@ -416,7 +541,12 @@ private fun JsonWidgetContent(ui: JsonWidgetUi) {
             fontWeight = if (row.bold) FontWeight.Bold else FontWeight.Normal,
         )
     }
-    val (statusText, statusColor) = when (val status = ui.status) {
+    JsonWidgetStatusLine(ui.status, Modifier.padding(top = 8.dp))
+}
+
+@Composable
+private fun JsonWidgetStatusLine(status: JsonWidgetStatus, modifier: Modifier) {
+    val (statusText, statusColor) = when (status) {
         JsonWidgetStatus.Waiting -> "En attente de données" to Color.White.copy(alpha = 0.6f)
         is JsonWidgetStatus.Updated -> "Mis à jour à ${status.time}" to Color.White.copy(alpha = 0.6f)
         is JsonWidgetStatus.Failed -> buildString {
@@ -430,7 +560,7 @@ private fun JsonWidgetContent(ui: JsonWidgetUi) {
         fontSize = 11.sp,
         maxLines = 3,
         overflow = TextOverflow.Ellipsis,
-        modifier = Modifier.padding(top = 8.dp),
+        modifier = modifier,
     )
 }
 
@@ -544,3 +674,11 @@ private fun Modifier.widgetGestures(
         }
     }
 }
+
+/** Accessibility moves of a widget by one cell: label, dx, dy (built once, not per recomposition). */
+private val WIDGET_MOVES = listOf(
+    Triple("Déplacer le widget vers la gauche", -1, 0),
+    Triple("Déplacer le widget vers la droite", 1, 0),
+    Triple("Déplacer le widget vers le haut", 0, -1),
+    Triple("Déplacer le widget vers le bas", 0, 1),
+)

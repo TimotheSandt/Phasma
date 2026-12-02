@@ -83,14 +83,17 @@
             android:exported="false"
             android:foregroundServiceType="specialUse" />
 
-        <!-- Lock Screen Activity (Device Admin mode) -->
+        <!-- Lock Screen Activity (default activity mode, T-62): over the keyguard, never instead of it.
+             Own task (singleInstance), so closing it shows the app that was in front. No turnScreenOn:
+             started at SCREEN_OFF, it must not wake the screen (review #61). -->
         <activity
             android:name=".lockscreen.LockScreenActivity"
             android:exported="false"
+            android:launchMode="singleInstance"
             android:showWhenLocked="true"
-            android:turnScreenOn="true"
             android:screenOrientation="portrait"
-            android:excludeFromRecents="true" />
+            android:excludeFromRecents="true"
+            tools:targetApi="27" />
 
         <!-- Device Admin Receiver -->
         <receiver
@@ -143,12 +146,30 @@
                 tools:node="remove" />
         </provider>
 
+        <!-- Widget editor export (T-75): shares cacheDir/widget-export/ only, read grant per share. -->
+        <provider
+            android:name="androidx.core.content.FileProvider"
+            android:authorities="${applicationId}.widgetexport"
+            android:exported="false"
+            android:grantUriPermissions="true">
+            <meta-data
+                android:name="android.support.FILE_PROVIDER_PATHS"
+                android:resource="@xml/widget_export_paths" />
+        </provider>
+
         <!-- ==================== SETTINGS ==================== -->
 
+        <!-- Also reachable from Android's app info ("App settings" gear), Q-31. -->
         <activity
             android:name=".settings.SettingsActivity"
-            android:exported="false"
-            android:screenOrientation="portrait" />
+            android:exported="true"
+            android:label="@string/settings_title"
+            android:screenOrientation="portrait">
+            <intent-filter>
+                <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
 
     </application>
 

@@ -70,6 +70,18 @@ class JsonWidgetImporter @Inject constructor(
         return JsonWidgetCheck.Ready(jsonText, config, needs.missing, origin, needs.toConfirm)
     }
 
+    /**
+     * Token needs of [config] at its origin, as [check] computes them, without requiring a
+     * complete file (the widget editor asks for tokens before any field is chosen, T-75).
+     * Null if the API url has no valid origin ([TokenOrigins]).
+     */
+    suspend fun tokenNeedsFor(config: ApiWidgetConfig): JsonWidgetTokenNeeds? {
+        val origin = TokenOrigins.of(config.api.url) ?: return null
+        originMigration.ensureMigrated()
+        val needs = withContext(Dispatchers.IO) { tokenNeeds(config, origin) }
+        return JsonWidgetTokenNeeds(origin, needs.missing, needs.toConfirm)
+    }
+
     private class TokenNeeds(val missing: List<String>, val toConfirm: List<String>)
 
     /** Disk + Keystore reads: call off the main thread. */
@@ -99,6 +111,7 @@ class JsonWidgetImporter @Inject constructor(
      * placement paths, so a concurrent add cannot take it in between.
      * @throws IllegalArgumentException (before anything is written) if a token is missing or not approved.
      * @throws WidgetPageGoneException (before anything is written) if [pageId] is not a home page that exists.
+     * With [at] (a favorite group's page, T-73), the widget takes that area instead, if it is still free.
      * @throws NoRoomForWidgetException (before anything is written) if the page has no such area.
      */
     suspend fun commit(
@@ -108,6 +121,7 @@ class JsonWidgetImporter @Inject constructor(
         pageId: String,
         grid: GridSize,
         approvedTokens: Set<String> = emptySet(),
+        at: GridRect? = null,
     ): WidgetEntity {
         val origin = TokenOrigins.of(ready.config.api.url)
         requireNotNull(origin) { "Adresse de l'API invalide" }
@@ -119,7 +133,86 @@ class JsonWidgetImporter @Inject constructor(
             "Token(s) ${notApproved.joinToString()} non autorisé(s) vers ${TokenOrigins.display(origin)}"
         }
         return placementLock.withLock {
-            place(ready, origin, needs, tokens, widgetsDir, pageId, grid)
+            place(ready, origin, needs, tokens, widgetsDir, pageId, grid, at)
+        }
+    }
+
+    /**
+     * Replaces the configuration of the existing JSON widget [widgetId] with [ready] (widget
+     * editor, T-75): same widget id, page, position, size and depth; only the file changes.
+     * Tokens are checked and stored as in [commit]. The new text is written to a new file in
+     * [widgetsDir] and the row points to it (the home card is keyed by that path, so it reads the
+     * new config), then the previous copy is deleted (only if it lies in [widgetsDir]).
+     * On failure or cancellation before the row is updated, the new file is removed and the
+     * origins added to approved tokens are taken back; the widget keeps its previous config.
+     * @throws IllegalArgumentException (before anything is written) if a token is missing or not approved.
+     * @throws WidgetGoneException (before anything is written) if the widget is not a stored JSON widget.
+     */
+    suspend fun replace(
+        widgetId: String,
+        ready: JsonWidgetCheck.Ready,
+        tokens: Map<String, String>,
+        widgetsDir: File,
+        approvedTokens: Set<String> = emptySet(),
+    ): WidgetEntity {
+        val origin = TokenOrigins.of(ready.config.api.url)
+        requireNotNull(origin) { "Adresse de l'API invalide" }
+        val needs = withContext(Dispatchers.IO) { tokenNeeds(ready.config, origin) }
+        val absent = needs.missing.filter { tokens[it].isNullOrBlank() }
+        require(absent.isEmpty()) { "Tokens manquants : ${absent.joinToString()}" }
+        val notApproved = needs.toConfirm.filter { it !in approvedTokens }
+        require(notApproved.isEmpty()) {
+            "Token(s) ${notApproved.joinToString()} non autorisé(s) vers ${TokenOrigins.display(origin)}"
+        }
+        // Under the placement lock: a move writes the stored row, never a stale copy of it.
+        return placementLock.withLock {
+            val stored = widgetDao.getById(widgetId)?.takeIf { it.type == WidgetType.JSON }
+                ?: throw WidgetGoneException()
+            val file = File(widgetsDir, "$widgetId-${UUID.randomUUID().toString().take(8)}.json")
+            val previousOrigins = mutableMapOf<String, Set<String>>()
+            var updated = false
+            try {
+                withContext(Dispatchers.IO) {
+                    if (!widgetsDir.isDirectory && !widgetsDir.mkdirs()) {
+                        throw IOException("Impossible de créer ${widgetsDir.path}")
+                    }
+                    file.writeText(ready.jsonText)
+                    needs.missing.forEach {
+                        tokenRepository.setToken(it, tokens.getValue(it))
+                        tokenRepository.setAllowedOrigins(it, setOf(origin))
+                    }
+                    needs.toConfirm.forEach { key ->
+                        val before = tokenRepository.allowedOrigins(key).orEmpty()
+                        previousOrigins[key] = before
+                        tokenRepository.setAllowedOrigins(key, before + origin)
+                    }
+                }
+                val entity = stored.copy(jsonConfigPath = file.absolutePath)
+                widgetDao.update(entity)
+                updated = true
+                stored.jsonConfigPath?.takeIf { it.isNotBlank() }?.let { old ->
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        JsonWidgetRepository.deleteConfigCopy(File(old), widgetsDir)
+                    }
+                }
+                entity
+            } catch (e: Throwable) {
+                if (!updated) {
+                    // As in place(): keep the new file if the row may already point to it.
+                    withContext(NonCancellable + Dispatchers.IO) {
+                        val committed: Boolean? = try {
+                            widgetDao.getById(widgetId)?.jsonConfigPath == file.absolutePath
+                        } catch (readError: Exception) {
+                            null
+                        }
+                        if (committed == false) {
+                            file.delete()
+                            previousOrigins.forEach { (key, before) -> runCatching { tokenRepository.setAllowedOrigins(key, before) } }
+                        }
+                    }
+                }
+                throw e
+            }
         }
     }
 
@@ -131,9 +224,10 @@ class JsonWidgetImporter @Inject constructor(
         widgetsDir: File,
         pageId: String,
         grid: GridSize,
+        at: GridRect?,
     ): WidgetEntity {
         val pageIndex = SystemWidgetPlacement.pageIndexOf(pageId)
-        if (pageIndex == null || pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
+        if (pageIndex == null || !pageBounds.exists(pageIndex)) throw WidgetPageGoneException()
         val shownFields = JsonWidgetDisplay.shownFields(ready.config).size // same rows as the card
         // One grid for widgets and pinned apps (Q-10): the card goes around both.
         val occupied = WidgetGrid.resolveHome(
@@ -141,8 +235,11 @@ class JsonWidgetImporter @Inject constructor(
             pageApps.appsOn(pageIndex),
             grid,
         ).placed.values
-        val spot = WidgetGrid.findJsonSpot(WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)
-            ?: throw NoRoomForWidgetException()
+        val spot = if (at != null) {
+            at.takeIf { WidgetGrid.canPlace(it, occupied, grid) }
+        } else {
+            WidgetGrid.findJsonSpot(WidgetGrid.jsonWidgetHeight(shownFields, grid), occupied, grid)
+        } ?: throw NoRoomForWidgetException()
 
         val widgetId = "json-${safeFileStem(ready.config.id)}-${UUID.randomUUID().toString().take(8)}"
         val file = File(widgetsDir, "$widgetId.json")
@@ -209,6 +306,16 @@ class JsonWidgetImporter @Inject constructor(
             id.replace(Regex("[^A-Za-z0-9_-]"), "_").take(40).ifEmpty { "widget" }
     }
 }
+
+/** Token needs of a widget at [origin]: see [JsonWidgetCheck.Ready] for [missing] and [toConfirm]. */
+data class JsonWidgetTokenNeeds(
+    val origin: String,
+    val missing: List<String>,
+    val toConfirm: List<String>,
+)
+
+/** The widget to modify is no longer stored (removed meanwhile), or is not a JSON widget. */
+class WidgetGoneException : IllegalStateException("Ce widget n'existe plus")
 
 /**
  * Reads [input] as UTF-8, refusing anything larger than [maxBytes].

@@ -3,11 +3,12 @@ package com.phasma.launcher.launcher
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.core.Preferences
-import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
+import com.phasma.launcher.screenstates.DefaultStateRepository
+import com.phasma.launcher.screenstates.FakeDefaultStateDao
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeGridSize
@@ -40,22 +41,27 @@ import java.io.IOException
 
 class HomeAppsRepositoryTest {
 
+    private val stateDao = com.phasma.launcher.screenstates.FakeScreenStateDao()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val settings by lazy {
-        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
+        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }, stateDao)
     }
     private val widgets = FakeWidgetDao()
-    private val dao = FakeHomeAppDao(widgets)
+    private val dao = FakeHomeAppDao(widgets.rows)
     private val placementLock = WidgetPlacementLock()
+    private val defaultStates = DefaultStateRepository(FakeDefaultStateDao(dao))
     private val grid = GridSize(4, 5)
     private val gridSize = HomeGridSize { grid }
-    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock, gridSize) }
+    private val repository by lazy { HomeAppsRepository(dao, settings, widgets, placementLock, gridSize, defaultStates) }
 
     @After
     fun tearDown() = scope.cancel()
+
+    private suspend fun activeId() = defaultStates.ensureActive().id
 
     private val maps = ComponentKey("maps", "maps.Main")
     private val mail = ComponentKey("mail", "mail.Main")
@@ -91,6 +97,25 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `an app dropped on a free cell is pinned there, on a taken cell in the first free one`() = runBlocking {
+        val dropped = repository.addAt(maps, 1, GridRect(2, 3, 1, 1))!!
+        assertEquals(listOf(1, 2, 3), listOf(dropped.page, dropped.cellX, dropped.cellY))
+        assertEquals(activeId(), dropped.defaultStateId)
+        val onTaken = repository.addAt(mail, 1, GridRect(2, 3, 1, 1))!!
+        assertEquals(listOf(1, 0, 0), listOf(onTaken.page, onTaken.cellX, onTaken.cellY))
+        assertEquals(2, dao.rows.size)
+    }
+
+    @Test
+    fun `an app dropped on a full or missing page is refused, nothing is saved`() = runBlocking {
+        repository.setPageCount(1)
+        repeat(grid.columns * grid.rows) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
+        assertNull(repository.addAt(maps, 0, GridRect(0, 0, 1, 1)))
+        assertNull(repository.addAt(maps, 5, GridRect(0, 0, 1, 1)))
+        assertEquals(grid.columns * grid.rows, dao.rows.size)
+    }
+
+    @Test
     fun `move refuses a taken cell or a missing page and saves a free one`() = runBlocking {
         val a = repository.add(maps, 0)!!
         repository.add(mail, 0)!!
@@ -122,7 +147,7 @@ class HomeAppsRepositoryTest {
                 return real.updateData(transform)
             }
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing, stateDao), widgets, placementLock, gridSize, defaultStates)
         val a = repo.add(maps, 2)!!
 
         val result = runCatching { repo.setPageCount(2) }
@@ -189,6 +214,68 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `an app dropped on another makes a folder in its cell, the dragged row goes`() = runBlocking {
+        val target = repository.add(maps, 0)!!
+        val dragged = repository.add(mail, 0)!!
+        val folder = repository.dropOnItem(target.id, mail, removeId = dragged.id)!!
+        assertEquals(1, dao.rows.size)
+        assertEquals(listOf(target.id, 0, target.cellX, target.cellY), listOf(folder.id, folder.page, folder.cellX, folder.cellY))
+        assertEquals(listOf(maps, mail), HomeFolders.of(dao.rows.single())!!.apps)
+        // Already in it, onto itself, or the target gone: nothing changes.
+        assertNull(repository.dropOnItem(target.id, mail))
+        assertNull(repository.dropOnItem(target.id, maps, removeId = target.id))
+        assertNull(repository.dropOnItem(999, maps))
+    }
+
+    @Test
+    fun `taking apps out of a folder turns it back into an app, then nothing is left`() = runBlocking {
+        val target = repository.add(maps, 0)!!
+        repository.dropOnItem(target.id, mail)
+        assertTrue(repository.renameFolder(target.id, "  Trajets "))
+        assertEquals("Trajets", HomeFolders.of(dao.rows.single())!!.name)
+        assertTrue(repository.removeFromFolder(target.id, maps))
+        assertEquals(mail, HomeAppGrid.keyOf(dao.rows.single()))
+        assertFalse(repository.removeFromFolder(target.id, mail)) // no longer a folder
+        assertFalse(repository.renameFolder(target.id, "x"))
+    }
+
+    @Test
+    fun `uninstalled apps leave folders, a folder is never removed as an app`() = runBlocking {
+        val chat = ComponentKey("chat", "chat.Main")
+        val target = repository.add(maps, 0)!!
+        repository.dropOnItem(target.id, mail)
+        repository.dropOnItem(target.id, chat)
+        assertEquals(0, repository.removeUninstalled(setOf(maps, chat)) { false })
+        assertEquals(listOf(maps, chat), HomeFolders.of(dao.rows.single())!!.apps)
+        repository.removeUninstalled(setOf(chat)) { false }
+        assertEquals(chat, HomeAppGrid.keyOf(dao.rows.single()))
+    }
+
+    @Test
+    fun `an app on a Screen State page stays there when home pages are reduced or deleted`() = runBlocking {
+        val statePage = com.phasma.launcher.screenstates.StatePages.FIRST_PAGE
+        // Only a page given to an existing state takes apps.
+        assertNull(repository.addAt(maps, statePage, GridRect(1, 1, 1, 1)))
+        stateDao.insertScreenState(
+            com.phasma.launcher.screenstates.ScreenState(
+                "s", "S",
+                pagesJson = com.phasma.launcher.screenstates.StatePages.encode(com.phasma.launcher.screenstates.StatePageLayout(page = statePage)),
+            ).toEntity(),
+        )
+        assertNull(repository.addAt(maps, statePage + 1, GridRect(1, 1, 1, 1)))
+        val onState = repository.addAt(maps, statePage, GridRect(1, 1, 1, 1))!!
+        assertEquals(listOf(statePage, 1, 1), listOf(onState.page, onState.cellX, onState.cellY))
+        assertTrue(repository.move(onState.id, statePage, GridRect(2, 2, 1, 1)))
+        assertTrue(repository.setPageCount(2) is PageCountPlan.Apply)
+        val check = repository.pageDeleteCheck(1)
+        assertTrue(check is PageDeleteCheck.Empty)
+        assertTrue(repository.deletePage(1, keepApps = true, (check as PageDeleteCheck.Empty).snapshot) is PageDeletePlan.Apply)
+        val state = dao.rows.single()
+        assertEquals(listOf(statePage, 2, 2), listOf(state.page, state.cellX, state.cellY))
+        assertEquals(1, repository.pageCount.first())
+    }
+
+    @Test
     fun `apps go around the widgets of their page and never onto them`() = runBlocking {
         widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 0f, width = 4, height = 2)
         val first = repository.add(maps, 0)!!
@@ -219,7 +306,7 @@ class HomeAppsRepositoryTest {
     fun `an app drawn elsewhere keeps its stored cell from new apps`() = runBlocking {
         // Stored under a widget (e.g. after an older layout): drawn in the first free cell instead.
         widgets.rows += WidgetEntity("w", type = WidgetType.JSON, pageId = "home:0", x = 0f, y = 0f, width = 1, height = 1)
-        dao.insert(HomeAppEntity(page = 0, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
+        dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 0, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
         val added = repository.add(maps, 0)!!
         // (1, 0) is where the old app is drawn; (0, 0) is its stored cell: neither is taken.
         assertEquals(listOf(2, 0), listOf(added.cellX, added.cellY))
@@ -228,10 +315,10 @@ class HomeAppsRepositoryTest {
     @Test
     fun `a move is refused when, once stored, the page would be drawn differently`() = runBlocking {
         // CodeRabbit #47: grid 4 × 6, B stored (0,0,3,3); A stored (1,0,2,2) over B, drawn at (0,3,2,2).
-        val tall = HomeAppsRepository(dao, settings, widgets, placementLock, HomeGridSize { GridSize(4, 6) })
+        val tall = HomeAppsRepository(dao, settings, widgets, placementLock, HomeGridSize { GridSize(4, 6) }, defaultStates)
         widgets.rows += WidgetEntity("w", type = WidgetType.SYSTEM, pageId = "home:0", x = 3f, y = 5f, width = 1, height = 1)
-        val bId = dao.insert(HomeAppEntity(page = 0, packageName = "b", className = "b.Main", cellX = 0, cellY = 0, spanX = 3, spanY = 3))
-        dao.insert(HomeAppEntity(page = 0, packageName = "a", className = "a.Main", cellX = 1, cellY = 0, spanX = 2, spanY = 2))
+        val bId = dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 0, packageName = "b", className = "b.Main", cellX = 0, cellY = 0, spanX = 3, spanY = 3))
+        dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 0, packageName = "a", className = "a.Main", cellX = 1, cellY = 0, spanX = 2, spanY = 2))
         // Free as drawn, but once B leaves (0,0) A becomes valid at (1,0) and B would be drawn elsewhere.
         assertFalse(tall.move(bId, 0, GridRect(0, 1, 2, 2)))
         assertEquals(listOf(0, 0, 3), dao.rows.single { it.id == bId }.let { listOf(it.cellX, it.cellY, it.spanX) })
@@ -244,8 +331,8 @@ class HomeAppsRepositoryTest {
         // Page 0: a widget on the top two rows. Page 1 (deleted): a 2 × 2 app. Page 2: a 2 × 2 app.
         widgets.rows += WidgetEntity("w0", type = WidgetType.SYSTEM, pageId = "home:0", x = 0f, y = 0f, width = 4, height = 2)
         widgets.rows += WidgetEntity("w2", type = WidgetType.SYSTEM, pageId = "home:2", x = 0f, y = 3f, width = 4, height = 2)
-        val big = dao.insert(HomeAppEntity(page = 1, packageName = "b", className = "b.Main", cellX = 0, cellY = 0, spanX = 2, spanY = 2))
-        val later = dao.insert(HomeAppEntity(page = 2, packageName = "l", className = "l.Main", cellX = 2, cellY = 0, spanX = 2, spanY = 2))
+        val big = dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 1, packageName = "b", className = "b.Main", cellX = 0, cellY = 0, spanX = 2, spanY = 2))
+        val later = dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 2, packageName = "l", className = "l.Main", cellX = 2, cellY = 0, spanX = 2, spanY = 2))
         val check = repository.pageDeleteCheck(1) as PageDeleteCheck.HasApps
         assertTrue(check.canMove)
 
@@ -265,8 +352,9 @@ class HomeAppsRepositoryTest {
 
     @Test
     fun `adding a page stops at the maximum`() = runBlocking {
-        assertEquals(AddPageResult.Added, repository.addPage())
+        assertEquals(AddPageResult.Added(3), repository.addPage())
         assertEquals(4, repository.pageCount.first())
+        assertEquals(AddPageResult.Added(4), repository.addPage())
         repository.setPageCount(HomeAppGrid.MAX_PAGES)
         assertEquals(AddPageResult.LimitReached, repository.addPage())
         assertEquals(HomeAppGrid.MAX_PAGES, repository.pageCount.first())
@@ -279,7 +367,7 @@ class HomeAppsRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 throw IOException("disk full")
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing, stateDao), widgets, placementLock, gridSize, defaultStates)
         assertEquals(AddPageResult.SaveFailed, repo.addPage())
         assertEquals(HomeAppGrid.DEFAULT_PAGES, repo.pageCount.first())
     }
@@ -291,7 +379,7 @@ class HomeAppsRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 throw IOException("disque illisible")
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable), widgets, placementLock, gridSize)
+        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable, stateDao), widgets, placementLock, gridSize, defaultStates)
         assertEquals(AddPageResult.SaveFailed, runCatching { repo.addPage() }.getOrNull())
     }
 
@@ -324,7 +412,7 @@ class HomeAppsRepositoryTest {
     fun `deleting a page keeps the stored cell of an app drawn elsewhere on a later page`() = runBlocking {
         // Page 2: an app stored under a widget, drawn at (1, 0) instead.
         widgets.rows += WidgetEntity("w", type = WidgetType.JSON, pageId = "home:2", x = 0f, y = 0f, width = 1, height = 1)
-        val old = dao.insert(HomeAppEntity(page = 2, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
+        val old = dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 2, packageName = "old", className = "old.Main", cellX = 0, cellY = 0))
         val check = repository.pageDeleteCheck(1) as PageDeleteCheck.Empty
 
         assertTrue(repository.deletePage(1, keepApps = true, check.snapshot) is PageDeletePlan.Apply)
@@ -390,55 +478,40 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `deleting a page renumbers the apps of every Default State and counts them all`() = runBlocking {
+        val mine = repository.add(maps, 2)!!
+        val otherState = defaultStates.create("Travail")
+        val theirs = dao.insert(HomeAppEntity(defaultStateId = otherState, page = 1, packageName = "o", className = "o.Main", cellX = 0, cellY = 0))
+        val later = dao.insert(HomeAppEntity(defaultStateId = otherState, page = 2, packageName = "l", className = "l.Main", cellX = 1, cellY = 0))
+        val check = repository.pageDeleteCheck(1) as PageDeleteCheck.HasApps
+        assertEquals(1, check.apps) // the other Default State's app on page 1
+
+        assertTrue(repository.deletePage(1, keepApps = true, check.snapshot) is PageDeletePlan.Apply)
+
+        assertEquals(2, repository.pageCount.first())
+        assertEquals(1, dao.rows.single { it.id == mine.id }.page)
+        assertEquals(1, dao.rows.single { it.id == later }.page)
+        assertTrue(dao.rows.single { it.id == theirs }.page in 0..1)
+        assertEquals(setOf(otherState), dao.rows.filter { it.id != mine.id }.map { it.defaultStateId }.toSet())
+    }
+
+    @Test
+    fun `reducing pages moves the apps of every Default State`() = runBlocking {
+        val mine = repository.add(maps, 2)!!
+        val otherState = defaultStates.create("Travail")
+        val theirs = dao.insert(HomeAppEntity(defaultStateId = otherState, page = 2, packageName = "o", className = "o.Main", cellX = 0, cellY = 0))
+
+        assertTrue(repository.setPageCount(2) is PageCountPlan.Apply)
+
+        assertTrue(dao.rows.single { it.id == mine.id }.page < 2)
+        assertTrue(dao.rows.single { it.id == theirs }.page < 2)
+    }
+
+    @Test
     fun `hide app labels is off by default and saved`() = runBlocking {
         assertFalse(repository.hideAppLabels.first())
         repository.setHideAppLabels(true)
         assertTrue(repository.hideAppLabels.first())
-    }
-
-    /** In-memory DAO with the table's unique cell index. Suspends between read and write like Room. */
-    private class FakeHomeAppDao(private val widgets: FakeWidgetDao) : HomeAppDao {
-        val rows = mutableListOf<HomeAppEntity>()
-        private val flow = MutableStateFlow<List<HomeAppEntity>>(emptyList())
-        private var nextId = 1L
-
-        override fun observeAll(): Flow<List<HomeAppEntity>> = flow
-        override suspend fun getAll(): List<HomeAppEntity> = synchronized(rows) { rows.toList() }.also { yield() }
-        override suspend fun insert(app: HomeAppEntity): Long = synchronized(rows) {
-            check(rows.none { it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
-            val id = if (app.id != 0L) app.id else nextId++ // Room keeps a given id
-            check(rows.none { it.id == id }) { "PRIMARY KEY constraint failed" }
-            nextId = maxOf(nextId, id + 1)
-            rows += app.copy(id = id)
-            publish()
-            id
-        }
-        override suspend fun update(app: HomeAppEntity) = synchronized(rows) {
-            check(rows.none { it.id != app.id && it.page == app.page && it.cellX == app.cellX && it.cellY == app.cellY }) { "UNIQUE constraint failed" }
-            rows.replaceAll { if (it.id == app.id) app else it }
-            publish()
-        }
-        var failWidgetWrites = false
-        override suspend fun setWidgetPage(widgetId: String, pageId: String) {
-            if (failWidgetWrites) throw IllegalStateException("disk I/O error")
-            synchronized(widgets.rows) { widgets.rows.replaceAll { if (it.widgetId == widgetId) it.copy(pageId = pageId) else it } }
-        }
-
-        /** Like Room's @Transaction: on failure, both tables go back to their state before the call. */
-        override suspend fun deletePage(removedIds: List<Long>, rewritten: List<HomeAppEntity>, widgetPages: Map<String, String>) {
-            val appsBefore = synchronized(rows) { rows.toList() }
-            val widgetsBefore = synchronized(widgets.rows) { widgets.rows.toList() }
-            try {
-                super.deletePage(removedIds, rewritten, widgetPages)
-            } catch (e: Exception) {
-                synchronized(rows) { rows.clear(); rows += appsBefore; publish() }
-                synchronized(widgets.rows) { widgets.rows.clear(); widgets.rows += widgetsBefore }
-                throw e
-            }
-        }
-        override suspend fun deleteById(id: Long) = synchronized(rows) { rows.removeAll { it.id == id }; publish() }
-        override suspend fun deleteByIds(ids: List<Long>) = synchronized(rows) { rows.removeAll { it.id in ids }; publish() }
-        private fun publish() { flow.value = rows.toList() }
     }
 
     private class FakeWidgetDao : WidgetDao {
@@ -450,7 +523,11 @@ class HomeAppsRepositoryTest {
             emit(snapshot)
         }
         override suspend fun getJsonWidgets() = error("unused")
+        override fun observeJsonWidgets(): Flow<List<WidgetEntity>> = error("unused")
+
+        override suspend fun getOfficialWidgets() = error("unused")
         override suspend fun getById(id: String) = error("unused")
+        override fun observeById(id: String): Flow<WidgetEntity?> = error("unused")
         override suspend fun insert(widget: WidgetEntity) { rows += widget }
         override suspend fun update(widget: WidgetEntity) {
             synchronized(rows) { rows.replaceAll { if (it.widgetId == widget.widgetId) widget else it } }

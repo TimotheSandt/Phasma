@@ -11,21 +11,22 @@ Source : `docs/CustomLauncher_Roadmap_Kanban.md` (v0.1 à v0.7), recalé sur l'�
 
 ## Jalons
 
-| Jalon | Contenu | État au 2026-11-30 |
+| Jalon | Contenu | État au 2026-12-02 |
 |---|---|---|
 | v0.1 | Squelette, launcher HOME, grille, dock, lock screen overlay (T-01 à T-10) | Tag local `v0.1` (non poussé). Non audité. |
 | v0.2 | Fond d'écran statique, multi-pages, AppDrawer, Room + DataStore (T-11 à T-20) | `main` = « chore: prepare v0.2 », tag local `v0.2`. Non audité. |
-| **Méthode** | Wrapper Gradle, CI, CodeRabbit, CLAUDE.md, docs de suivi, lint sans erreur | En cours (`chore/methode`, `fix/lint-erreurs`). |
+| **Méthode** | Wrapper Gradle, CI, CodeRabbit (remplacé par la revue Claude le 2026-12-02), CLAUDE.md, docs de suivi, lint sans erreur | En cours (`chore/methode`, `fix/lint-erreurs`). |
 | **Audit** | Statut prouvé de T-01 à T-20 (et repérage de T-21+ déjà commencées) ; premiers tests JVM | Prochain travail. |
-| v0.3 | Profondeur IA et parallax (T-21 à T-30) | Commencé : travail non commité de Timothe rangé sur `feat/v0.3-profondeur` ; inférence TFLite, téléchargement, inpainting et benchmark GPU encore en stub. |
-| v0.4 | Widgets (T-31 à T-40) | Squelettes présents, polling en stub. |
-| v0.5 | Screen States et navigation avancée (T-41 à T-52) | Squelettes présents, nombreux TODO. Jalon le plus risqué d'après la roadmap. |
-| Éditeur de widgets | Éditeur simple de widgets dans le launcher (T-75) : choisir une API, cliquer les champs de la réponse, les placer sur une carte, sans écrire de JSON | Décidé par Timothe le 2026-12-01 : juste après v0.5. |
-| v0.6 | Énergie et polling temps réel (T-53 à T-58) | Absent. |
+| v0.3 | Profondeur IA et parallax (T-21 à T-30) | Publié : v0.3.0 sur `main` (PR #25, 2026-11-30). |
+| v0.4 | Widgets (T-31 à T-40) | Publié : v0.4.0 sur `main` (PR #80, 2026-12-02). |
+| v0.5 | Screen States et navigation avancée (T-41 à T-52) | Terminé (PR #53, preuves dans STATUS) ; publié avec la v0.10.0. |
+| Éditeur de widgets | Éditeur simple de widgets dans le launcher (T-75) : choisir une API, cliquer les champs de la réponse, les placer sur une carte, sans écrire de JSON | Décidé par Timothe le 2026-12-01 : juste après v0.5. Branche `milestone/editeur-widgets` (depuis `milestone/v0.5`) ; **publié avec la v0.6**, sans numéro de version à lui (Q-25). |
+| v0.6 | Énergie et polling temps réel (T-53 à T-58) | Terminé (PR #59, preuves dans STATUS) ; publié avec la v0.10.0. |
 | F1 live | Premier widget officiel PHASMA : F1 en direct (T-74), vitrine des Screen States (v0.5) et du temps réel (v0.6) | Décidé par Timothe le 2026-12-01 : juste après v0.6. |
-| v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68), thème du launcher (T-71) | Squelettes AOD et réglages. |
-| Widgets+ | Widgets officiels PHASMA, widgets supplémentaires, groupes favoris avec leur page (T-72, T-73), Widget DSL de l'extension 05 avec primitives de dessin | Demandé le 2026-12-01, après v0.7. |
-| Apps+ | Tri intelligent des apps par catégorie, corrigeable, qui apprend (T-70) | Demandé le 2026-12-01 ; à placer après v0.5 ou avec v0.7 (Q-14). |
+| v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68), thème du launcher (T-71) | Terminé (PR #65, preuves dans STATUS) ; publié avec la v0.10.0. |
+| Widgets+ | Widgets officiels PHASMA, widgets supplémentaires, groupes favoris avec leur page (T-72, T-73), Widget DSL de l'extension 05 avec primitives de dessin | Terminé (PR #69, preuves dans STATUS) ; publié avec la v0.10.0. |
+| Apps+ | Tri intelligent des apps par catégorie, corrigeable, qui apprend (T-70) | Terminé (PR #72, preuves dans STATUS) ; publié avec la v0.10.0. |
+| Retours accueil | Retours de Timothe du 2026-12-02 : tiroir par catégories avec aperçus (T-77), glisser-déposer des apps (T-78), dossiers (T-79), mode édition simplifié (T-80), Screen States en pages (T-81), widgets d'état à leur cadence et éditeur d'états revu (T-82) | Terminé le 2026-12-02 (PR #74, #76 à #79, #81, #83, #84 ; lectures choisies en Q-37). Publié avec v0.5 à Apps+ en **une seule release v0.10.0** (choix de Timothe, 2026-12-02). |
 | Prod | Durcissement : exigence relevée (avertissements à zéro, tests instrumentés en CI, release signée) | À définir après v0.7. |
 | Linux | Portage sur une distribution Linux (LNX-01) | Cible à préciser (`QUESTIONS.md` Q-01). |
 

@@ -27,8 +27,9 @@ interface LockScreenManagerEntryPoint {
 // ─── Device Admin receiver ────────────────────────────────────────────────────
 
 /**
- * Device Admin receiver for full lock screen replacement mode.
- * Allows PHASMA to use DevicePolicyManager.lockNow() (v0.7).
+ * Device Admin receiver: only lets PHASMA call DevicePolicyManager.lockNow()
+ * ([LockScreenManager.lockNow]). The lock screen does not need it (T-62); not asked by the
+ * onboarding (docs/QUESTIONS.md Q-32).
  */
 class CustomDeviceAdminReceiver : DeviceAdminReceiver() {
 
@@ -37,12 +38,12 @@ class CustomDeviceAdminReceiver : DeviceAdminReceiver() {
     }
 
     override fun onEnabled(context: Context, intent: Intent) {
-        Log.d(TAG, "Device admin enabled — full lock screen replacement active")
+        Log.d(TAG, "Device admin enabled — lockNow() available")
     }
 
     override fun onDisabled(context: Context, intent: Intent) {
-        Log.d(TAG, "Device admin disabled — falling back to overlay mode")
-        // TODO (v0.7): Notify LockScreenManager to switch to overlay mode
+        // The lock screen mode does not depend on Device Admin: nothing to switch.
+        Log.d(TAG, "Device admin disabled — lockNow() unavailable")
     }
 }
 
@@ -70,8 +71,9 @@ class BootReceiver : BroadcastReceiver() {
                     context.applicationContext,
                     LockScreenManagerEntryPoint::class.java
                 )
-                val isEnabled = entryPoint.lockScreenManager().isLockScreenEnabled.first()
-                if (isEnabled) {
+                val manager = entryPoint.lockScreenManager()
+                // Activity mode needs no service: LauncherActivity (HOME) registers the screen receiver.
+                if (manager.isLockScreenEnabled.first() && manager.mode.first() == LockScreenMode.OVERLAY) {
                     Log.d(TAG, "Lock screen was enabled — restarting overlay service")
                     ContextCompat.startForegroundService(
                         context,

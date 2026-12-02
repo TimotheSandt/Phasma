@@ -45,6 +45,11 @@ class WidgetDataRefresherTest {
             upsertData(data)
             return true
         }
+        override suspend fun upsertDataIfConfig(data: WidgetDataEntity, configPath: String?): Boolean {
+            if (getById(data.widgetId)?.jsonConfigPath != configPath) return false
+            upsertData(data)
+            return true
+        }
     }
 
     private lateinit var refresher: WidgetDataRefresher
@@ -125,6 +130,38 @@ class WidgetDataRefresherTest {
     }
 
     @Test
+    fun `periodic round skips widgets refreshed less than 15 min ago and keeps a missing file error`() = runBlocking {
+        val minute = 60_000L
+        widgets += WidgetEntity("recent", type = WidgetType.JSON, jsonConfigPath = writeConfig("recent.json", "/a"))
+        widgets += WidgetEntity("old", type = WidgetType.JSON, jsonConfigPath = writeConfig("old.json", "/b"))
+        widgets += WidgetEntity("nofile", type = WidgetType.JSON)
+        dataDao.upsert(WidgetDataEntity("recent", lastAttemptAt = 100 * minute))
+        dataDao.upsert(WidgetDataEntity("old", lastAttemptAt = 80 * minute))
+        server.enqueue(MockResponse().setBody("""{ "status": "fresh" }"""))
+
+        val summary = refresher.refreshDue(now = 105 * minute)
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 1, skipped = 1), summary)
+        assertEquals(1, server.requestCount)
+        assertEquals("/b", server.takeRequest(1, TimeUnit.SECONDS)?.path)
+        assertEquals(100 * minute, dataDao.rows.getValue("recent").lastAttemptAt)
+        assertEquals(105 * minute, dataDao.rows.getValue("old").fetchedAt)
+        assertEquals("No configuration file", dataDao.rows.getValue("nofile").lastError)
+    }
+
+    @Test
+    fun `immediate round refreshes every widget, due or not`() = runBlocking {
+        widgets += WidgetEntity("recent", type = WidgetType.JSON, jsonConfigPath = writeConfig("recent.json", "/a"))
+        dataDao.upsert(WidgetDataEntity("recent", lastAttemptAt = 1_000L))
+        server.enqueue(MockResponse().setBody("""{ "status": "fresh" }"""))
+
+        val summary = refresher.refreshAll(now = 2_000L)
+
+        assertEquals(WidgetDataRefresher.Summary(succeeded = 1, failed = 0), summary)
+        assertEquals(2_000L, dataDao.rows.getValue("recent").fetchedAt)
+    }
+
+    @Test
     fun `failure keeps previous values and records the error`() = runBlocking {
         widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = writeConfig("w1.json", "/a"))
         server.enqueue(MockResponse().setBody("""{ "status": "active" }"""))
@@ -175,6 +212,57 @@ class WidgetDataRefresherTest {
         assertEquals(true, dataDao.rows.getValue("broken").lastError?.startsWith("IllegalArgumentException"))
         assertNull(dataDao.rows.getValue("broken").fetchedAt)
         assertEquals(mapOf("status" to "fine"), WidgetValuesCodec.decode(dataDao.rows.getValue("ok").valuesJson))
+    }
+
+    private val socketConfig = ApiWidgetConfig(
+        id = "w1",
+        label = "L",
+        api = ApiConfig(url = "https://a/x", webSocketUrl = "wss://a/live"),
+        fields = listOf(FieldConfig("status", "$.status", "S"), FieldConfig("score", "$.score[", "Score")),
+    )
+
+    @Test
+    fun `a websocket message is stored like a polling round`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
+
+        assertEquals(MessageWrite.STORED, refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), """{ "status": "live" }""", now = 7_000L))
+
+        val stored = dataDao.rows.getValue("w1")
+        assertEquals(mapOf("status" to "live"), WidgetValuesCodec.decode(stored.valuesJson).filterValues { it != null })
+        assertEquals(7_000L, stored.fetchedAt)
+        assertEquals(7_000L, stored.lastAttemptAt)
+        assertEquals(true, stored.lastError?.startsWith("Field score:")) // same warnings as polling
+    }
+
+    @Test
+    fun `an invalid websocket message keeps the previous values with its error`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1.json")
+        refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), """{ "status": "live" }""", now = 1L)
+
+        assertEquals(MessageWrite.STORED, refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), "not json", now = 2L))
+
+        val stored = dataDao.rows.getValue("w1")
+        assertEquals("live", WidgetValuesCodec.decode(stored.valuesJson)["status"])
+        assertEquals(1L, stored.fetchedAt)
+        assertEquals(2L, stored.lastAttemptAt)
+        assertEquals("Message is not valid JSON", stored.lastError)
+    }
+
+    @Test
+    fun `a websocket message read with a replaced configuration writes nothing`() = runBlocking {
+        widgets += WidgetEntity("w1", type = WidgetType.JSON, jsonConfigPath = "w1-new.json") // saved by the editor
+
+        assertEquals(
+            MessageWrite.CONFIG_CHANGED,
+            refresher.applyMessage("w1", SessionConfig("w1.json", socketConfig), """{ "status": "old" }""", now = 1L),
+        )
+        assertEquals(emptySet<String>(), dataDao.rows.keys)
+    }
+
+    @Test
+    fun `a websocket message of a removed widget writes nothing`() = runBlocking {
+        assertEquals(MessageWrite.WIDGET_GONE, refresher.applyMessage("gone", SessionConfig("w1.json", socketConfig), """{ "status": "late" }""", now = 1L))
+        assertEquals(emptySet<String>(), dataDao.rows.keys)
     }
 
     @Test

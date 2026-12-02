@@ -6,6 +6,6 @@
     <string name="device_admin_description">Permet a PHASMA de remplacer completement l\'ecran de verrouillage systeme.</string>
     <string name="dream_service_label">PHASMA AOD</string>
     <string name="swipe_to_unlock">Glissez vers le haut pour deverrouiller</string>
-    <string name="settings_title">Parametres</string>
+    <string name="settings_title">Réglages PHASMA</string>
     <string name="search_apps">Rechercher une application...</string>
 </resources>

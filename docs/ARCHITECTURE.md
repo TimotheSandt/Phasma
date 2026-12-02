@@ -90,7 +90,7 @@ Three widget types:
 `WidgetCanvas` — drag & drop with magnetic grid and `depthLayerIndex` (Z-order across wallpaper depth layers).
 
 ### Screen States (`screenstates/`)
-The central contextual engine. All surfaces (home, lock, AOD) observe `ScreenStateManager.activeState: StateFlow<ScreenStateEntity?>`.
+The central contextual engine. All surfaces (home, lock, AOD) observe `ScreenStateManager.activeState: StateFlow<ScreenState?>` (null = the Default State is shown).
 
 **Navigation model** (unified horizontal axis managed by `NavigationEngine`):
 ```
@@ -101,7 +101,25 @@ index -2    index -1       index 0         index 1     index 2
 - Index 0: current Default State home page.
 - Positive indices: additional Default State pages.
 
-Suspended pages survive reboots via `SuspendedStateEntity` in Room. `DefaultStateManager` handles switching Default States (right pages replaced, suspended pile preserved). `ScreenStateTriggerEvaluator` evaluates conditions (`eq`, `gt`, `lt`, `contains`) on API fields and schedules; it also drives the animated badge (scale 1.0→1.2 pulse) when a suspended state's event becomes active again.
+`DefaultStateManager` (on `DefaultStateRepository`) handles switching Default States (right pages replaced, suspended pile preserved).
+
+#### Engine API (v0.5, T-41 / T-45 / T-51 / T-52, navigation T-43 / T-44 / T-47 / T-48)
+- **Model** — `ScreenState` (`ScreenState.kt`): `id`, `name`, `trigger: StateTrigger`, `priority` (higher wins), `displayMode` (`FULL_REPLACE` | `OVERLAY_LEFT`, overlay not implemented yet), `wallpaperId`, `accentColor`, `lockScreenOnSuspend`, `widgetIds`, `pagesJson` (format to define). Stored in `screen_states` (schema v4); `trigger` is JSON in `triggerJson`:
+  ```
+  {"type":"manual"}                       // also the legacy "{}"
+  {"type":"api","condition":{"widgetId":"w1","field":"status","operator":"eq","value":"active"}}
+  {"type":"schedule","slots":[{"days":["SATURDAY","SUNDAY"],"start":"13:30","end":"16:00"}]}
+  {"type":"combined","slots":[…],"condition":{…}}   // schedule opens the window, API confirms
+  ```
+  `widgetId` is a `widgets.widgetId`; the condition reads that widget's `widget_data.valuesJson[field]`. Slots are weekly, local time, end excluded, end ≤ start crosses midnight. Unreadable JSON gives `StateTrigger.Invalid` (never evaluated).
+- **Repositories** — `ScreenStateRepository`: `observeAll(): Flow<List<ScreenState>>` (priority desc), `get`, `save`, `delete` (also removes its left page), `loadSuspendedStack` / `observeSuspendedStack` / `saveSuspendedStack` (stack written only by the manager, one transaction, `suspended_states.position`). `DefaultStateRepository`: `observeAll`, `observeActive`, `ensureActive`, `create`, `setActive` (exactly one active), `delete` (never the last one; deleting the active one activates the first left, in one transaction), `duplicate` (new ones go after the highest `orderIndex`). `DefaultStateManager` serialises its operations (`Mutex`).
+- **Manager** — `ScreenStateManager` (`@Singleton`): `activeState`, `engineState: StateFlow<EngineState>` (`active` with its `ActivationSource` USER/TRIGGER, `suspended` oldest first — the last one is index -1 —, `dismissed`), `activate(id)` (user, sticky), `deactivate(DeactivationReason)`, `suspendActive()`, `resume(id)`, `dismissSuspended(id)`, and `command(EngineCommand)` for the evaluator. Each call returns a `TransitionResult` (`Applied` / `Unchanged` / `Rejected(reason)`), never throws for a refused transition. Transitions are the pure `ScreenStateMachine.reduce`; the stack is saved to Room before the new state is published.
+- **Evaluator** — `ScreenStateTriggerEvaluator`, started at app start by an `AppStartupTask` (`screenstates/di/ScreenStatesModule`). It combines the `Flow`s of the states and of `widget_data` (written by widget polling) with a 30 s tick (schedules, debounce): `TriggerConditions.signal` → `TriggerDebouncer` (30 s) → `TriggerDecider.decide` → manager commands. Rules (priority, user activation wins, dismissal, suspended states flagged through `eventStillActive` and removed when their event ends, non-numeric values false in `gt`/`lt`) are in `docs/QUESTIONS.md` Q-16. Commands that touch the active state are wrapped in `EngineCommand.IfActive(expectedActiveId, …)`, so a user change made after the snapshot wins (`STALE_SNAPSHOT`). Time: `@ScreenStatesClock java.time.Clock` for the local time of schedule slots, `ElapsedRealtime` (monotonic) for the debounce and grace delays; a trigger edit restarts its debounce. Both injectable.
+- **Navigation (T-43 / T-44 / T-47 / T-48)** — `NavigationAxis` (pure pager ↔ axis mapping, stable page keys), `NavigationEngine` (`@Singleton`, started by an `AppStartupTask`): drives the manager (`suspendActive`, `quitActive`, `reactivate`, `dismiss`; it never writes `suspended_states`), emits `scrollRequests` (axis index), tracks `badges` with the pure `SuspendedBadges` rule (memory only) and `badgeRaised` for the vibration. UI in `screenstates/ui/` (`ActiveScreenStatePage`, `SuspendedStatePage`, `PulsingBadge`, `ScreenStateMenuSheet`, `ScreenStatePagesViewModel`); `HomeScreen` only wires them. Debug builds add `ScreenStateDebugReceiver` (adb, `DUMP` permission).
+- **Surfaces (T-46 / T-49)** — `StateTransitionEngine` (started at app start) follows the manager and publishes `surfaces` (pure rule `SurfaceStates.resolve`: home = active; lock screen and AOD = active, else the latest suspended state if `KEEP_SCREEN_STATE`), the home's change of state is animated by `screenstates/ui/StateTransitionModifier.kt` `rememberScreenStateTransition` (fade + slide in `graphicsLayer`, on the page of axis index 0 drawn by the navigation lot), `lockScreenState` (pushed to `LockScreenManager.applyScreenState(LockScreenStateDisplay?)`, compact widgets) and `aodState` (not drawn yet).
+- **Editor** — `screenstates/editor/` (`ScreenStateForms` pure validation and form ↔ trigger, `ScreenStateEditorViewModel`, `ScreenStatesEditorDialog`), opened from the home long-press menu.
+- **Default States (T-50, schema v6)** — home apps belong to a Default State (`home_apps.defaultStateId`, Q-20); `HomeAppsRepository` reads and writes the active one, on the page grid shared with the widgets (Q-10); page count, page deletion and widgets are shared by every Default State. Picker: `screenstates/ui/DefaultStatePicker` (long press on the page indicator).
+- Not wired yet (`docs/GAPS.md`): the overlay page; widgets, dock and page count per Default State.
 
 ### AOD (`aod/`)
 `CustomDreamService` extends `DreamService` and attaches a `ComposeView`. Two display modes: **Shared** (mirrors active Screen State) and **Minimal** (`AodMinimalScreen`: large clock, date, max 2 widgets, black OLED background). `BurnInProtection` shifts content ±8 dp every 60 s.

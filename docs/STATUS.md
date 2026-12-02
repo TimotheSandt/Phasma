@@ -2,6 +2,31 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
+
+Pas de build local dans l'environnement de travail (dépôt Google Maven injoignable) : la CI (`.github/workflows/ci.yml`) fait foi.
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-80 barre d'édition à quatre boutons, validation par appui, page créée gardée (PR #74, `fix/t80-edition-simplifiee`, 8c60a4b) | CI « Build, tests, lint », run 46818871225 : `./gradlew :app:assembleDebug`, `:app:test`, `:app:lintDebug`, puis tests instrumentés compilés et release | Vert (BUILD SUCCESSFUL à chaque étape), aucun avertissement Kotlin (`w:`) dans le journal ; `HomeEditActionsTest` et `NavigationAxisTest` (clé de la page « + ») passent ; revue Claude « prêt à fusionner ». |
+| T-77 tiroir par catégories avec aperçus (PR #76, `feat/t77-tiroir-categories`, b6c799a) | CI « Build, tests, lint », run 46823498765 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `CategoryPreviewLayoutTest` passe ; revue Claude « prêt à fusionner » (couleur du thème et conditions toujours vraies corrigées avant fusion). |
+| T-78 glisser-déposer des apps (PR #77, `feat/t78-glisser-deposer`, 6c5cb36) | CI « Build, tests, lint », run 46825698127 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `DragGeometryTest`, `DockAppsTest`, `DrawerModeTest`, `AppDrawerFilterTest`, `HomeAppsRepositoryTest` (`addAt`) passent ; revue Claude « prêt à fusionner » après corrections (annulation du geste, état du tiroir sauvegardé, dépôt sur une place prise). |
+| T-79 dossiers d'apps (PR #78, `feat/t79-dossiers`, 8cd9650) | CI « Build, tests, lint », run 46826833997 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `HomeFoldersTest`, `HomeAppsRepositoryTest` (dossiers), `DragGeometryTest` (`pinnedIdAt`) passent ; revue Claude « prêt à fusionner ». |
+| T-81 page d'état comme une page normale, page de nom à gauche (titre déplaçable et restylable, boutons changer/quitter) (PR #79, `feat/t81-pages-etat`, b868ac9) | CI « Build, tests, lint », run 46828844182 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `StatePagesTest`, `StatePageStoreTest` (verrou partagé avec `ScreenStateRepository.save`), `HomeAppsRepositoryTest` (pages d'état données seulement) passent ; revue Claude « prêt à fusionner ». |
+| T-82 widgets d'un état à leur cadence (ceux de sa page), « Widgets affichés » retiré, éditeur d'états revu (PR #81, `feat/t82-widgets-etat`, 5cd3cb1) | CI « Build, tests, lint », run 46829969229 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `StatePagesTest` (`pageWidgetOrder`, `effectiveWidgetIds`), `ScreenStateFormTest` (couleur, anciens widgets gardés) passent ; revue Claude « prêt à fusionner ». Lecture en base des widgets effectifs testée ensuite (`ScreenStateWidgetsTest`, PR de suivi). |
+| T-82 suivi : widgets effectifs lus en base (PR #83, `chore/t82-suivi`, a66331b) | CI « Build, tests, lint », run 46831315546 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `ScreenStateWidgetsTest` (état sans page, page qui change ou se vide, seuls les widgets JSON) passe ; revue Claude « prêt à fusionner ». |
+| Revue du jalon v0.5 (#53) : copie de page sous `WidgetPlacementLock` (T-50), transition illisible (T-16), badges écrits un par un (T-48), widgets gardés si illisibles (éditeur), message d'activation (T-50) (PR #84, `fix/revue-v05`, 54107a2) | CI « Build, tests, lint », run 46832480605 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `DefaultStateRepositoryTest`, `PageTransitionSettingsTest`, `SuspendedBadgesTest`, `ScreenStateEditorTest` (nouveaux cas) passent ; revue Claude « prêt à fusionner ». |
+
+Non vérifié : tout l'affichage sur appareil (recettes R-45 à R-50, aucun appareil branché).
+
+## 2026-12-02 — revue de code par Claude (remplace CodeRabbit)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Revue automatique d'une PR | PR #73, workflow `Revue Claude` (`.github/workflows/claude-review.yml`), runs 46801913509 (annulé par le push suivant, comme prévu) et 46801966767 | Run 46801966767 vert ; commentaire de synthèse « Revue Claude » publié par `github-actions[bot]` sur la PR #73. Même workflow vérifié sur phasma-linux #5 (runs 46801779779 et 46801963256, deux synthèses publiées). |
+
+Non vérifié : `@claude` dans un commentaire (job `mention`) ; dans la conversation d'une PR il ne marchera qu'une fois le workflow sur `main`.
+
 ## 2026-11-30 — inventaire initial (Linux, JDK 21, Gradle 8.11.1, SDK Android Platform 35 / Build-Tools 34)
 
 | Vérification | Commande | Résultat |
@@ -58,6 +83,49 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 | Corrections de la revue : test rouge en commit séparé pour les bugs listés ci-contre ; corrigés sans test rouge préalable : conservation des activités désactivées, annulation du glisser des apps, nettoyage des rendus du pont SDK | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 291 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement dans les fichiers touchés. Tests rouges avant correction : `JsonWidgetImporterTest` (token existant vers une nouvelle origine, hauteur avec `full` inconnu, copie gardée si la base est illisible), `WidgetDataFetcherTest` (token envoyé à un autre hôte dès la première requête, noms d'en-têtes), `WidgetDataRefresherTest` (ligne `widget_data` recréée), `LegacyTokenMigrationTest` (token retiré qui revient), `HomeAppGridTest` (relâchement au-delà du seuil de mouvement, commit `bb6e470` ; l'annulation du glisser n'a pas eu de test rouge), `HomeAppsRepositoryTest` (IOException de DataStore, widget ajouté sur une page retirée), `SystemWidgetPlacementTest` (taille minimale réduite). Nouveaux : `TokenOriginsTest` 5. Dialogue de confirmation, gestes, désactivation d'app et pont SDK non vérifiés sur appareil (R-13, R-19, GAPS). |
 | Revue CodeRabbit de #37 (userinfo dans l'URL, CWE-346 ; pont SDK déconnecté) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 294 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement dans les fichiers touchés. Tests rouges en commit séparé (`TokenOriginsTest`, `WidgetDataFetcherTest` : la requête partait vers l'hôte placé avant le `@`) ; pont SDK corrigé sans test rouge préalable (règles `needsIdleRecheck` / `keepsRenders` testées après coup). |
 
+## 2026-12-01 — widgets entre les couches de profondeur (T-30, `feat/t30-widgets-profondeur`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Logique de profondeur et enregistrement | `./gradlew :app:testDebugUnitTest` | `WidgetDepthTest` 9 (ordre de dessin, profondeur bornée au nombre de couches, facteur de parallax, choix proposés, géométrie des couches), `SystemWidgetRepositoryTest` 11 dont 3 nouveaux. Test rouge en commit séparé (`0a533a1`) : un déplacement depuis une copie périmée réécrivait l'ancienne profondeur |
+| Build + tests + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 306 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun nouvel avertissement (79 avant et après). Rendu, gestes et parallax non vérifiés sur appareil (recette R-22, GAPS) |
+
+## 2026-11-30 — moteur des Screen States (T-41, T-45, T-51, T-52, `feat/t41-moteur-screen-states`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Migration v3 → v4 et moteur | `./gradlew :app:testDebugUnitTest` | 347 tests, 0 échec, dont `MigrationsTest` 5 (schéma v4 identique à l'export, ordre de la pile conservé), `ScreenStateMachineTest` 10, `ScreenStateManagerTest` 8 (pile persistée et relue par un nouveau gestionnaire, écriture ratée = rien de publié), `TriggerConditionsTest` 11, `StateTriggerCodecTest` 4, `TriggerDecisionsTest` 11, `ScreenStateTriggerEvaluatorTest` 5 (anti-rebond, priorité, `eventStillActive`, boucle sur les `Flow`), `DefaultStateRepositoryTest` 5, `ScreenStateModelTest` 3 — DAO factices, horloge fixe |
+| Build + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, aucun avertissement Kotlin, lint 0 erreur. Non vérifiés : `migrate3To4` instrumenté et démarrage sur téléphone (recette R-21) ; aucun comportement visible (pas d'UI) |
+| Revue CodeRabbit de #41 (7 remarques) et fusion de `milestone/v0.5` (#40) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL, 366 tests, 0 échec (nouveaux : position après suppressions, `switchTo` concurrents, lecture ratée après écriture de la pile, changement d'heure pendant l'anti-rebond, déclencheur modifié, commande sur un ancien instantané, `IfActive`), aucun avertissement Kotlin, lint 0 erreur, build release OK. Chaque test a d'abord échoué (commit séparé). Atomicité des transactions Default State non testable sur JVM (Room) |
+
+
+## 2026-12-01 — finitions de l'accueil (T-13, T-15, T-16, `feat/t16-finitions-accueil`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Indicateur, transitions, zones, préférence | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 313 tests, 0 échec, dont `PageIndicatorMathTest` 5, `PageTransitionTest` 6, `GestureZoneHandlerTest` 5, `PageTransitionSettingsTest` 3 (DataStore réel) ; aucun avertissement Kotlin ; lint 0 erreur. UI non vérifiée sur appareil (R-23) ; menu Screen State absent (GAPS, T-47) |
+| Revue CodeRabbit #39 (Fondu en RTL, échec d'écriture DataStore) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 316 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Test rouge en commit séparé : `PageTransitionTest` (translation du Fondu non inversée en RTL). `PageTransitionSettingsTest` : une écriture qui échoue renvoie `false` sans exception (message « Transition non enregistrée » côté `HomeViewModel`), une annulation est relancée. RTL non vérifié sur appareil |
+| Fusion de `milestone/v0.5` (#40, widgets entre les couches) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 328 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Conflit de `HomeScreen.kt` résolu en gardant `depthScene` et `pageTransition` ; interaction Profondeur × widgets derrière une couche notée dans GAPS |
+
+## 2026-12-01 — navigation et pages des Screen States (T-43, T-44, T-47, T-48, `feat/t43-navigation-screen-states`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Axe, badge, menu, moteur de navigation, widgets compacts | `./gradlew clean` puis `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 404 tests, 0 échec, dont `NavigationAxisTest` 6, `SuspendedBadgesTest` 4, `NavigationEngineTest` 3 (passe par `ScreenStateManager`, pile persistée), `ScreenStateMenuTest` 2, `JsonWidgetDisplayTest` 10 (+1 compact) ; aucun avertissement Kotlin ; lint 0 erreur |
+| Récepteur de test réservé au debug | `aapt2 dump xmltree app-debug.apk --file AndroidManifest.xml` | `ScreenStateDebugReceiver` exporté, protégé par `android.permission.DUMP` ; absent de `src/main` (pas dans la release) |
+| Revue CodeRabbit de #42 (5 remarques : défilement interrompu, menu après fin d'état, axe périmé après Réactiver, erreur d'écriture, recette) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 412 tests, 0 échec, dont `ScrollRequestsTest` 3, `ScreenStateActionsTest` 3, `ScreenStateMenuTest` 3, `NavigationEngineTest` 4 ; aucun avertissement Kotlin ; lint 0 erreur |
+
+Non vérifié : tout ce qui est visible (pager, pages, menu, badge, vibration) ; aucun appareil branché. Recette R-24.
+
+## 2026-12-01 — éditeur de Screen States, Default States, transitions, lock screen (T-42 / T-46 / T-49 / T-50, `feat/t50-editeur-default-states`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Migration v4 → v5, formulaire, surfaces, changement de Default State | `./gradlew :app:testDebugUnitTest` | 417 tests, 0 échec, dont `MigrationsTest` 9 (schéma v5 identique à l'export ; « Principal » créé et reçoit les apps ; Default States existants gardés, apps à l'actif ; premier activé s'il n'y en a pas ; `badgePending` à 0), `ScreenStateFormTest` 11 (messages de validation, formulaire ↔ `StateTrigger` ↔ JSON pour les 4 types, réglages conservés, `screenStateTrigger`), `DefaultStateSwitchTest` 5, `SurfaceStatesTest` 4, `JsonWidgetCompactTest` 3, `DefaultStateNamesTest` 1, `SuspendedBadgeTest` 1 |
+| Build + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, aucun avertissement Kotlin, lint 0 erreur, aucun nouvel avertissement (le `ModifierParameter` restant est celui de `Dock`, déjà là). Non vérifiés : UI et migration sur appareil (recette R-25, `migrate4To5`) |
+| Revue CodeRabbit de #43 (11 remarques) et fusion de `milestone/v0.5` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL, 424 tests, 0 échec, aucun avertissement Kotlin, lint 0 erreur (79 avertissements, comme avant), build release OK. Tests d'abord rouges (commits séparés) : `DefaultStateSwitchTest` (app orpheline), `ScreenStateEditorTest` 4 (widgets non encore lus, double sauvegarde, session du formulaire, erreurs d'activation), `ScreenStateWidgetsTest` 2 (widget supprimé, erreur de lecture). Sans test JVM : accessibilité de l'indicateur (TalkBack, clavier), collecte liée au cycle de vie du lock screen, erreur de changement de Default State (ViewModel) |
+| Fusion de `milestone/v0.5` (#42 navigation) dans #43 | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL, 446 tests, 0 échec, aucun avertissement Kotlin, lint 0 erreur (78 avertissements), build release OK. Conflits : `ScreenStatesModule` (les trois tâches de démarrage gardées), docs (Q-19 avant Q-20, R-24 avant R-25). La couche `ActiveScreenStateLayer` (doublon de la page d'état de #42) est retirée, `JsonWidgetCompact` remplacé par `JsonWidgetDisplay.compactFields`. Badge persisté : `NavigationEngineTest` « a badge not seen yet survives a restart » d'abord rouge |
+
 ## 2026-12-01 — accueil après la recette v0.4 (`fix/v04-pages-edition`, Q-21, R-26)
 
 | Vérification | Commande | Résultat |
@@ -81,8 +149,146 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 | Revue CodeRabbit #47 + fusion de `dev` (#44) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 322 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Tests rouges avant correction : `HomeAppGridTest` (réduction des pages refusée alors que tout tenait en 1 × 1), `HomeAppsRepositoryTest` et `SystemWidgetRepositoryTest` (déplacement accepté puis élément dessiné ailleurs). Ajoutés avec leur correction : `GridResizeTest` (RTL), `WidgetSizingTest` (mesure à la taille transmise). Non testables sur JVM : z-index de la poignée, grille relue à la confirmation d'un import JSON (R-27). |
 | Fusion de `origin/dev` (#45 mode édition, page « + », suppression de page, noms masquables ; #46 sélecteur de widgets, dock) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 376 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. La suppression de page passe par la grille commune (`HomePages.planDelete` avec la vraie grille et les widgets des pages restantes, tailles gardées si possible) : nouveau test `HomeAppsRepositoryTest` « deleting a page keeps the size of the apps… ». UI du mode édition sur la grille commune non vérifiée sur appareil (R-26, R-27). |
 
+## 2026-12-01 — fusion de `dev` (#44 à #47) dans le jalon v0.5 (`chore/sync-dev-v0.5`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Migrations renumérotées (v4 de `dev` prioritaire ; Screen States 4 → 5, Default States 5 → 6, base v6) | `./gradlew :app:testDebugUnitTest` | 529 tests, 0 échec, dont `MigrationsTest` 13 (chaque étape = schéma exporté, chaîne 1 → 6 = `6.json`, chaînes 3 → 6 et 4 → 6 avec lignes et tailles, 5 → 6 garde `spanX` / `spanY`), `NavigationAxisTest` 7 (plus de « Toutes les apps », page « + » en mode édition), `HomeAppsRepositoryTest` 25 (dont suppression de page et réduction pour tous les Default States) |
+| Build complet | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; aucun avertissement Kotlin (recompilation `--rerun-tasks` de main, tests JVM et tests instrumentés) ; lint 0 erreur, 77 avertissements ; release OK. `4.json` identique à `dev`, `5.json` / `6.json` générés par KSP |
+
+Non vérifié : tout l'affichage (aucun appareil branché), `MigrationInstrumentedTest` (compilé, non lancé). Recettes R-24 à R-27.
+
 ## 2026-12-01 — revue CodeRabbit complémentaire de la PR #48 sur le code de `dev` (`fix/v04-revue-complementaire`)
 
 | Vérification | Commande | Résultat |
 |---|---|---|
 | Corrections de la revue #48 (dock en RTL et relecture après erreur, comptage des cellules libres, `addPage` sous verrou et `AddPageResult`, coordonnées stockées gardées par `deletePage`, barre d'édition étroite, carte de téléchargement, masquage des noms, ID de widget sur annulation, vue hôte unique, padding de la vue hôte, minimum accepté, aperçus hors thread principal) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 386 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement sur les fichiers touchés. Tests rouges avant correction (commits séparés) : `DockLayoutTest` (gauche / droite en RTL), `DockSettingsTest` (erreur passagère), `HomeAppGridTest` (cellule couverte deux fois), `HomeAppsRepositoryTest` (ajouts simultanés, coordonnées stockées, échec ≠ limite), `WidgetSizingTest` (minimum accepté, padding). Le reste (UI, ViewModel, vue hôte) est à vérifier sur appareil : R-29 |
+
+## 2026-12-01 — fusion de `dev` (#49) dans le jalon v0.5 (`chore/sync-dev-v0.5-b`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Fusion (conflits `HomeAppsRepository`, `HomeEditMode`, docs) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 539 tests, 0 échec ; aucun avertissement Kotlin (recompilation `--rerun-tasks` de main, tests JVM et instrumentés) ; lint 0 erreur, 77 avertissements ; release OK. `addPage` (sous verrou, `AddPageResult`) et `deletePage` (cellules stockées gardées) de `dev` appliqués aux apps de tous les Default States ; profondeur T-30 gardée dans `HomeWidgetLayer`, `movableContentOf` de la vue hôte dans `SystemWidgetItem`. R-29 gardée avec son numéro |
+
+Non vérifié : affichage sur appareil (recette R-29 et suivantes), tests instrumentés.
+
+## 2026-12-01 — éditeur de widgets (T-75, `feat/t75-editeur-widgets`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Éditeur de widgets : arbre et jsonPath, brouillon ↔ config v1, « Tester », modification d'un widget existant, export sans token | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 564 tests, 0 échec, dont `JsonTreeTest` (7 : chemins `$.a.b[0].c`, clés spéciales `['a b']` / `["it's"]`, relecture de chaque chemin par `JsonPathExtractor`), `WidgetDraftsTest` (9 : config relue par `JsonWidgetParser`, ordre / style / vues, exemple Open-Meteo rouvert et modifié avec le même `id`, aucun token en clair dans l'export), `JsonWidgetImporterTest` (5 nouveaux : `replace` garde ID, page, position, taille, profondeur, change de fichier et supprime l'ancien ; échec = config inchangée), `WidgetDataFetcherTest` (4 nouveaux : `fetchBody`, token saisi envoyé sans être stocké, redirection vers une autre origine refusée, limite de taille) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : tout l'écran sur appareil (recette R-30), aucun appareil branché.
+
+## 2026-12-01 — revue CodeRabbit de la PR #52 (éditeur de widgets, `feat/t75-editeur-widgets`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| 11 remarques : limites de l'arbre avant parcours, tokens dans les noms d'en-têtes, valeur secrète jamais exportée, glisser sans retour arrière, statut « vérification… » d'un nouveau token, sessions, test invalidé par un changement de source, tokens et approbations liés à l'origine (éditeur et `fetchBody`), un fichier par export | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 576 tests, 0 échec (12 nouveaux : `FieldReorderTest`, `WidgetEditorStateTest`, 3 dans `WidgetDraftsTest`, 1 dans `WidgetDataFetcherTest`, rouges avant correction sauf un) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés). `JsonTree` : pas de test de coût (comportement inchangé, couvert par `JsonTreeTest`) |
+
+| Deuxième passage de la revue #52 : clé de source structurée (`SourceKey`), préfixe secret limité aux schémas connus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 578 tests, 0 échec (2 rouges avant correction) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements |
+
+## 2026-12-01 — polling temps réel (T-53, T-54, T-56, T-57, T-58, `feat/t53-polling-evenement`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Arbre de décision, règle « dû » (15 min minimum), boucle événement (temps virtuel, WakeLock compté), arrêt à la sortie de l'état, tour périodique qui saute les widgets non dus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 602 tests, 0 échec, dont `PollingDecisionTest` 11, `EventPollingLoopTest` 5, `EventPollingFollowerTest` 6, `WidgetDataRefresherTest` 9 (+2) ; aucun avertissement Kotlin ; lint 0 erreur |
+| Revue #54 (WakeLock en échec isolé) et mode événement explicite (Q-26.1) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 604 tests, 0 échec (tests rouges d'abord : `EventPollingLoopTest` WakeLock, `PollingDecisionTest` widget sans `eventIntervalSec`) ; aucun avertissement Kotlin ; lint 0 erreur |
+
+Non vérifié : WakeLock réel, comportement en Doze, recette R-31 (aucun appareil branché).
+
+## 2026-12-01 — client WebSocket des widgets JSON (T-55, `feat/t55-websocket`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| `WidgetWebSocketClient` : messages reçus avec tokens résolus (URL et en-têtes), reconnexion après fermeture par le serveur et après poignée de main refusée, fermeture (1000) à l'annulation du collecteur, messages non JSON et binaires ignorés, message trop gros (1009 puis reconnexion), arrêt si le token est délié, refus d'un token lié à une autre origine, redirection non suivie, refus de `ws://`, de l'userinfo et d'un token dans l'hôte, backoff plafonné ; `WebSocketMessageValues` (mêmes `jsonPath` que le polling) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 593 tests, 0 échec, dont `WidgetWebSocketClientTest` (15, MockWebServer, passé 3 fois de suite) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lot d'intégration, GAPS). Choix en Q-27.
+
+| Revue CodeRabbit de la PR #55 : ping (réseau perdu sans signal), pas d'annulation d'une fermeture déjà engagée, test de révocation sans course, jitter du backoff | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 595 tests, 0 échec (2 nouveaux, rouges avant correction : connexion muette détectée par ping puis rouverte, jitter) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+## 2026-12-01 — WebSocket branché au mode événement (T-54, T-55, T-56, `feat/t54-websocket-integration`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Cible `WEBSOCKET` : `EventPollingLoop` lance `WebSocketEventSession` (faux client), chaque message écrit par `WidgetDataRefresher.applyMessage` (valeurs, `fetchedAt` = `lastAttemptAt`, avertissements dans `lastError`, anciennes valeurs gardées si le message est illisible, rien pour un widget supprimé), lu par `WidgetDataDao.observeAll` ; WakeLock tenu seulement pendant l'écriture ; repli sur la boucle à `eventIntervalSec` (refus, flux en erreur) ou veille sans intervalle ; socket fermé à la sortie de l'état (T-56) et rouvert à l'activation suivante ; journal sans valeur de token ; exemples de la recette R-32 | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 639 tests, 0 échec, dont `WebSocketEventSessionTest` 10, `EventPollingWebSocketTest` 4, `WidgetDataRefresherTest` 12 (+3), `PollingDecisionTest` 12 ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+| Serveur de la recette joignable et sans abonnement | `wscat -c wss://data-stream.binance.vision/ws/btcusdt@miniTicker` (depuis le PC) | Un message JSON `24hrMiniTicker` par seconde (`"c"` = prix) ; `wss://echo.websocket.org` n'envoie qu'un accueil non JSON |
+| Q-28 tranchée : repli après 3 connexions échouées d'affilée sans connexion ouverte (`Policy.maxConsecutiveFailures`, `ConnectionsFailed`), compte remis à zéro par une connexion ouverte, pas de réouverture avant la fin de l'état | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 642 tests, 0 échec (rouges d'abord : `WidgetWebSocketClientTest` « gives up after 3 failed connections in a row », `WebSocketEventSessionTest` « repeated failed connections… » ; `an opened connection resets the failure count` vert dès le départ, il fige le comportement existant) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+| Revue CodeRabbit #56 : session rouverte quand l'éditeur remplace la configuration (`watchWidget`, `SessionConfig.path`), écriture refusée pour un ancien fichier (`WidgetDao.upsertDataIfConfig`, `MessageWrite.CONFIG_CHANGED`), socket ouvert fermé quand le token ou son origine est retiré (vérification à chaque message) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 647 tests, 0 échec (5 rouges d'abord, commit 3646f11 : 3 dans `WebSocketEventSessionTest`, 1 dans `WidgetDataRefresherTest`, 1 dans `WidgetWebSocketClientTest`, ce dernier passé 3 fois de suite) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+| Revue #56 (point Trivial) : le repli relit l'`eventIntervalSec` courant du widget à la fin du socket (`EventPollingLoop` `fallbackOf`, `PollingDecision.fallbackTarget`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 649 tests, 0 échec (2 rouges d'abord, commit 4d14e07) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (recette R-32). Choix de repli en Q-28.
+
+## 2026-12-01 — AOD / économiseur d'écran (T-59, T-60, T-61, `feat/t59-aod`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Décalage anti-marquage pur (±8 dp, période 60 s, glissement 5 s, pas de saut, déterminisme) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.aod.*'` | `BurnInShiftTest` : 5 tests, 0 échec |
+| Heure et date selon la locale (24 h / 12 h, fuseau, fr / en-US / de / es / ja / ru / uk / lt / kk sans l'année ni son mot, tic à la minute) | idem | `AodTimeFormatTest` : 4 tests, 0 échec (revue #60 : le cas ru / uk / lt / kk échouait avant la correction, « вторник, 1 декабря  г. ») |
+| Choix des 2 widgets (état de l'AOD, sinon accueil en ordre de lecture, Q-30) et couches (`aod` n'importe ni `widgets` ni `screenstates`) | idem | `AodWidgetChoiceTest` : 5 tests, `AodLayeringTest` : 1 test, 0 échec |
+| Cycle de vie du DreamService (attaché / rêve / arrêt / détaché, ViewModels effacés, appels hors ordre ignorés) | idem | `DreamHostOwnerTest` : 3 tests, 0 échec |
+| Build, tests, lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 666 tests JVM, 0 échec ; 0 erreur lint ; aucun avertissement Kotlin (`w:`) |
+
+Non vérifié : tout ce qui demande un appareil (sélection dans Réglages > Économiseur d'écran, lancement, rendu, heure à la minute, décalage réel) : recettes R-34 et R-35.
+
+## 2026-12-01 — onboarding et écran de verrouillage (T-62, T-63, `feat/t63-onboarding`)
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Onboarding : ordre accueil par défaut → overlay → widgets → modèle MiDaS (sans Device Admin, Q-32), « Plus tard », étape accordée ailleurs sautée, reprise après arrêt, « pas encore accordé » au retour, résumé, relance ; progression en DataStore réel. Lock screen : mode activité par défaut, rien pendant un appel, déverrouillage par le keyguard système quand il est verrouillé, fermeture sur `USER_PRESENT` après un keyguard sécurisé seulement | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 670 tests, 0 échec, dont `OnboardingFlowTest` 13, `OnboardingSettingsTest` 3, `LockScreenPolicyTest` 5 ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+| Revue #61 : l'écran de verrouillage ne rallume plus l'écran (`turnScreenOn` retiré du manifeste et de `LockScreenActivity`, `showWhenLocked` gardé) ; état « keyguard sécurisé verrouillé » relu à chaque `onStart` (`KeyguardWatch`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 674 tests, 0 échec (rouges d'abord, commit 8a72871 : `LockScreenScreenOnTest` échoue, `KeyguardWatchTest` ne compile pas) ; aucun avertissement Kotlin ; lint 0 erreur, 75 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : appareil (recettes R-38 et R-39), en particulier le lancement de `LockScreenActivity` depuis l'arrière-plan (GAPS). Choix en Q-32.
+
+## 2026-12-01 — réglages, thème du launcher, indicateur de la zone basse (T-64, T-68, T-71, `feat/t64-reglages-theme`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Thème dans DataStore réel (défauts, lecture après écriture, bornes du rayon, valeurs stockées réparées, couleurs du système, remise à zéro), sérialisation de l'accent et du style, placement du fond flouté ; mode de l'indicateur et règle d'affichage ; parallax (bornes) ; réglages de l'accueil via `LauncherHomePreferences` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 672 tests, 0 échec, dont `ThemeSettingsRepositoryTest` 7, `PhasmaThemeSettingsTest` 6, `BottomZoneIndicatorSettingsTest` 4, `ParallaxSettingsTest` 3, `LauncherHomePreferencesTest` 3 ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements, comme avant le lot (aucun sur `settings/` ni `core/theme/`) |
+| Revue #62 : anciens tokens liés avant d'être listés (`StoredTokensReader`), token supprimé jamais recopié depuis l'ancien fichier (marqueur `LegacyTokenMigration.markRemoved`), `navigationBarsPadding` du dock, de la barre d'édition, de l'indicateur de pages et de la poignée, fond flouté décodé seulement en verre dépoli sur API 31+, thème lu avant le premier dessin | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 674 tests, 0 échec (tests rouges d'abord : `StoredTokensReaderTest`, `LegacyTokenMigrationTest` « a token removed before the copy is confirmed does not come back ») ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements |
+| Intégration avec #60 et #61 (fusion de `milestone/v0.7`) : mode de l'écran de verrouillage dans les réglages (`LockScreenManager.setMode` / `enable`, sans Device Admin), « Relancer l'accueil de PHASMA » (`OnboardingRestarter`, `LauncherOnboardingRestarter`), roue de l'économiseur d'écran vers les réglages (`dream_config.xml`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 718 tests, 0 échec, dont `LauncherOnboardingRestarterTest` 1 ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements (aucun sur `settings/`) |
+
+Non vérifié : tout sur appareil (recettes R-36 et R-37), flou réel `BlurEffect`, aucun appareil branché. Choix en Q-31.
+
+## 2026-12-01 — finitions v0.7 : tests instrumentés, optimisations Compose, compatibilité OEM (T-65, T-66, T-67, `chore/t66-t67-finitions`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-67 : `collectAsStateWithLifecycle` pour le fond de l'écran de verrouillage, `ImageBitmap` des couches mémorisées, `otherPages` mémorisé, listes de déplacements constantes ; tests instrumentés T-66 compilés | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL ; 718 tests JVM, 0 échec ; aucun avertissement Kotlin (y compris `androidTest`) ; lint 0 erreur, 74 avertissements (aucun sur les fichiers touchés) |
+| Stabilité Compose (une exécution, bloc `composeCompiler` retiré ensuite) | `./gradlew :app:compileDebugKotlin --rerun-tasks` avec `reportsDestination` / `metricsDestination` | *strong skipping* actif ; 425 fonctions redémarrables, aucune composable nommée non « skippable » ; 167 classes inférées instables (GAPS) |
+
+Non vérifié : les 15 tests instrumentés n'ont jamais tourné (aucun appareil ni émulateur ; recette R-40, CI en Q-33) ; aucun gain mesuré sur appareil ; compatibilité OEM seulement documentée (`docs/OEM.md`).
+## 2026-12-01 — widget « F1 en direct » (T-74, `feat/t74-widget-f1`, Q-29)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| API OpenF1 : sessions, pilotes, positions, tours, race control, `location` (filtres `date>=` encodés), 404 « No results found », 422 « too much data », limites et direct payant (documentation) | `curl "https://api.openf1.org/v1/sessions?session_key=latest"` et suivants | Réponses réelles enregistrées en fixtures réduites (`app/src/test/resources/openf1/`, GP du Qatar 2026, session 11428) ; constats dans Q-29 |
+| Parseur, tracé (Douglas-Peucker, proportions, axe y inversé) et cache disque, choix direct / relecture, horloge de relecture, interpolation, classement, drapeaux, cadence, client (MockWebServer : sans token, encodage des filtres, 404, 429, taille, serveur injoignable), budget de requêtes, chargement et lecture en temps virtuel, placement des widgets officiels | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 668 tests, 0 échec, dont `OpenF1ParserTest` 6, `OpenF1ClientTest` 8, `CircuitTracksTest` 8, `F1ReplayTest` 12, `F1RepositoryTest` 9, `OfficialWidgetsTest` 4 ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : affichage sur appareil, arrêt du réseau widget caché, coût batterie (recette R-33, aucun appareil branché) ; direct OpenF1 (payant, jamais appelé).
+| Revue CodeRabbit de la PR #57 : trou entre deux échantillons, voiture muette gardée 5 s, drapeaux de portée Driver/Sector, redirections refusées, appel HTTP annulé avec la coroutine, flux produit sur `Dispatchers.IO`, type de widget inconnu lu comme `UNKNOWN` (`WidgetTypeConverter`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 675 tests, 0 échec (6 rouges d'abord, commit séparé) ; aucun avertissement Kotlin ; schéma Room exporté inchangé ; lint 0 erreur, 76 avertissements |
+
+## 2026-12-01 — jalon Widgets+ : widget F1 intégré, sélecteur en onglets, groupes favoris (T-74, T-72, T-73, `feat/t72-selecteur-widgets`, Q-34)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Fusion de `milestone/f1-live` (T-74) dans le jalon (base v0.7) : conflits `WidgetDao` (`observeJsonWidgets` + `getOfficialWidgets`), faux DAO des tests, docs ; tuile F1 du sélecteur passée au thème (`pickerTile`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, 772 tests, 0 échec, aucun avertissement Kotlin |
+| Onglets « PHASMA » / « Apps » / « Favoris », groupes favoris (Room v7), placement automatique, migration 6 → 7, `insertAt`, `commit(at = …)` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL, 799 tests, 0 échec (`FavoriteGroupsTest`, `FavoritePagePlannerTest`, `FavoriteGroupsRepositoryTest`, `MigrationsTest` 6 → 7 et chaîne 1 → 7, `SystemWidgetRepositoryTest.insertAt …`, `JsonWidgetImporterTest` `a favorite page gives the area itself…`, `WidgetPickerCatalogTest`) ; lint 0 erreur ; aucun avertissement Kotlin ; tests instrumentés compilés (`migrate6To7`, `LATEST = 7`) |
+
+Non vérifié : tout l'affichage sur appareil (recettes R-41 et R-42, aucun appareil branché) ; tests instrumentés jamais lancés (R-40) ; liaison silencieuse des widgets Android sur une page de groupe.
+| Revue indépendante de #66 : appWidgetId libéré même à l'annulation (`NonCancellable`), favori officiel posé d'abord à sa taille enregistrée (`OfficialWidgets.sizes`), index de la page créée rendu par `addPage` (`AddPageResult.Added(index)`), « pas de place » pour un JSON dont la zone est prise | tests rouges (compilation refusée, `wplus-r66-red.log`), puis `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL, 800 tests, 0 échec, lint 0 erreur, aucun avertissement Kotlin |
+
+## 2026-12-01 — Widget DSL v1 (T-76, `feat/widget-dsl`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Lexer, parser, évaluation, limites, arbre intermédiaire, exemples | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 763 tests, 0 échec, dont `DslLexerTest` (9), `DslParserTest` (9), `DslEvaluatorTest` (9), `DslWidgetTest` (14, dont les deux exemples de `docs/exemples/`), plus les tests DSL ajoutés à `JsonWidgetParserTest`, `JsonWidgetDisplayTest`, `WidgetDraftsTest` et `JsonWidgetImporterTest` ; 0 erreur lint, aucun avertissement Kotlin. Rendu Compose non vérifié sur appareil (recette R-43). |
+| Revue indépendante de #67 (mémoire, calcul, imbrication, limites) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 775 tests, 0 échec. `DslHardeningTest` : 11 échecs sur 11 avant correction, 11 verts après (le widget coûteux de la revue, réduit, s'arrête en 0,16 s par le budget d'étapes) ; test `withDsl` dans `JsonWidgetDisplayTest`. 0 erreur lint, aucun avertissement Kotlin. |
+
+## 2026-12-01 — tri intelligent des apps (T-70, `feat/t70-tri-apps`, Q-14 / Q-36)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Règles de base, classifieur naïf bayésien, décision correction > règles > classifieur > « Autres », filtrage du tiroir, noms de catégories, dépôt (catégories par défaut, suppression, réentraînement seulement si les exemples changent, modèle sauvegardé et rechargé), migration 7 → 8 et chaîne 1 → 8 | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin --console=plain` | BUILD SUCCESSFUL ; 892 tests, 0 échec, dont `AppCategoryRulesTest` (6), `NaiveBayesTest` (6), `AppCategorizerTest` (9, scénario R-44 compris), `AppDrawerFilterTest` (5), `AppCategoryRepositoryTest` (5), `MigrationsTest` (+2) ; lint 0 erreur, aucun avertissement dans les fichiers touchés ; aucun nouvel avertissement Kotlin ; schéma `app/schemas/…/8.json` exporté |
+
+Non vérifié : tout l'affichage et le classement sur appareil (recette R-44, aucun appareil branché) ; `MigrationInstrumentedTest.migrate7To8` compilé, jamais lancé (R-40).
+| Revue de #70 : catégorie par défaut recréée par son nom (test rouge puis vert), étape « app voisine d'une app corrigée » avant la catégorie déclarée (préfixes génériques exclus), poids d'une correction 5, noms de fabricants retirés des caractéristiques, modèle lu avant tout classement | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL ; 900 tests, 0 échec, dont `RealisticPhoneTest` (7, téléphone de 102 apps : propagation à l'app du même éditeur, pas de propagation à travers `com.google` ni `com.samsung`, un mot de libellé partagé suffit au classifieur), `AppCategoryRepositoryTest` (6) ; lint 0 erreur (74 avertissements, aucun dans les fichiers touchés) |

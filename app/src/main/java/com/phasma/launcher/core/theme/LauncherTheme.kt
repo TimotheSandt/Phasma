@@ -1,0 +1,194 @@
+package com.phasma.launcher.core.theme
+
+import android.os.Build
+import androidx.compose.foundation.border
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.BlurEffect
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.TileMode
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.semantics.isTraversalGroup
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.ui.unit.dp
+import kotlin.math.max
+import kotlin.math.roundToInt
+
+/**
+ * Theme values read by the launcher's own surfaces (T-71): [LauncherSurface] (dock, edit bar,
+ * edit buttons) and the widget picker tiles ([tileShape]).
+ */
+@Immutable
+data class LauncherThemeValues(
+    val style: LauncherStyle,
+    val cornerRadius: Dp,
+    /** The chosen accent, or the colour scheme's primary for "Couleurs du système". */
+    val accent: Color,
+) {
+    /** Tiles (widget picker), buttons and bars share one rounding. */
+    val shape: Shape get() = RoundedCornerShape(cornerRadius)
+    val tileShape: Shape get() = shape
+
+    /** Text and icons drawn on a launcher surface: always light (they sit on the wallpaper). */
+    val contentColor: Color get() = Color.White
+
+    /** Veil of the surface; [blurred] is true when the wallpaper is really blurred behind it. */
+    fun containerColor(blurred: Boolean): Color = when (style) {
+        LauncherStyle.OPAQUE -> OPAQUE_CONTAINER
+        LauncherStyle.GLASSY -> if (blurred) GLASS_VEIL else GLASS_VEIL_NO_BLUR
+    }
+
+    /** Thin light border of the glass; none when opaque. */
+    val borderColor: Color? get() = if (style == LauncherStyle.GLASSY) GLASS_BORDER else null
+
+    companion object {
+        val OPAQUE_CONTAINER = Color(0xFF1F1F24)
+        val GLASS_VEIL = Color.White.copy(alpha = 0.16f)
+
+        /** Without a real blur (before Android 12), a darker veil keeps the content readable. */
+        val GLASS_VEIL_NO_BLUR = Color(0xFF202028).copy(alpha = 0.55f)
+        val GLASS_BORDER = Color.White.copy(alpha = 0.30f)
+
+        /** Blur of the wallpaper behind a glass surface (API 31+). */
+        val BLUR_RADIUS = 24.dp
+
+        fun from(settings: PhasmaThemeSettings, systemAccent: Color): LauncherThemeValues = LauncherThemeValues(
+            style = settings.style,
+            cornerRadius = settings.cornerRadiusDp.dp,
+            accent = settings.accentArgb?.let { Color(it) } ?: systemAccent,
+        )
+    }
+}
+
+val LocalLauncherTheme = staticCompositionLocalOf {
+    LauncherThemeValues.from(PhasmaThemeSettings.DEFAULT, Color(0xFFBB86FC))
+}
+
+/**
+ * What a glass surface blurs (T-71): [image] drawn with "crop" scaling (centred, as
+ * `ContentScale.Crop`) over [bounds], in root coordinates. Read while drawing only.
+ */
+class GlassBackdrop(val image: ImageBitmap, val bounds: State<Rect>)
+
+/** Wallpaper behind the launcher surfaces; null: no image (the glass is then a plain veil). */
+val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
+
+/** Placement of a backdrop image scaled like `ContentScale.Crop` (pure, tested on the JVM). */
+object BackdropGeometry {
+
+    /**
+     * Where to draw an image of [srcWidth] × [srcHeight] px so that it covers a [dstWidth] ×
+     * [dstHeight] area, centred, keeping its ratio: offset from the area's top left and drawn size.
+     */
+    fun crop(srcWidth: Int, srcHeight: Int, dstWidth: Float, dstHeight: Float): Pair<IntOffset, IntSize> {
+        if (srcWidth <= 0 || srcHeight <= 0) return IntOffset.Zero to IntSize.Zero
+        val scale = max(dstWidth / srcWidth, dstHeight / srcHeight)
+        val width = (srcWidth * scale).roundToInt()
+        val height = (srcHeight * scale).roundToInt()
+        return IntOffset(((dstWidth - width) / 2f).roundToInt(), ((dstHeight - height) / 2f).roundToInt()) to
+            IntSize(width, height)
+    }
+
+    /** Top left of the drawn image in the coordinates of a surface whose top left is [surfaceInRoot]. */
+    fun origin(backdropBounds: Rect, cropOffset: IntOffset, surfaceInRoot: Offset): Offset =
+        Offset(backdropBounds.left + cropOffset.x - surfaceInRoot.x, backdropBounds.top + cropOffset.y - surfaceInRoot.y)
+}
+
+/** True when a glass surface can blur what is behind it ([BlurEffect] needs Android 12). */
+val supportsRealBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+/**
+ * Surface of the launcher (dock, edit bar, edit buttons) in the current [LocalLauncherTheme]:
+ * glass (the [LocalGlassBackdrop] blurred on API 31+, a translucent veil and a light border) or
+ * opaque. Like Material's `Surface`, it takes the touches that land on it (they do not reach the
+ * page below) and sets [LocalContentColor].
+ */
+@Composable
+fun LauncherSurface(
+    modifier: Modifier = Modifier,
+    shape: Shape = LocalLauncherTheme.current.shape,
+    content: @Composable BoxScope.() -> Unit,
+) {
+    val theme = LocalLauncherTheme.current
+    val backdrop = LocalGlassBackdrop.current.takeIf { theme.style == LauncherStyle.GLASSY && supportsRealBlur }
+    val position = remember { mutableStateOf(Offset.Zero) }
+    Box(
+        modifier = modifier
+            .semantics(mergeDescendants = false) { isTraversalGroup = true }
+            .pointerInput(Unit) {} // like Surface: a touch on it does not fall through to the page
+            .clip(shape)
+            .then(if (backdrop != null) Modifier.onGloballyPositioned { position.value = it.positionInRoot() } else Modifier),
+        propagateMinConstraints = true,
+    ) {
+        if (backdrop != null) {
+            Spacer(
+                Modifier
+                    .matchParentSize()
+                    .graphicsLayer {
+                        val radius = LauncherThemeValues.BLUR_RADIUS.toPx()
+                        renderEffect = BlurEffect(radius, radius, TileMode.Clamp)
+                        clip = true
+                    }
+                    .drawBehind {
+                        val bounds = backdrop.bounds.value
+                        val (offset, size) = BackdropGeometry.crop(
+                            backdrop.image.width, backdrop.image.height, bounds.width, bounds.height,
+                        )
+                        val origin = BackdropGeometry.origin(bounds, offset, position.value)
+                        drawImage(
+                            backdrop.image,
+                            dstOffset = IntOffset(origin.x.roundToInt(), origin.y.roundToInt()),
+                            dstSize = size,
+                        )
+                    },
+            )
+        }
+        val border = theme.borderColor
+        Spacer(
+            Modifier
+                .matchParentSize()
+                .background(theme.containerColor(blurred = backdrop != null), shape)
+                .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier),
+        )
+        CompositionLocalProvider(LocalContentColor provides theme.contentColor) {
+            Box(propagateMinConstraints = true, content = content)
+        }
+    }
+}
+
+/**
+ * [PhasmaTheme] with the launcher [settings] (T-71): the accent becomes the colour scheme's
+ * primary (none chosen: the system colours), and [LocalLauncherTheme] is provided.
+ */
+@Composable
+fun PhasmaLauncherTheme(settings: PhasmaThemeSettings, content: @Composable () -> Unit) {
+    PhasmaTheme(accent = settings.accentArgb?.let { Color(it) }) {
+        val values = LauncherThemeValues.from(settings, MaterialTheme.colorScheme.primary)
+        CompositionLocalProvider(LocalLauncherTheme provides values, content = content)
+    }
+}

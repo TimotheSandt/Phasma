@@ -36,6 +36,8 @@ data class AppInfo(
     val icon: ImageBitmap?,
     val launchIntent: Intent?,
     val className: String = "",
+    /** `ApplicationInfo.category` declared by the developer (T-70), -1 when undefined. */
+    val androidCategory: Int = -1,
 ) {
     val key: ComponentKey get() = ComponentKey(packageName, className)
 }
@@ -76,6 +78,7 @@ class AppRepository @Inject constructor(
                 icon = iconCache[iconKey] ?: drawIcon(ri.loadIcon(pm))?.also { iconCache[iconKey] = it },
                 launchIntent = launchIntentFor(activity.packageName, activity.name, pm),
                 className = activity.name,
+                androidCategory = activity.applicationInfo.category,
             )
         }.sortedBy { it.label.lowercase() }
         iconCache.keys.retainAll(used) // forget uninstalled or updated apps

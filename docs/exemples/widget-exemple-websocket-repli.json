@@ -1,0 +1,21 @@
+{
+  "id": "btc-websocket-repli",
+  "label": "BTC repli",
+  "api": {
+    "url": "https://data-api.binance.vision/api/v3/ticker/24hr?symbol=BTCUSDT&type=MINI",
+    "method": "GET",
+    "headers": {},
+    "pollingIntervalSec": 900,
+    "eventIntervalSec": 30,
+    "webSocketUrl": "ws://data-stream.binance.vision/ws/btcusdt@miniTicker"
+  },
+  "fields": [
+    { "id": "prix_ws", "jsonPath": "$.c", "label": "Prix (WebSocket)", "style": { "fontSize": 24, "bold": true } },
+    { "id": "prix_http", "jsonPath": "$.lastPrice", "label": "Prix (HTTP)" },
+    { "id": "horodatage", "jsonPath": "$.E", "label": "Message (ms)" }
+  ],
+  "layouts": {
+    "compact": ["prix_ws", "prix_http"],
+    "full": ["prix_ws", "prix_http", "horodatage"]
+  }
+}

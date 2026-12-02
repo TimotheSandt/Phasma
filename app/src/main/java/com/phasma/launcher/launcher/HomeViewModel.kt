@@ -6,13 +6,35 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.HomeAppEntity
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import com.phasma.launcher.core.theme.supportsRealBlur
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.screenstates.NavigationEngine
+import com.phasma.launcher.settings.BottomZoneIndicator
+import com.phasma.launcher.settings.BottomZoneIndicatorSettings
+import com.phasma.launcher.screenstates.ScreenState
+import com.phasma.launcher.screenstates.ScreenStateManager
+import com.phasma.launcher.screenstates.ScrollRequest
+import com.phasma.launcher.screenstates.StatePageStore
+import com.phasma.launcher.screenstates.ui.ScreenStateActions
+import com.phasma.launcher.screenstates.ui.ScreenStateMenu
+import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
+import com.phasma.launcher.wallpaper.ParallaxPreferences
+import com.phasma.launcher.wallpaper.ParallaxSettings
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import com.phasma.launcher.widgets.GridRect
+import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.favorites.FavoritePageFiller
+import com.phasma.launcher.widgets.favorites.FavoritePageMessages
+import kotlinx.coroutines.CancellationException
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -28,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -37,7 +60,7 @@ import javax.inject.Inject
 /**
  * ViewModel for the home screen.
  * Coordinates with LockScreenManager (auto-enable on first launch),
- * WallpaperRepository (active wallpaper, picker), and NavigationEngine (v0.5+).
+ * WallpaperRepository (active wallpaper, picker), and NavigationEngine (T-43: axis, menu T-47).
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -46,9 +69,36 @@ class HomeViewModel @Inject constructor(
     private val wallpaperRepository: WallpaperRepository,
     private val modelDownloadManager: ModelDownloadManager,
     private val homeAppsRepository: HomeAppsRepository,
+    private val pageTransitionSettings: PageTransitionSettings,
+    private val screenStateManager: ScreenStateManager,
+    private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
+    private val favoritePages: FavoritePageFiller,
+    private val statePages: StatePageStore,
     val parallaxController: ParallaxController,
+    parallaxSettings: ParallaxSettings,
+    bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
+    themeSettings: ThemeSettingsRepository,
 ) : ViewModel() {
+
+    /** Parallax on/off and amplitude (settings, T-64), applied by `HomeScreen`. */
+    val parallax: StateFlow<ParallaxPreferences> = parallaxSettings.preferences
+        .stateIn(viewModelScope, SharingStarted.Eagerly, ParallaxPreferences())
+
+    /**
+     * Small copy of the wallpaper, blurred behind the glass surfaces (T-71). Decoded only when a
+     * real blur is drawn: glass style on Android 12+ (review #62); null otherwise.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val backdrop: StateFlow<Bitmap?> = themeSettings.settings
+        .map { it.style == LauncherStyle.GLASSY && supportsRealBlur }
+        .distinctUntilChanged()
+        .flatMapLatest { blurred -> if (blurred) wallpaperRepository.activeBackdrop else flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Indicator of the bottom zone while a Screen State is active (T-68). */
+    val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
+        .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
     /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
@@ -77,6 +127,10 @@ class HomeViewModel @Inject constructor(
     val pinnedApps: StateFlow<List<HomeAppEntity>> = homeAppsRepository.pinnedApps
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Transition between home pages (T-16, DataStore). */
+    val pageTransition: StateFlow<PageTransition> = pageTransitionSettings.transition
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PageTransition.DEFAULT)
+
     /** "Masquer le nom des apps" (R-26): home pages and dock, not the drawer. */
     val hideAppLabels: StateFlow<Boolean> = homeAppsRepository.hideAppLabels
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -95,6 +149,50 @@ class HomeViewModel @Inject constructor(
     val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // ── Screen States on the navigation axis (T-43 / T-47 / T-48) ─────────────
+
+    /** Active Screen State, null = the Default State is shown. */
+    val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
+
+    /**
+     * Page of the active Screen State (T-81): its own grid, shown at home while it is active;
+     * given the first time the state is shown. Null without an active state (or while it is given).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeStatePage: StateFlow<Int?> = screenStateManager.activeState
+        .map { it?.id }
+        .distinctUntilChanged()
+        .mapLatest { id -> id?.let { pageOfState(it) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private suspend fun pageOfState(stateId: String): Int? = try {
+        statePages.ensurePage(stateId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Screen State page not given", e)
+        _messages.tryEmit("Page du Screen State indisponible (erreur de stockage)")
+        null
+    }
+
+    /** Suspended states, oldest first: the left pages of the axis ([com.phasma.launcher.screenstates.NavigationAxis]). */
+    val suspendedStateIds: StateFlow<List<String>> = navigationEngine.suspendedPages
+        .map { stack -> stack.map { it.stateId } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, navigationEngine.suspendedPages.value.map { it.stateId })
+
+    /** Axis index to scroll to after a transition (home after "Suspendre", "Réactiver"…). */
+    val scrollRequests: SharedFlow<ScrollRequest> = navigationEngine.scrollRequests
+
+    /** A badge just appeared on a left page: vibrate once (T-48). */
+    val badgeRaised: SharedFlow<String> = navigationEngine.badgeRaised
+
+    /** Id of the state the menu was opened for (button on its page, Q-21), null = closed. */
+    private val screenStateMenuOpenFor = MutableStateFlow<String?>(null)
+
+    /** Entries of the menu of the active state (T-47); empty = closed. Closes itself when the state ends. */
+    val screenStateMenu: StateFlow<List<ScreenStateMenuAction>> =
+        combine(screenStateMenuOpenFor, screenStateManager.activeState, ScreenStateMenu::visibleActions).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val _activeWallpaperLayers = MutableStateFlow<List<Bitmap>>(emptyList())
     val activeWallpaperLayers: StateFlow<List<Bitmap>> = _activeWallpaperLayers.asStateFlow()
 
@@ -110,11 +208,18 @@ class HomeViewModel @Inject constructor(
             }
         }
 
-        // Auto-enable lock screen overlay on first launch
+        // T-47: the menu closes for good when its state ends (a new gesture is needed to reopen it).
+        viewModelScope.launch {
+            screenStateManager.activeState.collect { active ->
+                if (screenStateMenuOpenFor.value != active?.id) screenStateMenuOpenFor.value = null
+            }
+        }
+
+        // Auto-enable the lock screen on first launch (activity mode by default, T-62)
         viewModelScope.launch {
             val isEnabled = lockScreenManager.isLockScreenEnabled.first()
             if (!isEnabled) {
-                lockScreenManager.enable(useDeviceAdmin = false)
+                lockScreenManager.enable()
             }
         }
 
@@ -162,6 +267,39 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
     }
 
+    /**
+     * "Menu de l'état" button on the page of the active Screen State (T-47, Q-21): opens its menu
+     * while a state is active; does nothing otherwise. A swipe up always opens the drawer.
+     */
+    fun openScreenStateMenu() {
+        val active = screenStateManager.activeState.value
+        if (ScreenStateMenu.actionsFor(active).isEmpty()) return
+        screenStateMenuOpenFor.value = active?.id
+    }
+
+    fun dismissScreenStateMenu() {
+        screenStateMenuOpenFor.value = null
+    }
+
+    fun onScreenStateMenuAction(action: ScreenStateMenuAction) {
+        screenStateMenuOpenFor.value = null
+        viewModelScope.launch {
+            val message = ScreenStateActions.run(action.label) {
+                when (action) {
+                    ScreenStateMenuAction.SUSPEND -> navigationEngine.suspendActive()
+                    ScreenStateMenuAction.QUIT -> navigationEngine.quitActive()
+                    ScreenStateMenuAction.GO_HOME -> { navigationEngine.goHome(); null }
+                }
+            }
+            message?.let { _messages.tryEmit(it) }
+        }
+    }
+
+    /** The pager settled on axis index [axisIndex]; [suspendedStateId] if it is a left page (badge seen, T-48). */
+    fun onPageShown(axisIndex: Int, suspendedStateId: String?) {
+        navigationEngine.onPageShown(axisIndex, suspendedStateId)
+    }
+
     // ── Dock (T-05, Q-23) ───────────────────────────────────────────────────
 
     /** Keeps the v0.4 dock on the first launch after the update, then drops uninstalled apps. */
@@ -204,6 +342,35 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * [app] dropped into the dock at shown index [toIndex] (T-78); [then] runs once it is saved
+     * (e.g. to remove it from home). Says why when refused (full, already in it).
+     */
+    fun dropIntoDock(app: AppInfo, toIndex: Int, then: () -> Unit = {}) {
+        if (HomeFolders.isFolder(app.key)) {
+            _messages.tryEmit("Un dossier ne va pas dans le dock : seules les apps y vont")
+            return
+        }
+        viewModelScope.launch {
+            val visible = dockApps.value.map { it.key }
+            val result = try {
+                dockSettings.update(::defaultDock) { dock ->
+                    val added = DockApps.insertVisible(dock, visible, app.key, toIndex)
+                    ((added as? DockAdd.Added)?.dock ?: dock) to added
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Dock not saved", e)
+                null
+            }
+            when (result) {
+                is DockAdd.Added -> then()
+                DockAdd.AlreadyIn -> _messages.tryEmit("« ${app.label} » est déjà dans le dock")
+                DockAdd.Full -> _messages.tryEmit("Le dock est plein (${DockApps.MAX} apps) : sortez-en une d'abord")
+                null -> _messages.tryEmit("Dock non enregistré (erreur de stockage) : réessayez")
+            }
+        }
+    }
+
     fun removeFromDock(app: AppInfo) = editDock { DockApps.remove(it, app.key) }
 
     /** [toIndex] is an index of the dock as shown ([dockApps]), which hides disabled apps. */
@@ -234,6 +401,60 @@ class HomeViewModel @Inject constructor(
                 else "« ${app.label} » ajoutée à la page ${placed.page + 1}"
             )
         }
+    }
+
+    /**
+     * [app] dropped on cell ([column], [row]) of home page [page] (T-78), from the drawer, the
+     * dock or a folder: pinned there, or in the first free cell of that page. [then] runs once it
+     * is pinned (e.g. to take it out of the dock).
+     */
+    fun dropOnHome(app: AppInfo, page: Int, column: Int, row: Int, then: () -> Unit = {}) {
+        viewModelScope.launch {
+            val placed = homeAppsRepository.addAt(app.key, page, GridRect(column, row, 1, 1))
+            if (placed == null) _messages.tryEmit("Plus de place sur la page ${page + 1}") else then()
+        }
+    }
+
+    /**
+     * Pinned [app] dropped on cell ([column], [row]) of page [page] (T-78): moved there keeping
+     * its size, else (another page) to the first free area of that page; a message when the page
+     * is full, or when the place is taken on its own page (it stays where it was).
+     */
+    fun dropPinned(app: HomeAppEntity, page: Int, column: Int, row: Int) {
+        viewModelScope.launch {
+            val target = GridRect(column, row, app.spanX, app.spanY)
+            if (app.page == page && app.cellX == column && app.cellY == row) return@launch
+            if (homeAppsRepository.move(app.id, page, target)) return@launch
+            when {
+                // Same page: an app is not pushed elsewhere on the page it is already on.
+                app.page == page -> _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                !homeAppsRepository.moveToPage(app.id, page) -> _messages.tryEmit("Plus de place sur la page ${page + 1}")
+            }
+        }
+    }
+
+    // ── Folders (T-79) ──────────────────────────────────────────────────────
+
+    /**
+     * [app] dropped on pinned item [targetId]: a folder of the two, or into that folder.
+     * [removeId]: the pinned row it came from (removed with the change). [then] runs once saved
+     * (e.g. to take it out of the dock or of its former folder).
+     */
+    fun dropOnItem(app: AppInfo, targetId: Long, removeId: Long? = null, then: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (homeAppsRepository.dropOnItem(targetId, app.key, removeId) != null) then()
+        }
+    }
+
+    fun renameFolder(folderId: Long, name: String) {
+        viewModelScope.launch {
+            if (!homeAppsRepository.renameFolder(folderId, name)) _messages.tryEmit("Dossier non renommé : réessayez")
+        }
+    }
+
+    /** Takes [app] out of folder [folderId] (it stays in the drawer). */
+    fun removeFromFolder(folderId: Long, app: AppInfo) {
+        viewModelScope.launch { homeAppsRepository.removeFromFolder(folderId, app.key) }
     }
 
     /** Saves [app] at [cell] of [page]; [onFailed] runs on the main thread if it was refused. */
@@ -275,25 +496,45 @@ class HomeViewModel @Inject constructor(
 
     // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
 
-    fun setHideAppLabels(hide: Boolean) {
+    /** Page "+": one more empty page at the end; [onAdded] gets its index (T-78: a drag goes to it). */
+    fun addPage(onAdded: (Int) -> Unit = {}) {
         viewModelScope.launch {
-            try {
-                homeAppsRepository.setHideAppLabels(hide)
-            } catch (e: IOException) {
-                // The switch follows the saved value, which did not change.
-                Log.w(TAG, "Hide app labels not saved", e)
-                _messages.tryEmit("Réglage non enregistré (erreur de stockage) : réessayez")
+            when (val result = homeAppsRepository.addPage()) {
+                is AddPageResult.Added -> onAdded(result.index)
+                AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
+                AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
             }
         }
     }
 
-    /** Page "+": one more empty page at the end. */
-    fun addPage() {
+    /**
+     * "Créer une page avec ce groupe" (T-73): one more home page at the end, holding a new copy of
+     * every widget of favorite group [groupId], placed automatically ([FavoritePageFiller]); then
+     * the pager goes to it. Says how many were placed, and which were left out and why.
+     */
+    fun createPageWithFavorites(groupId: Long, grid: GridSize) {
         viewModelScope.launch {
-            when (homeAppsRepository.addPage()) {
-                AddPageResult.Added -> Unit
-                AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
-                AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
+            try {
+                // The index comes from addPage itself, under the placement lock (revue #66).
+                val page = when (val added = homeAppsRepository.addPage()) {
+                    is AddPageResult.Added -> added.index
+                    AddPageResult.LimitReached -> {
+                        _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES}) : page non créée")
+                        return@launch
+                    }
+                    AddPageResult.SaveFailed -> {
+                        _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
+                        return@launch
+                    }
+                }
+                val fill = favoritePages.fill(groupId, page, grid)
+                navigationEngine.scrollTo(page)
+                _messages.tryEmit(FavoritePageMessages.summary(page, fill))
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Favorite page not filled", e)
+                _messages.tryEmit("Page créée, widgets non placés : ${e.message ?: e.javaClass.simpleName}")
             }
         }
     }
