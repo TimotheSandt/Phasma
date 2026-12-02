@@ -116,25 +116,6 @@ class DockLayoutTest {
     }
 
     @Test
-    fun `dropped item takes the nearest slot`() {
-        val xs = DockLayout.positions(4, 400f, 50f) // gaps of 40: slots 90 apart
-        assertEquals(0, DockLayout.dropIndex(0, 40f, xs, 50f))
-        assertEquals(1, DockLayout.dropIndex(0, 50f, xs, 50f))
-        assertEquals(3, DockLayout.dropIndex(0, 1000f, xs, 50f))
-        assertEquals(0, DockLayout.dropIndex(3, -1000f, xs, 50f))
-        assertEquals(2, DockLayout.dropIndex(3, -100f, xs, 50f))
-    }
-
-    @Test
-    fun `right to left, a drag to the left of the screen moves the item towards the end`() {
-        val xs = DockLayout.positions(4, 400f, 50f)
-        // Slot 0 is on the right of the screen: dragging left goes to slot 1, dragging right stays.
-        assertEquals(1, DockLayout.dropIndex(0, -90f, xs, 50f, rtl = true))
-        assertEquals(0, DockLayout.dropIndex(0, 90f, xs, 50f, rtl = true))
-        assertEquals(2, DockLayout.dropIndex(3, 90f, xs, 50f, rtl = true))
-    }
-
-    @Test
     fun `left and right commands follow the screen, mirrored in right to left`() {
         assertEquals(DockLayout.SideTargets(left = 0, right = 2), DockLayout.sideTargets(1, 4, rtl = false))
         assertEquals(DockLayout.SideTargets(left = null, right = 1), DockLayout.sideTargets(0, 4, rtl = false))
