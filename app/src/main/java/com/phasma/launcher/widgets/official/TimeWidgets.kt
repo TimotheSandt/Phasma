@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets.official
 
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import android.app.AlarmManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -78,8 +79,15 @@ internal fun ClockWidget(settings: Map<String, String>, onSettings: () -> Unit, 
         BoxWithConstraints(Modifier.fillMaxSize().padding(8.dp), contentAlignment = Alignment.Center) {
             val big = (min(maxWidth / (timeText.length * 0.62f), maxHeight * 0.55f).value).coerceIn(14f, 96f)
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(timeText, color = WidgetText, fontSize = big.sp, fontWeight = FontWeight.Light, maxLines = 1)
-                if (dateText != null) Text(dateText, color = WidgetMuted, fontSize = (big / 4).coerceIn(10f, 20f).sp, maxLines = 1)
+                Text(timeText, color = WidgetText, fontSize = big.sp, style = LocalLauncherTheme.current.displayStyle, maxLines = 1)
+                // "Matrice" (T-106): the date in small monospace capitals under the dotted time.
+                if (dateText != null) Text(
+                    if (LocalLauncherTheme.current.dotFont) dateText.uppercase(FRENCH) else dateText,
+                    color = WidgetMuted,
+                    fontSize = (big / 4).coerceIn(10f, 20f).sp,
+                    fontFamily = LocalLauncherTheme.current.captionFamily,
+                    maxLines = 1,
+                )
                 if (zone != ZoneId.systemDefault()) {
                     Text(WorldClocks.city(zone), color = WidgetMuted, fontSize = 10.sp, maxLines = 1)
                 }
@@ -148,7 +156,7 @@ internal fun WorldClockWidget(settings: Map<String, String>, onSettings: () -> U
                             color = WidgetMuted, fontSize = 10.sp, maxLines = 1,
                         )
                     }
-                    Text(instant.atZone(zone).format(pattern), color = WidgetText, fontSize = 18.sp, fontWeight = FontWeight.Light)
+                    Text(instant.atZone(zone).format(pattern), color = WidgetText, fontSize = 18.sp, style = LocalLauncherTheme.current.displayStyle)
                 }
             }
         }
@@ -212,7 +220,7 @@ internal fun TimerWidget(handle: OfficialSettingsHandle, onSettings: () -> Unit,
         Column(Modifier.fillMaxSize().padding(8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
             when {
                 state.running(now) -> {
-                    Text(Durations.timer(state.remaining(now)), color = WidgetText, fontSize = 32.sp, fontWeight = FontWeight.Light)
+                    Text(Durations.timer(state.remaining(now)), color = WidgetText, fontSize = 32.sp, style = LocalLauncherTheme.current.displayStyle)
                     ProgressBar(state.progress(now))
                     SmallButton("Arrêter", outlined = true) {
                         handle.update { it - TimerState.KEYS }
@@ -296,10 +304,10 @@ internal fun CountdownWidget(settings: Map<String, String>, onSettings: () -> Un
             Text(title, color = WidgetMuted, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
             when {
                 r.past -> Text(Countdown.pastText(target.at, nowAt.toLocalDate()), color = WidgetText, fontSize = 18.sp)
-                !target.hasTime && days > 0 -> Text(if (days == 1L) "Demain" else "J-$days", color = WidgetText, fontSize = 34.sp, fontWeight = FontWeight.Light)
-                !target.hasTime -> Text("Aujourd'hui", color = WidgetText, fontSize = 26.sp)
-                r.days > 0 -> Text("${r.days} j ${r.hours} h", color = WidgetText, fontSize = 30.sp, fontWeight = FontWeight.Light)
-                else -> Text("${r.hours} h ${"%02d".format(Locale.ROOT, r.minutes)}", color = WidgetText, fontSize = 30.sp, fontWeight = FontWeight.Light)
+                !target.hasTime && days > 0 -> Text(if (days == 1L) "Demain" else "J-$days", color = WidgetText, fontSize = 34.sp, style = LocalLauncherTheme.current.displayStyle)
+                !target.hasTime -> Text("Aujourd'hui", color = WidgetText, fontSize = 26.sp, style = LocalLauncherTheme.current.displayStyle)
+                r.days > 0 -> Text("${r.days} j ${r.hours} h", color = WidgetText, fontSize = 30.sp, style = LocalLauncherTheme.current.displayStyle)
+                else -> Text("${r.hours} h ${"%02d".format(Locale.ROOT, r.minutes)}", color = WidgetText, fontSize = 30.sp, style = LocalLauncherTheme.current.displayStyle)
             }
             Text(target.at.format(if (target.hasTime) DateTimeFormatter.ofPattern("d MMM uuuu, HH:mm", FRENCH) else DateTimeFormatter.ofPattern("d MMMM uuuu", FRENCH)), color = WidgetMuted, fontSize = 10.sp)
         }
@@ -323,7 +331,7 @@ internal fun NextAlarmWidget(modifier: Modifier = Modifier) {
             } else {
                 val at = Instant.ofEpochMilli(triggerAt).atZone(ZoneId.systemDefault())
                 val pattern = if (DateFormat.is24HourFormat(context)) "EEE HH:mm" else "EEE h:mm a"
-                Text(at.format(DateTimeFormatter.ofPattern(pattern, FRENCH)), color = WidgetText, fontSize = 22.sp, fontWeight = FontWeight.Light)
+                Text(at.format(DateTimeFormatter.ofPattern(pattern, FRENCH)), color = WidgetText, fontSize = 22.sp, style = LocalLauncherTheme.current.displayStyle)
                 Text(until, color = WidgetMuted, fontSize = 11.sp)
             }
         }

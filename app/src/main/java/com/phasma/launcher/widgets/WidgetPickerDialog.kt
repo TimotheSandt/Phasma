@@ -86,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.theme.LauncherThemeValues
 import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.dotGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
@@ -624,6 +625,7 @@ private fun AppIcon(icon: ImageBitmap?, modifier: Modifier) {
  */
 internal fun Modifier.pickerTile(theme: LauncherThemeValues, colors: ColorScheme): Modifier =
     when (theme.style) {
+        LauncherStyle.MATRIX -> clip(theme.tileShape).background(colors.surfaceVariant).dotGrid(LauncherThemeValues.MATRIX_DOTS)
         LauncherStyle.OPAQUE -> clip(theme.tileShape).background(colors.surfaceVariant)
         LauncherStyle.GLASSY -> clip(theme.tileShape)
             .background(colors.surfaceVariant.copy(alpha = 0.55f))

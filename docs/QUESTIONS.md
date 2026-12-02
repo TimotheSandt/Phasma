@@ -321,3 +321,10 @@ Lecture retenue pour chaque point du message, à corriger si elle ne correspond 
 - **Fin d'un état suspendu** : en ET, sa fenêtre est celle de toutes ses conditions à fenêtre (planning, agenda) ; en OU, elle suit la condition entière. Les états à seule condition de widget gardent le délai de grâce (Q-16).
 - **Valeurs** : les widgets officiels déclarent le genre de chaque donnée (oui / non, nombre avec unité, liste) ; pour un widget JSON, le genre est deviné d'après sa valeur actuelle (`true` / `false`, `oui` / `non`, `yes` / `no`… donnent une case à cocher avec ce couple ; un nombre donne une saisie numérique ; `1` / `0` restent des nombres). Sans valeur encore reçue : texte libre.
 - **Agendas** : aucun coché = tous les agendas visibles du téléphone.
+
+## Q-51 — Style « Nothing OS » (jalon Style Matrice, 2026-12-02, choix provisoires, réversibles)
+- **Lecture de la demande** : reprendre le langage visuel (monochrome, caractères à points, widgets plats, icônes d'une couleur, grands dossiers) et les fonctions de launcher de ce genre, réalisés à notre façon, sans reprendre les ressources, la police (NDot), le nom ni les fonds de Nothing. Le style s'appelle « Matrice » dans l'app.
+- **Polices** : Doto (Oliver Lalan, 2024, police variable à points, OFL 1.1) pour les grands textes, avec des points ronds ; Space Mono (OFL 1.1) pour les petites légendes. Pas de nom réservé dans ces deux licences ; textes de licence dans `assets/licenses/`.
+- **Par défaut** : le style Matrice, l'accent rouge `#E5302A`, la police à points et les icônes monochromes deviennent l'apparence par défaut. Les choix déjà enregistrés sont gardés ; « Verre dépoli » et « Opaque » restent proposés.
+- **Texte courant** : la police système reste celle des textes longs et des petits libellés (les points sont peu lisibles en petit).
+

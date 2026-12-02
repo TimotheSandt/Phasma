@@ -1,5 +1,6 @@
 package com.phasma.launcher.launcher
 
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
@@ -149,8 +150,10 @@ fun FolderOverlay(
                     Text(
                         name,
                         color = Color.White,
-                        fontSize = 20.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold,
+                        // Dot font (T-106): the folder's name as a dotted heading.
+                        style = LocalLauncherTheme.current.displayStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).semantics { heading() },

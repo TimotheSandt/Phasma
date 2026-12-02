@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets.official
 
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import android.content.Intent
 import android.os.BatteryManager
 import android.os.Build
@@ -114,7 +115,7 @@ internal fun BatteryWidget(modifier: Modifier = Modifier) {
                 drawRoundRect(color, topLeft = Offset(2.dp.toPx(), size.height - 2.dp.toPx() - inner), size = Size(size.width - 4.dp.toPx(), inner), cornerRadius = CornerRadius(2.dp.toPx()))
             }
             Column {
-                Text("${current.percent} %", color = WidgetText, fontSize = 24.sp, fontWeight = FontWeight.Light)
+                Text("${current.percent} %", color = WidgetText, fontSize = 24.sp, style = LocalLauncherTheme.current.displayStyle)
                 val line = when {
                     chargeTime != null -> chargeTime
                     current.charging -> "En charge" + (current.plugged?.let { " ($it)" } ?: "")
