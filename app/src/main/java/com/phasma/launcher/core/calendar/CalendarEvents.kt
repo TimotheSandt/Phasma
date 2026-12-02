@@ -38,7 +38,12 @@ data class CalendarEvent(
     val calendarName: String = "",
     /** ARGB colour of the event or of its calendar, 0 when unknown. */
     val color: Int = 0,
+    /** Calendar the event belongs to (T-103), -1 when unknown. */
+    val calendarId: Long = -1,
 )
+
+/** A calendar of the phone (T-103): « Travail », « Famille », a shared one… */
+data class CalendarInfo(val id: Long, val name: String, val account: String, val color: Int)
 
 /** Events of the phone's calendars (a fake replaces it in JVM tests). */
 interface CalendarEventSource {
@@ -46,6 +51,9 @@ interface CalendarEventSource {
 
     /** Occurrences overlapping `[fromMillis, toMillis)`, sorted by start; empty without permission. */
     suspend fun events(fromMillis: Long, toMillis: Long): List<CalendarEvent>
+
+    /** Visible calendars, by account then name; empty without permission. */
+    suspend fun calendars(): List<CalendarInfo> = emptyList()
 
     companion object {
         /** No calendar: the default of tests that do not care. */
@@ -139,7 +147,35 @@ class CalendarRepository @Inject constructor(@ApplicationContext private val con
             allDay = allDay,
             calendarName = c.getString(6).orEmpty(),
             color = if (c.isNull(7)) 0 else c.getInt(7),
+            calendarId = if (c.isNull(8)) -1 else c.getLong(8),
         )
+    }
+
+    override suspend fun calendars(): List<CalendarInfo> {
+        if (!permitted()) return emptyList()
+        return withContext(Dispatchers.IO) {
+            try {
+                context.contentResolver.query(
+                    CalendarContract.Calendars.CONTENT_URI,
+                    arrayOf(
+                        CalendarContract.Calendars._ID, CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                        CalendarContract.Calendars.ACCOUNT_NAME, CalendarContract.Calendars.CALENDAR_COLOR,
+                    ),
+                    "${CalendarContract.Calendars.VISIBLE} = 1", null, null,
+                )?.use { c ->
+                    buildList {
+                        while (c.moveToNext()) {
+                            add(CalendarInfo(c.getLong(0), c.getString(1).orEmpty(), c.getString(2).orEmpty(), if (c.isNull(3)) 0 else c.getInt(3)))
+                        }
+                    }
+                }.orEmpty().sortedWith(compareBy({ it.account.lowercase() }, { it.name.lowercase() }))
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Calendar permission withdrawn", e)
+                emptyList()
+            } catch (e: IllegalArgumentException) {
+                emptyList()
+            }
+        }
     }
 
     private companion object {
@@ -154,6 +190,7 @@ class CalendarRepository @Inject constructor(@ApplicationContext private val con
             CalendarContract.Instances.ALL_DAY,
             CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
             CalendarContract.Instances.DISPLAY_COLOR,
+            CalendarContract.Instances.CALENDAR_ID,
         )
     }
 }

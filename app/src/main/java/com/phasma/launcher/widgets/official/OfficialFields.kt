@@ -1,6 +1,7 @@
 package com.phasma.launcher.widgets.official
 
 import com.phasma.launcher.core.calendar.CalendarEvent
+import com.phasma.launcher.widgets.FieldValueType
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.official.dev.CheckState
 import com.phasma.launcher.widgets.official.dev.GitHubInbox
@@ -22,8 +23,8 @@ import java.time.ZoneId
 import java.util.Locale
 import kotlin.math.roundToInt
 
-/** A value an official widget publishes for Screen State conditions (T-99): id and label. */
-data class OfficialField(val id: String, val label: String)
+/** A value an official widget publishes for Screen State conditions (T-99): id, label, kind of value (T-101). */
+data class OfficialField(val id: String, val label: String, val type: FieldValueType = FieldValueType.Text())
 
 /**
  * Fields published by the official widgets (T-99), so that a Screen State condition can read them
@@ -36,53 +37,62 @@ object OfficialFields {
 
     private fun yn(b: Boolean) = if (b) YES else NO
 
+    /** Skies of the weather widgets (`WeatherCodes.label`), offered as a list. */
+    val WEATHER_SKIES = listOf(
+        "Ciel dégagé", "Plutôt dégagé", "Partiellement nuageux", "Couvert", "Brouillard", "Bruine", "Pluie faible",
+        "Pluie", "Forte pluie", "Averses", "Neige", "Orage",
+    )
+
+    /** Session names of [F1Race.sessions]. */
+    val F1_SESSIONS = listOf("Essais 1", "Essais 2", "Essais 3", "Qualif. sprint", "Sprint", "Qualifications", F1Race.RACE)
+
     fun fieldsFor(kind: OfficialWidgetKind): List<OfficialField> = when (kind) {
         OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> listOf(
-            OfficialField("temperature", "Température (°C)"),
-            OfficialField("condition", "Ciel (texte)"),
-            OfficialField("rain_soon", "Pluie dans les 2 h (oui/non)"),
-            OfficialField("rain_chance", "Risque de pluie aujourd'hui (%)"),
-            OfficialField("tmax", "Maximum du jour (°C)"),
-            OfficialField("is_day", "Il fait jour (oui/non)"),
+            OfficialField("temperature", "Température", FieldValueType.Number("°C")),
+            OfficialField("condition", "Ciel", FieldValueType.Choice(WEATHER_SKIES)),
+            OfficialField("rain_soon", "Pluie dans les 2 h", FieldValueType.Bool(YES, NO)),
+            OfficialField("rain_chance", "Risque de pluie aujourd'hui", FieldValueType.Number("%")),
+            OfficialField("tmax", "Maximum du jour", FieldValueType.Number("°C")),
+            OfficialField("is_day", "Il fait jour", FieldValueType.Bool(YES, NO)),
         )
         OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK -> listOf(
-            OfficialField("steps", "Pas du jour"),
-            OfficialField("goal_reached", "Objectif atteint (oui/non)"),
+            OfficialField("steps", "Pas du jour", FieldValueType.Number("pas")),
+            OfficialField("goal_reached", "Objectif atteint", FieldValueType.Bool(YES, NO)),
         )
-        OfficialWidgetKind.HEART -> listOf(OfficialField("bpm", "Dernière fréquence cardiaque (bpm)"))
-        OfficialWidgetKind.SLEEP -> listOf(OfficialField("sleep_minutes", "Sommeil de la nuit (minutes)"))
+        OfficialWidgetKind.HEART -> listOf(OfficialField("bpm", "Dernière fréquence cardiaque", FieldValueType.Number("bpm")))
+        OfficialWidgetKind.SLEEP -> listOf(OfficialField("sleep_minutes", "Sommeil de la nuit", FieldValueType.Number("min")))
         OfficialWidgetKind.BATTERY -> listOf(
-            OfficialField("level", "Niveau de batterie (%)"),
-            OfficialField("charging", "En charge (oui/non)"),
+            OfficialField("level", "Niveau de batterie", FieldValueType.Number("%")),
+            OfficialField("charging", "En charge", FieldValueType.Bool(YES, NO)),
         )
         OfficialWidgetKind.AGENDA, OfficialWidgetKind.NEXT_EVENT -> listOf(
             OfficialField("event_now", "Événement en cours (titre)"),
-            OfficialField("busy", "Occupé maintenant (oui/non)"),
+            OfficialField("busy", "Occupé maintenant", FieldValueType.Bool(YES, NO)),
             OfficialField("next_title", "Prochain événement (titre)"),
-            OfficialField("minutes_to_next", "Minutes avant le prochain"),
+            OfficialField("minutes_to_next", "Temps avant le prochain", FieldValueType.Number("min")),
         )
         OfficialWidgetKind.F1_LIVE, OfficialWidgetKind.F1_NEXT, OfficialWidgetKind.F1_LIVE_TIMING,
         OfficialWidgetKind.F1_LIVE_POINTS, OfficialWidgetKind.F1_LIVE_DRIVER -> listOf(
-            OfficialField("session_live", "Séance F1 en cours (oui/non)"),
-            OfficialField("session", "Séance en cours ou prochaine (Course, Qualifications…)"),
-            OfficialField("race_weekend", "Week-end de Grand Prix (oui/non)"),
-            OfficialField("minutes_to_session", "Minutes avant la prochaine séance"),
+            OfficialField("session_live", "Séance F1 en cours", FieldValueType.Bool(YES, NO)),
+            OfficialField("session", "Séance en cours ou prochaine", FieldValueType.Choice(F1_SESSIONS)),
+            OfficialField("race_weekend", "Week-end de Grand Prix", FieldValueType.Bool(YES, NO)),
+            OfficialField("minutes_to_session", "Temps avant la prochaine séance", FieldValueType.Number("min")),
             OfficialField("grand_prix", "Grand Prix (nom)"),
         )
-        OfficialWidgetKind.F1_DRIVERS -> listOf(OfficialField("leader", "Leader du championnat pilotes (code)"), OfficialField("leader_points", "Points du leader"))
-        OfficialWidgetKind.F1_TEAMS -> listOf(OfficialField("leader", "Écurie en tête"), OfficialField("leader_points", "Points de l'écurie en tête"))
+        OfficialWidgetKind.F1_DRIVERS -> listOf(OfficialField("leader", "Leader du championnat pilotes (code)"), OfficialField("leader_points", "Points du leader", FieldValueType.Number("pts")))
+        OfficialWidgetKind.F1_TEAMS -> listOf(OfficialField("leader", "Écurie en tête"), OfficialField("leader_points", "Points de l'écurie en tête", FieldValueType.Number("pts")))
         OfficialWidgetKind.F1_LAST -> emptyList()
         OfficialWidgetKind.GITHUB_INBOX -> listOf(
-            OfficialField("open", "Éléments ouverts"),
-            OfficialField("failing", "PR dont la CI échoue"),
-            OfficialField("changes_requested", "PR avec changements demandés"),
+            OfficialField("open", "Éléments ouverts", FieldValueType.Number("")),
+            OfficialField("failing", "PR dont la CI échoue", FieldValueType.Number("")),
+            OfficialField("changes_requested", "PR avec changements demandés", FieldValueType.Number("")),
         )
         OfficialWidgetKind.GITHUB_REPO -> listOf(
-            OfficialField("ci", "Dernière CI (succès, échec, en cours)"),
-            OfficialField("ci_failed", "Dernière CI en échec (oui/non)"),
-            OfficialField("open_prs", "PR ouvertes"),
+            OfficialField("ci", "Dernière CI", FieldValueType.Choice(listOf("succès", "échec", "en cours"))),
+            OfficialField("ci_failed", "Dernière CI en échec", FieldValueType.Bool(YES, NO)),
+            OfficialField("open_prs", "PR ouvertes", FieldValueType.Number("")),
         )
-        OfficialWidgetKind.COUNTDOWN -> listOf(OfficialField("days_left", "Jours restants"))
+        OfficialWidgetKind.COUNTDOWN -> listOf(OfficialField("days_left", "Jours restants", FieldValueType.Number("j")))
         else -> emptyList()
     }
 

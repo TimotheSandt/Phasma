@@ -32,13 +32,13 @@ import kotlin.math.roundToInt
 /** Title of a settings section (a TalkBack heading). */
 @Composable
 internal fun SectionHeader(title: String) {
-    HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+    // T-105 (UI audit P2-12): more air between sections, no rule; the title carries the grouping.
     Text(
         title,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 6.dp)
             .semantics { heading() },
     )
 }

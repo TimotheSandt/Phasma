@@ -176,7 +176,7 @@ private fun <T> GitHubCard(
     OfficialCard(modifier, onClick = if (state is GitHubUi.NoToken) ({ asking = true }) else null, clickLabel = "Connecter GitHub", onSettings = onSettings) {
         when (val s = state) {
             GitHubUi.NoToken -> WidgetMessage("GitHub · touchez pour coller un jeton d'accès")
-            GitHubUi.Loading -> WidgetMessage("GitHub…")
+            GitHubUi.Loading -> com.phasma.launcher.widgets.official.WidgetSkeleton()
             is GitHubUi.Failed -> Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(s.message, color = WidgetMuted, fontSize = 11.sp, textAlign = TextAlign.Center)
                 TextButton(onClick = { asking = true }) { Text("Changer le jeton", color = WidgetText) }

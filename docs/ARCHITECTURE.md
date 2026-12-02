@@ -110,7 +110,8 @@ index -2    index -1       index 0         index 1     index 2
   {"type":"api","condition":{"widgetId":"w1","field":"status","operator":"eq","value":"active"}}
   {"type":"schedule","slots":[{"days":["SATURDAY","SUNDAY"],"start":"13:30","end":"16:00"}]}
   {"type":"combined","slots":[…],"condition":{…}}   // schedule opens the window, API confirms
-  {"type":"calendar","calendar":{"keyword":"réunion, cours","lead":10,"allDay":false}}   // T-93
+  {"type":"calendar","calendar":{"keyword":"réunion, cours","lead":10,"allDay":false,"calendars":[3,7]}}   // T-93, agendas T-103
+  {"type":"all","conditions":[{"type":"api",…},{"type":"schedule",…}]}   // T-102 ; "any" = OU
   ```
   Calendar (T-93): active while an event of the phone's calendar whose title or location contains one of the comma-separated keywords (blank = any) is in progress, or starts within `lead` minutes (0 to 240); all-day events only with `allDay`. Events come from `core/calendar/CalendarRepository` (`CalendarEventSource`, READ_CALENDAR), read by the evaluator only when a state has a calendar trigger. Like a schedule, it has a window (`StateTrigger.hasWindow`): a suspended state ends with its event.
   `widgetId` is a `widgets.widgetId`; the condition reads that widget's `widget_data.valuesJson[field]`. Slots are weekly, local time, end excluded, end ≤ start crosses midnight. Unreadable JSON gives `StateTrigger.Invalid` (never evaluated).

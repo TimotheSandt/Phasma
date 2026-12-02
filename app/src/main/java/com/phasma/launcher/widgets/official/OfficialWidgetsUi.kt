@@ -13,6 +13,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -54,6 +55,12 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LocalLauncherTheme
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import com.phasma.launcher.core.theme.Motion
+import com.phasma.launcher.core.theme.Scrim
+import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.delay
@@ -83,8 +90,9 @@ class OfficialWidgetsViewModel @Inject constructor(private val store: OfficialSe
     }
 }
 
+// Colours on the wallpaper (UI audit, `PhasmaTokens.OnWallpaper`): one scale for every official widget.
 internal val WidgetText = Color.White
-internal val WidgetMuted = Color.White.copy(alpha = 0.7f)
+internal val WidgetMuted = Color.White.copy(alpha = OnWallpaper.SECONDARY)
 internal val WidgetAccent = Color(0xFF80CBC4)
 
 /**
@@ -133,10 +141,12 @@ internal fun OfficialCard(
     onSettings: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
+    val shape = LocalLauncherTheme.current.tileShape
     Surface(
-        modifier = modifier.fillMaxSize(),
-        color = Color.Black.copy(alpha = 0.45f),
-        shape = LocalLauncherTheme.current.tileShape,
+        // Veil and hairline shared by every card on the wallpaper (UI audit, second pass, T-105).
+        modifier = modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.08f), shape),
+        color = Color.Black.copy(alpha = Scrim.CARD),
+        shape = shape,
     ) {
         Box(
             Modifier
@@ -145,10 +155,39 @@ internal fun OfficialCard(
         ) {
             content()
             if (onSettings != null) {
-                IconButton(onClick = onSettings, modifier = Modifier.align(Alignment.TopEnd).size(32.dp)) {
-                    Icon(Icons.Filled.Settings, contentDescription = "Réglages du widget", tint = WidgetMuted.copy(alpha = 0.5f), modifier = Modifier.size(16.dp))
+                // 40 dp of touch area for a 16 dp gear (T-105: easier to hit, still discreet).
+                IconButton(onClick = onSettings, modifier = Modifier.align(Alignment.TopEnd).size(40.dp)) {
+                    Icon(Icons.Filled.Settings, contentDescription = "Réglages du widget", tint = WidgetMuted.copy(alpha = 0.6f), modifier = Modifier.size(16.dp))
                 }
             }
+        }
+    }
+}
+
+/**
+ * Placeholder while a widget's data loads (T-105, UI audit P3-3): soft bars that pulse, rather
+ * than a « chargement… » text.
+ */
+@Composable
+internal fun WidgetSkeleton(modifier: Modifier = Modifier, lines: Int = 3) {
+    val transition = androidx.compose.animation.core.rememberInfiniteTransition(label = "skeleton")
+    val alpha by transition.animateFloat(
+        initialValue = 0.06f,
+        targetValue = 0.16f,
+        animationSpec = androidx.compose.animation.core.infiniteRepeatable(
+            androidx.compose.animation.core.tween(Motion.SLOW * 3),
+            androidx.compose.animation.core.RepeatMode.Reverse,
+        ),
+        label = "skeleton-alpha",
+    )
+    Column(modifier.fillMaxSize().padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        repeat(lines) { i ->
+            Box(
+                Modifier
+                    .fillMaxWidth(if (i == 0) 0.5f else if (i % 2 == 0) 0.7f else 0.9f)
+                    .height(if (i == 0) 18.dp else 10.dp)
+                    .background(Color.White.copy(alpha = alpha), androidx.compose.foundation.shape.RoundedCornerShape(6.dp)),
+            )
         }
     }
 }
@@ -157,7 +196,7 @@ internal fun OfficialCard(
 @Composable
 internal fun WidgetMessage(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxSize().padding(12.dp), contentAlignment = Alignment.Center) {
-        Text(text, color = WidgetMuted, fontSize = 13.sp)
+        Text(text, color = WidgetMuted, fontSize = 13.sp, textAlign = androidx.compose.ui.text.style.TextAlign.Center)
     }
 }
 

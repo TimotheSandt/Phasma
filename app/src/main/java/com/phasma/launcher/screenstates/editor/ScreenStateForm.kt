@@ -8,6 +8,7 @@ import com.phasma.launcher.screenstates.Schedule
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.StateTrigger
 import com.phasma.launcher.screenstates.TimeSlot
+import com.phasma.launcher.widgets.FieldValueType
 import java.time.DayOfWeek
 import java.util.Locale
 
@@ -19,6 +20,27 @@ enum class TriggerKind(val label: String) {
     COMBINED("Planning + condition"),
     CALENDAR("Agenda"),
 }
+
+/** Kind of an additional condition (T-102). */
+enum class ConditionKind(val label: String) {
+    WIDGET("Widget"),
+    SCHEDULE("Planning"),
+    CALENDAR("Agenda"),
+}
+
+/** One additional condition as typed (T-102): the fields of its [kind] only are used. */
+data class ConditionForm(
+    val kind: ConditionKind = ConditionKind.WIDGET,
+    val widgetId: String = "",
+    val field: String = "",
+    val operator: ConditionOperator = ConditionOperator.EQ,
+    val value: String = "",
+    val slots: List<SlotForm> = listOf(SlotForm()),
+    val calendarKeyword: String = "",
+    val calendarLead: String = "0",
+    val calendarAllDay: Boolean = false,
+    val calendarIds: Set<Long> = emptySet(),
+)
 
 /** Operators of [ApiCondition], with their label. */
 enum class ConditionOperator(val code: String, val label: String) {
@@ -39,7 +61,8 @@ data class WidgetChoice(
     val fields: List<FieldChoice>,
 )
 
-data class FieldChoice(val id: String, val label: String)
+/** A field a condition can read, with its kind of value (T-101) to offer the right input. */
+data class FieldChoice(val id: String, val label: String, val type: FieldValueType = FieldValueType.Text())
 
 /** One weekly slot as typed: days and `HH:mm` texts. */
 data class SlotForm(
@@ -61,6 +84,8 @@ sealed interface FormField {
     data class SlotEnd(val index: Int) : FormField
     data object DisplayMode : FormField
     data object CalendarLead : FormField
+    /** An additional condition (T-102): one message for the whole card. */
+    data class Extra(val index: Int) : FormField
 }
 
 /**
@@ -81,6 +106,12 @@ data class ScreenStateForm(
     val calendarKeyword: String = "",
     val calendarLead: String = "0",
     val calendarAllDay: Boolean = false,
+    /** Calendars of the agenda condition (T-103); empty = all. */
+    val calendarIds: Set<Long> = emptySet(),
+    /** Conditions added after the first one (T-102), combined with it by [allConditions]. */
+    val extra: List<ConditionForm> = emptyList(),
+    /** True: every condition (ET); false: at least one (OU). */
+    val allConditions: Boolean = true,
     val priority: String = "0",
     /** Widgets chosen before T-82 ("Widgets affichés", no longer edited): kept as they were. */
     val widgetIds: Set<String> = emptySet(),
@@ -123,7 +154,17 @@ object ScreenStateForms {
             accentColor = state.accentColor,
             base = state,
         )
-        return when (val trigger = state.trigger) {
+        val trigger = state.trigger
+        if (trigger is StateTrigger.Conditions) {
+            val first = fromTrigger(base, trigger.parts.first())
+            val more = trigger.parts.drop(1).flatMap(::conditionForms)
+            return first.copy(extra = more, allConditions = trigger.all)
+        }
+        return fromTrigger(base, trigger)
+    }
+
+    private fun fromTrigger(base: ScreenStateForm, trigger: StateTrigger): ScreenStateForm =
+        when (trigger) {
             StateTrigger.Manual -> base
             is StateTrigger.Api -> base.withCondition(trigger.condition).copy(kind = TriggerKind.API)
             is StateTrigger.Scheduled -> base.copy(kind = TriggerKind.SCHEDULE, slots = trigger.schedule.toForms())
@@ -134,10 +175,44 @@ object ScreenStateForms {
                 calendarKeyword = trigger.condition.keyword,
                 calendarLead = trigger.condition.leadMinutes.toString(),
                 calendarAllDay = trigger.condition.includeAllDay,
+                calendarIds = trigger.condition.calendarIds,
             )
             is StateTrigger.Invalid -> base.copy(invalidTrigger = trigger.reason)
+            is StateTrigger.Conditions -> base.copy(invalidTrigger = "conditions imbriquées")
         }
+
+    /** Additional condition cards of a stored part (a « Planning + condition » gives two cards). */
+    private fun conditionForms(part: StateTrigger): List<ConditionForm> = when (part) {
+        is StateTrigger.Api -> listOf(part.condition.toForm())
+        is StateTrigger.Scheduled -> listOf(ConditionForm(ConditionKind.SCHEDULE, slots = part.schedule.toForms()))
+        is StateTrigger.Combined -> listOf(ConditionForm(ConditionKind.SCHEDULE, slots = part.schedule.toForms()), part.condition.toForm())
+        is StateTrigger.Calendar -> listOf(
+            ConditionForm(
+                ConditionKind.CALENDAR,
+                calendarKeyword = part.condition.keyword,
+                calendarLead = part.condition.leadMinutes.toString(),
+                calendarAllDay = part.condition.includeAllDay,
+                calendarIds = part.condition.calendarIds,
+            ),
+        )
+        else -> emptyList()
     }
+
+    private fun ApiCondition.toForm() = ConditionForm(
+        ConditionKind.WIDGET, widgetId, field, ConditionOperator.of(operator) ?: ConditionOperator.EQ, value,
+    )
+
+    /** The additional condition [c] as a one-condition form, to reuse the checks of the first one. */
+    private fun asForm(c: ConditionForm) = ScreenStateForm(
+        name = "x",
+        kind = when (c.kind) {
+            ConditionKind.WIDGET -> TriggerKind.API
+            ConditionKind.SCHEDULE -> TriggerKind.SCHEDULE
+            ConditionKind.CALENDAR -> TriggerKind.CALENDAR
+        },
+        widgetId = c.widgetId, field = c.field, operator = c.operator, value = c.value, slots = c.slots,
+        calendarKeyword = c.calendarKeyword, calendarLead = c.calendarLead, calendarAllDay = c.calendarAllDay, calendarIds = c.calendarIds,
+    )
 
     /** Trigger of the form, or null if it is not valid (see [validate]). */
     fun toTrigger(form: ScreenStateForm, widgets: List<WidgetChoice>): StateTrigger? =
@@ -170,14 +245,26 @@ object ScreenStateForms {
         }
         // T-82: the widgets chosen before are no longer edited; one removed meanwhile is dropped below.
 
+        // T-102: the additional conditions, each checked as a one-condition form.
+        val extraParts = if (form.kind == TriggerKind.MANUAL) emptyList() else form.extra.mapIndexedNotNull { i, c ->
+            when (val r = validate(asForm(c), widgets, newId)) {
+                is FormResult.Valid -> r.state.trigger
+                is FormResult.Invalid -> {
+                    errors[FormField.Extra(i)] = r.errors.values.first()
+                    null
+                }
+            }
+        }
+
         if (errors.isNotEmpty()) return FormResult.Invalid(errors)
-        val trigger = when (form.kind) {
+        val first = when (form.kind) {
             TriggerKind.MANUAL -> StateTrigger.Manual
             TriggerKind.API -> StateTrigger.Api(condition!!)
             TriggerKind.SCHEDULE -> StateTrigger.Scheduled(schedule!!)
             TriggerKind.COMBINED -> StateTrigger.Combined(schedule!!, condition!!)
             TriggerKind.CALENDAR -> StateTrigger.Calendar(calendar!!)
         }
+        val trigger = if (extraParts.isEmpty()) first else StateTrigger.Conditions(form.allConditions, listOf(first) + extraParts)
         val base = form.base ?: ScreenState(id = form.id ?: newId(), name = name)
         return FormResult.Valid(
             base.copy(
@@ -234,13 +321,15 @@ object ScreenStateForms {
         is StateTrigger.Scheduled -> describe(trigger.schedule)
         is StateTrigger.Combined -> "${describe(trigger.schedule)}, si ${describe(trigger.condition, widgets)}"
         is StateTrigger.Calendar -> describe(trigger.condition)
+        is StateTrigger.Conditions -> trigger.parts.joinToString(if (trigger.all) " ; et " else " ; ou ") { describe(it, widgets) }
         is StateTrigger.Invalid -> "Déclencheur illisible"
     }
 
     private fun describe(c: CalendarCondition): String {
         val what = if (c.keyword.isBlank()) "un événement de l'agenda" else "un événement « ${c.keyword.trim()} »"
+        val calendars = if (c.calendarIds.isEmpty()) "" else " (${c.calendarIds.size} agenda${if (c.calendarIds.size > 1) "s" else ""})"
         val lead = if (c.leadMinutes > 0) " (${c.leadMinutes} min avant)" else ""
-        return "Pendant $what$lead"
+        return "Pendant $what$calendars$lead"
     }
 
     private fun describe(condition: ApiCondition, widgets: List<WidgetChoice>): String {
@@ -289,7 +378,7 @@ object ScreenStateForms {
             errors[FormField.CalendarLead] = "Minutes avant l'événement : un nombre de 0 à ${CalendarCondition.MAX_LEAD_MINUTES}"
             return null
         }
-        return CalendarCondition(form.calendarKeyword.trim(), lead, form.calendarAllDay)
+        return CalendarCondition(form.calendarKeyword.trim(), lead, form.calendarAllDay, form.calendarIds)
     }
 
     private fun schedule(slots: List<SlotForm>, errors: MutableMap<FormField, String>): Schedule? {
@@ -318,4 +407,25 @@ object ScreenStateForms {
 
     private fun Schedule.toForms(): List<SlotForm> =
         slots.map { SlotForm(it.days, formatTime(it.startMinute), formatTime(it.endMinute)) }.ifEmpty { listOf(SlotForm()) }
+}
+
+/** Inputs of a condition value by kind of field (T-101). Pure. */
+object ConditionInputs {
+    val NUMBER_OPERATORS = listOf(ConditionOperator.GT, ConditionOperator.LT, ConditionOperator.EQ)
+    val TEXT_OPERATORS = listOf(ConditionOperator.EQ, ConditionOperator.CONTAINS)
+
+    fun numberLabel(op: ConditionOperator): String = when (op) {
+        ConditionOperator.GT -> "plus de"
+        ConditionOperator.LT -> "moins de"
+        ConditionOperator.EQ -> "égal à"
+        ConditionOperator.CONTAINS -> op.label
+    }
+
+    /** Operator and value set when a field of [type] is picked: no value to guess for a switch or a list. */
+    fun defaults(type: FieldValueType): Pair<ConditionOperator, String> = when (type) {
+        is FieldValueType.Bool -> ConditionOperator.EQ to type.yes
+        is FieldValueType.Number -> ConditionOperator.GT to ""
+        is FieldValueType.Choice -> ConditionOperator.EQ to type.options.firstOrNull().orEmpty()
+        is FieldValueType.Text -> ConditionOperator.EQ to ""
+    }
 }

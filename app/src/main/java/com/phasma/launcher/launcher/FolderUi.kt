@@ -1,5 +1,7 @@
 package com.phasma.launcher.launcher
 
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -114,16 +116,29 @@ fun FolderOverlay(
 ) {
     var renaming by remember { mutableStateOf(false) }
     BackHandler(onBack = onDismiss)
+    // Opening animation (T-105, UI audit P2-2): the veil fades in, the card grows from 88 %.
+    val appear = remember(folderId) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(folderId) { appear.animateTo(1f, androidx.compose.animation.core.tween(com.phasma.launcher.core.theme.Motion.MEDIUM)) }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * appear.value)) }
             .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) }
             .semantics { onClick(label = "Fermer le dossier") { onDismiss(); true } },
         contentAlignment = Alignment.Center,
     ) {
         // A tap on the card itself does not close the folder.
-        LauncherSurface(modifier = Modifier.fillMaxWidth(0.86f).pointerInput(Unit) { detectTapGestures { } }) {
+        LauncherSurface(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .graphicsLayer {
+                    val v = appear.value
+                    alpha = v
+                    scaleX = 0.88f + 0.12f * v
+                    scaleY = 0.88f + 0.12f * v
+                }
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
