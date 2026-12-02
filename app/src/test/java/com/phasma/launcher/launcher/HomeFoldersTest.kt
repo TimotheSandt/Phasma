@@ -39,7 +39,8 @@ class HomeFoldersTest {
         assertEquals(listOf(maps, mail), drop.folder.apps)
         val written = HomeFolders.write(row(maps), drop.folder)
         assertTrue(HomeFolders.isFolder(written))
-        assertEquals(listOf(7L, 1, 2, 3, 2, 2), listOf(written.id, written.page, written.cellX, written.cellY, written.spanX, written.spanY))
+        assertEquals(7L, written.id)
+        assertEquals(listOf(1, 2, 3, 2, 2), listOf(written.page, written.cellX, written.cellY, written.spanX, written.spanY))
         assertEquals(drop.folder, HomeFolders.of(written))
         assertNull(HomeFolders.of(row(maps)))
     }
