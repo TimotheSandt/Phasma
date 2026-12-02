@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.screenstates.StatePages
 import com.phasma.launcher.widgets.WidgetPageBounds
 import kotlinx.coroutines.flow.Flow
@@ -25,6 +26,7 @@ import javax.inject.Singleton
 @Singleton
 class HomePageSettings @Inject constructor(
     private val dataStore: DataStore<Preferences>,
+    private val screenStates: ScreenStateDao,
 ) : WidgetPageBounds {
     val pageCount: Flow<Int> = dataStore.data
         .map { HomeAppGrid.clampPageCount(it[KEY] ?: HomeAppGrid.DEFAULT_PAGES) }
@@ -34,7 +36,11 @@ class HomePageSettings @Inject constructor(
 
     /** A home page, or the page of a Screen State (T-81, [StatePages]). */
     override suspend fun exists(pageIndex: Int): Boolean =
-        StatePages.isStatePage(pageIndex) || pageIndex in 0 until homePageCount()
+        pageIndex in 0 until homePageCount() || isGivenStatePage(pageIndex)
+
+    /** [page] is the normal page of an existing Screen State (T-81), not any index from 1000 up. */
+    suspend fun isGivenStatePage(page: Int): Boolean =
+        StatePages.isStatePage(page) && screenStates.getAllScreenStates().first().any { StatePages.decode(it.pagesJson).page == page }
 
     suspend fun setPageCount(count: Int) {
         dataStore.edit { it[KEY] = HomeAppGrid.clampPageCount(count) }

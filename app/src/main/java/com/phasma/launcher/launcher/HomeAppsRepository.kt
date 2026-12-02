@@ -342,7 +342,7 @@ class HomeAppsRepository @Inject constructor(
     }
 
     /** A home page, or the page of a Screen State (T-81). */
-    private fun pageExists(page: Int, count: Int) = page in 0 until count || StatePages.isStatePage(page)
+    private suspend fun pageExists(page: Int, count: Int) = page in 0 until count || settings.isGivenStatePage(page)
 
     private fun HomeAppEntity.at(area: GridRect) =
         copy(cellX = area.x, cellY = area.y, spanX = area.width, spanY = area.height)

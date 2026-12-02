@@ -5,6 +5,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -23,9 +25,10 @@ class StatePageStoreTest {
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val dao = FakeScreenStateDao()
-    private val repository = ScreenStateRepository(dao)
+    private val lock = StatePageLock()
+    private val repository = ScreenStateRepository(dao, lock)
     private val store by lazy {
-        StatePageStore(dao, PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
+        StatePageStore(dao, PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }, lock)
     }
 
     @After
@@ -56,5 +59,17 @@ class StatePageStoreTest {
         assertEquals(StatePageLayout(page, title), layout)
         assertEquals("F1 renommé", repository.get("f1")!!.name)
         assertFalse(store.setTitle("gone", title))
+    }
+
+    @Test
+    fun `the editor's save waits for the page store, so a page given meanwhile is never overwritten`() = runBlocking {
+        repository.save(ScreenState("f1", "F1"))
+        lock.mutex.lock() // as if the store were giving the page
+        val saving = launch(Dispatchers.IO) { repository.save(ScreenState("f1", "F1 renommé")) }
+        delay(200)
+        assertEquals("F1", repository.get("f1")!!.name) // still waiting
+        lock.mutex.unlock()
+        saving.join()
+        assertEquals("F1 renommé", repository.get("f1")!!.name)
     }
 }

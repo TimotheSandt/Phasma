@@ -6,8 +6,6 @@ import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import com.phasma.launcher.core.data.dao.ScreenStateDao
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -20,11 +18,11 @@ import javax.inject.Singleton
 class StatePageStore @Inject constructor(
     private val dao: ScreenStateDao,
     private val dataStore: DataStore<Preferences>,
+    private val lock: StatePageLock,
 ) {
-    private val mutex = Mutex()
 
     /** Normal page of state [stateId], given now if it has none; null when the state is gone. */
-    suspend fun ensurePage(stateId: String): Int? = mutex.withLock {
+    suspend fun ensurePage(stateId: String): Int? = lock.withLock {
         val entity = dao.getScreenStateById(stateId) ?: return@withLock null
         val layout = StatePages.decode(entity.pagesJson)
         layout.page?.let { return@withLock it }
@@ -37,7 +35,7 @@ class StatePageStore @Inject constructor(
     }
 
     /** Saves [title] for state [stateId]; false when the state is gone. */
-    suspend fun setTitle(stateId: String, title: StateTitle): Boolean = mutex.withLock {
+    suspend fun setTitle(stateId: String, title: StateTitle): Boolean = lock.withLock {
         val entity = dao.getScreenStateById(stateId) ?: return@withLock false
         val layout = StatePages.decode(entity.pagesJson)
         dao.insertScreenState(entity.copy(pagesJson = StatePages.encode(layout.copy(title = title))))

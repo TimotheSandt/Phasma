@@ -145,10 +145,10 @@ class NavigationEngine @Inject constructor(
     /** "Fermer" a left page (deactivate permanently). */
     suspend fun dismiss(stateId: String): TransitionResult = manager.dismissSuspended(stateId)
 
-    /** Scrolls to home (axis index 0). */
     /** "Changer d'état" on the name page (T-81): [stateId] becomes the active state (the current one is replaced). */
     suspend fun activate(stateId: String): TransitionResult = manager.activate(stateId).alsoGoHome()
 
+    /** Scrolls to home (axis index 0). */
     fun goHome() = scrollTo(NavigationAxis.HOME)
 
     /** Asks the pager to scroll to [axisIndex] (animated), on the current left stack. */
