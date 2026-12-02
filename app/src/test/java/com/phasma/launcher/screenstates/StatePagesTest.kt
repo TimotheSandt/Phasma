@@ -55,4 +55,12 @@ class StatePagesTest {
     fun `the title stays on the page`() {
         assertEquals(StateTitle(0f, 1f), StatePages.moveTitle(StateTitle(), -0.4f, 1.7f))
     }
+
+    @Test
+    fun `a state's widgets are those of its page, in reading order, else the ones chosen before`() {
+        val order = StatePages.pageWidgetOrder(listOf(Triple("b", 2f, 0f), Triple("c", 0f, 3f), Triple("a", 0f, 1f)))
+        assertEquals(listOf("a", "c", "b"), order)
+        assertEquals(listOf("a", "c", "b"), StatePages.effectiveWidgetIds(order, listOf("old")))
+        assertEquals(listOf("old"), StatePages.effectiveWidgetIds(emptyList(), listOf("old")))
+    }
 }

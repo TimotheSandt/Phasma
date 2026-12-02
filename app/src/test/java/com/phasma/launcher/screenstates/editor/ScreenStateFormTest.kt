@@ -139,8 +139,10 @@ class ScreenStateFormTest {
         assertEquals(setOf(meteo.widgetId), form.widgetIds)
         val saved = valid(form.copy(name = "Nouveau nom"))
         assertEquals(stored.copy(name = "Nouveau nom", widgetIds = listOf(meteo.widgetId)), saved)
-        // A widget removed while the form was open is reported.
-        assertEquals(setOf(FormField.Widgets), errors(form.copy(widgetIds = setOf("gone"))).keys)
+        // A widget removed while the form was open is dropped: "Widgets affichés" is no longer edited (T-82).
+        assertEquals(emptyList<String>(), valid(form.copy(widgetIds = setOf("gone"))).widgetIds)
+        // The colour chosen is saved.
+        assertEquals(0xFF2196F3, valid(form.copy(accentColor = 0xFF2196F3)).accentColor)
     }
 
     @Test

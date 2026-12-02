@@ -58,7 +58,6 @@ sealed interface FormField {
     data class SlotStart(val index: Int) : FormField
     data class SlotEnd(val index: Int) : FormField
     data object DisplayMode : FormField
-    data object Widgets : FormField
 }
 
 /**
@@ -76,8 +75,11 @@ data class ScreenStateForm(
     val value: String = "",
     val slots: List<SlotForm> = listOf(SlotForm()),
     val priority: String = "0",
+    /** Widgets chosen before T-82 ("Widgets affichés", no longer edited): kept as they were. */
     val widgetIds: Set<String> = emptySet(),
     val displayMode: DisplayMode = DisplayMode.FULL_REPLACE,
+    /** Colour of the state (name page, buttons, T-82); null keeps [base]'s, or the default for a new state. */
+    val accentColor: Long? = null,
     val lockScreenOnSuspend: LockScreenSuspendBehavior = LockScreenSuspendBehavior.REVERT_TO_DEFAULT,
     val base: ScreenState? = null,
     val invalidTrigger: String? = null,
@@ -111,6 +113,7 @@ object ScreenStateForms {
             widgetIds = state.widgetIds.filterTo(LinkedHashSet()) { it in knownWidgetIds },
             displayMode = state.displayMode,
             lockScreenOnSuspend = state.lockScreenOnSuspend,
+            accentColor = state.accentColor,
             base = state,
         )
         return when (val trigger = state.trigger) {
@@ -151,9 +154,7 @@ object ScreenStateForms {
         if (form.displayMode != DisplayMode.FULL_REPLACE) {
             errors[FormField.DisplayMode] = "Le mode « page à gauche » n'est pas encore disponible"
         }
-        val known = widgets.mapTo(HashSet()) { it.widgetId }
-        val unknown = form.widgetIds.filter { it !in known }
-        if (unknown.isNotEmpty()) errors[FormField.Widgets] = "Widget(s) retiré(s) de l'accueil : décochez-les"
+        // T-82: the widgets chosen before are no longer edited; one removed meanwhile is dropped below.
 
         if (errors.isNotEmpty()) return FormResult.Invalid(errors)
         val trigger = when (form.kind) {
@@ -171,6 +172,7 @@ object ScreenStateForms {
                 priority = priority!!,
                 displayMode = form.displayMode,
                 lockScreenOnSuspend = form.lockScreenOnSuspend,
+                accentColor = form.accentColor ?: base.accentColor,
                 // Kept in the order of the widget list, the order the home shows them.
                 widgetIds = widgets.map { it.widgetId }.filter { it in form.widgetIds },
             ),
