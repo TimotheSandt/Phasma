@@ -65,6 +65,24 @@ class TimeWidgetsLogicTest {
     }
 
     @Test
+    fun `beyond the lap limit the oldest kept lap still has its own duration (revue #90)`() {
+        var sw = StopwatchState().start(0)
+        repeat(StopwatchState.MAX_LAPS + 1) { sw = sw.lap((it + 1) * 1_000L) } // laps of 1 s each
+        assertEquals(StopwatchState.MAX_LAPS, sw.laps.size)
+        assertTrue(sw.lapDurations().all { it == 1_000L })
+        assertEquals(sw, StopwatchState.fromSettings(sw.toSettings()))
+    }
+
+    @Test
+    fun `a past countdown counts calendar days (revue #90)`() {
+        val today = LocalDate.of(2026, 12, 2)
+        assertEquals("Passé depuis 1 j", Countdown.pastText(ZonedDateTime.of(2026, 12, 1, 23, 0, 0, 0, paris), today))
+        assertEquals("Passé depuis 1 j", Countdown.pastText(ZonedDateTime.of(2026, 12, 1, 0, 0, 0, 0, paris), today))
+        assertEquals("C'est aujourd'hui !", Countdown.pastText(ZonedDateTime.of(2026, 12, 2, 8, 0, 0, 0, paris), today))
+        assertEquals("Passé depuis 30 j", Countdown.pastText(ZonedDateTime.of(2026, 11, 2, 8, 0, 0, 0, paris), today))
+    }
+
+    @Test
     fun `timer counts down and finishes`() {
         val t = TimerState.start(now = 1_000, seconds = 60)
         assertTrue(t.running(1_000))

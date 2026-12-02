@@ -9,6 +9,7 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 | Vérification | Commande | Résultat |
 |---|---|---|
 | T-90 widgets de base : logique des horloges, chronomètre, minuteur, compte à rebours, horloges du monde, lune, réveil, batterie, réglages par widget (`feat/t90-widgets-base`) | `./gradlew :app:testDebugUnitTest` puis `./gradlew :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (13 tests), `OfficialSettingsTest` (8), `OfficialWidgetsTest` et toute la suite passent ; lint sans erreur ; `compileDebugKotlin --rerun` sans avertissement `w:` |
+| Revue Claude de #90 : compte à rebours passé en jours calendaires, durée du plus ancien tour au-delà de 99 tours, minuteur lancé seulement si l'horloge a pris le minuteur (tests rouges puis verts) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (`a past countdown counts calendar days…`, `beyond the lap limit…`) |
 
 Non vérifié : l'affichage et les gestes des widgets sur appareil (recette R-60), la sonnerie du minuteur par l'horloge du téléphone.
 

@@ -311,7 +311,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 
 ## Widgets de base (jalon `milestone/widgets-base`, T-90)
 - Le dessin des widgets (tailles de police, aiguilles, lune, boutons) n'est vérifié qu'à la main (R-60) ; seule la logique est testée sur JVM (`TimeWidgetsLogicTest`, `OfficialSettingsTest`).
-- Minuteur : la sonnerie est confiée à l'horloge du téléphone (`AlarmClock.ACTION_SET_TIMER`, permission `SET_ALARM`). PHASMA ne peut pas l'arrêter : « Arrêter » efface le décompte du widget et ouvre les minuteurs de l'horloge. Si l'horloge du téléphone n'accepte pas l'intent, un message le dit et le widget décompte sans sonner (à noter en R-60).
+- Minuteur : la sonnerie est confiée à l'horloge du téléphone (`AlarmClock.ACTION_SET_TIMER`, permission `SET_ALARM`). PHASMA ne peut pas l'arrêter : « Arrêter » efface le décompte du widget et ouvre les minuteurs de l'horloge. Si l'horloge du téléphone n'accepte pas l'intent, un message le dit et le widget ne lance pas de décompte (à noter en R-60).
 - Les réglages d'un widget officiel retiré restent dans DataStore (clé `official_settings.<widgetId>`, quelques octets) : pas de ménage.
 - Phase de la lune : mois synodique moyen, précision d'environ une demi-journée (pas d'éphémérides) ; hémisphère nord seulement (côté éclairé).
 - Horloge : le choix d'un fuseau se fait en tapant son identifiant (`Asia/Tokyo`) ; les horloges du monde ont une recherche par ville.
