@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.PointerId
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
@@ -204,13 +205,27 @@ fun Modifier.appDragTracker(controller: AppDragController): Modifier = this
     .pointerInput(controller) {
         controller.edgePx = EDGE_ZONE_DP.dp.toPx()
         awaitPointerEventScope {
+            // The finger that drags: the first one pressed once the drag has started; other fingers are ignored.
+            var finger: PointerId? = null
             while (true) {
                 val event = awaitPointerEvent(PointerEventPass.Initial)
-                if (!controller.isDragging) continue
-                val change = event.changes.firstOrNull() ?: continue
-                val root = change.position + controller.trackerOrigin
-                change.consume()
-                if (change.pressed) controller.moveTo(root, viewConfiguration.touchSlop) else controller.release(root)
+                if (!controller.isDragging) {
+                    finger = null
+                    continue
+                }
+                val change = finger?.let { id -> event.changes.firstOrNull { it.id == id } }
+                    ?: (event.changes.firstOrNull { it.pressed } ?: event.changes.firstOrNull()).takeIf { finger == null }
+                if (finger == null) finger = change?.id ?: continue
+                // Read before consuming: a consumed release is how Compose cancels a gesture (ACTION_CANCEL).
+                val step = HomeAppGrid.dragStep(present = change != null, pressed = change?.pressed == true, consumed = change?.isConsumed == true)
+                change?.consume()
+                val root = (change?.position ?: Offset.Zero) + controller.trackerOrigin
+                when (step) {
+                    DragStep.Move -> controller.moveTo(root, viewConfiguration.touchSlop)
+                    DragStep.Drop -> controller.release(root)
+                    DragStep.Cancel -> controller.cancel()
+                }
+                if (step != DragStep.Move) finger = null
             }
         }
     }
