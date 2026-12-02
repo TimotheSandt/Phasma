@@ -41,12 +41,14 @@ import java.io.IOException
 
 class HomeAppsRepositoryTest {
 
+    private val stateDao = com.phasma.launcher.screenstates.FakeScreenStateDao()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val settings by lazy {
-        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
+        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }, stateDao)
     }
     private val widgets = FakeWidgetDao()
     private val dao = FakeHomeAppDao(widgets.rows)
@@ -145,7 +147,7 @@ class HomeAppsRepositoryTest {
                 return real.updateData(transform)
             }
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize, defaultStates)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing, stateDao), widgets, placementLock, gridSize, defaultStates)
         val a = repo.add(maps, 2)!!
 
         val result = runCatching { repo.setPageCount(2) }
@@ -252,6 +254,15 @@ class HomeAppsRepositoryTest {
     @Test
     fun `an app on a Screen State page stays there when home pages are reduced or deleted`() = runBlocking {
         val statePage = com.phasma.launcher.screenstates.StatePages.FIRST_PAGE
+        // Only a page given to an existing state takes apps.
+        assertNull(repository.addAt(maps, statePage, GridRect(1, 1, 1, 1)))
+        stateDao.insertScreenState(
+            com.phasma.launcher.screenstates.ScreenState(
+                "s", "S",
+                pagesJson = com.phasma.launcher.screenstates.StatePages.encode(com.phasma.launcher.screenstates.StatePageLayout(page = statePage)),
+            ).toEntity(),
+        )
+        assertNull(repository.addAt(maps, statePage + 1, GridRect(1, 1, 1, 1)))
         val onState = repository.addAt(maps, statePage, GridRect(1, 1, 1, 1))!!
         assertEquals(listOf(statePage, 1, 1), listOf(onState.page, onState.cellX, onState.cellY))
         assertTrue(repository.move(onState.id, statePage, GridRect(2, 2, 1, 1)))
@@ -356,7 +367,7 @@ class HomeAppsRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 throw IOException("disk full")
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize, defaultStates)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing, stateDao), widgets, placementLock, gridSize, defaultStates)
         assertEquals(AddPageResult.SaveFailed, repo.addPage())
         assertEquals(HomeAppGrid.DEFAULT_PAGES, repo.pageCount.first())
     }
@@ -368,7 +379,7 @@ class HomeAppsRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 throw IOException("disque illisible")
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable), widgets, placementLock, gridSize, defaultStates)
+        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable, stateDao), widgets, placementLock, gridSize, defaultStates)
         assertEquals(AddPageResult.SaveFailed, runCatching { repo.addPage() }.getOrNull())
     }
 

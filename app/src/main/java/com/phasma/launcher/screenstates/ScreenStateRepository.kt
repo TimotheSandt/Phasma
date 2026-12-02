@@ -14,6 +14,7 @@ import javax.inject.Singleton
 @Singleton
 class ScreenStateRepository @Inject constructor(
     private val dao: ScreenStateDao,
+    private val pageLock: StatePageLock = StatePageLock(),
 ) {
 
     /** Every configured state, highest priority first. */
@@ -23,9 +24,10 @@ class ScreenStateRepository @Inject constructor(
 
     /**
      * Inserts or replaces. An [StateTrigger.Invalid] trigger cannot be saved. The page a state
-     * already has (T-81) is kept when [state] was read before it got one ([StatePages.keepPage]).
+     * already has (T-81) is kept when [state] was read before it got one ([StatePages.keepPage]);
+     * under [StatePageLock], so that a page given meanwhile by [StatePageStore] is never lost.
      */
-    suspend fun save(state: ScreenState) {
+    suspend fun save(state: ScreenState): Unit = pageLock.withLock {
         val stored = dao.getScreenStateById(state.id)?.pagesJson
         dao.insertScreenState(state.copy(pagesJson = StatePages.keepPage(stored, state.pagesJson)).toEntity())
     }

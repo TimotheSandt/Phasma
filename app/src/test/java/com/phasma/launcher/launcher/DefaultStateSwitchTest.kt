@@ -33,6 +33,8 @@ import java.time.Instant
 /** T-42 / T-50: switching Default State changes the home apps, loses none, keeps the Screen States. */
 class DefaultStateSwitchTest {
 
+    private val stateDao = com.phasma.launcher.screenstates.FakeScreenStateDao()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
@@ -42,7 +44,7 @@ class DefaultStateSwitchTest {
     private val defaults = DefaultStateRepository(defaultsDao)
     private val defaultManager = DefaultStateManager(defaults)
     private val settings by lazy {
-        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
+        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }, stateDao)
     }
     private val apps by lazy { HomeAppsRepository(homeDao, settings, unusedWidgetDao(), WidgetPlacementLock(), HomeGridSize { GridSize(4, 5) }, defaults) }
     private val screenDao = FakeScreenStateDao()
