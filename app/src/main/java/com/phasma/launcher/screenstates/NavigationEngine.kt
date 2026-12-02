@@ -98,16 +98,8 @@ class NavigationEngine @Inject constructor(
     private suspend fun persistBadges(initial: Set<String>) {
         var saved = initial
         badges.collect { now ->
-            try {
-                (now - saved).forEach { repository.setBadgePending(it, true) }
-                (saved - now).forEach { repository.setBadgePending(it, false) }
-                saved = now
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Kept in memory; written again with the next change.
-                Log.w(TAG, "Badge not saved", e)
-            }
+            // A failed write is kept in memory and written again with the next change.
+            saved = SuspendedBadges.persist(saved, now, { id, pending -> repository.setBadgePending(id, pending) }) { e -> Log.w(TAG, "Badge not saved", e) }
         }
     }
 
