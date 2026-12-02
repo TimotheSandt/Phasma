@@ -279,6 +279,7 @@ fun HomeScreen(
             onPageTap = { editing = false }, // T-80: a tap on an empty area ends edit mode
             onEditWidget = widgetEditor::edit,
             onOpenFolder = { openFolderId = it.id }, // T-79
+            onArrange = viewModel::arrange, // T-84
         )
     }
     // T-79: an app dragged out of the open folder closes it, so the pages and the dock show.

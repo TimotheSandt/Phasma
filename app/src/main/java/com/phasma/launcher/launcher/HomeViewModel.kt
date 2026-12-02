@@ -32,6 +32,7 @@ import com.phasma.launcher.wallpaper.ParallaxSettings
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.WidgetGrid
 import com.phasma.launcher.widgets.favorites.FavoritePageFiller
 import com.phasma.launcher.widgets.favorites.FavoritePageMessages
 import kotlinx.coroutines.CancellationException
@@ -426,8 +427,10 @@ class HomeViewModel @Inject constructor(
             if (app.page == page && app.cellX == column && app.cellY == row) return@launch
             if (homeAppsRepository.move(app.id, page, target)) return@launch
             when {
-                // Same page: an app is not pushed elsewhere on the page it is already on.
-                app.page == page -> _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                // Same page: the items in the way make room (T-84), else the app stays where it was.
+                app.page == page -> if (!homeAppsRepository.arrange(page, WidgetGrid.appKey(app.id), target)) {
+                    _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                }
                 !homeAppsRepository.moveToPage(app.id, page) -> _messages.tryEmit("Plus de place sur la page ${page + 1}")
             }
         }
@@ -461,6 +464,19 @@ class HomeViewModel @Inject constructor(
     fun movePinned(app: HomeAppEntity, page: Int, cell: GridRect, onFailed: () -> Unit = {}) {
         viewModelScope.launch {
             if (!homeAppsRepository.move(app.id, page, cell)) onFailed()
+        }
+    }
+
+    /**
+     * Item [key] of page [page] (app or widget) moved or resized to [target] over other items,
+     * which make room (T-84); [onFailed] runs on the main thread if it was refused.
+     */
+    fun arrange(page: Int, key: String, target: GridRect, onFailed: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (!homeAppsRepository.arrange(page, key, target)) {
+                onFailed()
+                _messages.tryEmit("Pas assez de place pour décaler les autres éléments")
+            }
         }
     }
 

@@ -92,6 +92,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.widgets.GROW_LABEL
 import com.phasma.launcher.widgets.GridIcons
+import com.phasma.launcher.widgets.GridPush
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridResize
 import com.phasma.launcher.widgets.GridSize
@@ -130,6 +131,11 @@ class HomeAppActions(
     val onEditWidget: ((String) -> Unit)? = null,
     /** Tap on a folder (T-79): opens it. */
     val onOpenFolder: (HomeAppEntity) -> Unit = {},
+    /**
+     * Item `key` of page `page` (app or widget) moved or resized to `target` over others, which
+     * make room (T-84); `onFailed` when refused.
+     */
+    val onArrange: (page: Int, key: String, target: GridRect, onFailed: () -> Unit) -> Unit = { _, _, _, failed -> failed() },
 )
 
 /** What a selected app shows (Q-22). */
@@ -266,6 +272,7 @@ fun HomeAppsGrid(
                 },
                 depthScene = depthScene,
                 onEditJson = actions.onEditWidget,
+                onArrange = { id, target, failed -> actions.onArrange(page, id, target, failed) },
                 fastWidgetIds = if (allWidgetsFast) widgets.mapTo(HashSet()) { it.widgetId } else fastWidgetIds,
                 viewModel = widgetsViewModel,
             )
@@ -279,7 +286,7 @@ fun HomeAppsGrid(
                         cellWidth = cellWidth,
                         cellHeight = cellHeight,
                         grid = grid,
-                        others = layout.placed.filterKeys { it != WidgetGrid.appKey(id) }.values.toList(),
+                        othersByKey = layout.placed.filterKeys { it != WidgetGrid.appKey(id) },
                         page = page,
                         pageCount = pageCount,
                         allPinned = allPinned,
@@ -291,6 +298,10 @@ fun HomeAppsGrid(
                         onPlace = { target ->
                             pending[id] = target
                             actions.onMove(item.entity, page, target) { pending.remove(id) }
+                        },
+                        onArrange = { target ->
+                            pending[id] = target
+                            actions.onArrange(page, WidgetGrid.appKey(id), target) { pending.remove(id) }
                         },
                         actions = actions,
                     )
@@ -367,15 +378,17 @@ private fun PinnedAppCell(
     cellWidth: Dp,
     cellHeight: Dp,
     grid: GridSize,
-    others: List<GridRect>,
+    othersByKey: Map<String, GridRect>,
     page: Int,
     pageCount: Int,
     allPinned: List<HomeAppEntity>,
     selection: AppMode?,
     onSelect: (AppMode?) -> Unit,
     onPlace: (GridRect) -> Unit,
+    onArrange: (GridRect) -> Unit,
     actions: HomeAppActions,
 ) {
+    val others = othersByKey.values.toList()
     val context = LocalContext.current
     val density = LocalDensity.current
     val app = item.app
@@ -542,6 +555,9 @@ private fun PinnedAppCell(
                 onResize = onPlace,
                 grow = grow,
                 shrink = shrink,
+                // T-84: over other items, they make room if they can.
+                canArrange = { target -> GridPush.canArrange(target, othersByKey, grid) },
+                onArrange = onArrange,
             )
         }
     }

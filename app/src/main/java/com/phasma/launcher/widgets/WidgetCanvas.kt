@@ -149,6 +149,8 @@ fun BoxScope.HomeWidgetLayer(
     depthScene: WallpaperDepthScene? = null,
     onEditJson: ((String) -> Unit)? = null,
     fastWidgetIds: Set<String> = emptySet(),
+    /** A widget moved or resized over others, which make room (T-84): its id, the area, `onFailed`. */
+    onArrange: ((String, GridRect, () -> Unit) -> Unit)? = null,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
     jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
     favoritesViewModel: WidgetFavoritesViewModel = hiltViewModel(),
@@ -189,11 +191,20 @@ fun BoxScope.HomeWidgetLayer(
                 if (widget.type == WidgetType.SYSTEM) viewModel.sizeSpec(widget.appWidgetId) else null
             }
             val limits = spec?.let { WidgetSizing.minSpans(it, cellWidth.value, cellHeight.value) } ?: SpanLimits()
-            val others = shown.filterKeys { it != id }.values.toList() + appAreas
+            val othersByKey = shown.filterKeys { it != id } + layout.placed.filterKeys(WidgetGrid::isAppKey)
+            val others = othersByKey.values.toList()
             val place: (GridRect) -> Unit = { target ->
                 val token = pending.put(id, target)
                 viewModel.updatePlacement(widget, target, grid) { pending.failed(id, token) }
             }
+            // T-84: over other items, they make room if they can (null: not offered).
+            val arrange: ((GridRect) -> Unit)? = onArrange?.let { push ->
+                { target ->
+                    val token = pending.put(id, target)
+                    push(id, target) { pending.failed(id, token) }
+                }
+            }
+            val canArrange: (GridRect) -> Boolean = { target -> arrange != null && GridPush.canArrange(target, othersByKey, grid) }
             GridWidget(
                 rect = rect,
                 cellWidth = cellWidth,
@@ -204,6 +215,8 @@ fun BoxScope.HomeWidgetLayer(
                 limits = limits,
                 onSelect = { onSelect(id) },
                 onPlace = place,
+                canArrange = canArrange,
+                onArrange = { target -> arrange?.invoke(target) },
                 onRemove = { remove(widget) },
                 depth = DepthSetting(
                     scene = depthScene,
@@ -242,6 +255,8 @@ fun BoxScope.HomeWidgetLayer(
                     onResize = place,
                     grow = GridResize.grow(rect, limits, others, grid),
                     shrink = GridResize.shrink(rect, limits),
+                    canArrange = canArrange,
+                    onArrange = { target -> arrange?.invoke(target) },
                 )
             }
         }
@@ -308,6 +323,8 @@ private fun GridWidget(
     limits: SpanLimits,
     onSelect: () -> Unit,
     onPlace: (GridRect) -> Unit,
+    canArrange: (GridRect) -> Boolean,
+    onArrange: (GridRect) -> Unit,
     onRemove: () -> Unit,
     depth: DepthSetting,
     content: @Composable () -> Unit,
@@ -318,7 +335,7 @@ private fun GridWidget(
     var drag by remember { mutableStateOf(Offset.Zero) }
     var returning by remember { mutableStateOf<Job?>(null) }
     // The gesture coroutine lives as long as the widget: it reads the latest values through these.
-    val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace))
+    val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace, canArrange, onArrange))
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
@@ -363,9 +380,15 @@ private fun GridWidget(
                 onDrag = { delta -> drag += delta },
                 onDragEnd = {
                     val ctx = current
-                    val target = WidgetGrid.drop(ctx.rect, GridResize.alongLayout(drag.x, rtl), drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
+                    val dx = GridResize.alongLayout(drag.x, rtl)
+                    val target = WidgetGrid.drop(ctx.rect, dx, drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
+                    // Over other items: they make room if they can (T-84).
+                    val wanted = WidgetGrid.snap(ctx.rect, dx, drag.y, cellWidthPx, cellHeightPx)
                     if (target != ctx.rect) {
                         ctx.onPlace(target)
+                        drag = Offset.Zero
+                    } else if (wanted != ctx.rect && ctx.canArrange(wanted)) {
+                        ctx.onArrange(wanted)
                         drag = Offset.Zero
                     } else {
                         returning = scope.launch {
@@ -419,6 +442,8 @@ private class DragContext(
     val selected: Boolean,
     val onSelect: () -> Unit,
     val onPlace: (GridRect) -> Unit,
+    val canArrange: (GridRect) -> Boolean,
+    val onArrange: (GridRect) -> Unit,
 )
 
 @Composable
