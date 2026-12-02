@@ -180,9 +180,10 @@ object AppDrawerFilter {
             (categoryId == null || assignment[packageName(app)]?.categoryId == categoryId)
     }
 
-    /** Number of apps per category, for the chips. */
-    fun <T> counts(apps: List<T>, assignment: Map<String, CategoryAssignment>, packageName: (T) -> String): Map<Long, Int> =
-        apps.mapNotNull { assignment[packageName(it)]?.categoryId }.groupingBy { it }.eachCount()
+    /** Apps of each category, in the order of [apps], for the tiles (T-77); apps not classified yet are in none. */
+    fun <T> byCategory(apps: List<T>, assignment: Map<String, CategoryAssignment>, packageName: (T) -> String): Map<Long, List<T>> =
+        apps.mapNotNull { app -> assignment[packageName(app)]?.categoryId?.let { it to app } }
+            .groupBy({ it.first }, { it.second })
 }
 
 /** Validation of a category name typed by the user (T-70). */
