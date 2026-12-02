@@ -5,9 +5,18 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import java.util.UUID
 
+/** Section of the picker's « PHASMA » tab that lists an official widget (T-90). */
+enum class OfficialCategory(val label: String) {
+    CLOCKS("Horloges et temps"),
+    TOOLS("Outils"),
+    F1("Formule 1"),
+}
+
 /**
- * Official PHASMA widgets (T-74), drawn natively in Compose. The kind is kept in the row's
- * `widgetId` (`official-<id>-<random>`), so no Room column is added (Q-29).
+ * Official PHASMA widgets (T-74, T-90), drawn natively in Compose. The kind is kept in the row's
+ * `widgetId` (`official-<id>-<random>`), so no Room column is added (Q-29). An [id] never changes
+ * once released (rows on the phone hold it). [configurable]: the widget has settings
+ * (`widgets/official/OfficialSettingsSpec`), opened by its gear.
  */
 enum class OfficialWidgetKind(
     val id: String,
@@ -15,12 +24,91 @@ enum class OfficialWidgetKind(
     val description: String,
     /** Sizes tried in order when the widget is added (columns × rows), largest first. */
     val sizes: List<Pair<Int, Int>>,
+    val category: OfficialCategory,
+    val configurable: Boolean = false,
 ) {
     F1_LIVE(
         id = "f1",
         label = "F1 en direct",
         description = "Tracé du circuit et position des voitures (OpenF1, relecture de la dernière course)",
         sizes = listOf(4 to 3, 4 to 2, 3 to 2, 2 to 2),
+        category = OfficialCategory.F1,
+    ),
+    CLOCK(
+        id = "clock",
+        label = "Horloge",
+        description = "Heure et date en grand ; un appui ouvre l'horloge du téléphone",
+        sizes = listOf(4 to 2, 3 to 1, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    ANALOG_CLOCK(
+        id = "clock-analog",
+        label = "Horloge à aiguilles",
+        description = "Cadran avec aiguilles des heures, minutes et secondes",
+        sizes = listOf(2 to 2, 1 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    WORLD_CLOCK(
+        id = "world-clock",
+        label = "Horloges du monde",
+        description = "L'heure de plusieurs villes, avec l'écart avec la vôtre",
+        sizes = listOf(4 to 2, 2 to 2, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    STOPWATCH(
+        id = "stopwatch",
+        label = "Chronomètre",
+        description = "Départ, pause, tours ; continue de tourner launcher fermé",
+        sizes = listOf(2 to 2, 4 to 2, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+    ),
+    TIMER(
+        id = "timer",
+        label = "Minuteur",
+        description = "Durées en un appui ; la sonnerie est confiée à l'horloge du téléphone",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    COUNTDOWN(
+        id = "countdown",
+        label = "Compte à rebours",
+        description = "Jours, heures et minutes jusqu'à une date (vacances, anniversaire…)",
+        sizes = listOf(2 to 2, 4 to 1, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    NEXT_ALARM(
+        id = "alarm",
+        label = "Prochain réveil",
+        description = "Heure du prochain réveil du téléphone et temps restant",
+        sizes = listOf(2 to 1, 2 to 2),
+        category = OfficialCategory.CLOCKS,
+    ),
+    BATTERY(
+        id = "battery",
+        label = "Batterie",
+        description = "Niveau, charge en cours, temps avant la charge complète, température",
+        sizes = listOf(2 to 1, 2 to 2),
+        category = OfficialCategory.TOOLS,
+    ),
+    MOON(
+        id = "moon",
+        label = "Phase de la lune",
+        description = "Lune du jour dessinée, illumination et prochaine pleine lune",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.TOOLS,
+    ),
+    NOTE(
+        id = "note",
+        label = "Note rapide",
+        description = "Un texte libre sur l'accueil ; un appui pour le modifier",
+        sizes = listOf(2 to 2, 4 to 2, 4 to 1),
+        category = OfficialCategory.TOOLS,
+        configurable = true,
     ),
 }
 
