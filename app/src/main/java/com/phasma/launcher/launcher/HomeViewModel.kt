@@ -21,6 +21,7 @@ import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScrollRequest
 import com.phasma.launcher.screenstates.StatePageStore
+import com.phasma.launcher.screenstates.StatePages
 import com.phasma.launcher.screenstates.ui.ScreenStateActions
 import com.phasma.launcher.screenstates.ui.ScreenStateMenu
 import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
@@ -32,6 +33,7 @@ import com.phasma.launcher.wallpaper.ParallaxSettings
 import com.phasma.launcher.wallpaper.WallpaperRepository
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.widgets.WidgetGrid
 import com.phasma.launcher.widgets.favorites.FavoritePageFiller
 import com.phasma.launcher.widgets.favorites.FavoritePageMessages
 import kotlinx.coroutines.CancellationException
@@ -50,7 +52,8 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.mapLatest
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -155,14 +158,29 @@ class HomeViewModel @Inject constructor(
     val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
 
     /**
-     * Page of the active Screen State (T-81): its own grid, shown at home while it is active;
-     * given the first time the state is shown. Null without an active state (or while it is given).
+     * Pages of the active Screen State (T-81, T-86): each one its own grid, shown instead of the
+     * home pages while it is active; the first one is given the first time the state is shown.
+     * Null without an active state (or while its first page is given).
      */
     @OptIn(ExperimentalCoroutinesApi::class)
-    val activeStatePage: StateFlow<Int?> = screenStateManager.activeState
+    val activeStatePages: StateFlow<List<Int>?> = screenStateManager.activeState
         .map { it?.id }
         .distinctUntilChanged()
-        .mapLatest { id -> id?.let { pageOfState(it) } }
+        .flatMapLatest { id ->
+            if (id == null) {
+                flowOf<List<Int>?>(null)
+            } else {
+                flow<List<Int>?> {
+                    pageOfState(id)
+                    emitAll(
+                        screenStateManager.allStates.map { states ->
+                            states.firstOrNull { it.id == id }?.let { StatePages.decode(it.pagesJson).pages }?.takeIf { it.isNotEmpty() }
+                        },
+                    )
+                }
+            }
+        }
+        .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     private suspend fun pageOfState(stateId: String): Int? = try {
@@ -426,8 +444,10 @@ class HomeViewModel @Inject constructor(
             if (app.page == page && app.cellX == column && app.cellY == row) return@launch
             if (homeAppsRepository.move(app.id, page, target)) return@launch
             when {
-                // Same page: an app is not pushed elsewhere on the page it is already on.
-                app.page == page -> _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                // Same page: the items in the way make room (T-84), else the app stays where it was.
+                app.page == page -> if (!homeAppsRepository.arrange(page, WidgetGrid.appKey(app.id), target)) {
+                    _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                }
                 !homeAppsRepository.moveToPage(app.id, page) -> _messages.tryEmit("Plus de place sur la page ${page + 1}")
             }
         }
@@ -464,6 +484,19 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * Item [key] of page [page] (app or widget) moved or resized to [target] over other items,
+     * which make room (T-84); [onFailed] runs on the main thread if it was refused.
+     */
+    fun arrange(page: Int, key: String, target: GridRect, onFailed: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (!homeAppsRepository.arrange(page, key, target)) {
+                onFailed()
+                _messages.tryEmit("Pas assez de place pour décaler les autres éléments")
+            }
+        }
+    }
+
     fun movePinnedToPage(app: HomeAppEntity, page: Int) {
         viewModelScope.launch {
             if (!homeAppsRepository.moveToPage(app.id, page)) _messages.tryEmit("Plus de place sur la page ${page + 1}")
@@ -496,8 +529,26 @@ class HomeViewModel @Inject constructor(
 
     // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
 
-    /** Page "+": one more empty page at the end; [onAdded] gets its index (T-78: a drag goes to it). */
+    /**
+     * Page "+": one more empty page at the end; [onAdded] gets its position (T-78: a drag goes to
+     * it). While a Screen State is active, the page is the state's (T-86).
+     */
     fun addPage(onAdded: (Int) -> Unit = {}) {
+        val state = activeScreenState.value
+        if (state != null) {
+            viewModelScope.launch {
+                val added = try {
+                    statePages.addPage(state.id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Screen State page not added", e)
+                    null
+                }
+                if (added != null) onAdded(added) else _messages.tryEmit("Page non ajoutée (maximum ${StatePages.MAX_PAGES} pages par Screen State)")
+            }
+            return
+        }
         viewModelScope.launch {
             when (val result = homeAppsRepository.addPage()) {
                 is AddPageResult.Added -> onAdded(result.index)
@@ -548,6 +599,25 @@ class HomeViewModel @Inject constructor(
                 PageDeleteCheck.RefusedWidgets ->
                     _messages.tryEmit("Impossible : retirez d'abord les widgets de la page ${page + 1}")
                 PageDeleteCheck.RefusedLastPage -> _messages.tryEmit("Impossible de supprimer la seule page d'accueil")
+            }
+        }
+    }
+
+    /**
+     * "Supprimer la page" on page [position] of the active Screen State (T-86): only an empty
+     * page, never its only one; the pages after it move back by one.
+     */
+    fun deleteStatePage(position: Int) {
+        val state = activeScreenState.value ?: return
+        val pages = activeStatePages.value ?: return
+        if (pages.size <= 1) return
+        viewModelScope.launch {
+            // Two writes (Room, then the state's layout): if the second fails, the pages are already
+            // moved back and the last one is left empty, which shows as an empty page (review of #93).
+            if (!homeAppsRepository.deleteEmptyStatePage(pages, position)) {
+                _messages.tryEmit("Page non supprimée : retirez d'abord ses apps et ses widgets")
+            } else if (!statePages.setPageCount(state.id, pages.size - 1)) {
+                _messages.tryEmit("Page vidée mais pas retirée (Screen State introuvable) : réessayez sur la dernière page")
             }
         }
     }

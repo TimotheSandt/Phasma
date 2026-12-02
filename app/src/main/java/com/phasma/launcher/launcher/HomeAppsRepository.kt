@@ -5,6 +5,7 @@ import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.screenstates.DefaultStateRepository
 import com.phasma.launcher.screenstates.StatePages
+import com.phasma.launcher.widgets.GridPush
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeGridSize
@@ -201,6 +202,58 @@ class HomeAppsRepository @Inject constructor(
         if (after[WidgetGrid.appKey(id)] != cell) return@withLock false
         if (after.filterKeys { !WidgetGrid.isAppKey(it) } != before.filterKeys { !WidgetGrid.isAppKey(it) }) return@withLock false
         writeOrNull { dao.update(moved) } != null
+    }
+
+    /**
+     * Item [key] of page [page] (an app, [WidgetGrid.appKey], or a widget id) moved or resized to
+     * [target] over other items, which make room ([GridPush.makeRoom], T-84): they go to the
+     * nearest free area, keeping their size. Everything is checked on the page as drawn and
+     * written in one transaction ([HomeAppDao.arrange]); the apps of the page that were drawn
+     * elsewhere than stored are stored where they are drawn. False (nothing written) when
+     * [key] is not on the page, when there is no room for the items covered, or when the page
+     * would not be drawn as planned.
+     */
+    suspend fun arrange(page: Int, key: String, target: GridRect): Boolean = placementLock.withLock {
+        val grid = gridSize.current()
+        if (!pageExists(page, settings.pageCount.first())) return@withLock false
+        val apps = dao.getFor(activeId()).filter { it.page == page }
+        val widgets = SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first())
+        val shown = WidgetGrid.resolveHome(widgets, apps, grid)
+        if (key !in shown.placed || shown.overflow.isNotEmpty()) return@withLock false
+        if (WidgetGrid.appIdOf(key) != null && target.width != target.height) return@withLock false
+        val moves = GridPush.makeRoom(target, shown.placed - key, grid) ?: return@withLock false
+        val planned = shown.placed + moves + (key to target)
+        val rewritten = apps.mapNotNull { app ->
+            val area = planned[WidgetGrid.appKey(app.id)] ?: return@mapNotNull null
+            if (area == HomeAppGrid.rectOf(app)) null else app.at(area)
+        }
+        val widgetAreas = widgets.mapNotNull { widget ->
+            val area = planned[widget.widgetId] ?: return@mapNotNull null
+            if (area == WidgetGrid.rectOf(widget)) null else widget.widgetId to listOf(area.x, area.y, area.width, area.height)
+        }.toMap()
+        // The same resolution as the display, on the rows as they would be stored.
+        val rewrittenById = rewritten.associateBy { it.id }
+        val afterApps = apps.map { rewrittenById[it.id] ?: it }
+        val afterWidgets = widgets.map { w -> widgetAreas[w.widgetId]?.let { a -> w.copy(x = a[0].toFloat(), y = a[1].toFloat(), width = a[2], height = a[3]) } ?: w }
+        val after = WidgetGrid.resolveHome(afterWidgets, afterApps, grid)
+        if (after.placed != planned || after.overflow.isNotEmpty()) return@withLock false
+        writeOrNull { dao.arrange(rewritten, widgetAreas) } != null
+    }
+
+    /**
+     * Deletes page [position] of a Screen State whose pages are [pages] (T-86): only an empty page
+     * (no app of any Default State, no widget), never its only page; the pages after it move back
+     * by one with their apps and widgets ([HomeAppDao.shiftPages], one transaction). The caller
+     * then lowers the state's page count. False when refused or not written.
+     */
+    suspend fun deleteEmptyStatePage(pages: List<Int>, position: Int): Boolean = placementLock.withLock {
+        if (pages.size <= 1 || position !in pages.indices || !pages.all(StatePages::isStatePage)) return@withLock false
+        val page = pages[position]
+        if (dao.getAll().any { it.page == page }) return@withLock false
+        if (widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()) return@withLock false
+        val moves = (position + 1 until pages.size).map { listOf(pages[it], pages[it - 1]) }
+        val widgetMoves = moves.map { (from, to) -> listOf(SystemWidgetPlacement.pageIdFor(from), SystemWidgetPlacement.pageIdFor(to)) }
+        writeOrNull { dao.shiftPages(moves, widgetMoves) } != null
     }
 
     /** Moves pinned app [id] to the first free area of [page] (its size, else 1 × 1); false if there is none. */

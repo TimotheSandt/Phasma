@@ -2,6 +2,18 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Retours v0.10 (`milestone/retours-v0.10`, Q-38)
+
+Build local disponible (Linux, JDK 21, Gradle 8.11.1, `sdk.dir` corrigé dans `local.properties`) ; la CI fait foi pour la fusion.
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-83 corrections v0.10 : dossier ouvert au lieu de sa première app, Retour dans le tiroir, couches redessinées sur un widget alignées (`fix/retours-v010-bugs`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 953 tests, 0 échec, dont `DrawerModeTest` (Retour) et `DepthPlacementTest` (3) ; aucun avertissement Kotlin (`w:`) ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-51). |
+| T-84 édition de l'accueil : bouton « Supprimer la page » conditionnel, zone « Retirer », barre d'icônes sous le widget, voisins poussés (`feat/t84-edition-accueil`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 966 tests, 0 échec, dont `GridPushTest` (6), `HomeAppsRepositoryTest` (+3 : app agrandie, widget déplacé, écriture ratée sans effet), `HomePagesTest`, `DragGeometryTest`, `WidgetActionBarPlacementTest` (2) ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-52). |
+| T-85 tiroir : tuiles 2 × 2 (trois grandes apps qu'on lance ou glisse, le reste), bords lumineux pendant un glisser, délais 250 / 600 ms, barre de recherche, insets, état vide (`feat/t85-tiroir-categories`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 967 tests, 0 échec, dont `CategoryTileLayoutTest` (3, remplace `CategoryPreviewLayoutTest`) et `DragEdgeHintsTest` (4) ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-53). |
+| T-86 Screen States : toutes les pages propres à l'état actif (ajout « + », suppression d'une page vide), nom et boutons de la page de l'état aimantés aux cases de la grille, quatre styles de boutons (`feat/t86-pages-screen-states`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 973 tests, 0 échec, dont `StatePagesTest` (+3 : pages et boutons stockés, indices des pages, aimantation), `StatePageStoreTest` (+1), `HomeAppsRepositoryTest` (+1 : page vide supprimée, pages suivantes décalées), `HomePagesTest` (+1) ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-54). |
+| T-87 polish UI d'après l'audit (`docs/AUDIT_UI.md`) : formes Material, launcher en thème sombre, contour de sélection commun, ombre des noms, haptique, app soulevée, icônes de la barre d'édition, poignée 48 dp, dialogue de suppression, feuilles des états (`chore/t87-polish-ui`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 973 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Rendu non vérifié sur appareil (R-55). |
+
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 
 Pas de build local dans l'environnement de travail (dépôt Google Maven injoignable) : la CI (`.github/workflows/ci.yml`) fait foi.

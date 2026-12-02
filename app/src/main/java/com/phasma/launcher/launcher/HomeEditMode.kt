@@ -1,6 +1,18 @@
 package com.phasma.launcher.launcher
 
 import androidx.compose.foundation.background
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import com.phasma.launcher.core.theme.Elevation
+import com.phasma.launcher.core.theme.Motion
+import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.Scrim
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,6 +35,9 @@ import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
@@ -46,6 +61,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import com.phasma.launcher.core.theme.LauncherSurface
+import com.phasma.launcher.core.theme.PhasmaIcons
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.settings.BottomZoneIndicator
 
@@ -83,11 +99,11 @@ fun homeEditActions(
     depthAction: Pair<String, () -> Unit>?,
 ): List<HomeEditAction> = buildList {
     add(HomeEditAction(Icons.Filled.Settings, "Réglages", onSettings))
-    onScreenStates?.let { add(HomeEditAction(Icons.Filled.PlayArrow, "Screen States", it)) }
-    add(HomeEditAction(Icons.Filled.Add, "Widget", onAddWidget))
+    onScreenStates?.let { add(HomeEditAction(PhasmaIcons.Layers, "Screen States", it)) }
+    add(HomeEditAction(PhasmaIcons.Widgets, "Widget", onAddWidget))
     add(
         HomeEditAction(
-            Icons.Filled.AccountBox,
+            PhasmaIcons.Wallpaper,
             "Fond d'écran",
             onWallpaper,
             menu = if (depthAction == null) emptyList() else listOf("Changer le fond d'écran" to onWallpaper, depthAction),
@@ -114,7 +130,7 @@ fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier, on
             }
             Text(
                 EDIT_DONE_HINT,
-                color = LocalLauncherTheme.current.contentColor.copy(alpha = 0.7f),
+                color = LocalLauncherTheme.current.contentColor.copy(alpha = OnWallpaper.SECONDARY),
                 fontSize = 11.sp,
                 modifier = Modifier.padding(bottom = 6.dp),
             )
@@ -157,7 +173,7 @@ private fun EditBarButton(action: HomeEditAction) {
 
 /** Edit button with an icon and a label (its text is what TalkBack reads), in the launcher theme (T-71). */
 @Composable
-private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
+private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit, modifier: Modifier = Modifier, iconTint: Color? = null) {
     LauncherSurface(modifier = modifier) {
         Row(
             modifier = Modifier
@@ -165,7 +181,7 @@ private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit, m
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null)
+            Icon(icon, contentDescription = null, tint = iconTint ?: LocalLauncherTheme.current.contentColor)
             Text(label, color = LocalLauncherTheme.current.contentColor, modifier = Modifier.padding(start = 8.dp))
         }
     }
@@ -195,11 +211,44 @@ fun BottomZoneHandle(mode: BottomZoneIndicator, onClick: () -> Unit, modifier: M
     }
 }
 
-/** "Supprimer la page", shown at the top of every home page in edit mode. */
+/**
+ * "Retirer" zone at the top of home while an app from a page, the dock or a folder is dragged
+ * (T-84, Timothe's feedback of 2026-12-02): let go on it, the app leaves home (it stays in the
+ * drawer). It lights up under the finger ([active]); [onPositioned] gets its bounds in the root.
+ */
+@Composable
+fun RemoveDropZone(active: Boolean, onPositioned: (Rect?) -> Unit, modifier: Modifier = Modifier) {
+    val theme = LocalLauncherTheme.current
+    val scale by animateFloatAsState(if (active) 1.08f else 1f, Motion.lift(), label = "removeZoneScale")
+    DisposableEffect(Unit) { onDispose { onPositioned(null) } }
+    Box(modifier = modifier.fillMaxWidth().padding(top = 8.dp), contentAlignment = Alignment.Center) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .onGloballyPositioned { onPositioned(it.boundsInRoot()) }
+                .graphicsLayer {
+                    scaleX = scale
+                    scaleY = scale
+                }
+                .shadow(Elevation.bar, RoundedCornerShape(50))
+                .background(if (active) OnWallpaper.error else Color.Black.copy(alpha = Scrim.BAR), RoundedCornerShape(50))
+                .padding(horizontal = 28.dp, vertical = 14.dp)
+                .semantics { contentDescription = REMOVE_ZONE_LABEL },
+        ) {
+            val content = if (active) Color.Black else theme.contentColor
+            Icon(Icons.Filled.Close, contentDescription = null, tint = content)
+            Text("Retirer", color = content, fontSize = 15.sp, modifier = Modifier.padding(start = 8.dp))
+        }
+    }
+}
+
+private const val REMOVE_ZONE_LABEL = "Lâcher ici pour retirer l'app de l'accueil"
+
+/** "Supprimer la page", shown at the top of a home page in edit mode when it can be deleted ([HomePages.showDeleteButton]). */
 @Composable
 fun DeletePageButton(page: Int, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(modifier = modifier.fillMaxWidth().padding(top = 40.dp, bottom = 8.dp), contentAlignment = Alignment.Center) {
-        GlassButton(Icons.Filled.Delete, "Supprimer la page ${page + 1}", onClick)
+        GlassButton(Icons.Filled.Delete, "Supprimer la page ${page + 1}", onClick, iconTint = OnWallpaper.error)
     }
 }
 
@@ -242,9 +291,14 @@ fun PageDeleteDialog(
             )
         },
         confirmButton = {
+            // The safe action first and filled, the destructive one in the error colour (UI audit P1-10).
             Column(horizontalAlignment = Alignment.End) {
-                if (prompt.canMove) TextButton(onClick = onMove) { Text("Déplacer les apps") }
-                TextButton(onClick = onRemove) { Text("Retirer les apps de l'accueil") }
+                if (prompt.canMove) FilledTonalButton(onClick = onMove, modifier = Modifier.fillMaxWidth()) { Text("Déplacer les apps") }
+                TextButton(
+                    onClick = onRemove,
+                    colors = ButtonDefaults.textButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("Retirer les apps de l'accueil") }
             }
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
