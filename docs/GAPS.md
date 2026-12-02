@@ -132,8 +132,8 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - ~~Le `screenStateTrigger` d'un fichier de widget JSON (`stateId` + `condition` sans `widgetId`) n'est pas recopié dans le Screen State : il faudra le faire à l'import ou dans l'éditeur.~~ L'éditeur le propose (voir plus bas). Le moteur ne lit que `ScreenStateEntity.triggerJson`.
 - Données périmées : si le polling échoue, `widget_data` garde les dernières valeurs et la condition reste évaluée dessus (un état peut rester actif indéfiniment). Option à trancher avec Q-16 : ignorer les valeurs plus vieilles qu'un délai.
 - Limite recommandée de 3 états suspendus (spec 02 §9.2) : seulement la constante `ScreenStateManager.MAX_RECOMMENDED_SUSPENDED`, aucune alerte.
-- Badge T-48 : fait en mémoire (lot navigation, voir plus bas) ; pas d'indicateur « vu » persisté.
-- Le format de `pagesJson` (pages internes d'un Screen State) n'est pas défini par la spec : gardé tel quel.
+- ~~Badge T-48 : fait en mémoire (lot navigation, voir plus bas) ; pas d'indicateur « vu » persisté.~~ Persisté dans `suspended_states.badgePending` (schéma v5), écrit badge par badge (`SuspendedBadges.persist`).
+- ~~Le format de `pagesJson` (pages internes d'un Screen State) n'est pas défini par la spec : gardé tel quel.~~ Défini par T-81 (`StatePages` : page et titre de l'état).
 - Le tick de 30 s tourne tant que le processus vit (calcul en mémoire, aucune lecture de base) ; en Doze il est gelé avec le processus, donc un créneau horaire peut s'ouvrir avec du retard. Pas de réveil `AlarmManager` (à voir avec l'énergie, v0.6).
 - `MigrationInstrumentedTest.migrate4To5` (ex-`migrate3To4` du jalon, renuméroté à la fusion de `dev`) écrit mais non exécuté (appareil requis).
 
