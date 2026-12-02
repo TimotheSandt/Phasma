@@ -3,6 +3,7 @@ package com.phasma.launcher.screenstates.editor
 import com.phasma.launcher.core.data.entity.DisplayMode
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import com.phasma.launcher.screenstates.ApiCondition
+import com.phasma.launcher.screenstates.CalendarCondition
 import com.phasma.launcher.screenstates.Schedule
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.StateTrigger
@@ -16,6 +17,7 @@ enum class TriggerKind(val label: String) {
     API("Condition sur un widget"),
     SCHEDULE("Planning"),
     COMBINED("Planning + condition"),
+    CALENDAR("Agenda"),
 }
 
 /** Operators of [ApiCondition], with their label. */
@@ -58,6 +60,7 @@ sealed interface FormField {
     data class SlotStart(val index: Int) : FormField
     data class SlotEnd(val index: Int) : FormField
     data object DisplayMode : FormField
+    data object CalendarLead : FormField
 }
 
 /**
@@ -74,6 +77,10 @@ data class ScreenStateForm(
     val operator: ConditionOperator = ConditionOperator.EQ,
     val value: String = "",
     val slots: List<SlotForm> = listOf(SlotForm()),
+    /** Calendar trigger (T-93): keywords, minutes before the event, all-day events included. */
+    val calendarKeyword: String = "",
+    val calendarLead: String = "0",
+    val calendarAllDay: Boolean = false,
     val priority: String = "0",
     /** Widgets chosen before T-82 ("Widgets affichés", no longer edited): kept as they were. */
     val widgetIds: Set<String> = emptySet(),
@@ -122,6 +129,12 @@ object ScreenStateForms {
             is StateTrigger.Scheduled -> base.copy(kind = TriggerKind.SCHEDULE, slots = trigger.schedule.toForms())
             is StateTrigger.Combined -> base.withCondition(trigger.condition)
                 .copy(kind = TriggerKind.COMBINED, slots = trigger.schedule.toForms())
+            is StateTrigger.Calendar -> base.copy(
+                kind = TriggerKind.CALENDAR,
+                calendarKeyword = trigger.condition.keyword,
+                calendarLead = trigger.condition.leadMinutes.toString(),
+                calendarAllDay = trigger.condition.includeAllDay,
+            )
             is StateTrigger.Invalid -> base.copy(invalidTrigger = trigger.reason)
         }
     }
@@ -150,6 +163,7 @@ object ScreenStateForms {
         val needsSchedule = form.kind == TriggerKind.SCHEDULE || form.kind == TriggerKind.COMBINED
         val condition = if (needsCondition) condition(form, widgets, errors) else null
         val schedule = if (needsSchedule) schedule(form.slots, errors) else null
+        val calendar = if (form.kind == TriggerKind.CALENDAR) calendar(form, errors) else null
 
         if (form.displayMode != DisplayMode.FULL_REPLACE) {
             errors[FormField.DisplayMode] = "Le mode « page à gauche » n'est pas encore disponible"
@@ -162,6 +176,7 @@ object ScreenStateForms {
             TriggerKind.API -> StateTrigger.Api(condition!!)
             TriggerKind.SCHEDULE -> StateTrigger.Scheduled(schedule!!)
             TriggerKind.COMBINED -> StateTrigger.Combined(schedule!!, condition!!)
+            TriggerKind.CALENDAR -> StateTrigger.Calendar(calendar!!)
         }
         val base = form.base ?: ScreenState(id = form.id ?: newId(), name = name)
         return FormResult.Valid(
@@ -218,7 +233,14 @@ object ScreenStateForms {
         is StateTrigger.Api -> describe(trigger.condition, widgets)
         is StateTrigger.Scheduled -> describe(trigger.schedule)
         is StateTrigger.Combined -> "${describe(trigger.schedule)}, si ${describe(trigger.condition, widgets)}"
+        is StateTrigger.Calendar -> describe(trigger.condition)
         is StateTrigger.Invalid -> "Déclencheur illisible"
+    }
+
+    private fun describe(c: CalendarCondition): String {
+        val what = if (c.keyword.isBlank()) "un événement de l'agenda" else "un événement « ${c.keyword.trim()} »"
+        val lead = if (c.leadMinutes > 0) " (${c.leadMinutes} min avant)" else ""
+        return "Pendant $what$lead"
     }
 
     private fun describe(condition: ApiCondition, widgets: List<WidgetChoice>): String {
@@ -259,6 +281,15 @@ object ScreenStateForms {
         if (errors.containsKey(FormField.Value)) return null
         val stored = if (form.operator == ConditionOperator.GT || form.operator == ConditionOperator.LT) value.replace(',', '.') else value
         return ApiCondition(widget.widgetId, form.field, form.operator.code, stored)
+    }
+
+    private fun calendar(form: ScreenStateForm, errors: MutableMap<FormField, String>): CalendarCondition? {
+        val lead = form.calendarLead.trim().ifEmpty { "0" }.toIntOrNull()
+        if (lead == null || lead !in 0..CalendarCondition.MAX_LEAD_MINUTES) {
+            errors[FormField.CalendarLead] = "Minutes avant l'événement : un nombre de 0 à ${CalendarCondition.MAX_LEAD_MINUTES}"
+            return null
+        }
+        return CalendarCondition(form.calendarKeyword.trim(), lead, form.calendarAllDay)
     }
 
     private fun schedule(slots: List<SlotForm>, errors: MutableMap<FormField, String>): Schedule? {

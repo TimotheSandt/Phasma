@@ -26,11 +26,20 @@ sealed interface StateTrigger {
     /** The schedule opens a window, the API condition confirms the activation. */
     data class Combined(val schedule: Schedule, val condition: ApiCondition) : StateTrigger
 
+    /** Active while a matching event of the phone's calendar is in progress (T-93). */
+    data class Calendar(val condition: CalendarCondition) : StateTrigger
+
     /** Stored JSON that cannot be read: never evaluated (behaves like [Manual]), kept for the editor. */
     data class Invalid(val reason: String) : StateTrigger
 
     /** True when the evaluator watches this trigger. */
-    val isAutomatic: Boolean get() = this is Api || this is Scheduled || this is Combined
+    val isAutomatic: Boolean get() = this is Api || this is Scheduled || this is Combined || this is Calendar
+
+    /**
+     * True when the trigger has a time window (schedule slots or calendar events): closing it ends
+     * the event of a suspended state at once, without the API grace delay (Q-16).
+     */
+    val hasWindow: Boolean get() = scheduleOrNull != null || this is Calendar
 
     /** Schedule part, if any: closing it ends the event of a suspended state (Q-16). */
     val scheduleOrNull: Schedule?
@@ -51,6 +60,25 @@ data class ApiCondition(
     val operator: String,
     val value: String,
 )
+
+/**
+ * Calendar condition (T-93): an event whose title or location contains [keyword] (comma-separated
+ * alternatives, case and accents ignored; blank = any event) is in progress, or starts within
+ * [leadMinutes]. All-day events count only with [includeAllDay].
+ */
+data class CalendarCondition(
+    val keyword: String = "",
+    val leadMinutes: Int = 0,
+    val includeAllDay: Boolean = false,
+) {
+    init {
+        require(leadMinutes in 0..MAX_LEAD_MINUTES) { "leadMinutes out of range: $leadMinutes" }
+    }
+
+    companion object {
+        const val MAX_LEAD_MINUTES = 240
+    }
+}
 
 /** Weekly time slots, in the device's time zone. Empty means never open. */
 data class Schedule(val slots: List<TimeSlot>)
@@ -82,6 +110,7 @@ data class TimeSlot(
  * {"type":"api","condition":{"widgetId":"w1","field":"status","operator":"eq","value":"active"}}
  * {"type":"schedule","slots":[{"days":["SATURDAY","SUNDAY"],"start":"13:30","end":"16:00"}]}
  * {"type":"combined","slots":[…],"condition":{…}}
+ * {"type":"calendar","calendar":{"keyword":"Réunion","lead":10,"allDay":false}}
  * ```
  * An empty object `{}` (default column value) is [StateTrigger.Manual].
  */
@@ -100,6 +129,7 @@ object StateTriggerCodec {
             "api" -> StateTrigger.Api(condition(obj))
             "schedule" -> StateTrigger.Scheduled(schedule(obj))
             "combined" -> StateTrigger.Combined(schedule(obj), condition(obj))
+            "calendar" -> StateTrigger.Calendar(calendar(obj))
             else -> throw IllegalArgumentException("unknown type: $type")
         }
     } catch (e: JsonParseException) {
@@ -129,6 +159,17 @@ object StateTriggerCodec {
                 obj.add("slots", trigger.schedule.toJson())
                 obj.add("condition", trigger.condition.toJson())
             }
+            is StateTrigger.Calendar -> {
+                obj.addProperty("type", "calendar")
+                obj.add(
+                    "calendar",
+                    JsonObject().apply {
+                        addProperty("keyword", trigger.condition.keyword)
+                        addProperty("lead", trigger.condition.leadMinutes)
+                        addProperty("allDay", trigger.condition.includeAllDay)
+                    },
+                )
+            }
             is StateTrigger.Invalid -> throw IllegalArgumentException("cannot store an invalid trigger: ${trigger.reason}")
         }
         return obj.toString()
@@ -145,6 +186,14 @@ object StateTriggerCodec {
             operator = operator,
             value = c.string("value") ?: throw IllegalArgumentException("missing value"),
         )
+    }
+
+    private fun calendar(obj: JsonObject): CalendarCondition {
+        val c = obj.get("calendar")?.takeIf(JsonElement::isJsonObject)?.asJsonObject
+            ?: throw IllegalArgumentException("missing calendar")
+        val lead = c.get("lead")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
+        val allDay = c.get("allDay")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
+        return CalendarCondition(keyword = c.string("keyword").orEmpty(), leadMinutes = lead, includeAllDay = allDay)
     }
 
     private fun schedule(obj: JsonObject): Schedule {

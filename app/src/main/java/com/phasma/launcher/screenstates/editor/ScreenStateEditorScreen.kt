@@ -1,5 +1,10 @@
 package com.phasma.launcher.screenstates.editor
 
+import android.Manifest
+import android.content.pm.PackageManager
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
 import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
@@ -270,6 +275,9 @@ private fun StateForm(
             if (form.kind == TriggerKind.SCHEDULE || form.kind == TriggerKind.COMBINED) {
                 ScheduleEditor(form, errors, onChange)
             }
+            if (form.kind == TriggerKind.CALENDAR) {
+                CalendarTriggerEditor(form, errors, onChange)
+            }
         }
 
         FormCard("Priorité", "Quand plusieurs états sont prêts en même temps, le plus prioritaire s'affiche.") {
@@ -425,7 +433,37 @@ private val TRIGGER_HELP = mapOf(
     TriggerKind.API to "Quand un champ d'un widget remplit la condition (par exemple, un match commence).",
     TriggerKind.SCHEDULE to "Pendant les créneaux choisis, chaque semaine.",
     TriggerKind.COMBINED to "Pendant les créneaux, et seulement si la condition du widget est remplie.",
+    TriggerKind.CALENDAR to "Pendant un événement de l'agenda du téléphone (réunion, cours, match…), dès qu'il commence.",
 )
+
+/** Calendar trigger (T-93): keywords, minutes before, all-day events; asks the calendar permission. */
+@Composable
+private fun CalendarTriggerEditor(form: ScreenStateForm, errors: Map<FormField, String>, onChange: (ScreenStateForm) -> Unit) {
+    val context = LocalContext.current
+    var granted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
+    }
+    val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    if (!granted) {
+        Text("PHASMA doit pouvoir lire l'agenda du téléphone pour ce déclencheur.", style = MaterialTheme.typography.bodySmall)
+        OutlinedButton(onClick = { request.launch(Manifest.permission.READ_CALENDAR) }) { Text("Autoriser l'agenda") }
+    }
+    ErrorTextField(
+        label = "Mots dans le titre ou le lieu (vide : tout événement)",
+        value = form.calendarKeyword,
+        onValueChange = { onChange(form.copy(calendarKeyword = it)) },
+        error = null,
+    )
+    Text("Plusieurs mots séparés par des virgules : l'un d'eux suffit (ex. réunion, cours).", style = MaterialTheme.typography.bodySmall)
+    ErrorTextField(
+        label = "Minutes avant le début",
+        value = form.calendarLead,
+        onValueChange = { onChange(form.copy(calendarLead = it)) },
+        error = errors[FormField.CalendarLead],
+        keyboardType = KeyboardType.Number,
+    )
+    CheckRow("Compter les événements « toute la journée »", checked = form.calendarAllDay) { onChange(form.copy(calendarAllDay = it)) }
+}
 
 @Composable
 private fun ErrorText(message: String) {

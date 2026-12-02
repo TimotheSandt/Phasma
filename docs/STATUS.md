@@ -13,6 +13,29 @@ Build local disponible (Linux, JDK 21, Gradle 8.11.1, `sdk.dir` corrigé dans `l
 | T-85 tiroir : tuiles 2 × 2 (trois grandes apps qu'on lance ou glisse, le reste), bords lumineux pendant un glisser, délais 250 / 600 ms, barre de recherche, insets, état vide (`feat/t85-tiroir-categories`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 967 tests, 0 échec, dont `CategoryTileLayoutTest` (3, remplace `CategoryPreviewLayoutTest`) et `DragEdgeHintsTest` (4) ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-53). |
 | T-86 Screen States : toutes les pages propres à l'état actif (ajout « + », suppression d'une page vide), nom et boutons de la page de l'état aimantés aux cases de la grille, quatre styles de boutons (`feat/t86-pages-screen-states`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 973 tests, 0 échec, dont `StatePagesTest` (+3 : pages et boutons stockés, indices des pages, aimantation), `StatePageStoreTest` (+1), `HomeAppsRepositoryTest` (+1 : page vide supprimée, pages suivantes décalées), `HomePagesTest` (+1) ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-54). |
 | T-87 polish UI d'après l'audit (`docs/AUDIT_UI.md`) : formes Material, launcher en thème sombre, contour de sélection commun, ombre des noms, haptique, app soulevée, icônes de la barre d'édition, poignée 48 dp, dialogue de suppression, feuilles des états (`chore/t87-polish-ui`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 973 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Rendu non vérifié sur appareil (R-55). |
+## 2026-12-02 — jalon Widgets de base (`milestone/widgets-base`)
+
+Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-90 widgets de base : logique des horloges, chronomètre, minuteur, compte à rebours, horloges du monde, lune, réveil, batterie, réglages par widget (`feat/t90-widgets-base`) | `./gradlew :app:testDebugUnitTest` puis `./gradlew :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (13 tests), `OfficialSettingsTest` (8), `OfficialWidgetsTest` et toute la suite passent ; lint sans erreur ; `compileDebugKotlin --rerun` sans avertissement `w:` |
+
+| T-91 météo : parseur Open-Meteo, codes WMO, pluie des deux heures, réglage du lieu, client (cache 15 min, erreurs HTTP, recherche en français) (`feat/t91-meteo`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `WeatherTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+| T-92 santé : base du podomètre (jour, redémarrage), formats, objectif, barres de la semaine ; compilation avec Health Connect 1.1.0-beta01 (`feat/t92-sante`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `HealthLogicTest` (7 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+| T-93 agenda : règles (mots-clés sans accents, journées entières, prochains événements), condition « Agenda » (codec, fenêtre, formulaire), évaluateur de bout en bout avec un agenda factice (`feat/t93-calendrier`) | `./gradlew :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin` | Vert : `CalendarTriggerTest` (7 tests) et toute la suite (dont `ScreenStateTriggerEvaluatorTest`, `TriggerDecisionsTest`) ; lint sans erreur ; aucun avertissement `w:` |
+
+| T-94 F1 sans compte : parseur Jolpica (pilotes, prochain GP, dernier GP), formats, noms en français, client (cache 30 min, erreur 429) (`feat/t94-f1-classements`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `JolpicaTest` (6 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+| T-95 F1 TV : extraction du jeton (cookie, jeton OAuth, jeton seul), trames SignalR et topics compressés, fusion des mises à jour, modèle (ordre, écarts, secteurs, pneus, points provisoires, début du tour), fenêtre de connexion, négociation + WebSocket contre un serveur factice (`feat/t95-f1-direct`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `F1LiveTest` (10 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+| T-96 GitHub et T-97 Claude : parseur GraphQL et REST, requête, client (jeton, cache, 401, sans jeton), statut d'un dépôt, réglage du dépôt, liens Claude (`feat/t96-github-claude`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `GitHubTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+| T-98 onglet « PHASMA » en tuiles par catégorie (`feat/t98-selecteur-categories`) ; CI de la pile complète T-90 à T-97 | `./gradlew :app:testDebugUnitTest :app:lintDebug` ; CI « Build, tests, lint » lancée à la main (panne des déclencheurs GitHub), run 46936505178 sur `feat/t96-github-claude` | Vert : `WidgetPickerCatalogTest` ; CI verte, 0 avertissement `w:`, APK `phasma-debug-apk` produit |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-67), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
 
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 
