@@ -2,6 +2,12 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-106 style Matrice : réglages (valeurs par défaut, accent rouge, police à points, icônes monochromes), surfaces, cartes, polices, trame de points (`feat/t106-style-matrice`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LauncherLookTest` (6 tests), `PhasmaThemeSettingsTest` (8), `ThemeSettingsRepositoryTest` (7) et toute la suite ; rendu non vu (pas d'appareil, R-74) |
+
 ## 2026-12-02 — jalon Widgets de base (`milestone/widgets-base`)
 
 Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).

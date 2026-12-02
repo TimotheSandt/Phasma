@@ -339,3 +339,10 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Suivi de la revue de #98 : un refus du jeton F1 TV vu par « Tester le direct » n'est pas mémorisé, et le refus est en mémoire seulement (perdu au redémarrage du launcher : un essai de plus).
 - T-105 : la passe UI/UX n'a été vue sur aucun écran (pas d'appareil ni d'émulateur) : rendu, contrastes et animations à valider en R-73 ; les points encore reportés sont listés dans `docs/AUDIT_UI.md` (deuxième passe).
 - Revue de #99 : un agenda coché dans une condition puis supprimé du téléphone reste dans le JSON de l'état et ne correspond plus à rien (la condition devient fausse sans message) ; un élément non numérique dans `"calendars"` rend le déclencheur illisible (« Invalid »), sans test dédié.
+
+## Style Matrice (`milestone/style-matrice`, Q-51)
+- T-106 : le rendu (police Doto aux différentes tailles, trame de points, contrastes, horloges AOD et verrouillage) n'a été vu sur aucun écran : recette R-74. Seules les valeurs du thème et la trame sont testées sur JVM (`LauncherLookTest`).
+- T-106 : un réglage d'apparence déjà enregistré (style, accent) est gardé : un appareil où Timothe avait choisi « Verre dépoli » ou « Couleurs du système » le garde ; « Réinitialiser l'apparence » applique le style Matrice.
+- T-106 : la largeur de l'horloge est estimée (`timeText.length * 0.62`) pour la police système ; avec Doto, un texte un peu plus large peut être coupé dans un widget étroit (à voir en R-74).
+- T-106 : les licences OFL des polices sont dans l'APK (`assets/licenses/`) mais ne sont pas encore affichées dans les réglages (écran « Licences » à faire).
+
