@@ -4,15 +4,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
+import androidx.compose.runtime.State
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
-import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import android.graphics.Bitmap
 
 /**
  * Composable that renders the wallpaper with depth-based parallax.
@@ -28,19 +25,17 @@ import android.graphics.Bitmap
  */
 @Composable
 fun WallpaperRenderer(
-    parallaxController: ParallaxController,
-    layers: List<Bitmap>,
+    images: List<ImageBitmap>,
+    offset: State<ParallaxOffset>,
     modifier: Modifier = Modifier
 ) {
-    // Read only inside graphicsLayer{}: sensor updates redraw the layers without recomposing them.
-    val offset by parallaxController.offset.collectAsStateWithLifecycle()
-    // One ImageBitmap per layer list: a recomposition reuses them instead of wrapping each layer again.
-    val images = remember(layers) { layers.map { it.asImageBitmap() } }
-
+    // [offset] is read only inside graphicsLayer{}: sensor updates redraw the layers without
+    // recomposing them. The home screen passes the state its depth scene reads too (T-30), so a
+    // layer drawn again over a widget moves in the same frame as the wallpaper.
     Box(modifier = modifier.fillMaxSize()) {
         // Layers are ordered front (index 0) to back: draw the deepest first so the front stays on top.
-        WidgetDepth.layersBackToFront(layers.size).forEach { index ->
-            val factor = ParallaxController.layerFactor(index, layers.size)
+        WidgetDepth.layersBackToFront(images.size).forEach { index ->
+            val factor = ParallaxController.layerFactor(index, images.size)
 
             Image(
                 bitmap = images[index],
@@ -50,8 +45,9 @@ fun WallpaperRenderer(
                     .fillMaxSize()
                     .graphicsLayer {
                         // ParallaxOffset is expressed in dp.
-                        translationX = (offset.x * factor).dp.toPx()
-                        translationY = (offset.y * factor).dp.toPx()
+                        val current = offset.value
+                        translationX = (current.x * factor).dp.toPx()
+                        translationY = (current.y * factor).dp.toPx()
                         // Overscan so a fully shifted layer never uncovers the screen edge.
                         val zoom = WallpaperLayerGeometry.overscanZoom(size.width, size.height, overscanMarginPx())
                         scaleX = zoom

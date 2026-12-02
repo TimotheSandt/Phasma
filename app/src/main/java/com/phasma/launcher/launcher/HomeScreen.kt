@@ -144,11 +144,8 @@ fun HomeScreen(
     // T-30: widgets behind a depth layer read these while drawing only (no recomposition).
     val parallaxOffset = viewModel.parallaxController.offset.collectAsStateWithLifecycle()
     val wallpaperBounds = remember { mutableStateOf(Rect.Zero) }
-    val depthScene = remember(activeWallpaperLayers, parallaxOffset) {
-        activeWallpaperLayers.takeIf { it.size > 1 }?.let { layers ->
-            WallpaperDepthScene(layers.map { it.asImageBitmap() }, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA)
-        }
-    }
+    // The renderer's images, shared with the depth scene: one copy, drawn the same way.
+    val wallpaperImages = remember(activeWallpaperLayers) { activeWallpaperLayers.map { it.asImageBitmap() } }
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -172,6 +169,16 @@ fun HomeScreen(
         initialPage = axis.homePagerIndex,
         pageCount = { currentAxis.pagerPageCount }
     )
+    // T-30: widgets behind a layer redraw that layer while the pages move (the pager's position is
+    // read while drawing), with the very offset state the wallpaper uses: no frame of lag between them.
+    val depthScene = remember(wallpaperImages, parallaxOffset, pagerState) {
+        wallpaperImages.takeIf { it.size > 1 }?.let { images ->
+            WallpaperDepthScene(images, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA) {
+                pagerState.currentPage
+                pagerState.currentPageOffsetFraction
+            }
+        }
+    }
     // Leaving edit mode on the "+" page, or deleting the last page: back to the last page that exists.
     LaunchedEffect(axis) {
         val last = axis.pagerPageCount - 1
@@ -323,8 +330,8 @@ fun HomeScreen(
         // ── Layer 0: Wallpaper ──────────────────────────────────────────────
         if (activeWallpaperLayers.isNotEmpty()) {
             WallpaperRenderer(
-                parallaxController = viewModel.parallaxController,
-                layers = activeWallpaperLayers,
+                images = wallpaperImages,
+                offset = parallaxOffset,
                 modifier = Modifier.fillMaxSize(),
             )
         } else if (activeWallpaper != null) {
