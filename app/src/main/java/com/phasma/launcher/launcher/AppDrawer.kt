@@ -167,7 +167,7 @@ fun AppDrawer(
             }
         }
 
-        if (showOverview) {
+        if (showOverview && categories != null) {
             val appsByCategory = remember(apps, assignment) {
                 AppDrawerFilter.byCategory(apps, assignment, AppInfo::packageName)
             }
@@ -185,7 +185,7 @@ fun AppDrawer(
                 highlighted = dragController?.hoveredCategory,
             )
         } else {
-            if (categoryFilter != null) {
+            if (categoryFilter != null && openCategory != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
