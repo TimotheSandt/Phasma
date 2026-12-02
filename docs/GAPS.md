@@ -298,3 +298,6 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - La classification tourne seulement quand le tiroir est ouvert : rien sur l'accueil ni dans le dock (pas de dossiers par catégorie).
 - Le poids d'une correction (5), le lissage (0,5) et le seuil (0,6) sont réglés sur une liste de 102 apps écrite à la main (`RealisticPhone`), pas sur un vrai téléphone. La liste des préfixes génériques de l'étape « app voisine » est faite à la main et sera incomplète (autres fabricants, éditeurs de nombreuses apps de natures différentes).
 
+## Retours accueil (jalon du 2026-12-02)
+- T-80 : la validation du mode édition par un appui sur une zone vide n'est testée qu'à la main (R-45). Avec TalkBack, la barre d'édition offre l'action « Valider et quitter le mode édition », et Retour quitte aussi ; non vérifié sur appareil.
+
