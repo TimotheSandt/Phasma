@@ -71,6 +71,22 @@ enum class DrawerView {
 
 /** What the drawer shows (T-77), hoisted so that a drag held against an edge can go back up (T-78). */
 @Stable
+/** What the drawer shows (T-77): the tiles, the apps of one category, or a flat list. Pure, unit tested. */
+internal object DrawerMode {
+
+    /** [overview]: the tiles; else the apps of [categoryId], or every app (filtered by the search) when null. */
+    data class Shown(val overview: Boolean, val categoryId: Long?)
+
+    /**
+     * [openCategoryId] is the category opened, if it still exists. A search, the full list or the
+     * lack of categories always shows the flat list.
+     */
+    fun of(hasCategories: Boolean, view: DrawerView, searching: Boolean, openCategoryId: Long?): Shown {
+        val inCategories = hasCategories && view == DrawerView.CATEGORIES && !searching
+        return Shown(overview = inCategories && openCategoryId == null, categoryId = openCategoryId.takeIf { inCategories })
+    }
+}
+
 class DrawerNavigation {
     var view by mutableStateOf(DrawerView.CATEGORIES)
 
@@ -116,8 +132,9 @@ fun AppDrawer(
     val searching = searchQuery.isNotBlank()
     // A deleted category closes.
     val openCategory = openCategoryId?.let { id -> categories?.categories?.firstOrNull { it.id == id } }
-    val showOverview = hasCategories && view == DrawerView.CATEGORIES && !searching && openCategory == null
-    val categoryFilter = openCategory?.id?.takeIf { hasCategories && view == DrawerView.CATEGORIES && !searching }
+    val mode = DrawerMode.of(hasCategories, view, searching, openCategory?.id)
+    val showOverview = mode.overview
+    val categoryFilter = mode.categoryId
     BackHandler(enabled = categoryFilter != null) { navigation.openCategoryId = null }
     // T-78: a drop on a tile corrects the category, as "Changer de catégorie" does.
     val onSetCategory = categories?.onSetCategory
@@ -151,9 +168,7 @@ fun AppDrawer(
 
         if (showOverview && categories != null) {
             val appsByCategory = remember(apps, assignment) {
-                apps.groupBy { assignment[it.packageName]?.categoryId }
-                    .mapNotNull { (id, list) -> id?.let { it to list } }
-                    .toMap()
+                AppDrawerFilter.byCategory(apps, assignment, AppInfo::packageName)
             }
             CategoryOverview(
                 categories = categories.categories,
