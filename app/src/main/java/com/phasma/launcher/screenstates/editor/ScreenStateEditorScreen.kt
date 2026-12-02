@@ -64,6 +64,10 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
+import com.phasma.launcher.core.calendar.CalendarInfo
+import com.phasma.launcher.widgets.FieldValueType
+import androidx.compose.material3.CardDefaults
+import androidx.compose.runtime.LaunchedEffect
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.StateTrigger
 import java.time.DayOfWeek
@@ -117,6 +121,7 @@ fun ScreenStatesEditorDialog(
                         StateForm(
                             page = current,
                             widgets = widgets,
+                            loadCalendars = viewModel::calendars,
                             saving = saving,
                             onChange = editor::update,
                             onSave = editor::save,
@@ -221,6 +226,7 @@ private fun StateList(
 private fun StateForm(
     page: EditorPage.Edit,
     widgets: List<WidgetChoice>,
+    loadCalendars: suspend () -> List<CalendarInfo>,
     saving: Boolean,
     onChange: (ScreenStateForm) -> Unit,
     onSave: () -> Unit,
@@ -270,13 +276,19 @@ private fun StateForm(
                 }
             }
             if (form.kind == TriggerKind.API || form.kind == TriggerKind.COMBINED) {
-                ConditionEditor(form, widgets, errors, onChange)
+                ConditionEditor(
+                    form.primary(ConditionKind.WIDGET), widgets,
+                    errors[FormField.Widget], errors[FormField.Field], errors[FormField.Value],
+                ) { onChange(form.withPrimary(it)) }
             }
             if (form.kind == TriggerKind.SCHEDULE || form.kind == TriggerKind.COMBINED) {
-                ScheduleEditor(form, errors, onChange)
+                ScheduleEditor(form.slots, errors::get) { onChange(form.copy(slots = it)) }
             }
             if (form.kind == TriggerKind.CALENDAR) {
-                CalendarTriggerEditor(form, errors, onChange)
+                CalendarTriggerEditor(form.primary(ConditionKind.CALENDAR), errors[FormField.CalendarLead], loadCalendars) { onChange(form.withPrimary(it)) }
+            }
+            if (form.kind != TriggerKind.MANUAL) {
+                ExtraConditions(form, widgets, errors, loadCalendars, onChange)
             }
         }
 
@@ -315,75 +327,185 @@ private fun StateForm(
     }
 }
 
+/** The first condition's fields as a [ConditionForm], to share the editors with the added ones. */
+private fun ScreenStateForm.primary(kind: ConditionKind) = ConditionForm(
+    kind, widgetId, field, operator, value, slots, calendarKeyword, calendarLead, calendarAllDay, calendarIds,
+)
+
+private fun ScreenStateForm.withPrimary(c: ConditionForm) = copy(
+    widgetId = c.widgetId, field = c.field, operator = c.operator, value = c.value, slots = c.slots,
+    calendarKeyword = c.calendarKeyword, calendarLead = c.calendarLead, calendarAllDay = c.calendarAllDay, calendarIds = c.calendarIds,
+)
+
+/** Condition on a widget field: widget, field, then an input fitted to the field (T-101). */
 @Composable
 private fun ConditionEditor(
-    form: ScreenStateForm,
+    c: ConditionForm,
     widgets: List<WidgetChoice>,
-    errors: Map<FormField, String>,
-    onChange: (ScreenStateForm) -> Unit,
+    widgetError: String?,
+    fieldError: String?,
+    valueError: String?,
+    onChange: (ConditionForm) -> Unit,
 ) {
-    val widget = widgets.firstOrNull { it.widgetId == form.widgetId }
+    val widget = widgets.firstOrNull { it.widgetId == c.widgetId }
     Picker(
         label = "Widget",
-        current = widget?.label ?: if (form.widgetId.isBlank()) "Choisir…" else "Widget retiré",
-        // Widgets without fields (official widgets, T-74) cannot carry a condition.
-        options = widgets.filter { it.fields.isNotEmpty() || it.widgetId == form.widgetId }.map { it.widgetId to it.label },
-        error = errors[FormField.Widget],
-        onPick = { id -> onChange(form.copy(widgetId = id, field = if (id == form.widgetId) form.field else "")) },
+        current = widget?.label ?: if (c.widgetId.isBlank()) "Choisir…" else "Widget retiré",
+        // Widgets without fields cannot carry a condition.
+        options = widgets.filter { it.fields.isNotEmpty() || it.widgetId == c.widgetId }.map { it.widgetId to it.label },
+        error = widgetError,
+        onPick = { id -> onChange(c.copy(widgetId = id, field = if (id == c.widgetId) c.field else "", value = if (id == c.widgetId) c.value else "")) },
     )
+    val field = widget?.fields?.firstOrNull { it.id == c.field }
     Picker(
-        label = "Champ",
-        current = widget?.fields?.firstOrNull { it.id == form.field }?.label ?: form.field.ifBlank { "Choisir…" },
-        options = widget?.fields.orEmpty().map { it.id to "${it.label} (${it.id})" },
-        error = errors[FormField.Field],
-        onPick = { id -> onChange(form.copy(field = id)) },
+        label = "Donnée",
+        current = field?.label ?: c.field.ifBlank { "Choisir…" },
+        options = widget?.fields.orEmpty().map { it.id to it.label },
+        error = fieldError,
+        onPick = { id ->
+            val picked = widget?.fields?.firstOrNull { it.id == id }
+            val (op, value) = ConditionInputs.defaults(picked?.type ?: FieldValueType.Text())
+            onChange(c.copy(field = id, operator = op, value = value))
+        },
     )
-    Picker(
-        label = "Opérateur",
-        current = form.operator.label,
-        options = ConditionOperator.entries.map { it.name to it.label },
-        error = null,
-        onPick = { name -> ConditionOperator.entries.firstOrNull { it.name == name }?.let { onChange(form.copy(operator = it)) } },
-    )
-    ErrorTextField(
-        label = "Valeur",
-        value = form.value,
-        onValueChange = { onChange(form.copy(value = it)) },
-        error = errors[FormField.Value],
-    )
+    if (field != null || c.field.isNotBlank()) ValueInput(field, c, valueError, onChange)
 }
 
+/** The value of a condition, as fits its field (T-101): switch, number with unit, list or text. */
 @Composable
-private fun ScheduleEditor(form: ScreenStateForm, errors: Map<FormField, String>, onChange: (ScreenStateForm) -> Unit) {
+private fun ValueInput(field: FieldChoice?, c: ConditionForm, error: String?, onChange: (ConditionForm) -> Unit) {
+    when (val type = field?.type ?: FieldValueType.Text()) {
+        is FieldValueType.Bool -> {
+            CheckRow("Quand « ${field?.label ?: c.field} » est vrai", checked = c.value != type.no) { checked ->
+                onChange(c.copy(operator = ConditionOperator.EQ, value = if (checked) type.yes else type.no))
+            }
+            Text(
+                if (c.value == type.no) "L'état s'active quand ce n'est pas le cas." else "Décochez pour l'inverse.",
+                style = MaterialTheme.typography.bodySmall,
+            )
+        }
+        is FieldValueType.Number -> Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Picker(
+                label = "",
+                current = ConditionInputs.numberLabel(c.operator),
+                options = ConditionInputs.NUMBER_OPERATORS.map { it.name to ConditionInputs.numberLabel(it) },
+                error = null,
+                onPick = { name -> ConditionOperator.entries.firstOrNull { it.name == name }?.let { onChange(c.copy(operator = it)) } },
+            )
+            ErrorTextField(
+                label = "Valeur" + if (type.unit.isNotEmpty()) " (${type.unit})" else "",
+                value = c.value,
+                onValueChange = { onChange(c.copy(value = it)) },
+                error = error,
+                modifier = Modifier.weight(1f),
+                keyboardType = KeyboardType.Decimal,
+                fullWidth = false,
+            )
+        }
+        is FieldValueType.Choice -> Picker(
+            label = "Est égal à",
+            current = c.value.ifBlank { "Choisir…" },
+            options = (type.options + listOfNotNull(c.value.takeIf { it.isNotBlank() && it !in type.options })).map { it to it },
+            error = error,
+            onPick = { v -> onChange(c.copy(operator = ConditionOperator.EQ, value = v)) },
+        )
+        is FieldValueType.Text -> {
+            Picker(
+                label = "",
+                current = c.operator.label,
+                options = ConditionInputs.TEXT_OPERATORS.map { it.name to it.label },
+                error = null,
+                onPick = { name -> ConditionOperator.entries.firstOrNull { it.name == name }?.let { onChange(c.copy(operator = it)) } },
+            )
+            ErrorTextField(
+                label = type.sample?.let { "Texte (valeur actuelle : $it)" } ?: "Texte",
+                value = c.value,
+                onValueChange = { onChange(c.copy(value = it)) },
+                error = error,
+            )
+        }
+    }
+}
+
+/** Weekly slots: days, start and end; [error] gives the message of a field. */
+@Composable
+private fun ScheduleEditor(slots: List<SlotForm>, error: (FormField) -> String?, onSlots: (List<SlotForm>) -> Unit) {
     Text("Créneaux (heure locale ; une fin avant le début passe minuit)", style = MaterialTheme.typography.labelLarge)
-    form.slots.forEachIndexed { index, slot ->
-        fun set(updated: SlotForm) = onChange(form.copy(slots = form.slots.toMutableList().also { it[index] = updated }))
+    slots.forEachIndexed { index, slot ->
+        fun set(updated: SlotForm) = onSlots(slots.toMutableList().also { it[index] = updated })
         Card(modifier = Modifier.fillMaxWidth()) {
             Column(modifier = Modifier.padding(8.dp)) {
-                DayOfWeek.entries.chunked(4).forEach { row ->
-                    Row {
-                        row.forEach { day ->
-                            CheckRow(ScreenStateForms.DAY_SHORT.getValue(day), checked = day in slot.days, modifier = Modifier.width(80.dp), fullWidth = false) { checked ->
-                                set(slot.copy(days = if (checked) slot.days + day else slot.days - day))
-                            }
-                        }
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                    DayOfWeek.entries.forEach { day ->
+                        FilterChip(
+                            selected = day in slot.days,
+                            onClick = { set(slot.copy(days = if (day in slot.days) slot.days - day else slot.days + day)) },
+                            label = { Text(ScreenStateForms.DAY_SHORT.getValue(day)) },
+                        )
                     }
                 }
-                errors[FormField.SlotDays(index)]?.let { ErrorText(it) }
+                error(FormField.SlotDays(index))?.let { ErrorText(it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ErrorTextField("Début", slot.start, { set(slot.copy(start = it)) }, errors[FormField.SlotStart(index)], Modifier.weight(1f), fullWidth = false)
-                    ErrorTextField("Fin", slot.end, { set(slot.copy(end = it)) }, errors[FormField.SlotEnd(index)], Modifier.weight(1f), fullWidth = false)
+                    ErrorTextField("Début (HH:mm)", slot.start, { set(slot.copy(start = it)) }, error(FormField.SlotStart(index)), Modifier.weight(1f), fullWidth = false)
+                    ErrorTextField("Fin (HH:mm)", slot.end, { set(slot.copy(end = it)) }, error(FormField.SlotEnd(index)), Modifier.weight(1f), fullWidth = false)
                 }
-                if (form.slots.size > 1) {
-                    TextButton(onClick = { onChange(form.copy(slots = form.slots.filterIndexed { i, _ -> i != index })) }) {
-                        Text("Retirer ce créneau")
-                    }
+                if (slots.size > 1) {
+                    TextButton(onClick = { onSlots(slots.filterIndexed { i, _ -> i != index }) }) { Text("Retirer ce créneau") }
                 }
             }
         }
     }
-    errors[FormField.Slots]?.let { ErrorText(it) }
-    TextButton(onClick = { onChange(form.copy(slots = form.slots + SlotForm())) }) { Text("Ajouter un créneau") }
+    error(FormField.Slots)?.let { ErrorText(it) }
+    TextButton(onClick = { onSlots(slots + SlotForm()) }) { Text("Ajouter un créneau") }
+}
+
+/**
+ * Conditions added after the first one (T-102), each in its own card, combined with « Toutes
+ * (ET) » or « Au moins une (OU) ».
+ */
+@Composable
+private fun ExtraConditions(
+    form: ScreenStateForm,
+    widgets: List<WidgetChoice>,
+    errors: Map<FormField, String>,
+    loadCalendars: suspend () -> List<CalendarInfo>,
+    onChange: (ScreenStateForm) -> Unit,
+) {
+    if (form.extra.isNotEmpty()) {
+        HorizontalDivider(Modifier.padding(vertical = 4.dp))
+        Text("Combiner les conditions", style = MaterialTheme.typography.labelLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            FilterChip(selected = form.allConditions, onClick = { onChange(form.copy(allConditions = true)) }, label = { Text("Toutes (ET)") })
+            FilterChip(selected = !form.allConditions, onClick = { onChange(form.copy(allConditions = false)) }, label = { Text("Au moins une (OU)") })
+        }
+    }
+    form.extra.forEachIndexed { index, c ->
+        fun set(updated: ConditionForm) = onChange(form.copy(extra = form.extra.toMutableList().also { it[index] = updated }))
+        Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
+            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        (if (form.allConditions) "Et " else "Ou ") + "condition ${index + 2}",
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    TextButton(onClick = { onChange(form.copy(extra = form.extra.filterIndexed { i, _ -> i != index })) }) { Text("Retirer") }
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    ConditionKind.entries.forEach { kind ->
+                        FilterChip(selected = c.kind == kind, onClick = { set(c.copy(kind = kind)) }, label = { Text(kind.label) })
+                    }
+                }
+                when (c.kind) {
+                    ConditionKind.WIDGET -> ConditionEditor(c, widgets, null, null, null, ::set)
+                    ConditionKind.SCHEDULE -> ScheduleEditor(c.slots, { null }) { set(c.copy(slots = it)) }
+                    ConditionKind.CALENDAR -> CalendarTriggerEditor(c, null, loadCalendars, ::set)
+                }
+                errors[FormField.Extra(index)]?.let { ErrorText(it) }
+            }
+        }
+    }
+    OutlinedButton(onClick = { onChange(form.copy(extra = form.extra + ConditionForm())) }) { Text("+ Ajouter une condition") }
 }
 
 /** One part of the form (T-82): a card with its [title] and a line of [help]. */
@@ -436,33 +558,55 @@ private val TRIGGER_HELP = mapOf(
     TriggerKind.CALENDAR to "Pendant un événement de l'agenda du téléphone (réunion, cours, match…), dès qu'il commence.",
 )
 
-/** Calendar trigger (T-93): keywords, minutes before, all-day events; asks the calendar permission. */
+/**
+ * Calendar condition (T-93): keywords, minutes before, all-day events, and the calendars counted
+ * (T-103, « groupes »); asks the calendar permission.
+ */
 @Composable
-private fun CalendarTriggerEditor(form: ScreenStateForm, errors: Map<FormField, String>, onChange: (ScreenStateForm) -> Unit) {
+private fun CalendarTriggerEditor(
+    c: ConditionForm,
+    leadError: String?,
+    loadCalendars: suspend () -> List<CalendarInfo>,
+    onChange: (ConditionForm) -> Unit,
+) {
     val context = LocalContext.current
     var granted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED)
     }
     val request = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted = it }
+    var calendars by remember { mutableStateOf<List<CalendarInfo>>(emptyList()) }
+    LaunchedEffect(granted) { if (granted) calendars = loadCalendars() }
     if (!granted) {
         Text("PHASMA doit pouvoir lire l'agenda du téléphone pour ce déclencheur.", style = MaterialTheme.typography.bodySmall)
         OutlinedButton(onClick = { request.launch(Manifest.permission.READ_CALENDAR) }) { Text("Autoriser l'agenda") }
     }
+    if (calendars.isNotEmpty()) {
+        Text("Agendas (aucun coché : tous)", style = MaterialTheme.typography.labelLarge)
+        calendars.forEach { cal ->
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(10.dp).background(Color(cal.color), CircleShape))
+                CheckRow(
+                    cal.name + if (cal.account.isNotBlank() && cal.account != cal.name) "  ·  ${cal.account}" else "",
+                    checked = cal.id in c.calendarIds,
+                ) { checked -> onChange(c.copy(calendarIds = if (checked) c.calendarIds + cal.id else c.calendarIds - cal.id)) }
+            }
+        }
+    }
     ErrorTextField(
         label = "Mots dans le titre ou le lieu (vide : tout événement)",
-        value = form.calendarKeyword,
-        onValueChange = { onChange(form.copy(calendarKeyword = it)) },
+        value = c.calendarKeyword,
+        onValueChange = { onChange(c.copy(calendarKeyword = it)) },
         error = null,
     )
     Text("Plusieurs mots séparés par des virgules : l'un d'eux suffit (ex. réunion, cours).", style = MaterialTheme.typography.bodySmall)
     ErrorTextField(
         label = "Minutes avant le début",
-        value = form.calendarLead,
-        onValueChange = { onChange(form.copy(calendarLead = it)) },
-        error = errors[FormField.CalendarLead],
+        value = c.calendarLead,
+        onValueChange = { onChange(c.copy(calendarLead = it)) },
+        error = leadError,
         keyboardType = KeyboardType.Number,
     )
-    CheckRow("Compter les événements « toute la journée »", checked = form.calendarAllDay) { onChange(form.copy(calendarAllDay = it)) }
+    CheckRow("Compter les événements « toute la journée »", checked = c.calendarAllDay) { onChange(c.copy(calendarAllDay = it)) }
 }
 
 @Composable
@@ -531,7 +675,7 @@ private fun Picker(
 ) {
     var open by remember { mutableStateOf(false) }
     Column {
-        Text(label, style = MaterialTheme.typography.labelLarge)
+        if (label.isNotEmpty()) Text(label, style = MaterialTheme.typography.labelLarge)
         Box {
             OutlinedButton(onClick = { open = true }, enabled = options.isNotEmpty()) { Text(current) }
             DropdownMenu(expanded = open, onDismissRequest = { open = false }) {

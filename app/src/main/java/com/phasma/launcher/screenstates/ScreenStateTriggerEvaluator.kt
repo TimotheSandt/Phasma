@@ -98,7 +98,8 @@ class ScreenStateTriggerEvaluator @Inject constructor(
         val now = elapsed.millis()
         val local = LocalDateTime.now(clock)
         debouncer.retain(states.mapTo(HashSet(), ScreenState::id))
-        val events = if (states.any { it.trigger is StateTrigger.Calendar }) {
+        val usesCalendar = states.any { s -> s.trigger is StateTrigger.Calendar || (s.trigger as? StateTrigger.Conditions)?.parts?.any { it is StateTrigger.Calendar } == true }
+        val events = if (usesCalendar) {
             val wall = clock.millis()
             calendar.events(wall - TriggerConditions.CALENDAR_LOOKAHEAD_MS, wall + TriggerConditions.CALENDAR_LOOKAHEAD_MS)
         } else {

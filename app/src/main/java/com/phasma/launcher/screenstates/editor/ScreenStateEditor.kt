@@ -9,7 +9,9 @@ import com.phasma.launcher.screenstates.ScreenStateRepository
 import com.phasma.launcher.screenstates.TransitionResult
 import com.phasma.launcher.widgets.JsonWidgetConfigLoad
 import com.phasma.launcher.widgets.JsonWidgetRepository
+import com.phasma.launcher.widgets.FieldValueType
 import com.phasma.launcher.widgets.OfficialWidgets
+import com.phasma.launcher.widgets.WidgetValuesCodec
 import com.phasma.launcher.widgets.official.OfficialFields
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -59,10 +61,18 @@ class JsonWidgetCatalogSource @Inject constructor(
                     continue
                 }
             }
+            val current = try {
+                jsonWidgets.observeData(widget.widgetId).first()?.let { WidgetValuesCodec.decode(it.valuesJson) }.orEmpty()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                emptyMap()
+            }
             choices += WidgetChoice(
                 widgetId = widget.widgetId,
                 label = config.label,
-                fields = config.fields.map { FieldChoice(it.id, it.label.ifBlank { it.id }) },
+                // T-101: the kind of each field is guessed from its current value (true/false, number…).
+                fields = config.fields.map { f -> FieldChoice(f.id, f.label.ifBlank { f.id }, FieldValueType.infer(current[f.id])) },
             )
             config.screenStateTrigger?.let { t ->
                 found += TriggerSuggestion(
@@ -76,7 +86,7 @@ class JsonWidgetCatalogSource @Inject constructor(
         // T-99: official widgets publish fields (OfficialDataRefresher), offered to conditions too.
         for (widget in widgetDao.getOfficialWidgets()) {
             val kind = OfficialWidgets.kindOf(widget) ?: continue
-            choices += WidgetChoice(widget.widgetId, kind.label, OfficialFields.fieldsFor(kind).map { FieldChoice(it.id, it.label) })
+            choices += WidgetChoice(widget.widgetId, kind.label, OfficialFields.fieldsFor(kind).map { FieldChoice(it.id, it.label, it.type) })
         }
         return WidgetCatalog(choices.sortedBy { it.label.lowercase() }, found)
     }

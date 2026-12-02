@@ -29,17 +29,28 @@ sealed interface StateTrigger {
     /** Active while a matching event of the phone's calendar is in progress (T-93). */
     data class Calendar(val condition: CalendarCondition) : StateTrigger
 
+    /**
+     * Several conditions (T-102): [all] = every part met (ET), else at least one (OU). Parts are
+     * [Api], [Scheduled], [Combined] or [Calendar] (never nested, never manual).
+     */
+    data class Conditions(val all: Boolean, val parts: List<StateTrigger>) : StateTrigger {
+        init {
+            require(parts.isNotEmpty()) { "no condition" }
+            require(parts.all { it is Api || it is Scheduled || it is Combined || it is Calendar }) { "unsupported condition" }
+        }
+    }
+
     /** Stored JSON that cannot be read: never evaluated (behaves like [Manual]), kept for the editor. */
     data class Invalid(val reason: String) : StateTrigger
 
     /** True when the evaluator watches this trigger. */
-    val isAutomatic: Boolean get() = this is Api || this is Scheduled || this is Combined || this is Calendar
+    val isAutomatic: Boolean get() = this is Api || this is Scheduled || this is Combined || this is Calendar || this is Conditions
 
     /**
      * True when the trigger has a time window (schedule slots or calendar events): closing it ends
      * the event of a suspended state at once, without the API grace delay (Q-16).
      */
-    val hasWindow: Boolean get() = scheduleOrNull != null || this is Calendar
+    val hasWindow: Boolean get() = scheduleOrNull != null || this is Calendar || (this is Conditions && parts.any { it.hasWindow })
 
     /** Schedule part, if any: closing it ends the event of a suspended state (Q-16). */
     val scheduleOrNull: Schedule?
@@ -70,6 +81,8 @@ data class CalendarCondition(
     val keyword: String = "",
     val leadMinutes: Int = 0,
     val includeAllDay: Boolean = false,
+    /** Calendars counted (T-103, « groupes » : Travail, Famille…); empty = every visible calendar. */
+    val calendarIds: Set<Long> = emptySet(),
 ) {
     init {
         require(leadMinutes in 0..MAX_LEAD_MINUTES) { "leadMinutes out of range: $leadMinutes" }
@@ -110,7 +123,8 @@ data class TimeSlot(
  * {"type":"api","condition":{"widgetId":"w1","field":"status","operator":"eq","value":"active"}}
  * {"type":"schedule","slots":[{"days":["SATURDAY","SUNDAY"],"start":"13:30","end":"16:00"}]}
  * {"type":"combined","slots":[…],"condition":{…}}
- * {"type":"calendar","calendar":{"keyword":"Réunion","lead":10,"allDay":false}}
+ * {"type":"calendar","calendar":{"keyword":"Réunion","lead":10,"allDay":false,"calendars":[3,7]}}
+ * {"type":"all","conditions":[{"type":"api",…},{"type":"calendar",…}]}   // "any" for OU (T-102)
  * ```
  * An empty object `{}` (default column value) is [StateTrigger.Manual].
  */
@@ -130,6 +144,7 @@ object StateTriggerCodec {
             "schedule" -> StateTrigger.Scheduled(schedule(obj))
             "combined" -> StateTrigger.Combined(schedule(obj), condition(obj))
             "calendar" -> StateTrigger.Calendar(calendar(obj))
+            "all", "any" -> StateTrigger.Conditions(type == "all", parts(obj))
             else -> throw IllegalArgumentException("unknown type: $type")
         }
     } catch (e: JsonParseException) {
@@ -167,8 +182,15 @@ object StateTriggerCodec {
                         addProperty("keyword", trigger.condition.keyword)
                         addProperty("lead", trigger.condition.leadMinutes)
                         addProperty("allDay", trigger.condition.includeAllDay)
+                        if (trigger.condition.calendarIds.isNotEmpty()) {
+                            add("calendars", JsonArray().apply { trigger.condition.calendarIds.sorted().forEach { add(it) } })
+                        }
                     },
                 )
+            }
+            is StateTrigger.Conditions -> {
+                obj.addProperty("type", if (trigger.all) "all" else "any")
+                obj.add("conditions", JsonArray().apply { trigger.parts.forEach { add(JsonParser.parseString(encode(it))) } })
             }
             is StateTrigger.Invalid -> throw IllegalArgumentException("cannot store an invalid trigger: ${trigger.reason}")
         }
@@ -193,7 +215,19 @@ object StateTriggerCodec {
             ?: throw IllegalArgumentException("missing calendar")
         val lead = c.get("lead")?.takeIf { it.isJsonPrimitive }?.asInt ?: 0
         val allDay = c.get("allDay")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false
-        return CalendarCondition(keyword = c.string("keyword").orEmpty(), leadMinutes = lead, includeAllDay = allDay)
+        val ids = c.get("calendars")?.takeIf(JsonElement::isJsonArray)?.asJsonArray?.map { it.asLong }?.toSet().orEmpty()
+        return CalendarCondition(keyword = c.string("keyword").orEmpty(), leadMinutes = lead, includeAllDay = allDay, calendarIds = ids)
+    }
+
+    private fun parts(obj: JsonObject): List<StateTrigger> {
+        val list = obj.get("conditions")?.takeIf(JsonElement::isJsonArray)?.asJsonArray ?: throw IllegalArgumentException("missing conditions")
+        return list.map { element ->
+            when (val part = decode(element.toString())) {
+                is StateTrigger.Invalid -> throw IllegalArgumentException(part.reason)
+                is StateTrigger.Conditions, StateTrigger.Manual -> throw IllegalArgumentException("unsupported condition")
+                else -> part
+            }
+        }
     }
 
     private fun schedule(obj: JsonObject): Schedule {
