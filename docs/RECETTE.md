@@ -10,6 +10,8 @@ L'APK debug a le même nom de paquet que la release (`com.phasma.launcher`) : ce
 
 **Avant de commencer :** donner à la main l'autorisation « Afficher par-dessus les autres applis » à PHASMA (Paramètres > Applis > PHASMA). Sans elle, le lock screen overlay ne s'affiche pas (un avertissement est journalisé, l'app ne plante pas) ; l'app ne la demande pas encore (onboarding T-63).
 
+**Release v0.10.0 (v0.5 à « Retours accueil » en une fois)** : faire, dans l'ordre, R-21 à R-25 et R-29 (v0.5, Screen States), R-30 à R-32 (v0.6, éditeur de widgets et temps réel), R-34 à R-40 (v0.7, AOD, réglages, thème, premier lancement), R-33 et R-41 à R-43 (Widgets+), R-44 (Apps+), puis R-45 à R-50 (Retours accueil). Les pages des Screen States ont changé avec T-81 : là où R-24 ou R-25 décrivent l'ancienne page suspendue ou l'ancien choix « Widgets affichés », R-49 et R-50 font foi.
+
 | ID | Fonction | Étapes | Attendu | Résultat |
 |---|---|---|---|---|
 | R-01 | T-03 launcher par défaut | Appui sur Home, choisir PHASMA « Toujours » | PHASMA s'ouvre à chaque appui sur Home ; le retour ne ferme pas le launcher | |
