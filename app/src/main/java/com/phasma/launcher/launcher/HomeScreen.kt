@@ -1,6 +1,14 @@
 package com.phasma.launcher.launcher
 
 import android.net.Uri
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -83,12 +91,11 @@ import androidx.compose.ui.unit.LayoutDirection
 import com.phasma.launcher.screenstates.AxisPage
 import com.phasma.launcher.screenstates.NavigationAxis
 import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
-import com.phasma.launcher.screenstates.ui.ActiveScreenStatePage
 import com.phasma.launcher.screenstates.ui.BadgeHaptics
 import com.phasma.launcher.screenstates.ui.DefaultStatePicker
 import com.phasma.launcher.screenstates.ui.HomeEdgeBadge
 import com.phasma.launcher.screenstates.ui.ScreenStateMenuSheet
-import com.phasma.launcher.screenstates.ui.SuspendedStatePage
+import com.phasma.launcher.screenstates.ui.StateNamePage
 import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
 import java.io.File
 import android.content.Intent
@@ -105,8 +112,9 @@ import com.phasma.launcher.settings.SettingsActivity
  *    drawer, opened by a swipe up from anywhere, the dock included (Q-21). The menu of the active
  *    Screen State (T-47) opens from "Menu de l'état" on its page. [onBottomZoneSwipeUp] would take
  *    the swipes that start in the bottom 20 %; nothing sets it.
- *  - Long press on an empty area: edit mode (R-26), with its action bar ("Screen States"
- *    included), "Supprimer la page" on every page and the "+" page after the last one.
+ *  - Long press on an empty area: edit mode (R-26), with its action bar (T-80: "Réglages",
+ *    "Screen States", "Widget", "Fond d'écran"), "Supprimer la page" on every page and the "+"
+ *    page after the last one. A tap on an empty area ends it (T-80).
  *  - Long press on the page indicator: Default State picker (T-50).
  */
 @Composable
@@ -144,12 +152,20 @@ fun HomeScreen(
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    // T-78: one drag of an app across the drawer, the pages and the dock; the drawer's view is
+    // hoisted so that an edge can take the drag out of a category.
+    val dragController = remember { AppDragController() }
+    val drawerNavigation = rememberDrawerNavigation()
     var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
+    var openFolderId by rememberSaveable { mutableStateOf<Long?>(null) } // T-79
     var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
     // T-43: suspended states (left, negative axis), home pages, then in edit mode the "+" page (R-26).
-    val axis = remember(suspendedStateIds, pageCount, editing) {
-        NavigationAxis(suspendedStateIds, pageCount, showAddPage = HomePages.canAddPage(pageCount, editing))
+    // T-81: an active Screen State adds its name page left of home, and home shows its own page.
+    val activeStatePage by viewModel.activeStatePage.collectAsStateWithLifecycle()
+    val activeStateId = activeScreenState?.id
+    val axis = remember(suspendedStateIds, pageCount, editing, activeStateId) {
+        NavigationAxis(suspendedStateIds, pageCount, showAddPage = HomePages.canAddPage(pageCount, editing), activeStateId = activeStateId)
     }
     val currentAxis by rememberUpdatedState(axis)
     val pagerState = rememberPagerState(
@@ -163,6 +179,15 @@ fun HomeScreen(
     }
     // Home page targeted by the actions: never a left page; the "+" page targets the last one.
     val targetPage = { currentAxis.homeActionPage(pagerState.currentPage) }
+    // Grid shown at a pager index: a home page, or the active Screen State's page at home (T-81).
+    val currentStatePage by rememberUpdatedState(activeStatePage.takeIf { activeStateId != null })
+    val gridPageAt: (Int) -> Int? = { pagerIndex ->
+        (currentAxis.pageAt(pagerIndex) as? AxisPage.Home)?.index?.let { index ->
+            if (index == 0 && currentAxis.activeStateId != null) currentStatePage else index
+        }
+    }
+    // A widget goes on the grid shown, the state's page included.
+    val widgetTargetPage = { gridPageAt(pagerState.currentPage) ?: targetPage() }
     val bottomZoneHandler by rememberUpdatedState(onBottomZoneSwipeUp)
     val onSwipeUp: (SwipeUpTarget) -> Unit = { target ->
         when (target) {
@@ -191,6 +216,50 @@ fun HomeScreen(
         viewModel.badgeRaised.collect { BadgeHaptics.vibrateClick(context) }
     }
     val appsByKey = remember(apps) { apps.associateBy { it.key } }
+
+    // ── Drag of an app (T-78) ───────────────────────────────────────────────
+    LaunchedEffect(showDrawer) { if (showDrawer) drawerNavigation.openCategoryId = null }
+    SideEffect {
+        dragController.verticalEdges = showDrawer
+        dragController.onDrop = { drag, at ->
+            if (showDrawer) {
+                // In the drawer: onto a category tile, which becomes the app's category.
+                dragController.categoryTiles.entries.firstOrNull { it.value.contains(at) }?.key?.let { category ->
+                    dragController.onCategoryDrop?.invoke(drag.app, category)
+                }
+            } else {
+                dropOnHome(drag, at, dragController, gridPageAt(pagerState.currentPage), dockApps, isRtl, viewModel)
+            }
+        }
+    }
+    // Held against an edge: up one level in the drawer at a time, then out of it; on home, the previous or
+    // next page, and a new page after the last one.
+    val rtlNow by rememberUpdatedState(isRtl)
+    LaunchedEffect(dragController, pagerState) {
+        snapshotFlow { dragController.edge }.collectLatest { edge ->
+            if (edge == null) return@collectLatest
+            delay(EDGE_DWELL_MS)
+            while (true) {
+                val again = when {
+                    // Still held: from a category to the tiles, then out of the drawer, then as on home.
+                    showDrawer -> {
+                        if (!drawerNavigation.up()) showDrawer = false
+                        true
+                    }
+                    edge == DragEdge.TOP || edge == DragEdge.BOTTOM -> false
+                    else -> turnPageWhileDragging(
+                        forward = (edge == DragEdge.RIGHT) != rtlNow,
+                        axis = { currentAxis },
+                        pagerState = pagerState,
+                        addPage = { onAdded -> viewModel.addPage(onAdded) },
+                    )
+                }
+                if (!again) break
+                delay(EDGE_REPEAT_MS)
+            }
+        }
+    }
+    DisposableEffect(dragController) { onDispose { dragController.cancel() } }
     // T-75: widget editor (edit bar, widget picker, « Modifier » on a selected JSON widget).
     val widgetEditor = rememberWidgetEditor(onScreenStateTrigger = { showScreenStates = true })
 
@@ -200,8 +269,15 @@ fun HomeScreen(
             onMoveToPage = viewModel::movePinnedToPage,
             onRemove = viewModel::removePinned,
             onPageLongPress = { editing = true },
+            onPageTap = { editing = false }, // T-80: a tap on an empty area ends edit mode
             onEditWidget = widgetEditor::edit,
+            onOpenFolder = { openFolderId = it.id }, // T-79
         )
+    }
+    // T-79: an app dragged out of the open folder closes it, so the pages and the dock show.
+    LaunchedEffect(dragController) {
+        snapshotFlow { dragController.moved && dragController.drag?.source is DragSource.Folder }
+            .collect { out -> if (out) openFolderId = null }
     }
 
     val dockActions = remember(viewModel) {
@@ -217,7 +293,7 @@ fun HomeScreen(
     val importJsonWidget = rememberJsonWidgetImport(onScreenStateTrigger = { showScreenStates = true })
 
     val addSystemWidget = rememberAddSystemWidgetLauncher(
-        currentPage = targetPage,
+        currentPage = widgetTargetPage,
         onCreateWidget = widgetEditor::create,
         onImportJson = { page -> importJsonWidget(page) },
         // T-73: a new home page holding a favorite group's widgets.
@@ -237,8 +313,12 @@ fun HomeScreen(
     val backdropImage = remember(backdropBitmap) { backdropBitmap?.asImageBitmap() }
     val glassBackdrop = remember(backdropImage) { backdropImage?.let { GlassBackdrop(it, wallpaperBounds) } }
 
-    CompositionLocalProvider(LocalHideAppLabels provides hideAppLabels, LocalGlassBackdrop provides glassBackdrop) {
-    Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }) {
+    CompositionLocalProvider(
+        LocalHideAppLabels provides hideAppLabels,
+        LocalGlassBackdrop provides glassBackdrop,
+        LocalAppDrag provides dragController,
+    ) {
+    Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }.appDragTracker(dragController)) {
 
         // ── Layer 0: Wallpaper ──────────────────────────────────────────────
         if (activeWallpaperLayers.isNotEmpty()) {
@@ -316,25 +396,34 @@ fun HomeScreen(
             // T-46: the home page fades in when the active Screen State changes (on, off, other).
             val stateTransition = if (homeIndex == 0) rememberScreenStateTransition(activeScreenState?.id) else Modifier
             when {
-                // T-44: left page of a suspended Screen State.
-                axisPage is AxisPage.Suspended -> SuspendedStatePage(axisPage.stateId, modifier = Modifier.fillMaxSize().then(transition))
-                axisPage is AxisPage.AddPage || homeIndex == null -> AddPagePage(onAdd = viewModel::addPage, modifier = transition)
-                // T-43: an active Screen State replaces home; its menu (T-47) opens from its page (Q-21).
-                shownState != null -> Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) {
-                    ActiveScreenStatePage(shownState, onOpenMenu = viewModel::openScreenStateMenu)
-                    HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
-                }
+                // T-44 / T-81: name page of a suspended Screen State, then of the active one.
+                axisPage is AxisPage.Suspended -> StateNamePage(axisPage.stateId, active = false, modifier = Modifier.fillMaxSize().then(transition))
+                axisPage is AxisPage.ActiveName -> StateNamePage(axisPage.stateId, active = true, modifier = Modifier.fillMaxSize().then(transition))
+                axisPage is AxisPage.AddPage || homeIndex == null ->
+                    AddPagePage(onAdd = viewModel::addPage, modifier = transition, onTapEmpty = { editing = false })
+                // T-43 / T-81: an active Screen State replaces home by its own page, a normal grid.
+                shownState != null && activeStatePage == null ->
+                    Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) // page being given
                 else -> {
-                    val pagePinned = remember(pinnedApps, appsByKey, homeIndex) {
+                    val gridPage = if (shownState != null) activeStatePage ?: homeIndex else homeIndex
+                    val pagePinned = remember(pinnedApps, appsByKey, gridPage) {
                         // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
-                        pinnedApps.filter { it.page == homeIndex }
-                            .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
+                        // A folder (T-79) shows its installed apps.
+                        pinnedApps.filter { it.page == gridPage }
+                            .mapNotNull { entity ->
+                                val folder = HomeFolders.of(entity)
+                                if (folder != null) {
+                                    PinnedApp(entity, folderAppInfo(entity, folder), folder.apps.mapNotNull { appsByKey[it] })
+                                } else {
+                                    appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) }
+                                }
+                            }
                     }
                     Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) {
                         // One grid for widgets and apps on the whole page except the dock (Q-10);
                         // widgets can sit behind wallpaper layers (T-30).
                         HomeAppsGrid(
-                            page = homeIndex,
+                            page = gridPage,
                             pageCount = pageCount,
                             pinned = pagePinned,
                             allPinned = pinnedApps,
@@ -343,9 +432,11 @@ fun HomeScreen(
                             depthScene = depthScene,
                             // T-74: widgets of the active Screen State refresh fast (F1 widget).
                             fastWidgetIds = activeScreenState?.widgetIds?.toSet().orEmpty(),
+                            // T-81: on the state's page every widget runs at its own pace.
+                            allWidgetsFast = shownState != null,
                         )
                         // Over the grid (its rows come from the screen height, not from what is left).
-                        if (editing) {
+                        if (editing && shownState == null) {
                             DeletePageButton(
                                 page = homeIndex,
                                 onClick = { viewModel.requestDeletePage(homeIndex) },
@@ -358,34 +449,30 @@ fun HomeScreen(
             }
         }
 
-        // ── Dock, or the edit bar in edit mode ──────────────────────────────
-        if (editing) {
+        // ── Dock, or the edit bar in edit mode (the dock comes back during a drag, T-78) ──
+        if (editing && !dragController.moved) {
             val depthAction = when (depthModelState) {
                 is DownloadState.NotStarted, is DownloadState.Error -> viewModel::onDownloadDepthModel
                 else -> null // T-22: opt-in only; nothing to do while downloading or once ready
             }
             HomeEditBar(
                 actions = homeEditActions(
-                    onWallpaper = { wallpaperPicker.launch("image/*") },
-                    onDepth = depthAction,
-                    depthLabel = if (depthModelState is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
-                    else "Activer la profondeur 3D (télécharge ~66 Mo)",
-                    onAddWidget = { addSystemWidget.launch() },
-                    onImportJson = { importJsonWidget(targetPage()) },
-                    onCreateWidget = { widgetEditor.create(targetPage()) },
-                    onScreenStates = { showScreenStates = true }, // v0.5 editor
                     onSettings = { context.startActivity(Intent(context, SettingsActivity::class.java)) }, // T-64
-                    onOnboarding = {
-                        editing = false
-                        onboardingViewModel.restart()
+                    onScreenStates = { showScreenStates = true }, // v0.5 editor
+                    // Import and "Créer un widget" are in the picker (tab « PHASMA », T-72).
+                    onAddWidget = { addSystemWidget.launch() },
+                    onWallpaper = { wallpaperPicker.launch("image/*") },
+                    depthAction = depthAction?.let { action ->
+                        (if (depthModelState is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
+                        else "Activer la profondeur 3D (télécharge ~66 Mo)") to action
                     },
-                    onDone = { editing = false },
                 ),
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding() // edge-to-edge: above the system bar (review #62)
                     .padding(bottom = 16.dp),
+                onDone = { editing = false },
             )
         } else {
             Dock(
@@ -479,6 +566,7 @@ fun HomeScreen(
                     onAddToHome = { app -> viewModel.addToHome(app, targetPage()) },
                     onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
+                    navigation = drawerNavigation,
                 )
             }
         }
@@ -495,8 +583,30 @@ fun HomeScreen(
             }
         }
 
+        // ── Open folder (T-79) ──────────────────────────────────────────────
+        val openFolder = openFolderId?.let { id -> pinnedApps.firstOrNull { it.id == id } }
+            ?.let { entity -> HomeFolders.of(entity)?.let { entity to it } }
+        if (openFolder != null) {
+            val (entity, folder) = openFolder
+            FolderOverlay(
+                folderId = entity.id,
+                name = folder.name,
+                apps = folder.apps.mapNotNull { appsByKey[it] },
+                onLaunch = { app ->
+                    openFolderId = null
+                    launchSafely(context, app.launchIntent)
+                },
+                onRename = { viewModel.renameFolder(entity.id, it) },
+                onRemoveApp = { app -> viewModel.removeFromFolder(entity.id, app) },
+                onDismiss = { openFolderId = null },
+            )
+        }
+
         // ── Onboarding (T-63), over everything while it is not finished ─────
         OnboardingHost(viewModel = onboardingViewModel, onAddWidget = { addSystemWidget.launch() })
+
+        // ── The dragged app under the finger (T-78) ─────────────────────────
+        AppDragOverlay(dragController, appsByKey)
     }
     }
 }
@@ -532,6 +642,7 @@ fun AppDrawerOverlay(
     onAddToHome: ((AppInfo) -> Unit)? = null,
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categoriesViewModel: AppCategoriesViewModel = hiltViewModel(),
+    navigation: DrawerNavigation = rememberDrawerNavigation(),
 ) {
     // Categories of the drawer (T-70): classified while the drawer is open, off the main thread.
     val context = LocalContext.current
@@ -570,6 +681,7 @@ fun AppDrawerOverlay(
             onAddToHome = onAddToHome,
             onAddToDock = onAddToDock,
             categories = categories,
+            navigation = navigation,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 24.dp) // leave a small scrim strip at top
@@ -590,6 +702,104 @@ fun AppDrawerOverlay(
         )
     }
 }
+
+/**
+ * Drop of a dragged app on home (T-78): into the dock (at the slot under the finger), or onto the
+ * cell under the finger of the home page shown. From the dock to a page, the app leaves the
+ * dock; from a page to the dock, it leaves the page. Let go on another pinned app it makes a
+ * folder of the two, on a folder it goes in it (T-79); out of a folder, it leaves the folder. A
+ * page that is not a grid (a Screen State's name page, the "+" page) takes nothing; [gridPage] is
+ * the grid shown (a home page, or the active Screen State's page, T-81).
+ */
+private fun dropOnHome(
+    drag: AppDrag,
+    at: Offset,
+    controller: AppDragController,
+    gridPage: Int?,
+    dockApps: List<AppInfo>,
+    rtl: Boolean,
+    viewModel: HomeViewModel,
+) {
+    val app = drag.app
+    val source = drag.source
+    val dock = controller.dock
+    if (dock != null && dock.bounds.contains(at)) {
+        val index = DragGeometry.insertionIndex(at.x, dock.centers, rtl)
+        when (source) {
+            DragSource.Dock -> {
+                val from = dockApps.indexOfFirst { it.key == app.key }
+                val to = if (from in 0 until index) index - 1 else index
+                if (from >= 0 && to != from) viewModel.moveInDock(app, to)
+            }
+            is DragSource.Home -> viewModel.dropIntoDock(app, index) { viewModel.removePinned(source.entity) }
+            DragSource.Drawer -> viewModel.dropIntoDock(app, index)
+            is DragSource.Folder -> viewModel.dropIntoDock(app, index) { viewModel.removeFromFolder(source.folderId, app) }
+        }
+        return
+    }
+    val page = gridPage ?: return
+    val target = controller.homeGrids[page] ?: return
+    val (column, row) = DragGeometry.cellAt(at.x, at.y, target.bounds, target.grid, target.rtl) ?: return
+    // T-79: an app let go on another pinned app makes a folder of them, on a folder goes in it.
+    val onItem = DragGeometry.pinnedIdAt(column, row, target.items)
+    if (onItem != null && !HomeFolders.isFolder(app.key) && onItem != (source as? DragSource.Home)?.entity?.id) {
+        when (source) {
+            is DragSource.Home -> viewModel.dropOnItem(app, onItem, removeId = source.entity.id)
+            DragSource.Dock -> viewModel.dropOnItem(app, onItem) { viewModel.removeFromDock(app) }
+            DragSource.Drawer -> viewModel.dropOnItem(app, onItem)
+            is DragSource.Folder -> if (onItem != source.folderId) {
+                viewModel.dropOnItem(app, onItem) { viewModel.removeFromFolder(source.folderId, app) }
+            }
+        }
+        return
+    }
+    when (source) {
+        is DragSource.Home -> {
+            // The finger holds the centre of a large icon: its top-left cell is up and to the start.
+            val entity = source.entity
+            val x = (column - (entity.spanX - 1) / 2).coerceIn(0, (target.grid.columns - entity.spanX).coerceAtLeast(0))
+            val y = (row - (entity.spanY - 1) / 2).coerceIn(0, (target.grid.rows - entity.spanY).coerceAtLeast(0))
+            viewModel.dropPinned(entity, page, x, y)
+        }
+        DragSource.Dock -> viewModel.dropOnHome(app, page, column, row) { viewModel.removeFromDock(app) }
+        DragSource.Drawer -> viewModel.dropOnHome(app, page, column, row)
+        is DragSource.Folder -> viewModel.dropOnHome(app, page, column, row) { viewModel.removeFromFolder(source.folderId, app) }
+    }
+}
+
+/**
+ * One page turn while an app is held against a side of home (T-78): the next page ([forward])
+ * or the previous one; after the last page, a new page is added and shown. False when there is
+ * nowhere to go (first page, maximum reached, not on a home page).
+ */
+private suspend fun turnPageWhileDragging(
+    forward: Boolean,
+    axis: () -> NavigationAxis,
+    pagerState: PagerState,
+    addPage: ((Int) -> Unit) -> Unit,
+): Boolean {
+    val current = axis()
+    val home = (current.pageAt(pagerState.currentPage) as? AxisPage.Home)?.index ?: return false
+    if (!forward) {
+        if (home == 0) return false
+        pagerState.animateScrollToPage(current.pagerIndexOf(home - 1))
+        return true
+    }
+    if (home < current.homePageCount - 1) {
+        pagerState.animateScrollToPage(current.pagerIndexOf(home + 1))
+        return true
+    }
+    if (current.homePageCount >= HomeAppGrid.MAX_PAGES) return false
+    val added = CompletableDeferred<Int>()
+    addPage { added.complete(it) }
+    val index = withTimeoutOrNull(PAGE_ADD_WAIT_MS) { added.await() } ?: return false
+    withTimeoutOrNull(PAGE_ADD_WAIT_MS) { snapshotFlow { axis() }.first { it.homePageCount > index } } ?: return false
+    pagerState.animateScrollToPage(axis().pagerIndexOf(index))
+    return true
+}
+
+/** How long a page added during a drag may take to be saved and shown. */
+private const val PAGE_ADD_WAIT_MS = 2_000L
 
 /**
  * Small status card for the MiDaS model download: progress while downloading, the error

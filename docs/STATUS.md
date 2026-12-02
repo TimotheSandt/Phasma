@@ -2,6 +2,23 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
+
+Pas de build local dans l'environnement de travail (dépôt Google Maven injoignable) : la CI (`.github/workflows/ci.yml`) fait foi.
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-80 barre d'édition à quatre boutons, validation par appui, page créée gardée (PR #74, `fix/t80-edition-simplifiee`, 8c60a4b) | CI « Build, tests, lint », run 46818871225 : `./gradlew :app:assembleDebug`, `:app:test`, `:app:lintDebug`, puis tests instrumentés compilés et release | Vert (BUILD SUCCESSFUL à chaque étape), aucun avertissement Kotlin (`w:`) dans le journal ; `HomeEditActionsTest` et `NavigationAxisTest` (clé de la page « + ») passent ; revue Claude « prêt à fusionner ». |
+| T-77 tiroir par catégories avec aperçus (PR #76, `feat/t77-tiroir-categories`, b6c799a) | CI « Build, tests, lint », run 46823498765 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `CategoryPreviewLayoutTest` passe ; revue Claude « prêt à fusionner » (couleur du thème et conditions toujours vraies corrigées avant fusion). |
+| T-78 glisser-déposer des apps (PR #77, `feat/t78-glisser-deposer`, 6c5cb36) | CI « Build, tests, lint », run 46825698127 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `DragGeometryTest`, `DockAppsTest`, `DrawerModeTest`, `AppDrawerFilterTest`, `HomeAppsRepositoryTest` (`addAt`) passent ; revue Claude « prêt à fusionner » après corrections (annulation du geste, état du tiroir sauvegardé, dépôt sur une place prise). |
+| T-79 dossiers d'apps (PR #78, `feat/t79-dossiers`, 8cd9650) | CI « Build, tests, lint », run 46826833997 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `HomeFoldersTest`, `HomeAppsRepositoryTest` (dossiers), `DragGeometryTest` (`pinnedIdAt`) passent ; revue Claude « prêt à fusionner ». |
+| T-81 page d'état comme une page normale, page de nom à gauche (titre déplaçable et restylable, boutons changer/quitter) (PR #79, `feat/t81-pages-etat`, b868ac9) | CI « Build, tests, lint », run 46828844182 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `StatePagesTest`, `StatePageStoreTest` (verrou partagé avec `ScreenStateRepository.save`), `HomeAppsRepositoryTest` (pages d'état données seulement) passent ; revue Claude « prêt à fusionner ». |
+| T-82 widgets d'un état à leur cadence (ceux de sa page), « Widgets affichés » retiré, éditeur d'états revu (PR #81, `feat/t82-widgets-etat`, 5cd3cb1) | CI « Build, tests, lint », run 46829969229 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `StatePagesTest` (`pageWidgetOrder`, `effectiveWidgetIds`), `ScreenStateFormTest` (couleur, anciens widgets gardés) passent ; revue Claude « prêt à fusionner ». Lecture en base des widgets effectifs testée ensuite (`ScreenStateWidgetsTest`, PR de suivi). |
+| T-82 suivi : widgets effectifs lus en base (PR #83, `chore/t82-suivi`, a66331b) | CI « Build, tests, lint », run 46831315546 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `ScreenStateWidgetsTest` (état sans page, page qui change ou se vide, seuls les widgets JSON) passe ; revue Claude « prêt à fusionner ». |
+| Revue du jalon v0.5 (#53) : copie de page sous `WidgetPlacementLock` (T-50), transition illisible (T-16), badges écrits un par un (T-48), widgets gardés si illisibles (éditeur), message d'activation (T-50) (PR #84, `fix/revue-v05`, 54107a2) | CI « Build, tests, lint », run 46832480605 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `DefaultStateRepositoryTest`, `PageTransitionSettingsTest`, `SuspendedBadgesTest`, `ScreenStateEditorTest` (nouveaux cas) passent ; revue Claude « prêt à fusionner ». |
+
+Non vérifié : tout l'affichage sur appareil (recettes R-45 à R-50, aucun appareil branché).
+
 ## 2026-12-02 — revue de code par Claude (remplace CodeRabbit)
 
 | Vérification | Commande | Résultat |

@@ -98,16 +98,8 @@ class NavigationEngine @Inject constructor(
     private suspend fun persistBadges(initial: Set<String>) {
         var saved = initial
         badges.collect { now ->
-            try {
-                (now - saved).forEach { repository.setBadgePending(it, true) }
-                (saved - now).forEach { repository.setBadgePending(it, false) }
-                saved = now
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                // Kept in memory; written again with the next change.
-                Log.w(TAG, "Badge not saved", e)
-            }
+            // A failed write is kept in memory and written again with the next change.
+            saved = SuspendedBadges.persist(saved, now, { id, pending -> repository.setBadgePending(id, pending) }) { e -> Log.w(TAG, "Badge not saved", e) }
         }
     }
 
@@ -144,6 +136,9 @@ class NavigationEngine @Inject constructor(
 
     /** "Fermer" a left page (deactivate permanently). */
     suspend fun dismiss(stateId: String): TransitionResult = manager.dismissSuspended(stateId)
+
+    /** "Changer d'état" on the name page (T-81): [stateId] becomes the active state (the current one is replaced). */
+    suspend fun activate(stateId: String): TransitionResult = manager.activate(stateId).alsoGoHome()
 
     /** Scrolls to home (axis index 0). */
     fun goHome() = scrollTo(NavigationAxis.HOME)

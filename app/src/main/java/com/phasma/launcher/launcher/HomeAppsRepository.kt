@@ -4,6 +4,7 @@ import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.screenstates.DefaultStateRepository
+import com.phasma.launcher.screenstates.StatePages
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeGridSize
@@ -110,9 +111,12 @@ class HomeAppsRepository @Inject constructor(
         return Pages(stored, shown, blocked)
     }
 
-    /** [readPages] for every Default State that has apps (at least one, empty, entry). */
+    /**
+     * [readPages] for every Default State that has apps (at least one, empty, entry), home pages
+     * only: the pages of the Screen States (T-81) are never counted, moved nor renumbered with them.
+     */
     private suspend fun readAllPages(pageCount: Int, grid: GridSize): List<Pages> =
-        dao.getAll().groupBy { it.defaultStateId }.values
+        dao.getAll().filterNot { StatePages.isStatePage(it.page) }.groupBy { it.defaultStateId }.values
             .map { readPages(pageCount, grid, it) }
             .ifEmpty { listOf(readPages(pageCount, grid, emptyList())) }
 
@@ -142,6 +146,36 @@ class HomeAppsRepository @Inject constructor(
     }
 
     /**
+     * Pins [app] dropped on cell [cell] of [page] (T-78): there when that cell is free, else in
+     * the first free cell of that page; null when the page is full or does not exist.
+     */
+    suspend fun addAt(app: ComponentKey, page: Int, cell: GridRect): HomeAppEntity? = placementLock.withLock {
+        repeat(MAX_ADD_ATTEMPTS) {
+            val stateId = activeId()
+            val grid = gridSize.current()
+            val count = settings.pageCount.first()
+            if (!pageExists(page, count)) return@withLock null
+            val pages = readPages(count, grid, dao.getFor(stateId))
+            val probe = HomeAppEntity(
+                page = page,
+                packageName = app.packageName,
+                className = app.className,
+                cellX = cell.x,
+                cellY = cell.y,
+                defaultStateId = stateId,
+            )
+            val wanted = GridRect(cell.x, cell.y, 1, 1)
+            val spot = wanted.takeIf { HomeAppGrid.canPlace(probe, page, it, pages.shown, grid, pages::blocked) }
+                ?: HomeAppGrid.firstFreeCell(pages.shown, page, grid, pages::blocked)
+                ?: return@withLock null
+            val entity = probe.copy(cellX = spot.x, cellY = spot.y)
+            val id = writeOrNull { dao.insertIfDefaultStateExists(entity) ?: STATE_GONE } ?: return@withLock null
+            if (id != STATE_GONE) return@withLock entity.copy(id = id)
+        }
+        null
+    }
+
+    /**
      * Moves pinned app [id] to area [cell] of [page], or resizes it when [cell] is a square of
      * another size (Q-22); false (nothing saved) if the app is gone, the page does not exist, the
      * area is not a square inside the grid and free of apps and widgets, or the page would not
@@ -150,7 +184,7 @@ class HomeAppsRepository @Inject constructor(
     suspend fun move(id: Long, page: Int, cell: GridRect): Boolean = placementLock.withLock {
         val grid = gridSize.current()
         val count = settings.pageCount.first()
-        if (page !in 0 until count) return@withLock false
+        if (!pageExists(page, count)) return@withLock false
         val pages = readPages(count, grid, dao.getFor(activeId()))
         val app = pages.stored.firstOrNull { it.id == id } ?: return@withLock false
         // Its own stored cell does not block it.
@@ -173,7 +207,7 @@ class HomeAppsRepository @Inject constructor(
     suspend fun moveToPage(id: Long, page: Int): Boolean = placementLock.withLock {
         val grid = gridSize.current()
         val count = settings.pageCount.first()
-        if (page !in 0 until count) return@withLock false
+        if (!pageExists(page, count)) return@withLock false
         val pages = readPages(count, grid, dao.getFor(activeId()))
         val app = pages.stored.firstOrNull { it.id == id } ?: return@withLock false
         val others = pages.shown.filter { it.id != id }
@@ -185,12 +219,56 @@ class HomeAppsRepository @Inject constructor(
 
     suspend fun remove(id: Long) = placementLock.withLock { dao.deleteById(id) }
 
+    // ── Folders (T-79) ──────────────────────────────────────────────────────
+
+    /**
+     * [app] dropped on pinned item [targetId] of the active Default State ([HomeFolders.dropOn]):
+     * an app makes a folder with it, at its place and size; a folder takes it. [removeId] is the
+     * pinned row it was dragged from (an app moved from a page into a folder), removed in the same
+     * transaction. Returns the folder row, or null when nothing changed (item gone, app already in
+     * the folder, an app on itself, a folder on a folder, refused write).
+     */
+    suspend fun dropOnItem(targetId: Long, app: ComponentKey, removeId: Long? = null): HomeAppEntity? = placementLock.withLock {
+        if (removeId == targetId) return@withLock null
+        val target = dao.getFor(activeId()).firstOrNull { it.id == targetId } ?: return@withLock null
+        val drop = HomeFolders.dropOn(target, app) as? HomeFolders.Drop.Folder ?: return@withLock null
+        val folder = HomeFolders.write(target, drop.folder)
+        // Delete then insert with its own id, in one transaction (HomeAppDao.rewrite).
+        writeOrNull { dao.rewrite(listOfNotNull(removeId), listOf(folder)) } ?: return@withLock null
+        folder
+    }
+
+    /** Renames folder [folderId] ([HomeFolders.cleanName]); false when it is gone. */
+    suspend fun renameFolder(folderId: Long, name: String): Boolean = placementLock.withLock {
+        val row = dao.getFor(activeId()).firstOrNull { it.id == folderId } ?: return@withLock false
+        val folder = HomeFolders.of(row) ?: return@withLock false
+        writeOrNull { dao.update(HomeFolders.write(row, folder.copy(name = name))) } != null
+    }
+
+    /**
+     * Takes [app] out of folder [folderId]: a folder left with one app gives way to that app, at
+     * its place; an empty one is removed ([HomeFolders.afterChange]). False when nothing changed.
+     */
+    suspend fun removeFromFolder(folderId: Long, app: ComponentKey): Boolean = placementLock.withLock {
+        val row = dao.getFor(activeId()).firstOrNull { it.id == folderId } ?: return@withLock false
+        val folder = HomeFolders.of(row) ?: return@withLock false
+        if (app !in folder.apps) return@withLock false
+        writeFolder(row, HomeFolders.remove(folder, app))
+    }
+
+    /** Saves folder row [row] now holding [folder], under the lock. */
+    private suspend fun writeFolder(row: HomeAppEntity, folder: HomeFolders.Folder): Boolean {
+        val next = HomeFolders.applyChange(row, HomeFolders.afterChange(folder))
+        return writeOrNull { if (next == null) dao.deleteById(row.id) else dao.update(next) } != null
+    }
+
     /**
      * Removes the pinned apps (of every Default State) that are no longer launchable and whose activity no longer exists
      * ([componentExists], a PackageManager query run on IO): a disabled activity keeps its
      * shortcut, which comes back when it is enabled again. An empty [launchable] list is
-     * ignored: it means the query failed, not that every app was uninstalled.
-     * Returns the number of apps removed.
+     * ignored: it means the query failed, not that every app was uninstalled. The apps of the
+     * folders are pruned the same way (T-79).
+     * Returns the number of pinned apps removed (not counting the apps taken out of folders).
      */
     suspend fun removeUninstalled(
         launchable: Set<ComponentKey>,
@@ -200,6 +278,15 @@ class HomeAppsRepository @Inject constructor(
         val apps = dao.getAll()
         val gone = withContext(Dispatchers.IO) { HomeAppGrid.uninstalled(apps, launchable, componentExists) }
         if (gone.isNotEmpty()) dao.deleteByIds(gone.map { it.id })
+        // Folders (T-79) lose their uninstalled apps; one left becomes that app, none removes it.
+        val prunedFolders = withContext(Dispatchers.IO) {
+            apps.mapNotNull { row ->
+                val folder = HomeFolders.of(row) ?: return@mapNotNull null
+                val pruned = HomeFolders.prune(folder, launchable, componentExists)
+                if (pruned.apps.size == folder.apps.size) null else row to pruned
+            }
+        }
+        prunedFolders.forEach { (row, folder) -> writeFolder(row, folder) }
         gone.size
     }
 
@@ -253,6 +340,9 @@ class HomeAppsRepository @Inject constructor(
     } catch (e: Exception) {
         null
     }
+
+    /** A home page, or the page of a Screen State (T-81). */
+    private suspend fun pageExists(page: Int, count: Int) = page in 0 until count || settings.isGivenStatePage(page)
 
     private fun HomeAppEntity.at(area: GridRect) =
         copy(cellX = area.x, cellY = area.y, spanX = area.width, spanY = area.height)

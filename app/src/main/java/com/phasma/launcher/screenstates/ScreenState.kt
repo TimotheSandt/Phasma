@@ -9,9 +9,10 @@ import com.phasma.launcher.core.data.entity.ScreenStateEntity
 /**
  * A Screen State as the engine sees it (T-51): the Room row with its trigger and widget list read.
  *
- * [pagesJson] has no format in the spec yet (internal pages of the state, navigation lot): kept as is.
- * [widgetIds] are the `widgets.widgetId` shown by the state, read from `widgetsJson` (a JSON array of
- * strings; anything else gives an empty list).
+ * [pagesJson] holds the state's page and title (T-81), read and written only through [StatePages].
+ * [widgetIds] are the `widgets.widgetId` stored in `widgetsJson` (a JSON array of strings; anything else
+ * gives an empty list). Since T-82 they are only a fallback: [ScreenStateWidgets.effectiveIds] reads the
+ * widgets placed on the state's page first.
  */
 data class ScreenState(
     val id: String,

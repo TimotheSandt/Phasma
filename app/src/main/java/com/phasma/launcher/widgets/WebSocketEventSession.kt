@@ -11,6 +11,12 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.takeWhile
 
+/** Configuration of one session: the file it was read from ([path], `WidgetEntity.jsonConfigPath`) and its content. */
+data class SessionConfig(val path: String?, val config: ApiWidgetConfig)
+
+/** Result of writing one WebSocket message ([WidgetDataRefresher.applyMessage]). */
+enum class MessageWrite { STORED, WIDGET_GONE, CONFIG_CHANGED }
+
 /**
  * WebSocket event mode of one JSON widget (T-54, T-55): reads its configuration, opens the socket
  * with [open] ([WidgetWebSocketClient.open] in the app) and writes each message with [store]
@@ -30,12 +36,6 @@ import kotlinx.coroutines.flow.takeWhile
  * WakeLock: none while waiting (a message received over the network wakes the process); a partial
  * one is held only while a message is written, at most [WRITE_TIMEOUT_MILLIS], then released.
  */
-/** Configuration of one session: the file it was read from ([path], `WidgetEntity.jsonConfigPath`) and its content. */
-data class SessionConfig(val path: String?, val config: ApiWidgetConfig)
-
-/** Result of writing one WebSocket message ([WidgetDataRefresher.applyMessage]). */
-enum class MessageWrite { STORED, WIDGET_GONE, CONFIG_CHANGED }
-
 class WebSocketEventSession(
     private val wakeLocks: PollingWakeLockFactory,
     private val loadConfig: suspend (widgetId: String) -> SessionConfig?,

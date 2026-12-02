@@ -1,0 +1,256 @@
+package com.phasma.launcher.launcher
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.phasma.launcher.core.data.entity.HomeAppEntity
+import com.phasma.launcher.core.theme.LauncherSurface
+import com.phasma.launcher.launcher.categories.AppIconImage
+
+/**
+ * The [AppInfo] standing for folder row [entity] while it is drawn or dragged (T-79): its name
+ * as label, no icon and nothing to launch; its `className` is the stored folder, so the drag
+ * overlay can draw its preview.
+ */
+fun folderAppInfo(entity: HomeAppEntity, folder: HomeFolders.Folder): AppInfo =
+    AppInfo(packageName = HomeFolders.PACKAGE, label = folder.name, icon = null, launchIntent = null, className = entity.className)
+
+/** Icon of a folder: up to four of its apps, small, on a rounded translucent square of [size]. */
+@Composable
+fun FolderIcon(apps: List<AppInfo>, size: Dp, modifier: Modifier = Modifier) {
+    val gap = size / 12
+    val mini = (size - gap * 3) / 2
+    Box(
+        modifier = modifier
+            .size(size)
+            .background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(size / 4))
+            .padding(gap),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            apps.take(4).chunked(2).forEach { row ->
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    row.forEach { AppIconImage(it, mini) }
+                }
+            }
+        }
+    }
+}
+
+/** Icon of [app] while dragged: a folder shows its preview ([FolderIcon]), an app its icon. */
+@Composable
+fun DraggedIcon(app: AppInfo, size: Dp, appsByKey: Map<ComponentKey, AppInfo>) {
+    if (HomeFolders.isFolder(app.key)) {
+        FolderIcon(HomeFolders.decode(app.className).apps.mapNotNull { appsByKey[it] }, size)
+    } else {
+        AppIconImage(app, size)
+    }
+}
+
+/**
+ * Open folder (T-79): its name (tap to rename) and its apps over a veil; a tap on the veil or
+ * Back closes it. Tap launches an app. Long press then drag takes the app out of the folder over
+ * the whole home screen ([DragSource.Folder]: onto a page, into the dock, onto another app or
+ * folder); the folder closes as soon as the app moves ([onDismiss]). A long press released
+ * without moving offers "Retirer du dossier" (also a TalkBack action).
+ */
+@Composable
+fun FolderOverlay(
+    folderId: Long,
+    name: String,
+    apps: List<AppInfo>,
+    onLaunch: (AppInfo) -> Unit,
+    onRename: (String) -> Unit,
+    onRemoveApp: (AppInfo) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var renaming by remember { mutableStateOf(false) }
+    BackHandler(onBack = onDismiss)
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(Color.Black.copy(alpha = 0.55f))
+            .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) }
+            .semantics { onClick(label = "Fermer le dossier") { onDismiss(); true } },
+        contentAlignment = Alignment.Center,
+    ) {
+        // A tap on the card itself does not close the folder.
+        LauncherSurface(modifier = Modifier.fillMaxWidth(0.86f).pointerInput(Unit) { detectTapGestures { } }) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable(onClickLabel = RENAME_LABEL) { renaming = true },
+                ) {
+                    Text(
+                        name,
+                        color = Color.White,
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f).semantics { heading() },
+                    )
+                    IconButton(onClick = { renaming = true }) {
+                        Icon(Icons.Filled.Edit, contentDescription = RENAME_LABEL, tint = Color.White)
+                    }
+                }
+                if (apps.isEmpty()) {
+                    Text(
+                        "Les apps de ce dossier sont désactivées pour le moment.",
+                        color = Color.White.copy(alpha = 0.8f),
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(vertical = 16.dp),
+                    )
+                }
+                LazyVerticalGrid(
+                    columns = GridCells.Fixed(4),
+                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
+                ) {
+                    items(apps, key = { "${it.packageName}/${it.className}" }) { app ->
+                        FolderAppItem(
+                            app = app,
+                            folderId = folderId,
+                            onClick = { onLaunch(app) },
+                            onRemove = { onRemoveApp(app) },
+                        )
+                    }
+                }
+            }
+        }
+    }
+    if (renaming) {
+        FolderNameDialog(
+            initial = name,
+            onConfirm = {
+                renaming = false
+                onRename(it)
+            },
+            onDismiss = { renaming = false },
+        )
+    }
+}
+
+@Composable
+private fun FolderAppItem(app: AppInfo, folderId: Long, onClick: () -> Unit, onRemove: () -> Unit) {
+    val dragController = LocalAppDrag.current
+    var showMenu by remember { mutableStateOf(false) }
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val currentApp by rememberUpdatedState(app)
+    val currentOnClick by rememberUpdatedState(onClick)
+    val source = DragSource.Folder(folderId)
+    val dragged = dragController != null && dragController.isDraggingFrom(source) && dragController.drag?.app?.key == app.key
+    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(6.dp)
+                .onGloballyPositioned { coordinates = it }
+                .pointerInput(folderId) {
+                    detectTapGestures(
+                        onTap = { currentOnClick() },
+                        onLongPress = { local ->
+                            val at = coordinates
+                            if (dragController != null && at != null && at.isAttached) {
+                                dragController.start(currentApp, source, at.localToRoot(local)) { showMenu = true }
+                            } else {
+                                showMenu = true
+                            }
+                        },
+                    )
+                }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = app.label
+                    onClick(label = "Ouvrir") { onClick(); true }
+                    customActions = listOf(CustomAccessibilityAction(REMOVE_FROM_FOLDER_LABEL) { onRemove(); true })
+                }
+                .graphicsLayer { alpha = if (dragged) 0.3f else 1f },
+        ) {
+            AppIconImage(app, 48.dp)
+            Text(
+                app.label,
+                fontSize = 11.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = Color.White,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            DropdownMenuItem(text = { Text(REMOVE_FROM_FOLDER_LABEL) }, onClick = { showMenu = false; onRemove() })
+        }
+    }
+}
+
+@Composable
+private fun FolderNameDialog(initial: String, onConfirm: (String) -> Unit, onDismiss: () -> Unit) {
+    var text by remember { mutableStateOf(initial) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(RENAME_LABEL) },
+        text = {
+            TextField(
+                value = text,
+                onValueChange = { text = it.take(HomeFolders.MAX_NAME) },
+                singleLine = true,
+                label = { Text("Nom") },
+            )
+        },
+        confirmButton = { TextButton(onClick = { onConfirm(text) }) { Text("Renommer") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Annuler") } },
+    )
+}
+
+private const val RENAME_LABEL = "Renommer le dossier"
+const val REMOVE_FROM_FOLDER_LABEL = "Retirer du dossier"

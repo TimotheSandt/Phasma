@@ -8,101 +8,80 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.phasma.launcher.core.data.entity.WidgetEntity
-import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.screenstates.ScreenState
-import com.phasma.launcher.widgets.JsonWidgetContent
-import com.phasma.launcher.widgets.JsonWidgetsViewModel
-import com.phasma.launcher.widgets.OfficialWidgetItem
-
-private val CardColor = Color.Black.copy(alpha = 0.45f)
+import com.phasma.launcher.screenstates.StatePages
+import com.phasma.launcher.screenstates.StateTitleStyle
+import kotlin.math.roundToInt
 
 /** Accent of a state whose configuration is not loaded (same as the `ScreenState` default). */
 private const val DEFAULT_ACCENT = 0xFFBB86FC
 
 /**
- * Home (axis index 0) while a `FULL_REPLACE` Screen State is active (T-43): its name, its JSON
- * widgets (`layouts.full`), "Suspendre", "Quitter" and, with [onOpenMenu], "Menu de l'état",
- * which opens the menu of the state (T-47; a swipe up always opens the drawer, Q-21).
+ * Name page of a Screen State (T-81, Q-37 point 6), drawn like a home page, without a card: its
+ * name where the user put it, in the style chosen, and its buttons. Left of home while the state is
+ * active ([active]: "Changer d'état", "Suspendre", "Quitter"; home is then the state's normal
+ * page), and the same page left of the Default State's home while it is suspended (T-44:
+ * "Réactiver", "Fermer", whether its event still runs, the pulsing badge T-48).
+ *
+ * The name moves with a long press then a drag (saved on release) and a tap on it lists the
+ * styles ([StateTitleStyle]); TalkBack has the same actions.
  */
 @Composable
-fun ActiveScreenStatePage(
-    state: ScreenState,
-    modifier: Modifier = Modifier,
-    onOpenMenu: (() -> Unit)? = null,
-    viewModel: ScreenStatePagesViewModel = hiltViewModel(),
-) {
-    ShowErrors(viewModel)
-    val accent = Color(state.accentColor.toInt())
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 120.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Text("Screen State actif", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
-        Text(state.name, color = accent, fontSize = 28.sp, fontWeight = FontWeight.Bold)
-        StateWidgets(state.widgetIds, compact = false, viewModel = viewModel)
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(
-                onClick = viewModel::suspendActive,
-                colors = ButtonDefaults.buttonColors(containerColor = accent),
-            ) { Text("Suspendre") }
-            OutlinedButton(onClick = viewModel::quitActive) { Text("Quitter", color = Color.White) }
-        }
-        if (onOpenMenu != null) {
-            TextButton(onClick = onOpenMenu) { Text("Menu de l'état", color = Color.White) }
-        }
-    }
-}
-
-/**
- * Left page of a suspended Screen State (T-44): one card with its name, whether its event is still
- * running, its JSON widgets in compact form (`layouts.compact`), "Réactiver" and "Fermer", and the
- * pulsing badge (T-48) at its top right while its event has resumed and the page was not shown.
- */
-@Composable
-fun SuspendedStatePage(
+fun StateNamePage(
     stateId: String,
+    active: Boolean,
     modifier: Modifier = Modifier,
     viewModel: ScreenStatePagesViewModel = hiltViewModel(),
 ) {
@@ -110,45 +89,172 @@ fun SuspendedStatePage(
     val states by viewModel.states.collectAsStateWithLifecycle()
     val badges by viewModel.badges.collectAsStateWithLifecycle()
     val suspended by viewModel.suspended.collectAsStateWithLifecycle()
-    val entry = suspended.firstOrNull { it.stateId == stateId } ?: return
-    val state = states[entry.stateId]
+    val entry = suspended.firstOrNull { it.stateId == stateId }
+    if (!active && entry == null) return
+    val state = states[stateId]
     val accent = Color((state?.accentColor ?: DEFAULT_ACCENT).toInt())
-    Box(
+    val name = state?.name ?: stateId
+    val saved = remember(state?.pagesJson) { StatePages.decode(state?.pagesJson ?: "[]").title }
+    var title by remember(saved) { mutableStateOf(saved) }
+    var showStyles by remember { mutableStateOf(false) }
+    var showPicker by remember { mutableStateOf(false) }
+    val currentTitle by rememberUpdatedState(title)
+
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .padding(start = 16.dp, end = 16.dp, top = 64.dp, bottom = 120.dp),
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 120.dp),
     ) {
-        Surface(color = CardColor, shape = RoundedCornerShape(20.dp), modifier = Modifier.fillMaxWidth()) {
-            Column(
-                modifier = Modifier
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp),
-            ) {
-                Text("Screen State suspendu", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp)
-                Text(state?.name ?: entry.stateId, color = accent, fontSize = 24.sp, fontWeight = FontWeight.Bold)
-                Text(
-                    if (entry.eventStillActive) "Événement en cours" else "Événement interrompu",
-                    color = Color.White.copy(alpha = 0.8f),
-                    fontSize = 13.sp,
-                )
-                state?.let { StateWidgets(it.widgetIds, compact = true, viewModel = viewModel) }
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                    Button(
-                        onClick = { viewModel.reactivate(entry.stateId) },
-                        colors = ButtonDefaults.buttonColors(containerColor = accent),
-                    ) { Text("Réactiver") }
-                    OutlinedButton(onClick = { viewModel.dismiss(entry.stateId) }) { Text("Fermer", color = Color.White) }
+        val widthPx = constraints.maxWidth.toFloat()
+        val heightPx = constraints.maxHeight.toFloat()
+        var titleSize by remember { mutableStateOf(IntSize.Zero) }
+        Box(
+            modifier = Modifier
+                .offset {
+                    val x = (title.x * widthPx - titleSize.width / 2f).coerceIn(0f, (widthPx - titleSize.width).coerceAtLeast(0f))
+                    val y = (title.y * heightPx - titleSize.height / 2f).coerceIn(0f, (heightPx - titleSize.height).coerceAtLeast(0f))
+                    IntOffset(x.roundToInt(), y.roundToInt())
+                }
+                .onSizeChanged { titleSize = it }
+                .pointerInput(stateId, widthPx, heightPx) {
+                    detectDragGesturesAfterLongPress(
+                        onDrag = { change, drag ->
+                            change.consume()
+                            title = StatePages.moveTitle(currentTitle, currentTitle.x + drag.x / widthPx, currentTitle.y + drag.y / heightPx)
+                        },
+                        onDragEnd = { viewModel.setTitle(stateId, currentTitle) },
+                        onDragCancel = { viewModel.setTitle(stateId, currentTitle) },
+                    )
+                }
+                .pointerInput(stateId) { detectTapGestures(onTap = { showStyles = true }) }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = "Screen State $name"
+                    customActions = buildList {
+                        StateTitleStyle.entries.filter { it != title.style }.forEach { style ->
+                            add(CustomAccessibilityAction("Style ${style.label}") { viewModel.setTitle(stateId, title.copy(style = style)); true })
+                        }
+                        listOf(
+                            Triple("Déplacer le nom vers la gauche", -StatePages.NUDGE, 0f),
+                            Triple("Déplacer le nom vers la droite", StatePages.NUDGE, 0f),
+                            Triple("Déplacer le nom vers le haut", 0f, -StatePages.NUDGE),
+                            Triple("Déplacer le nom vers le bas", 0f, StatePages.NUDGE),
+                        ).forEach { (label, dx, dy) ->
+                            add(CustomAccessibilityAction(label) {
+                                viewModel.setTitle(stateId, StatePages.moveTitle(title, title.x + dx, title.y + dy)); true
+                            })
+                        }
+                    }
+                },
+        ) {
+            StateTitleText(name, title.style, accent)
+            DropdownMenu(expanded = showStyles, onDismissRequest = { showStyles = false }) {
+                StateTitleStyle.entries.forEach { style ->
+                    DropdownMenuItem(
+                        text = { Text(if (style == title.style) "✓ ${style.label}" else style.label) },
+                        onClick = {
+                            showStyles = false
+                            viewModel.setTitle(stateId, title.copy(style = style))
+                        },
+                    )
                 }
             }
         }
-        if (entry.stateId in badges) {
-            PulsingBadge(
-                color = accent,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(8.dp),
+
+        Column(
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp),
+        ) {
+            Text(
+                when {
+                    active -> "Screen State actif : sa page est à droite"
+                    entry?.eventStillActive == true -> "Suspendu, événement en cours"
+                    else -> "Suspendu, événement interrompu"
+                },
+                color = Color.White.copy(alpha = 0.8f),
+                fontSize = 13.sp,
             )
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                if (active) {
+                    Button(
+                        onClick = { showPicker = true },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    ) { Text("Changer d'état") }
+                    OutlinedButton(onClick = viewModel::suspendActive) { Text("Suspendre", color = Color.White) }
+                    OutlinedButton(onClick = viewModel::quitActive) { Text("Quitter", color = Color.White) }
+                } else {
+                    Button(
+                        onClick = { viewModel.reactivate(stateId) },
+                        colors = ButtonDefaults.buttonColors(containerColor = accent),
+                    ) { Text("Réactiver") }
+                    OutlinedButton(onClick = { viewModel.dismiss(stateId) }) { Text("Fermer", color = Color.White) }
+                }
+            }
+            Text(
+                "Appui long sur le nom pour le déplacer, appui pour changer son style",
+                color = Color.White.copy(alpha = 0.6f),
+                fontSize = 11.sp,
+                textAlign = TextAlign.Center,
+            )
+        }
+        if (!active && stateId in badges) {
+            PulsingBadge(color = accent, modifier = Modifier.align(Alignment.TopEnd).padding(8.dp))
+        }
+    }
+    if (showPicker) {
+        StatePickerSheet(
+            states = states.values.filter { it.id != stateId }.sortedBy { it.name.lowercase() },
+            onPick = { picked ->
+                showPicker = false
+                viewModel.activate(picked.id)
+            },
+            onDismiss = { showPicker = false },
+        )
+    }
+}
+
+/** The name of a state in [style] (T-81). */
+@Composable
+private fun StateTitleText(name: String, style: StateTitleStyle, accent: Color) {
+    when (style) {
+        StateTitleStyle.LARGE -> Text(name, color = accent, fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
+        StateTitleStyle.DISCREET -> Text(name, color = Color.White.copy(alpha = 0.85f), fontSize = 20.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center)
+        StateTitleStyle.BANNER -> Text(
+            name,
+            color = Color.White,
+            fontSize = 24.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            modifier = Modifier.background(accent, RoundedCornerShape(50)).padding(horizontal = 20.dp, vertical = 8.dp),
+        )
+        StateTitleStyle.CAPITALS -> Text(
+            name.uppercase(),
+            color = Color.White,
+            fontSize = 22.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 4.sp,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** "Changer d'état" (T-81): the other states; the one picked becomes active. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StatePickerSheet(states: List<ScreenState>, onPick: (ScreenState) -> Unit, onDismiss: () -> Unit) {
+    ModalBottomSheet(onDismissRequest = onDismiss) {
+        Column(modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, bottom = 32.dp)) {
+            Text("Changer d'état", fontSize = 20.sp, fontWeight = FontWeight.Bold, modifier = Modifier.padding(bottom = 8.dp))
+            if (states.isEmpty()) Text("Aucun autre Screen State : créez-en un depuis le mode édition.")
+            states.forEach { state ->
+                TextButton(onClick = { onPick(state) }, modifier = Modifier.fillMaxWidth()) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                        Box(Modifier.size(12.dp).background(Color(state.accentColor.toInt()), CircleShape))
+                        Text(state.name, modifier = Modifier.padding(start = 12.dp))
+                    }
+                }
+            }
         }
     }
 }
@@ -205,39 +311,6 @@ fun ScreenStateMenuSheet(
                 TextButton(onClick = { onAction(action) }, modifier = Modifier.fillMaxWidth()) {
                     Text(action.label, modifier = Modifier.fillMaxWidth())
                 }
-            }
-        }
-    }
-}
-
-/** JSON widgets of a state: `layouts.compact` on a left page, `layouts.full` on the active page; official widgets (T-74) natively. */
-@Composable
-private fun StateWidgets(widgetIds: List<String>, compact: Boolean, viewModel: ScreenStatePagesViewModel) {
-    if (widgetIds.isEmpty()) return
-    val flow = remember(viewModel, widgetIds) { viewModel.jsonWidgets(widgetIds) }
-    val widgets by flow.collectAsStateWithLifecycle(initialValue = emptyList())
-    val jsonViewModel: JsonWidgetsViewModel = hiltViewModel()
-    widgets.forEach { widget ->
-        if (widget.type == WidgetType.OFFICIAL) {
-            // T-74: shown by the active state, so it refreshes fast; smaller on a left page.
-            OfficialWidgetItem(widget, fast = !compact, modifier = Modifier.fillMaxWidth().height(if (compact) 140.dp else 240.dp))
-        } else {
-            StateWidgetCard(widget, compact, jsonViewModel)
-        }
-    }
-}
-
-@Composable
-private fun StateWidgetCard(widget: WidgetEntity, compact: Boolean, viewModel: JsonWidgetsViewModel) {
-    val flow = remember(viewModel, widget, compact) { viewModel.display(widget, compact) }
-    val ui by flow.collectAsStateWithLifecycle(initialValue = null)
-    Surface(color = CardColor, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.clipToBounds().padding(12.dp)) {
-            val current = ui
-            if (current == null) {
-                Text("Chargement…", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
-            } else {
-                JsonWidgetContent(current)
             }
         }
     }

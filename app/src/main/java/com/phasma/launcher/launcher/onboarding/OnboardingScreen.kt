@@ -243,7 +243,7 @@ private fun SummaryContent(screen: OnboardingScreen.Summary, onReview: () -> Uni
         modifier = Modifier.semantics { heading() },
     )
     Text(
-        "Ce qui est reporté pourra être fait plus tard (mode édition, icône « Relancer l'accueil " +
+        "Ce qui est reporté pourra être fait plus tard (Réglages, « Relancer l'accueil " +
             "de PHASMA »).",
         color = Color.White.copy(alpha = 0.8f),
     )

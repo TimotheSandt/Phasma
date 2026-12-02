@@ -1,5 +1,6 @@
 package com.phasma.launcher.screenstates
 
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -44,5 +45,22 @@ class SuspendedBadgesTest {
             null,
         )
         assertEquals(SuspendedBadges.Update(setOf("bourse"), listOf("bourse")), update)
+    }
+
+    @Test
+    fun `a failed badge write keeps the writes done before it, so a later clear still reaches the database`() = runBlocking {
+        val database = mutableMapOf<String, Boolean>()
+        var failOn: String? = "b"
+        val write: suspend (String, Boolean) -> Unit = { id, pending ->
+            if (id == failOn) throw IllegalStateException("disk I/O error")
+            database[id] = pending
+        }
+
+        val stored = SuspendedBadges.persist(emptySet(), linkedSetOf("a", "b"), write) {}
+        assertEquals(setOf("a"), stored)
+
+        failOn = null
+        assertEquals(emptySet<String>(), SuspendedBadges.persist(stored, emptySet(), write) {})
+        assertEquals(mapOf("a" to false), database)
     }
 }

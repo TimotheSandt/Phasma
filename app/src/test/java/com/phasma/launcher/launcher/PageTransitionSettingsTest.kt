@@ -12,6 +12,10 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -80,5 +84,26 @@ class PageTransitionSettingsTest {
     fun `unknown stored value falls back to slide`() = runBlocking {
         dataStore.edit { it[stringPreferencesKey("home_page_transition")] = "ZOOM" }
         assertEquals(PageTransition.SLIDE, settings.transition.first())
+    }
+
+    @Test
+    fun `an unreadable file gives the default transition instead of crashing, then the saved one once readable`() = runBlocking {
+        settings.setTransition(PageTransition.FADE)
+        var reads = 0
+        val flaky = object : DataStore<Preferences> {
+            override val data: Flow<Preferences> = flow {
+                if (reads++ == 0) throw IOException("disque illisible")
+                emit(dataStore.data.first())
+            }
+            override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
+                throw IOException("lecture seule")
+        }
+        val errors = mutableListOf<IOException>()
+        val broken = PageTransitionSettings(flaky).apply { onReadError = { errors += it } }
+
+        val seen = withTimeout(5_000) { broken.transition.take(2).toList() }
+
+        assertEquals(listOf(PageTransition.DEFAULT, PageTransition.FADE), seen)
+        assertEquals(1, errors.size)
     }
 }

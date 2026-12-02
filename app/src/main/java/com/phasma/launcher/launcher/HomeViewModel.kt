@@ -20,6 +20,7 @@ import com.phasma.launcher.settings.BottomZoneIndicatorSettings
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScrollRequest
+import com.phasma.launcher.screenstates.StatePageStore
 import com.phasma.launcher.screenstates.ui.ScreenStateActions
 import com.phasma.launcher.screenstates.ui.ScreenStateMenu
 import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
@@ -49,6 +50,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -72,6 +74,7 @@ class HomeViewModel @Inject constructor(
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     private val favoritePages: FavoritePageFiller,
+    private val statePages: StatePageStore,
     val parallaxController: ParallaxController,
     parallaxSettings: ParallaxSettings,
     bottomZoneIndicatorSettings: BottomZoneIndicatorSettings,
@@ -150,6 +153,27 @@ class HomeViewModel @Inject constructor(
 
     /** Active Screen State, null = the Default State is shown. */
     val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
+
+    /**
+     * Page of the active Screen State (T-81): its own grid, shown at home while it is active;
+     * given the first time the state is shown. Null without an active state (or while it is given).
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val activeStatePage: StateFlow<Int?> = screenStateManager.activeState
+        .map { it?.id }
+        .distinctUntilChanged()
+        .mapLatest { id -> id?.let { pageOfState(it) } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    private suspend fun pageOfState(stateId: String): Int? = try {
+        statePages.ensurePage(stateId)
+    } catch (e: CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.w(TAG, "Screen State page not given", e)
+        _messages.tryEmit("Page du Screen State indisponible (erreur de stockage)")
+        null
+    }
 
     /** Suspended states, oldest first: the left pages of the axis ([com.phasma.launcher.screenstates.NavigationAxis]). */
     val suspendedStateIds: StateFlow<List<String>> = navigationEngine.suspendedPages
@@ -318,6 +342,35 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * [app] dropped into the dock at shown index [toIndex] (T-78); [then] runs once it is saved
+     * (e.g. to remove it from home). Says why when refused (full, already in it).
+     */
+    fun dropIntoDock(app: AppInfo, toIndex: Int, then: () -> Unit = {}) {
+        if (HomeFolders.isFolder(app.key)) {
+            _messages.tryEmit("Un dossier ne va pas dans le dock : seules les apps y vont")
+            return
+        }
+        viewModelScope.launch {
+            val visible = dockApps.value.map { it.key }
+            val result = try {
+                dockSettings.update(::defaultDock) { dock ->
+                    val added = DockApps.insertVisible(dock, visible, app.key, toIndex)
+                    ((added as? DockAdd.Added)?.dock ?: dock) to added
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Dock not saved", e)
+                null
+            }
+            when (result) {
+                is DockAdd.Added -> then()
+                DockAdd.AlreadyIn -> _messages.tryEmit("« ${app.label} » est déjà dans le dock")
+                DockAdd.Full -> _messages.tryEmit("Le dock est plein (${DockApps.MAX} apps) : sortez-en une d'abord")
+                null -> _messages.tryEmit("Dock non enregistré (erreur de stockage) : réessayez")
+            }
+        }
+    }
+
     fun removeFromDock(app: AppInfo) = editDock { DockApps.remove(it, app.key) }
 
     /** [toIndex] is an index of the dock as shown ([dockApps]), which hides disabled apps. */
@@ -348,6 +401,60 @@ class HomeViewModel @Inject constructor(
                 else "« ${app.label} » ajoutée à la page ${placed.page + 1}"
             )
         }
+    }
+
+    /**
+     * [app] dropped on cell ([column], [row]) of home page [page] (T-78), from the drawer, the
+     * dock or a folder: pinned there, or in the first free cell of that page. [then] runs once it
+     * is pinned (e.g. to take it out of the dock).
+     */
+    fun dropOnHome(app: AppInfo, page: Int, column: Int, row: Int, then: () -> Unit = {}) {
+        viewModelScope.launch {
+            val placed = homeAppsRepository.addAt(app.key, page, GridRect(column, row, 1, 1))
+            if (placed == null) _messages.tryEmit("Plus de place sur la page ${page + 1}") else then()
+        }
+    }
+
+    /**
+     * Pinned [app] dropped on cell ([column], [row]) of page [page] (T-78): moved there keeping
+     * its size, else (another page) to the first free area of that page; a message when the page
+     * is full, or when the place is taken on its own page (it stays where it was).
+     */
+    fun dropPinned(app: HomeAppEntity, page: Int, column: Int, row: Int) {
+        viewModelScope.launch {
+            val target = GridRect(column, row, app.spanX, app.spanY)
+            if (app.page == page && app.cellX == column && app.cellY == row) return@launch
+            if (homeAppsRepository.move(app.id, page, target)) return@launch
+            when {
+                // Same page: an app is not pushed elsewhere on the page it is already on.
+                app.page == page -> _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                !homeAppsRepository.moveToPage(app.id, page) -> _messages.tryEmit("Plus de place sur la page ${page + 1}")
+            }
+        }
+    }
+
+    // ── Folders (T-79) ──────────────────────────────────────────────────────
+
+    /**
+     * [app] dropped on pinned item [targetId]: a folder of the two, or into that folder.
+     * [removeId]: the pinned row it came from (removed with the change). [then] runs once saved
+     * (e.g. to take it out of the dock or of its former folder).
+     */
+    fun dropOnItem(app: AppInfo, targetId: Long, removeId: Long? = null, then: () -> Unit = {}) {
+        viewModelScope.launch {
+            if (homeAppsRepository.dropOnItem(targetId, app.key, removeId) != null) then()
+        }
+    }
+
+    fun renameFolder(folderId: Long, name: String) {
+        viewModelScope.launch {
+            if (!homeAppsRepository.renameFolder(folderId, name)) _messages.tryEmit("Dossier non renommé : réessayez")
+        }
+    }
+
+    /** Takes [app] out of folder [folderId] (it stays in the drawer). */
+    fun removeFromFolder(folderId: Long, app: AppInfo) {
+        viewModelScope.launch { homeAppsRepository.removeFromFolder(folderId, app.key) }
     }
 
     /** Saves [app] at [cell] of [page]; [onFailed] runs on the main thread if it was refused. */
@@ -389,11 +496,11 @@ class HomeViewModel @Inject constructor(
 
     // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
 
-    /** Page "+": one more empty page at the end. */
-    fun addPage() {
+    /** Page "+": one more empty page at the end; [onAdded] gets its index (T-78: a drag goes to it). */
+    fun addPage(onAdded: (Int) -> Unit = {}) {
         viewModelScope.launch {
-            when (homeAppsRepository.addPage()) {
-                is AddPageResult.Added -> Unit
+            when (val result = homeAppsRepository.addPage()) {
+                is AddPageResult.Added -> onAdded(result.index)
                 AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
                 AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
             }

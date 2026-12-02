@@ -269,11 +269,12 @@ object HomeAppGrid {
      * Pinned apps to remove: their launcher activity is not among [launchable] and
      * [componentExists] confirms it is gone (app uninstalled or activity removed). An activity
      * only disabled for now is not launchable but still exists: it keeps its cell (hidden).
+     * A folder (T-79) is never uninstalled: its apps are pruned by [HomeFolders.prune].
      */
     fun uninstalled(
         apps: Collection<HomeAppEntity>,
         launchable: Set<ComponentKey>,
         componentExists: (ComponentKey) -> Boolean,
     ): List<HomeAppEntity> =
-        apps.filter { keyOf(it) !in launchable && !componentExists(keyOf(it)) }
+        apps.filter { !HomeFolders.isFolder(it) && keyOf(it) !in launchable && !componentExists(keyOf(it)) }
 }

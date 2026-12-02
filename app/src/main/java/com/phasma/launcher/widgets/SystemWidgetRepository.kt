@@ -39,7 +39,7 @@ class SystemWidgetRepository @Inject constructor(
         minHeightDp: Float,
         grid: GridSize,
     ) = placementLock.withLock {
-        if (pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
+        if (!pageBounds.exists(pageIndex)) throw WidgetPageGoneException()
         val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
         val apps = pageApps.appsOn(pageIndex)
         val widget = SystemWidgetPlacement.newWidget(appWidgetId, pageIndex, existing, minWidthDp, minHeightDp, grid, apps)
@@ -54,7 +54,7 @@ class SystemWidgetRepository @Inject constructor(
      * @throws NoRoomForWidgetException if no free area of the page holds it.
      */
     suspend fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize, preferred: Pair<Int, Int>? = null) = placementLock.withLock {
-        if (pageIndex !in 0 until pageBounds.homePageCount()) throw WidgetPageGoneException()
+        if (!pageBounds.exists(pageIndex)) throw WidgetPageGoneException()
         val existing = widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(pageIndex)).first()
         val widget = OfficialWidgets.newWidget(kind, pageIndex, existing, grid, pageApps.appsOn(pageIndex), preferred = preferred)
             ?: throw NoRoomForWidgetException()
@@ -68,7 +68,7 @@ class SystemWidgetRepository @Inject constructor(
      */
     suspend fun insertAt(widget: WidgetEntity, grid: GridSize): Boolean = placementLock.withLock {
         val pageIndex = SystemWidgetPlacement.pageIndexOf(widget.pageId) ?: return@withLock false
-        if (pageIndex !in 0 until pageBounds.homePageCount()) return@withLock false
+        if (!pageBounds.exists(pageIndex)) return@withLock false
         val occupied = WidgetGrid.resolveHome(
             SystemWidgetPlacement.drawable(widgetDao.getWidgetsForPage(widget.pageId).first()),
             pageApps.appsOn(pageIndex),

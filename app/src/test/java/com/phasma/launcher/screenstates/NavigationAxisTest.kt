@@ -38,6 +38,21 @@ class NavigationAxisTest {
     }
 
     @Test
+    fun `an active state has its name page left of home, the suspended ones one step further`() {
+        val active = NavigationAxis(listOf("bourse"), homePageCount = 2, activeStateId = "f1")
+        assertEquals(4, active.pagerPageCount)
+        assertEquals(2, active.homePagerIndex)
+        assertEquals(
+            listOf(AxisPage.Suspended("bourse"), AxisPage.ActiveName("f1"), AxisPage.Home(0), AxisPage.Home(1)),
+            (0 until active.pagerPageCount).map(active::pageAt),
+        )
+        assertEquals(-2, active.axisIndexOfState("bourse"))
+        assertNull(active.axisIndexOfState("f1")) // not suspended
+        assertEquals(listOf("suspended:bourse", "active:f1", "home:0", "home:1"), (0 until 4).map(active::keyAt))
+        assertEquals(0, active.homeActionPage(1))
+    }
+
+    @Test
     fun `in edit mode the add page comes after the last home page`() {
         assertEquals(6, editing.pagerPageCount)
         assertEquals(2, editing.homePagerIndex)
@@ -69,10 +84,15 @@ class NavigationAxisTest {
         // Home keeps its key when a state is suspended: the pager keeps it on screen.
         assertEquals(axis.keyAt(axis.homePagerIndex), oneMore.keyAt(oneMore.homePagerIndex))
         assertEquals(axis.keyAt(1), oneMore.keyAt(1))
-        assertEquals(
-            editing.keyAt(editing.pagerPageCount - 1),
-            NavigationAxis(listOf("f1"), 5, showAddPage = true).keyAt(6),
-        )
+    }
+
+    @Test
+    fun `the plus page has the key of the page it becomes, so the pager stays on a new page`() {
+        val plus = editing.keyAt(editing.pagerPageCount - 1)
+        val afterAdd = NavigationAxis(listOf("bourse", "f1"), homePageCount = 4, showAddPage = true)
+        // The new page 4 (index 3) takes the key of the "+" page that was on screen (T-80).
+        assertEquals(plus, afterAdd.keyAt(afterAdd.pagerIndexOf(3)))
+        assertEquals(AxisPage.Home(3), afterAdd.pageAt(afterAdd.pagerIndexOf(3)))
     }
 
     @Test

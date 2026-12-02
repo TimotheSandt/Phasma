@@ -6,6 +6,7 @@ import com.phasma.launcher.core.data.entity.WidgetType
 import com.phasma.launcher.widgets.JsonWidgetDisplay
 import com.phasma.launcher.widgets.JsonWidgetRepository
 import com.phasma.launcher.widgets.JsonWidgetUi
+import com.phasma.launcher.widgets.SystemWidgetPlacement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -32,8 +33,24 @@ class ScreenStateWidgets @Inject constructor(
      * skipped, and a widget removed while the state is shown leaves the list at once. A widget
      * whose data cannot be read is dropped (logged): it never stops the other widgets nor the surface.
      */
+    @OptIn(ExperimentalCoroutinesApi::class)
     fun observe(state: ScreenState, compact: Boolean): Flow<List<JsonWidgetUi>> =
-        observeIds(state.widgetIds, compact, owner = "Screen State ${state.id}")
+        effectiveIds(state).flatMapLatest { ids -> observeIds(ids, compact, owner = "Screen State ${state.id}") }
+
+    /**
+     * Widgets of [state] (T-82): those placed on its page (T-81), top to bottom then left to right;
+     * while its page holds none, those chosen before T-82 (`widgetIds`, [StatePages.effectiveWidgetIds]).
+     */
+    fun effectiveIds(state: ScreenState): Flow<List<String>> {
+        val page = StatePages.decode(state.pagesJson).page ?: return flowOf(state.widgetIds)
+        return widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page))
+            .map { widgets -> StatePages.effectiveWidgetIds(StatePages.pageWidgetOrder(widgets.map { Triple(it.widgetId, it.y, it.x) }), state.widgetIds) }
+            .distinctUntilChanged()
+    }
+
+    /** [state] with its effective widgets as `widgetIds` ([effectiveIds]), for the engines that read them. */
+    fun withEffectiveWidgets(state: ScreenState): Flow<ScreenState> =
+        effectiveIds(state).map { ids -> state.copy(widgetIds = ids) }
 
     /** Same rules as [observe] for the widgets [ids] of any surface ([owner] names it in the logs; AOD, T-60). */
     fun observeIds(ids: List<String>, compact: Boolean, owner: String): Flow<List<JsonWidgetUi>> {

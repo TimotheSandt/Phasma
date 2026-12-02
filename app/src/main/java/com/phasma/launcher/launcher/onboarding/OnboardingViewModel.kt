@@ -85,12 +85,6 @@ class OnboardingViewModel @Inject constructor(
 
     fun finish() = updateProgress(OnboardingFlow::finish)
 
-    /** Edit bar entry "Relancer l'accueil de PHASMA"; the settings do the same (`LauncherOnboardingRestarter`). */
-    fun restart() {
-        updateProgress { OnboardingFlow.restart() }
-        refresh()
-    }
-
     /** RoleManager dialog (API 29+), otherwise the home app settings. */
     fun defaultLauncherIntent(): Intent = permissions.defaultLauncherRequest() ?: permissions.homeSettingsIntent()
 

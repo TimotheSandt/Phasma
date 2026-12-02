@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import javax.inject.Inject
 
@@ -27,7 +28,7 @@ class ScreenStateAodWidgetSource @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observe(): Flow<AodWidgets> =
-        combine(engine.aodState, widgetDao.observeJsonWidgets()) { state, widgets ->
+        combine(stateWithWidgets(), widgetDao.observeJsonWidgets()) { state, widgets ->
             AodWidgetChoice.choose(state?.name, state?.widgetIds.orEmpty(), widgets, SystemWidgetPlacement::pageIndexOf)
         }
             .distinctUntilChanged()
@@ -39,4 +40,11 @@ class ScreenStateAodWidgetSource @Inject constructor(
                     )
                 }
             }
+
+    /** T-82: the AOD state with the widgets of its page (or those chosen before, while it has none). */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private fun stateWithWidgets(): Flow<ScreenState?> =
+        engine.aodState.flatMapLatest { state ->
+            if (state == null) flowOf(null) else stateWidgets.withEffectiveWidgets(state)
+        }
 }

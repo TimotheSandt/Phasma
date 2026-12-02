@@ -41,12 +41,14 @@ import java.io.IOException
 
 class HomeAppsRepositoryTest {
 
+    private val stateDao = com.phasma.launcher.screenstates.FakeScreenStateDao()
+
     @get:Rule
     val tmp = TemporaryFolder()
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val settings by lazy {
-        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") })
+        HomePageSettings(PreferenceDataStoreFactory.create(scope = scope) { tmp.newFile("prefs.preferences_pb") }, stateDao)
     }
     private val widgets = FakeWidgetDao()
     private val dao = FakeHomeAppDao(widgets.rows)
@@ -95,6 +97,25 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `an app dropped on a free cell is pinned there, on a taken cell in the first free one`() = runBlocking {
+        val dropped = repository.addAt(maps, 1, GridRect(2, 3, 1, 1))!!
+        assertEquals(listOf(1, 2, 3), listOf(dropped.page, dropped.cellX, dropped.cellY))
+        assertEquals(activeId(), dropped.defaultStateId)
+        val onTaken = repository.addAt(mail, 1, GridRect(2, 3, 1, 1))!!
+        assertEquals(listOf(1, 0, 0), listOf(onTaken.page, onTaken.cellX, onTaken.cellY))
+        assertEquals(2, dao.rows.size)
+    }
+
+    @Test
+    fun `an app dropped on a full or missing page is refused, nothing is saved`() = runBlocking {
+        repository.setPageCount(1)
+        repeat(grid.columns * grid.rows) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
+        assertNull(repository.addAt(maps, 0, GridRect(0, 0, 1, 1)))
+        assertNull(repository.addAt(maps, 5, GridRect(0, 0, 1, 1)))
+        assertEquals(grid.columns * grid.rows, dao.rows.size)
+    }
+
+    @Test
     fun `move refuses a taken cell or a missing page and saves a free one`() = runBlocking {
         val a = repository.add(maps, 0)!!
         repository.add(mail, 0)!!
@@ -126,7 +147,7 @@ class HomeAppsRepositoryTest {
                 return real.updateData(transform)
             }
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize, defaultStates)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing, stateDao), widgets, placementLock, gridSize, defaultStates)
         val a = repo.add(maps, 2)!!
 
         val result = runCatching { repo.setPageCount(2) }
@@ -190,6 +211,68 @@ class HomeAppsRepositoryTest {
         // mail is disabled: no longer launchable, but PackageManager still knows it.
         assertEquals(0, repository.removeUninstalled(setOf(maps)) { it == mail })
         assertEquals(setOf("maps", "mail"), dao.rows.map { it.packageName }.toSet())
+    }
+
+    @Test
+    fun `an app dropped on another makes a folder in its cell, the dragged row goes`() = runBlocking {
+        val target = repository.add(maps, 0)!!
+        val dragged = repository.add(mail, 0)!!
+        val folder = repository.dropOnItem(target.id, mail, removeId = dragged.id)!!
+        assertEquals(1, dao.rows.size)
+        assertEquals(listOf(target.id, 0, target.cellX, target.cellY), listOf(folder.id, folder.page, folder.cellX, folder.cellY))
+        assertEquals(listOf(maps, mail), HomeFolders.of(dao.rows.single())!!.apps)
+        // Already in it, onto itself, or the target gone: nothing changes.
+        assertNull(repository.dropOnItem(target.id, mail))
+        assertNull(repository.dropOnItem(target.id, maps, removeId = target.id))
+        assertNull(repository.dropOnItem(999, maps))
+    }
+
+    @Test
+    fun `taking apps out of a folder turns it back into an app, then nothing is left`() = runBlocking {
+        val target = repository.add(maps, 0)!!
+        repository.dropOnItem(target.id, mail)
+        assertTrue(repository.renameFolder(target.id, "  Trajets "))
+        assertEquals("Trajets", HomeFolders.of(dao.rows.single())!!.name)
+        assertTrue(repository.removeFromFolder(target.id, maps))
+        assertEquals(mail, HomeAppGrid.keyOf(dao.rows.single()))
+        assertFalse(repository.removeFromFolder(target.id, mail)) // no longer a folder
+        assertFalse(repository.renameFolder(target.id, "x"))
+    }
+
+    @Test
+    fun `uninstalled apps leave folders, a folder is never removed as an app`() = runBlocking {
+        val chat = ComponentKey("chat", "chat.Main")
+        val target = repository.add(maps, 0)!!
+        repository.dropOnItem(target.id, mail)
+        repository.dropOnItem(target.id, chat)
+        assertEquals(0, repository.removeUninstalled(setOf(maps, chat)) { false })
+        assertEquals(listOf(maps, chat), HomeFolders.of(dao.rows.single())!!.apps)
+        repository.removeUninstalled(setOf(chat)) { false }
+        assertEquals(chat, HomeAppGrid.keyOf(dao.rows.single()))
+    }
+
+    @Test
+    fun `an app on a Screen State page stays there when home pages are reduced or deleted`() = runBlocking {
+        val statePage = com.phasma.launcher.screenstates.StatePages.FIRST_PAGE
+        // Only a page given to an existing state takes apps.
+        assertNull(repository.addAt(maps, statePage, GridRect(1, 1, 1, 1)))
+        stateDao.insertScreenState(
+            com.phasma.launcher.screenstates.ScreenState(
+                "s", "S",
+                pagesJson = com.phasma.launcher.screenstates.StatePages.encode(com.phasma.launcher.screenstates.StatePageLayout(page = statePage)),
+            ).toEntity(),
+        )
+        assertNull(repository.addAt(maps, statePage + 1, GridRect(1, 1, 1, 1)))
+        val onState = repository.addAt(maps, statePage, GridRect(1, 1, 1, 1))!!
+        assertEquals(listOf(statePage, 1, 1), listOf(onState.page, onState.cellX, onState.cellY))
+        assertTrue(repository.move(onState.id, statePage, GridRect(2, 2, 1, 1)))
+        assertTrue(repository.setPageCount(2) is PageCountPlan.Apply)
+        val check = repository.pageDeleteCheck(1)
+        assertTrue(check is PageDeleteCheck.Empty)
+        assertTrue(repository.deletePage(1, keepApps = true, (check as PageDeleteCheck.Empty).snapshot) is PageDeletePlan.Apply)
+        val state = dao.rows.single()
+        assertEquals(listOf(statePage, 2, 2), listOf(state.page, state.cellX, state.cellY))
+        assertEquals(1, repository.pageCount.first())
     }
 
     @Test
@@ -284,7 +367,7 @@ class HomeAppsRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 throw IOException("disk full")
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(failing), widgets, placementLock, gridSize, defaultStates)
+        val repo = HomeAppsRepository(dao, HomePageSettings(failing, stateDao), widgets, placementLock, gridSize, defaultStates)
         assertEquals(AddPageResult.SaveFailed, repo.addPage())
         assertEquals(HomeAppGrid.DEFAULT_PAGES, repo.pageCount.first())
     }
@@ -296,7 +379,7 @@ class HomeAppsRepositoryTest {
             override suspend fun updateData(transform: suspend (t: Preferences) -> Preferences): Preferences =
                 throw IOException("disque illisible")
         }
-        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable), widgets, placementLock, gridSize, defaultStates)
+        val repo = HomeAppsRepository(dao, HomePageSettings(unreadable, stateDao), widgets, placementLock, gridSize, defaultStates)
         assertEquals(AddPageResult.SaveFailed, runCatching { repo.addPage() }.getOrNull())
     }
 
