@@ -9,8 +9,9 @@ Pas de build local dans l'environnement de travail (dépôt Google Maven injoign
 | Vérification | Commande | Résultat |
 |---|---|---|
 | T-80 barre d'édition à quatre boutons, validation par appui, page créée gardée (PR #74, `fix/t80-edition-simplifiee`, 8c60a4b) | CI « Build, tests, lint », run 46818871225 : `./gradlew :app:assembleDebug`, `:app:test`, `:app:lintDebug`, puis tests instrumentés compilés et release | Vert (BUILD SUCCESSFUL à chaque étape), aucun avertissement Kotlin (`w:`) dans le journal ; `HomeEditActionsTest` et `NavigationAxisTest` (clé de la page « + ») passent ; revue Claude « prêt à fusionner ». |
+| T-77 tiroir par catégories avec aperçus (PR #76, `feat/t77-tiroir-categories`, b6c799a) | CI « Build, tests, lint », run 46823498765 : mêmes commandes | Vert, aucun avertissement Kotlin (`w:`) ; `CategoryPreviewLayoutTest` passe ; revue Claude « prêt à fusionner » (couleur du thème et conditions toujours vraies corrigées avant fusion). |
 
-Non vérifié : tout l'affichage sur appareil (recette R-45, aucun appareil branché).
+Non vérifié : tout l'affichage sur appareil (recettes R-45 et R-46, aucun appareil branché).
 
 ## 2026-12-02 — revue de code par Claude (remplace CodeRabbit)
 
