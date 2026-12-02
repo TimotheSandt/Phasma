@@ -8,6 +8,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.dev.ClaudeWidget
+import com.phasma.launcher.widgets.official.dev.GitHubInboxWidget
+import com.phasma.launcher.widgets.official.dev.GitHubRepoWidget
 import com.phasma.launcher.widgets.official.f1live.F1LiveDriverWidget
 import com.phasma.launcher.widgets.official.f1live.F1LivePointsWidget
 import com.phasma.launcher.widgets.official.f1live.F1LiveTimingWidget
@@ -68,6 +71,9 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.F1_LIVE_TIMING -> F1LiveTimingWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE_POINTS -> F1LivePointsWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE_DRIVER -> F1LiveDriverWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.GITHUB_INBOX -> GitHubInboxWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.GITHUB_REPO -> GitHubRepoWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.CLAUDE -> ClaudeWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {

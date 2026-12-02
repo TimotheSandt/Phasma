@@ -11,6 +11,7 @@ enum class OfficialCategory(val label: String) {
     WEATHER("Météo"),
     HEALTH("Santé et activité"),
     AGENDA("Agenda"),
+    PROJECTS("Projets : GitHub et Claude"),
     TOOLS("Outils"),
     F1("Formule 1"),
 }
@@ -202,6 +203,30 @@ enum class OfficialWidgetKind(
         description = "Le tour en cours d'un pilote, ses secteurs et mini-secteurs, écarts devant et derrière (compte F1 TV)",
         sizes = listOf(4 to 2, 2 to 2),
         category = OfficialCategory.F1,
+        configurable = true,
+    ),
+    GITHUB_INBOX(
+        id = "github-inbox",
+        label = "GitHub · Pull requests",
+        description = "Vos PR ouvertes (ou issues assignées) avec l'état de la CI et de la revue",
+        sizes = listOf(4 to 3, 4 to 2, 2 to 2),
+        category = OfficialCategory.PROJECTS,
+        configurable = true,
+    ),
+    GITHUB_REPO(
+        id = "github-repo",
+        label = "GitHub · Dépôt",
+        description = "Dernières exécutions de la CI, PR et issues ouvertes d'un dépôt",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.PROJECTS,
+        configurable = true,
+    ),
+    CLAUDE(
+        id = "claude",
+        label = "Claude",
+        description = "Poser une question à Claude (app ou claude.ai), raccourcis vers Claude Code et les projets",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.PROJECTS,
         configurable = true,
     ),
     BATTERY(

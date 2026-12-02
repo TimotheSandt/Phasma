@@ -20,7 +20,9 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 
 | T-95 F1 TV : extraction du jeton (cookie, jeton OAuth, jeton seul), trames SignalR et topics compressés, fusion des mises à jour, modèle (ordre, écarts, secteurs, pneus, points provisoires, début du tour), fenêtre de connexion, négociation + WebSocket contre un serveur factice (`feat/t95-f1-direct`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `F1LiveTest` (10 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 
-Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-65), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
+| T-96 GitHub et T-97 Claude : parseur GraphQL et REST, requête, client (jeton, cache, 401, sans jeton), statut d'un dépôt, réglage du dépôt, liens Claude (`feat/t96-github-claude`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `GitHubTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-66), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
 
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 

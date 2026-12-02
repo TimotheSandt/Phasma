@@ -51,6 +51,8 @@ object OfficialSettingsSpec {
     const val DAYS = "days"
     const val COLUMN = "column"
     const val DRIVER = "driver"
+    const val REPO = "repo"
+    const val PROMPTS = "prompts"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -81,6 +83,9 @@ object OfficialSettingsSpec {
         )
         OfficialWidgetKind.F1_LIVE_POINTS -> listOf(SettingField.Choice(COLUMN, "Championnat", listOf("drivers" to "Pilotes", "teams" to "Constructeurs")))
         OfficialWidgetKind.F1_LIVE_DRIVER -> listOf(SettingField.Text(DRIVER, "Pilote (code ou numéro)", hint = "Ex. LEC, VER ou 16 ; vide : le premier"))
+        OfficialWidgetKind.GITHUB_INBOX -> listOf(SettingField.Choice(COLUMN, "Afficher", listOf("pulls" to "Pull requests", "issues" to "Issues assignées")))
+        OfficialWidgetKind.GITHUB_REPO -> listOf(SettingField.Text(REPO, "Dépôt", hint = "propriétaire/nom, ex. TimotheSandt/Phasma"))
+        OfficialWidgetKind.CLAUDE -> listOf(SettingField.Text(PROMPTS, "Questions enregistrées (une par ligne, 4 au plus)", multiline = true))
         OfficialWidgetKind.AGENDA -> listOf(SettingField.Choice(DAYS, "Période", listOf("7" to "7 jours", "1" to "Aujourd'hui", "3" to "3 jours", "14" to "14 jours")))
         OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
         else -> emptyList()
@@ -109,6 +114,9 @@ object OfficialSettingsSpec {
         }
         values[GOAL]?.takeIf { it.isNotBlank() }?.let { goal ->
             if (goal.trim().replace(" ", "").toLongOrNull()?.takeIf { it in 1_000..100_000 } == null) return "Objectif : un nombre de pas entre 1 000 et 100 000"
+        }
+        if (kind == OfficialWidgetKind.GITHUB_REPO && com.phasma.launcher.widgets.official.dev.GitHubParser.repo(values[REPO]) == null) {
+            return "Dépôt : écrivez propriétaire/nom (ex. TimotheSandt/Phasma)"
         }
         if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK) {
             if (WeatherPlaceSetting.read(values) == null) return "Choisissez une ville ou « Ma position »"
