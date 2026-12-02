@@ -64,6 +64,23 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
+import androidx.compose.material3.ExtendedFloatingActionButton
+import androidx.compose.material3.FilledTonalButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import com.phasma.launcher.core.calendar.CalendarInfo
 import com.phasma.launcher.widgets.FieldValueType
 import androidx.compose.material3.CardDefaults
@@ -149,77 +166,159 @@ private fun StateList(
     onClose: () -> Unit,
 ) {
     var toDelete by remember { mutableStateOf<ScreenState?>(null) }
-    Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Screen States", style = MaterialTheme.typography.headlineSmall, modifier = Modifier.weight(1f))
-            TextButton(onClick = onClose) { Text("Fermer") }
-        }
-        Text(
-            "Un Screen State remplace l'accueil par sa propre page quand son déclencheur est rempli (ou quand " +
-                "vous l'activez), avec à sa gauche une page à son nom. La plus haute priorité gagne. Ses widgets et ses " +
-                "apps se posent sur sa page, comme sur une page d'accueil.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-        Button(onClick = onNew) { Text("Nouvel état") }
-
-        suggestions.forEach { suggestion ->
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Proposé par le widget « ${suggestion.widgetLabel} »", style = MaterialTheme.typography.labelMedium)
-                    Text("État « ${suggestion.form.name} » : ${suggestion.form.field} ${suggestion.form.operator.label} « ${suggestion.form.value} »")
-                    TextButton(onClick = { onSuggestion(suggestion) }) { Text("Créer cet état") }
-                }
-            }
-        }
-
-        if (states.isEmpty()) {
-            Text("Aucun état pour l'instant.", style = MaterialTheme.typography.bodyMedium)
-        }
-        states.forEach { state ->
-            val active = state.id == activeId
-            Card(modifier = Modifier.fillMaxWidth()) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        ColorDot(state.accentColor, 14.dp)
-                        Text(
-                            state.name,
-                            style = MaterialTheme.typography.titleMedium,
-                            modifier = Modifier.padding(start = 8.dp).weight(1f),
-                        )
-                        if (active) Text("Actif", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                    }
-                    Text(
-                        "${ScreenStateForms.describe(state.trigger, widgets)} · priorité ${state.priority}",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
-                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-                        when {
-                            active -> TextButton(onClick = onDeactivate) { Text("Désactiver") }
-                            state.trigger == StateTrigger.Manual ->
-                                TextButton(onClick = { onActivate(state) }) { Text("Activer maintenant") }
+    Box(Modifier.fillMaxSize()) {
+        Column(Modifier.fillMaxSize()) {
+            EditorTopBar(title = "Screen States", onClose = onClose, closeLabel = "Fermer les Screen States")
+            Column(
+                modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    "Un état remplace l'accueil par ses propres pages quand ses conditions sont remplies, ou quand vous " +
+                        "l'activez. Le plus prioritaire gagne.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                suggestions.forEach { suggestion ->
+                    Card(
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
+                    ) {
+                        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text("Proposé par « ${suggestion.widgetLabel} »", style = MaterialTheme.typography.labelLarge)
+                            Text("« ${suggestion.form.name} » : ${suggestion.form.field} ${suggestion.form.operator.label} « ${suggestion.form.value} »")
+                            FilledTonalButton(onClick = { onSuggestion(suggestion) }) { Text("Créer cet état") }
                         }
-                        TextButton(onClick = { onEdit(state) }) { Text("Modifier") }
-                        TextButton(onClick = { toDelete = state }) { Text("Supprimer") }
                     }
                 }
+                if (states.isEmpty()) {
+                    Column(
+                        Modifier.fillMaxWidth().padding(vertical = 48.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text("Aucun état pour l'instant", style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            "Créez-en un pour un match, le travail, le sport, la nuit…",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = TextAlign.Center,
+                        )
+                    }
+                }
+                states.forEach { state ->
+                    StateCard(
+                        state = state,
+                        active = state.id == activeId,
+                        summary = ScreenStateForms.describe(state.trigger, widgets),
+                        onEdit = { onEdit(state) },
+                        onActivate = { onActivate(state) },
+                        onDeactivate = onDeactivate,
+                        onDelete = { toDelete = state },
+                    )
+                }
+                Spacer(Modifier.height(96.dp)) // room for the button over the list
             }
         }
+        ExtendedFloatingActionButton(
+            onClick = onNew,
+            icon = { Icon(Icons.Filled.Add, contentDescription = null) },
+            text = { Text("Nouvel état") },
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
     }
 
     toDelete?.let { state ->
         AlertDialog(
             onDismissRequest = { toDelete = null },
             title = { Text("Supprimer « ${state.name} » ?") },
-            text = { Text("L'état, sa page et sa page suspendue éventuelle sont supprimés. Les apps restent dans le tiroir.") },
+            text = { Text("L'état et ses pages sont supprimés. Les apps restent dans le tiroir.") },
             confirmButton = {
-                TextButton(onClick = { onDelete(state); toDelete = null }) { Text("Supprimer") }
+                TextButton(onClick = { onDelete(state); toDelete = null }) { Text("Supprimer", color = MaterialTheme.colorScheme.error) }
             },
             dismissButton = { TextButton(onClick = { toDelete = null }) { Text("Annuler") } },
         )
     }
+}
+
+/** Top bar of the editor's screens: a close button and the [title]. */
+@Composable
+private fun EditorTopBar(title: String, onClose: () -> Unit, closeLabel: String, action: (@Composable () -> Unit)? = null) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 8.dp),
+    ) {
+        IconButton(onClick = onClose) { Icon(Icons.Filled.Close, contentDescription = closeLabel) }
+        Text(title, style = MaterialTheme.typography.titleLarge, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f))
+        action?.invoke()
+    }
+}
+
+/**
+ * One state of the list (P2-11 of the UI audit): the whole card opens it; its colour on the
+ * left, its kind and priority as chips, a play button for a manual state, the rest in a menu.
+ */
+@Composable
+private fun StateCard(
+    state: ScreenState,
+    active: Boolean,
+    summary: String,
+    onEdit: () -> Unit,
+    onActivate: () -> Unit,
+    onDeactivate: () -> Unit,
+    onDelete: () -> Unit,
+) {
+    var menu by remember { mutableStateOf(false) }
+    val accent = Color(state.accentColor.toInt())
+    Card(
+        onClick = onEdit,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(
+            containerColor = if (active) accent.copy(alpha = 0.18f) else MaterialTheme.colorScheme.surfaceContainerHigh,
+        ),
+    ) {
+        Row(Modifier.height(IntrinsicSize.Min)) {
+            Box(Modifier.width(6.dp).fillMaxHeight().background(accent))
+            Column(Modifier.weight(1f).padding(start = 14.dp, top = 12.dp, bottom = 12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(state.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(summary, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    if (active) StatusChip("Actif", accent)
+                    StatusChip(if (state.trigger.isAutomatic) "Automatique" else "Manuel", MaterialTheme.colorScheme.outline)
+                    StatusChip("Priorité ${state.priority}", MaterialTheme.colorScheme.outline)
+                }
+            }
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(4.dp)) {
+                Box {
+                    IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Actions de ${state.name}") }
+                    DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
+                        DropdownMenuItem(text = { Text("Modifier") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; onEdit() })
+                        DropdownMenuItem(
+                            text = { Text("Supprimer", color = MaterialTheme.colorScheme.error) },
+                            leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
+                            onClick = { menu = false; onDelete() },
+                        )
+                    }
+                }
+                when {
+                    active -> TextButton(onClick = onDeactivate) { Text("Arrêter") }
+                    state.trigger == StateTrigger.Manual -> IconButton(onClick = onActivate) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = "Activer ${state.name} maintenant", tint = accent)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(text: String, color: Color) {
+    Text(
+        text,
+        style = MaterialTheme.typography.labelSmall,
+        color = color,
+        modifier = Modifier.border(1.dp, color.copy(alpha = 0.6f), RoundedCornerShape(50)).padding(horizontal = 8.dp, vertical = 2.dp),
+    )
 }
 
 @Composable
@@ -234,11 +333,16 @@ private fun StateForm(
 ) {
     val form = page.form
     val errors = page.errors
+    Column(Modifier.fillMaxSize()) {
+    EditorTopBar(
+        title = if (page.isNew) "Nouvel état" else "Modifier « ${form.base?.name ?: form.name} »",
+        onClose = onCancel,
+        closeLabel = "Annuler",
+    )
     Column(
-        modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        Text(if (page.isNew) "Nouvel état" else "Modifier « ${form.base?.name ?: form.name} »", style = MaterialTheme.typography.headlineSmall)
         if (errors.isNotEmpty()) {
             Text(
                 "Corrigez ${errors.size} point(s) signalé(s) en rouge.",
@@ -318,12 +422,18 @@ private fun StateForm(
             style = MaterialTheme.typography.bodySmall,
         )
 
-        HorizontalDivider()
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onCancel) { Text("Annuler") }
-            Button(onClick = onSave, enabled = !saving) { Text(if (saving) "Enregistrement…" else "Enregistrer") }
+        Spacer(Modifier.height(8.dp))
+    }
+    // Always visible (P2-10): no scrolling down to save.
+    Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+        ) {
+            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Annuler") }
+            Button(onClick = onSave, enabled = !saving, modifier = Modifier.weight(1f)) { Text(if (saving) "Enregistrement…" else "Enregistrer") }
         }
-        Spacer(Modifier.padding(bottom = 24.dp))
+    }
     }
 }
 
@@ -511,10 +621,13 @@ private fun ExtraConditions(
 /** One part of the form (T-82): a card with its [title] and a line of [help]. */
 @Composable
 private fun FormCard(title: String, help: String?, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth()) {
-        Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium)
-            help?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerHigh),
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
+            help?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
             content()
         }
     }

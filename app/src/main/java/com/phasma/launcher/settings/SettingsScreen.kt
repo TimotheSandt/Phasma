@@ -90,6 +90,7 @@ fun SettingsScreen(
             HomeSection(viewModel)
             WallpaperSection(viewModel)
             WidgetsSection(viewModel)
+            AccountsSection()
             ScreenStatesSection(viewModel)
             LockAndAodSection(context, viewModel)
             AboutSection(context, viewModel)
@@ -235,6 +236,27 @@ private fun WidgetsSection(viewModel: SettingsViewModel) {
             },
             dismissButton = { TextButton(onClick = { tokenToRemove = null }) { Text("Annuler") } },
         )
+    }
+}
+
+/**
+ * Accounts of the official widgets (T-105): F1 TV for the live F1 widgets, Health Connect for the
+ * health widgets. Each opens its own screen; nothing is shown about the tokens themselves.
+ */
+@Composable
+private fun AccountsSection() {
+    val context = LocalContext.current
+    SectionHeader("Comptes des widgets")
+    ActionRow("Compte F1 TV", "Connexion, test du direct et déconnexion pour les widgets F1 TV") {
+        context.startActivity(Intent(context, com.phasma.launcher.widgets.official.f1live.F1AccountActivity::class.java))
+    }
+    ActionRow("Health Connect", "Données de santé partagées par OHealth, Samsung Health, Google…") {
+        val intent = Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS")
+        try {
+            context.startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "Health Connect n'est pas installé", android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
 }
 

@@ -96,7 +96,7 @@ internal fun BatteryWidget(modifier: Modifier = Modifier) {
     val current = info
     OfficialCard(modifier, onClick = { context.launchOrToast(Intent(Intent.ACTION_POWER_USAGE_SUMMARY), "l'écran de la batterie") }, clickLabel = "Ouvrir la batterie") {
         if (current == null) {
-            WidgetMessage("Batterie…")
+            WidgetSkeleton(lines = 2)
             return@OfficialCard
         }
         val color = when {

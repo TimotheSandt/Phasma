@@ -115,7 +115,7 @@ fun F1DriversWidget(modifier: Modifier = Modifier, viewModel: F1StandingsViewMod
     OfficialCard(modifier) {
         val s = ui.value
         if (s == null) {
-            WidgetMessage(ui.error ?: "F1 · chargement…")
+            ui.error?.let { WidgetMessage(it) } ?: com.phasma.launcher.widgets.official.WidgetSkeleton(lines = 4)
             return@OfficialCard
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) {
@@ -149,7 +149,7 @@ fun F1TeamsWidget(modifier: Modifier = Modifier, viewModel: F1StandingsViewModel
     OfficialCard(modifier) {
         val s = ui.value
         if (s == null) {
-            WidgetMessage(ui.error ?: "F1 · chargement…")
+            ui.error?.let { WidgetMessage(it) } ?: com.phasma.launcher.widgets.official.WidgetSkeleton(lines = 4)
             return@OfficialCard
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) {
@@ -180,7 +180,7 @@ fun F1NextRaceWidget(modifier: Modifier = Modifier, viewModel: F1StandingsViewMo
     OfficialCard(modifier) {
         val race = ui.value
         if (race == null) {
-            WidgetMessage(ui.error ?: "F1 · chargement…")
+            ui.error?.let { WidgetMessage(it) } ?: com.phasma.launcher.widgets.official.WidgetSkeleton(lines = 4)
             return@OfficialCard
         }
         val zone = ZoneId.systemDefault()
@@ -216,7 +216,7 @@ fun F1LastRaceWidget(modifier: Modifier = Modifier, viewModel: F1StandingsViewMo
     OfficialCard(modifier) {
         val last = ui.value
         if (last == null) {
-            WidgetMessage(ui.error ?: "F1 · chargement…")
+            ui.error?.let { WidgetMessage(it) } ?: com.phasma.launcher.widgets.official.WidgetSkeleton(lines = 4)
             return@OfficialCard
         }
         BoxWithConstraints(Modifier.fillMaxSize().padding(10.dp)) {

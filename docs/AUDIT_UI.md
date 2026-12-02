@@ -52,3 +52,32 @@ D'où l'impression « fonctionnel mais pas agréable ».
   - poignée de la zone basse ;
   - bulles à la place des Toasts ;
   - tuiles du tiroir plus claires.
+
+## Deuxième passe (2026-12-02, jalon Widgets de base, T-105)
+
+Faite à la demande de Timothe (« améliore vraiment plus l'UI/UX partout »), en lecture du code (aucun appareil disponible). Elle reprend ce qui était reporté et les nouveaux écrans (widgets officiels, conditions).
+
+### Constat
+- L'éditeur de Screen States était une longue colonne de textes et de boutons à plat : boutons « Enregistrer » tout en bas, cartes d'état sans hiérarchie, valeurs de condition à deviner.
+- Les widgets officiels avaient leur propre voile et des « chargement… » en texte ; la roue dentée était petite (32 dp).
+- Le sélecteur ne permettait pas de chercher un widget parmi la trentaine proposée.
+- Les dossiers s'ouvraient d'un coup (P2-2 reporté) ; les réglages étaient découpés par des traits.
+
+### Fait
+| Réf. | Changement | Où |
+|---|---|---|
+| P2-10 | Éditeur en plein écran avec barre du haut (fermer, titre) et barre du bas toujours visible (Annuler, Enregistrer) | `ScreenStateEditorScreen.kt` (`EditorTopBar`, `StateForm`) |
+| P2-11 | Liste des états en cartes : couleur de l'état en bande à gauche, résumé lisible, puces « Actif », « Automatique » / « Manuel », « Priorité » ; toute la carte ouvre l'état ; menu ⋮ (Modifier, Supprimer en rouge) ; bouton ▶ pour un état manuel ; bouton flottant « Nouvel état » ; état vide expliqué | `StateCard`, `StatusChip`, `StateList` |
+| A-1 | Conditions sans valeur à deviner (case à cocher, nombre avec unité, liste) et cartes de conditions supplémentaires ET / OU | T-101, T-102 |
+| A-2 | Jours d'un créneau en puces au lieu de cases à cocher sur deux lignes | `ScheduleEditor` |
+| A-3 | Widgets officiels : voile commun (`Scrim.CARD`), filet clair au bord (effet verre), couleurs secondaires `OnWallpaper`, roue dentée à 40 dp de zone tactile | `OfficialCard`, `OfficialWidgetsUi.kt` |
+| P3-3 | Squelettes de chargement qui pulsent au lieu de « chargement… » (météo, santé, F1, GitHub, batterie) | `WidgetSkeleton` |
+| P2-2 | Ouverture des dossiers animée : le voile apparaît en fondu, la carte grandit de 88 % à 100 % | `FolderOverlay` |
+| A-4 | Recherche dans l'onglet « PHASMA » du sélecteur (nom, description, catégorie ; sans accents) | `PhasmaWidgetsTab`, `PhasmaPickerSections.search` |
+| P2-12 (partiel) | Réglages : sections aérées sans trait ; nouvelle section « Comptes des widgets » (F1 TV, Health Connect) | `SectionHeader`, `AccountsSection` |
+| A-5 | Plus de texte « Touchez l'écran pour valider » sous la barre d'édition | T-100 |
+
+### Toujours reporté
+- **P2-1** (fondu dock / barre d'édition), **P2-3** (aperçu de dépôt d'un widget), **P2-4** (enfoncement des icônes) : ils touchent les gestes de l'accueil, testés à la main seulement ; à faire avec un appareil pour vérifier.
+- **P3-1**, **P3-2**, **P3-4** à **P3-7** : halo de l'indicateur, dégradés, typographie commune, poignée de la zone basse, bulles à la place des Toasts, tuiles du tiroir.
+- Réglages en cartes arrondies avec icônes (reste de P2-12).

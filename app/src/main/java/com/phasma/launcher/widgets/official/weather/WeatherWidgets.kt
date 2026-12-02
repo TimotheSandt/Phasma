@@ -205,9 +205,7 @@ private fun drawNotReady(handle: WeatherHandle?, onSettings: () -> Unit): Boolea
     val state = handle?.state
     when {
         handle == null -> WidgetMessage("Touchez pour choisir une ville", Modifier.clickable(onClick = onSettings))
-        state == WeatherUi.Loading -> Column(Modifier.fillMaxSize(), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
-            CircularProgressIndicator(Modifier.size(20.dp), color = WidgetMuted, strokeWidth = 2.dp)
-        }
+        state == WeatherUi.Loading -> com.phasma.launcher.widgets.official.WidgetSkeleton(lines = 3)
         state == WeatherUi.NeedsLocationPermission -> Column(Modifier.fillMaxSize().padding(10.dp), verticalArrangement = Arrangement.Center, horizontalAlignment = Alignment.CenterHorizontally) {
             Text("La météo de votre position demande l'accès à la position approximative", color = WidgetMuted, fontSize = 12.sp)
             TextButton(onClick = handle.askPermission) { Text("Autoriser", color = WidgetText) }

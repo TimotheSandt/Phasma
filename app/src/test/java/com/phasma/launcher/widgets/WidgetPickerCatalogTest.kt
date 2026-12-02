@@ -1,6 +1,7 @@
 package com.phasma.launcher.widgets
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.util.Locale
@@ -132,5 +133,14 @@ class WidgetPickerCatalogTest {
         // Without the official widgets (a picker that cannot add them), only the JSON tile; count unknown while read.
         assertEquals(listOf(PhasmaPickerSections.JSON_KEY), PhasmaPickerSections.sections(officialAvailable = false, jsonCount = null).map { it.key })
         assertEquals(null, PhasmaPickerSections.sections(false, null).single().count)
+    }
+
+    @Test
+    fun `PHASMA tab search finds widgets by name, description or category (T-105)`() {
+        assertEquals(listOf(OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK), PhasmaPickerSections.search("METEO"))
+        assertTrue(PhasmaPickerSections.search("pas").contains(OfficialWidgetKind.STEPS))
+        assertTrue(PhasmaPickerSections.search("f1 direct").all { it.category == OfficialCategory.F1 })
+        assertEquals(emptyList<OfficialWidgetKind>(), PhasmaPickerSections.search("  "))
+        assertEquals(emptyList<OfficialWidgetKind>(), PhasmaPickerSections.search("zzz"))
     }
 }

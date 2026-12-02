@@ -12,6 +12,9 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -244,6 +247,7 @@ private fun PhasmaWidgetsTab(
     onFavorite: (FavoriteTemplate) -> Unit,
 ) {
     var selectedSection by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
     val chooseOfficial = actions.onChooseOfficial
     val sections = PhasmaPickerSections.sections(officialAvailable = chooseOfficial != null, jsonCount = jsonWidgets?.size)
     val selected = sections.firstOrNull { it.key == selectedSection }
@@ -265,7 +269,33 @@ private fun PhasmaWidgetsTab(
                 )
             }
         }
+        if (selected == null && chooseOfficial != null) {
+            // T-105: search across every official widget, from the tiles.
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Rechercher un widget (météo, F1, pas…)") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
+            )
+        }
         when {
+            selected == null && query.isNotBlank() && chooseOfficial != null -> {
+                val found = PhasmaPickerSections.search(query)
+                LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+                    if (found.isEmpty()) item(key = "none") { Text("Aucun widget pour « $query »", style = MaterialTheme.typography.bodyMedium) }
+                    items(found, key = { "found-${it.id}" }) { kind ->
+                        PickerRow(
+                            title = kind.label,
+                            lines = listOf(kind.category.label + " · " + kind.description),
+                            onClick = { chooseOfficial(kind, null) },
+                            onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
+                        )
+                    }
+                }
+            }
             selected == null -> SectionTiles(sections) { selectedSection = it.key }
             selected.category != null && chooseOfficial != null -> LazyColumn(
                 contentPadding = PaddingValues(12.dp),

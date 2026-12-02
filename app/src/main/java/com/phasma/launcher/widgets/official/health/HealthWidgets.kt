@@ -194,7 +194,7 @@ private fun <T> HealthCard(
     val state by source.collectAsStateWithLifecycle(initialValue = HealthUi.Loading)
     OfficialCard(modifier, onSettings = onSettings) {
         when (val s = state) {
-            HealthUi.Loading -> WidgetMessage("…")
+            HealthUi.Loading -> com.phasma.launcher.widgets.official.WidgetSkeleton(lines = 2)
             is HealthUi.Failed -> WidgetMessage(s.message)
             is HealthUi.NoHealthConnect -> SetupMessage(
                 if (s.needsUpdate) "Health Connect doit être mis à jour" else "Installez Health Connect pour lire vos données de santé",

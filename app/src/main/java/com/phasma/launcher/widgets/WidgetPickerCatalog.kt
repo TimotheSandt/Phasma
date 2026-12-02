@@ -129,6 +129,17 @@ object PhasmaPickerSections {
         OfficialCategory.F1 -> "🏎️"
     }
 
+    /** Official widgets whose name, description or category match [query] (T-105; case and accents ignored). */
+    fun search(query: String): List<OfficialWidgetKind> {
+        fun fold(t: String) = java.text.Normalizer.normalize(t.lowercase(), java.text.Normalizer.Form.NFD).replace(Regex("\\p{M}+"), "")
+        val words = fold(query).split(' ').filter { it.isNotBlank() }
+        if (words.isEmpty()) return emptyList()
+        return OfficialWidgetKind.entries.filter { kind ->
+            val text = fold(kind.label + " " + kind.description + " " + kind.category.label)
+            words.all { text.contains(it) }
+        }
+    }
+
     fun sections(officialAvailable: Boolean, jsonCount: Int?): List<PhasmaPickerSection> {
         val official = if (!officialAvailable) emptyList() else OfficialCategory.entries.mapNotNull { category ->
             val count = OfficialWidgetKind.entries.count { it.category == category }
