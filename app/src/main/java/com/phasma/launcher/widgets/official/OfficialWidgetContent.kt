@@ -8,6 +8,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.f1.F1DriversWidget
+import com.phasma.launcher.widgets.official.f1.F1LastRaceWidget
+import com.phasma.launcher.widgets.official.f1.F1NextRaceWidget
+import com.phasma.launcher.widgets.official.f1.F1TeamsWidget
 import com.phasma.launcher.widgets.official.calendar.AgendaWidget
 import com.phasma.launcher.widgets.official.calendar.NextEventWidget
 import com.phasma.launcher.widgets.official.health.HeartWidget
@@ -54,6 +58,10 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.SLEEP -> SleepWidget(modifier)
         OfficialWidgetKind.AGENDA -> AgendaWidget(settings, openSettings, modifier)
         OfficialWidgetKind.NEXT_EVENT -> NextEventWidget(modifier)
+        OfficialWidgetKind.F1_DRIVERS -> F1DriversWidget(modifier)
+        OfficialWidgetKind.F1_TEAMS -> F1TeamsWidget(modifier)
+        OfficialWidgetKind.F1_NEXT -> F1NextRaceWidget(modifier)
+        OfficialWidgetKind.F1_LAST -> F1LastRaceWidget(modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {

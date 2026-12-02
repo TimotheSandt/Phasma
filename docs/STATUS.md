@@ -16,7 +16,9 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 
 | T-93 agenda : règles (mots-clés sans accents, journées entières, prochains événements), condition « Agenda » (codec, fenêtre, formulaire), évaluateur de bout en bout avec un agenda factice (`feat/t93-calendrier`) | `./gradlew :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin` | Vert : `CalendarTriggerTest` (7 tests) et toute la suite (dont `ScreenStateTriggerEvaluatorTest`, `TriggerDecisionsTest`) ; lint sans erreur ; aucun avertissement `w:` |
 
-Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-63), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect.
+| T-94 F1 sans compte : parseur Jolpica (pilotes, prochain GP, dernier GP), formats, noms en français, client (cache 30 min, erreur 429) (`feat/t94-f1-classements`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `JolpicaTest` (6 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-64), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect.
 
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 
