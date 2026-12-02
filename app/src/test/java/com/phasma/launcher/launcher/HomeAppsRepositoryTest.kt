@@ -573,4 +573,19 @@ class HomeAppsRepositoryTest {
         assertFalse(repository.arrange(0, "w", GridRect(0, 0, 2, 2)))
         assertEquals(listOf(0, 0), dao.rows.single { it.id == a.id }.let { listOf(it.cellX, it.cellY) })
     }
+
+    @Test
+    fun `T-86 an empty page of a Screen State is deleted, the next pages move back with their apps and widgets`() = runBlocking {
+        val pages = listOf(1000, 100_001, 100_002)
+        dao.insert(HomeAppEntity(defaultStateId = activeId(), page = 100_002, packageName = "maps", className = "maps.Main", cellX = 1, cellY = 1))
+        widgets.rows += WidgetEntity("w", type = WidgetType.JSON, pageId = "home:100002", x = 0f, y = 3f, width = 2, height = 1)
+        // A page with an app, or the only page, is never deleted.
+        assertFalse(repository.deleteEmptyStatePage(pages, 2))
+        assertFalse(repository.deleteEmptyStatePage(listOf(1000), 0))
+        assertTrue(repository.deleteEmptyStatePage(pages, 1))
+        assertEquals(100_001, dao.rows.single().page)
+        assertEquals("home:100001", widgets.rows.single().pageId)
+        // Home pages are never touched by this.
+        assertFalse(repository.deleteEmptyStatePage(listOf(0, 1), 1))
+    }
 }

@@ -240,6 +240,22 @@ class HomeAppsRepository @Inject constructor(
         writeOrNull { dao.arrange(rewritten, widgetAreas) } != null
     }
 
+    /**
+     * Deletes page [position] of a Screen State whose pages are [pages] (T-86): only an empty page
+     * (no app of any Default State, no widget), never its only page; the pages after it move back
+     * by one with their apps and widgets ([HomeAppDao.shiftPages], one transaction). The caller
+     * then lowers the state's page count. False when refused or not written.
+     */
+    suspend fun deleteEmptyStatePage(pages: List<Int>, position: Int): Boolean = placementLock.withLock {
+        if (pages.size <= 1 || position !in pages.indices || !pages.all(StatePages::isStatePage)) return@withLock false
+        val page = pages[position]
+        if (dao.getAll().any { it.page == page }) return@withLock false
+        if (widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()) return@withLock false
+        val moves = (position + 1 until pages.size).map { listOf(pages[it], pages[it - 1]) }
+        val widgetMoves = moves.map { (from, to) -> listOf(SystemWidgetPlacement.pageIdFor(from), SystemWidgetPlacement.pageIdFor(to)) }
+        writeOrNull { dao.shiftPages(moves, widgetMoves) } != null
+    }
+
     /** Moves pinned app [id] to the first free area of [page] (its size, else 1 × 1); false if there is none. */
     suspend fun moveToPage(id: Long, page: Int): Boolean = placementLock.withLock {
         val grid = gridSize.current()

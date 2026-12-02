@@ -182,7 +182,8 @@ private data class AppSelection(val id: Long, val mode: AppMode)
 @Composable
 fun HomeAppsGrid(
     page: Int,
-    pageCount: Int,
+    /** Grid pages of the pager, in order (home pages, or a Screen State's pages, T-86): targets of "Déplacer vers la page". */
+    pages: List<Int>,
     pinned: List<PinnedApp>,
     allPinned: List<HomeAppEntity>,
     actions: HomeAppActions,
@@ -296,7 +297,7 @@ fun HomeAppsGrid(
                         grid = grid,
                         othersByKey = layout.placed.filterKeys { it != WidgetGrid.appKey(id) },
                         page = page,
-                        pageCount = pageCount,
+                        pages = pages,
                         allPinned = allPinned,
                         selection = selectedApp?.takeIf { it.id == id }?.mode,
                         onSelect = { mode ->
@@ -319,7 +320,8 @@ fun HomeAppsGrid(
             if (overflow.isNotEmpty()) {
                 AppOverflowNotice(
                     apps = overflow,
-                    targetPages = (0 until pageCount).filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null },
+                    targetPages = pages.filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null },
+                    pages = pages,
                     actions = actions,
                     modifier = Modifier.align(Alignment.BottomEnd),
                 )
@@ -346,7 +348,7 @@ private fun EmptyPageHint(modifier: Modifier = Modifier) {
 
 /** Pinned apps with no room left on the grid (e.g. after the v4 migration on a short screen): listed to move or remove them. */
 @Composable
-private fun AppOverflowNotice(apps: List<PinnedApp>, targetPages: List<Int>, actions: HomeAppActions, modifier: Modifier = Modifier) {
+private fun AppOverflowNotice(apps: List<PinnedApp>, targetPages: List<Int>, pages: List<Int>, actions: HomeAppActions, modifier: Modifier = Modifier) {
     var showMenu by remember { mutableStateOf(false) }
     Box(modifier = modifier) {
         Text(
@@ -361,7 +363,7 @@ private fun AppOverflowNotice(apps: List<PinnedApp>, targetPages: List<Int>, act
             apps.forEach { item ->
                 targetPages.forEach { target ->
                     DropdownMenuItem(
-                        text = { Text("« ${item.app.label} » : ${moveToPageLabel(target).lowercase()}") },
+                        text = { Text("« ${item.app.label} » : ${moveToPageLabel(pages.indexOf(target)).lowercase()}") },
                         onClick = {
                             showMenu = false
                             actions.onMoveToPage(item.entity, target)
@@ -389,7 +391,7 @@ private fun PinnedAppCell(
     grid: GridSize,
     othersByKey: Map<String, GridRect>,
     page: Int,
-    pageCount: Int,
+    pages: List<Int>,
     allPinned: List<HomeAppEntity>,
     selection: AppMode?,
     onSelect: (AppMode?) -> Unit,
@@ -431,8 +433,8 @@ private fun PinnedAppCell(
     val currentLaunch by rememberUpdatedState(launch)
     val currentApp by rememberUpdatedState(app)
     // One free-cell search per page: kept while the pinned apps, the page and the grid stay the same.
-    val otherPages = remember(allPinned, page, pageCount, grid) {
-        (0 until pageCount).filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null }
+    val otherPages = remember(allPinned, page, pages, grid) {
+        pages.filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null }
     }
     val grow = HomeAppGrid.grow(entity, noApps, grid, obstacles)
     val shrink = HomeAppGrid.shrink(entity)
@@ -457,7 +459,7 @@ private fun PinnedAppCell(
                     grow?.let { add(CustomAccessibilityAction(GROW_LABEL) { onPlace(it); true }) }
                     shrink?.let { add(CustomAccessibilityAction(SHRINK_LABEL) { onPlace(it); true }) }
                     otherPages.forEach { target ->
-                        add(CustomAccessibilityAction(moveToPageLabel(target)) { actions.onMoveToPage(item.entity, target); true })
+                        add(CustomAccessibilityAction(moveToPageLabel(pages.indexOf(target))) { actions.onMoveToPage(item.entity, target); true })
                     }
                     moves.forEach { (label, dx, dy) ->
                         // Left/right are on screen: the grid is mirrored in RTL, as for the drag.
@@ -535,13 +537,13 @@ private fun PinnedAppCell(
             }
             AppMode.Move -> AppButtonBar(rect = rect, cellHeight = cellHeight, grid = grid, onDismiss = { onSelect(null) }) {
                 otherPages.lastOrNull { it < page }?.let { target ->
-                    ItemActionButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, moveToPageLabel(target)) {
+                    ItemActionButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, moveToPageLabel(pages.indexOf(target))) {
                         onSelect(null)
                         actions.onMoveToPage(item.entity, target)
                     }
                 }
                 otherPages.firstOrNull { it > page }?.let { target ->
-                    ItemActionButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, moveToPageLabel(target)) {
+                    ItemActionButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, moveToPageLabel(pages.indexOf(target))) {
                         onSelect(null)
                         actions.onMoveToPage(item.entity, target)
                     }
