@@ -92,6 +92,7 @@ private fun LiveCard(modifier: Modifier, onSettings: (() -> Unit)?, viewModel: F
         when (val s = state) {
             LiveUi.NeedsLogin -> WidgetMessage("F1 TV · touchez pour vous connecter à votre compte F1 (abonnement F1 TV)")
             is LiveUi.Expired -> WidgetMessage("F1 TV · connexion expirée, touchez pour vous reconnecter")
+            LiveUi.Refused -> WidgetMessage("F1 TV · jeton refusé par F1, touchez pour vous reconnecter ou tester le direct")
             LiveUi.Connecting -> WidgetMessage("F1 TV · connexion au direct…")
             is LiveUi.Failed -> WidgetMessage("F1 TV · ${s.message}")
             is LiveUi.Waiting -> {

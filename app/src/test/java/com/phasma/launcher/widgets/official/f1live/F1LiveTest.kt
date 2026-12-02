@@ -224,4 +224,22 @@ class F1LiveTest {
             assertTrue(e is F1TokenRefused) // the repository then waits for a new token (revue #97)
         }
     }
+
+    @Test
+    fun `a refused token is not tried again until a new token or a successful test (revue #98)`() {
+        val token = F1TvTokens.find(subscription)!!
+        val refusal = TokenRefusal()
+        val now = 1_800_000_000L
+        assertNull(liveTokenGate(token, refusal, now))
+        refusal.mark(token.value)
+        assertEquals(LiveUi.Refused, liveTokenGate(token, refusal, now))
+        // A new sign-in gives another token: usable at once.
+        val other = F1TvTokens.find(jwt("""{"SubscriberId":"123","SubscriptionStatus":"active","exp":1900000001}"""))!!
+        assertNull(liveTokenGate(other, refusal, now))
+        // A successful « Tester le direct » clears the refusal.
+        refusal.clear()
+        assertNull(liveTokenGate(token, refusal, now))
+        assertEquals(LiveUi.NeedsLogin, liveTokenGate(null, refusal, now))
+        assertEquals(LiveUi.Expired(Instant.ofEpochSecond(1_900_000_000L)), liveTokenGate(token, refusal, 1_900_000_000L))
+    }
 }

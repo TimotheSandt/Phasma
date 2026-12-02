@@ -59,6 +59,8 @@ object LiveWindow {
 sealed interface LiveUi {
     data object NeedsLogin : LiveUi
     data class Expired(val since: Instant) : LiveUi
+    /** The feed refused the token (HTTP 401 / 403): sign in again, or « Tester le direct » (revue #98). */
+    data object Refused : LiveUi
     data class Waiting(val session: F1SessionTime?, val race: String?) : LiveUi
     data object Connecting : LiveUi
     data class Live(val session: LiveSession) : LiveUi
@@ -145,6 +147,37 @@ class LiveTimingConnection internal constructor(client: OkHttpClient, private va
     }
 }
 
+/**
+ * The token the feed last refused (revue #97, #98): the repository does not try it again, so F1
+ * is not called for nothing, until a new token is saved or a successful « Tester le direct »
+ * clears it (a refusal can be passing). Thread-safe.
+ */
+class TokenRefusal {
+    @Volatile
+    private var refused: String? = null
+
+    fun mark(token: String) {
+        refused = token
+    }
+
+    fun clear() {
+        refused = null
+    }
+
+    fun blocks(token: String): Boolean = token == refused
+}
+
+/**
+ * Whether the live feed may be joined with [token] at [nowSeconds] (T-95): the state to show
+ * instead, or null when the token can be used. Pure.
+ */
+fun liveTokenGate(token: F1TvToken?, refusal: TokenRefusal, nowSeconds: Long): LiveUi? = when {
+    token == null -> LiveUi.NeedsLogin
+    refusal.blocks(token.value) -> LiveUi.Refused
+    !token.isValid(nowSeconds) -> LiveUi.Expired(Instant.ofEpochSecond(token.expiresAt))
+    else -> null
+}
+
 /** Negotiation answer of SignalR Core (T-95). Pure. */
 object LiveNegotiation {
     /** `connectionToken` (protocol 1), else `connectionId`; null when absent or not JSON. */
@@ -169,9 +202,7 @@ class LiveTimingRepository @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
-    /** Token the feed refused: not tried again until a new one is saved (revue #97). */
-    @Volatile
-    private var refused: String? = null
+    private val refusal = TokenRefusal()
 
     /** Until when the feed is joined outside a session window (« Essayer pendant 30 min »). */
     @Volatile
@@ -182,22 +213,11 @@ class LiveTimingRepository @Inject constructor(
         while (true) {
             val token = withContext(Dispatchers.IO) { tokens.load() }
             val now = Instant.now()
-            when {
-                token == null -> {
-                    emit(LiveUi.NeedsLogin)
-                    delay(30_000)
-                    continue
-                }
-                token.value == refused -> {
-                    emit(LiveUi.Expired(now))
-                    delay(30_000)
-                    continue
-                }
-                !token.isValid(now.epochSecond) -> {
-                    emit(LiveUi.Expired(Instant.ofEpochSecond(token.expiresAt)))
-                    delay(30_000)
-                    continue
-                }
+            val blocked = liveTokenGate(token, refusal, now.epochSecond)
+            if (blocked != null) {
+                emit(blocked)
+                delay(30_000)
+                continue
             }
             val race = try {
                 schedule.next()
@@ -230,8 +250,8 @@ class LiveTimingRepository @Inject constructor(
                 throw e
             } catch (e: F1TokenRefused) {
                 Log.w(TAG, "Live timing: ${e.message}")
-                refused = token!!.value
-                emit(LiveUi.Expired(now))
+                refusal.mark(token!!.value)
+                emit(LiveUi.Refused)
                 continue
             } catch (e: F1DataException) {
                 Log.w(TAG, "Live timing: ${e.message}")
@@ -256,6 +276,7 @@ class LiveTimingRepository @Inject constructor(
             if (snapshot == null) {
                 "Connecté, mais aucune donnée en ${timeoutMs / 1_000} s"
             } else {
+                refusal.clear() // the token works again: the widgets may use it
                 val live = LiveState().apply { snapshot(snapshot.topics) }.session()
                 "Connexion réussie : ${snapshot.topics.size} flux reçus (${live.title}, ${live.drivers.size} pilotes)"
             }
