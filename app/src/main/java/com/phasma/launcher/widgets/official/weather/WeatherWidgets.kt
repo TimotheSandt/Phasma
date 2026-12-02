@@ -102,7 +102,7 @@ class DeviceLocation @Inject constructor(@ApplicationContext private val context
             .firstOrNull { it in providers } ?: return last?.toPlace()
         val fresh = withTimeoutOrNull(20_000) {
             suspendCancellableCoroutine<Location?> { cont ->
-                val signal = androidx.core.os.CancellationSignal()
+                val signal = android.os.CancellationSignal()
                 cont.invokeOnCancellation { signal.cancel() }
                 try {
                     LocationManagerCompat.getCurrentLocation(manager, provider, signal, EXECUTOR) { cont.resume(it) }
