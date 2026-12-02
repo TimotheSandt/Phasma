@@ -128,18 +128,9 @@ fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier, on
             ) {
                 actions.forEach { EditBarButton(it) }
             }
-            Text(
-                EDIT_DONE_HINT,
-                color = LocalLauncherTheme.current.contentColor.copy(alpha = OnWallpaper.SECONDARY),
-                fontSize = 11.sp,
-                modifier = Modifier.padding(bottom = 6.dp),
-            )
         }
     }
 }
-
-/** Hint under the edit bar: how to leave edit mode now that "Terminé" is gone (T-80). */
-const val EDIT_DONE_HINT = "Touchez l'écran pour valider"
 
 /** TalkBack action of the edit bar that leaves edit mode (T-80). */
 const val DONE_ACTION_LABEL = "Valider et quitter le mode édition"
