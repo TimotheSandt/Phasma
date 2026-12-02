@@ -6,6 +6,7 @@ import com.phasma.launcher.screenstates.NavigationEngine
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.StatePageStore
+import com.phasma.launcher.screenstates.StateButtons
 import com.phasma.launcher.screenstates.StateTitle
 import com.phasma.launcher.screenstates.SuspendedScreenState
 import com.phasma.launcher.screenstates.TransitionResult
@@ -56,6 +57,13 @@ class ScreenStatePagesViewModel @Inject constructor(
     fun setTitle(stateId: String, title: StateTitle) {
         viewModelScope.launch {
             if (!pageStore.setTitle(stateId, title)) _errors.trySend("Ce Screen State n'existe plus")
+        }
+    }
+
+    /** Where and how the buttons of [stateId]'s name page are drawn (T-86). */
+    fun setButtons(stateId: String, buttons: StateButtons) {
+        viewModelScope.launch {
+            if (!pageStore.setButtons(stateId, buttons)) _errors.trySend("Ce Screen State n'existe plus")
         }
     }
 

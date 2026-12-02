@@ -1,6 +1,33 @@
 package com.phasma.launcher.launcher
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.remember
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import com.phasma.launcher.core.theme.Elevation
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.Motion
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
@@ -100,6 +127,13 @@ object DragGeometry {
         val left = centers.count { it < x }
         return if (rtl) centers.size - left else left
     }
+
+    /** Whether an app from [source] can be removed by dropping it on the "Retirer" zone (T-84): not one from the drawer. */
+    fun canRemove(source: DragSource): Boolean = source !is DragSource.Drawer
+
+    /** True when an app from [source] let go at [at] lands on the "Retirer" [zone] (T-84). */
+    fun isRemoveDrop(source: DragSource, at: Offset, zone: Rect?): Boolean =
+        canRemove(source) && zone != null && zone.contains(at)
 }
 
 /**
@@ -129,6 +163,13 @@ class AppDragController {
     /** Category tile under the finger in the drawer, highlighted. */
     var hoveredCategory by mutableStateOf<Long?>(null)
         private set
+
+    /** Finger over the "Retirer" zone (T-84), highlighted. */
+    var overRemoveZone by mutableStateOf(false)
+        private set
+
+    /** The "Retirer" zone as drawn (root coordinates) while it shows; null otherwise. */
+    var removeZone: Rect? = null
 
     /** In the drawer, the top and bottom edges count too. */
     var verticalEdges = false
@@ -167,6 +208,7 @@ class AppDragController {
         val local = rootPosition - trackerOrigin
         edge = DragGeometry.edgeAt(local.x, local.y, rootSize.width, rootSize.height, edgePx, verticalEdges)
         hoveredCategory = categoryTiles.entries.firstOrNull { it.value.contains(rootPosition) }?.key
+        overRemoveZone = DragGeometry.isRemoveDrop(current.source, rootPosition, removeZone)
     }
 
     internal fun release(rootPosition: Offset) {
@@ -184,6 +226,7 @@ class AppDragController {
         moved = false
         edge = null
         hoveredCategory = null
+        overRemoveZone = false
     }
 
     /** True when the app from [source] is the one being dragged (drawn faded at its place). */
@@ -237,17 +280,89 @@ fun Modifier.appDragTracker(controller: AppDragController): Modifier = this
 /** Width of the screen edges that turn the page or leave the drawer during a drag (T-78). */
 const val EDGE_ZONE_DP = 28
 
-/** Time an app must be held against an edge before it acts, in ms. */
-const val EDGE_DWELL_MS = 450L
+/** Time an app must be held against an edge before it acts, in ms (450 until T-85: too slow). */
+const val EDGE_DWELL_MS = 250L
 
 /** Then, while still held there, the next page every [EDGE_REPEAT_MS] (home only). */
-const val EDGE_REPEAT_MS = 900L
+const val EDGE_REPEAT_MS = 600L
+
+/**
+ * What holding a dragged app against an edge does, shown on that edge during the drag (T-85,
+ * Timothe's feedback of 2026-12-02). Pure, unit tested; null = nothing (no hint shown).
+ */
+object DragEdgeHints {
+
+    /** In the drawer, every edge goes up one level: out of the category, then out of the drawer. */
+    fun drawer(inCategory: Boolean): String = if (inCategory) "Sortir de la catégorie" else "Fermer le tiroir"
+
+    /**
+     * On home, the side towards the next pages ([forward]) or the previous ones, from home page
+     * [homePage] of [homeCount] (null: not on a home page); after the last page, a new page when
+     * [canAdd].
+     */
+    fun home(forward: Boolean, homePage: Int?, homeCount: Int, canAdd: Boolean): String? = when {
+        homePage == null -> null
+        !forward -> if (homePage > 0) "Page précédente" else null
+        homePage < homeCount - 1 -> "Page suivante"
+        canAdd -> "Nouvelle page"
+        else -> null
+    }
+}
+
+/**
+ * Glowing strips on the edges where a dragged app can act (T-85): [hints] maps each edge to its
+ * label; the edge under the finger ([active]) lights up and shows its label.
+ */
+@Composable
+fun DragEdgeIndicators(hints: Map<DragEdge, String>, active: DragEdge?, modifier: Modifier = Modifier) {
+    val accent = LocalLauncherTheme.current.accent
+    Box(modifier = modifier.fillMaxSize()) {
+        hints.forEach { (edge, label) ->
+            val on = edge == active
+            val glow by animateFloatAsState(if (on) 0.75f else 0.28f, tween(Motion.FAST), label = "edgeGlow")
+            val vertical = edge == DragEdge.LEFT || edge == DragEdge.RIGHT
+            val (alignment, brush) = when (edge) {
+                DragEdge.LEFT -> Alignment.CenterStart to Brush.horizontalGradient(listOf(accent.copy(alpha = glow), Color.Transparent))
+                DragEdge.RIGHT -> Alignment.CenterEnd to Brush.horizontalGradient(listOf(Color.Transparent, accent.copy(alpha = glow)))
+                DragEdge.TOP -> Alignment.TopCenter to Brush.verticalGradient(listOf(accent.copy(alpha = glow), Color.Transparent))
+                DragEdge.BOTTOM -> Alignment.BottomCenter to Brush.verticalGradient(listOf(Color.Transparent, accent.copy(alpha = glow)))
+            }
+            Box(
+                modifier = Modifier
+                    .align(alignment)
+                    .then(if (vertical) Modifier.fillMaxHeight().width(EDGE_ZONE_DP.dp) else Modifier.fillMaxWidth().height(EDGE_ZONE_DP.dp))
+                    .background(brush),
+            )
+            if (on) {
+                Text(
+                    label,
+                    color = Color.White,
+                    fontSize = 14.sp,
+                    modifier = Modifier
+                        .align(if (vertical) Alignment.Center else alignment)
+                        .padding(vertical = (EDGE_ZONE_DP + 8).dp)
+                        .shadow(Elevation.bar, RoundedCornerShape(50))
+                        .background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(50))
+                        .padding(horizontal = 18.dp, vertical = 10.dp)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                )
+            }
+        }
+    }
+}
 
 /** The dragged app's icon under the finger, drawn above everything; a folder (T-79) shows its apps from [appsByKey]. */
 @Composable
 fun AppDragOverlay(controller: AppDragController, appsByKey: Map<ComponentKey, AppInfo> = emptyMap()) {
     val drag = controller.drag ?: return
     val half = with(LocalDensity.current) { (DRAG_ICON_DP / 2).dp.roundToPx() }
+    // Picked up with a little bounce and a shadow (UI audit P1-6); a tick when it is picked up (P1-5).
+    val lift = remember(drag) { Animatable(1f) }
+    val haptics = LocalHapticFeedback.current
+    LaunchedEffect(drag) {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        lift.animateTo(LIFT_SCALE, Motion.lift())
+    }
     Box(
         modifier = Modifier
             .offset {
@@ -256,9 +371,12 @@ fun AppDragOverlay(controller: AppDragController, appsByKey: Map<ComponentKey, A
             }
             .size(DRAG_ICON_DP.dp)
             .graphicsLayer {
-                scaleX = 1.15f
-                scaleY = 1.15f
-                alpha = 0.92f
+                scaleX = lift.value
+                scaleY = lift.value
+                alpha = 0.95f
+                shadowElevation = Elevation.lifted.toPx()
+                shape = RoundedCornerShape(28)
+                clip = false
             },
     ) {
         DraggedIcon(drag.app, DRAG_ICON_DP.dp, appsByKey)
@@ -266,3 +384,6 @@ fun AppDragOverlay(controller: AppDragController, appsByKey: Map<ComponentKey, A
 }
 
 private const val DRAG_ICON_DP = 56
+
+/** Scale of the app under the finger once picked up. */
+private const val LIFT_SCALE = 1.12f

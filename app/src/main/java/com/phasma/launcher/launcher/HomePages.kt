@@ -71,6 +71,18 @@ object HomePages {
 
     fun canAddPage(pageCount: Int, editing: Boolean): Boolean = editing && pageCount < HomeAppGrid.MAX_PAGES
 
+    /**
+     * Whether "Supprimer la page" is shown (T-84, Timothe's feedback of 2026-12-02): only when the
+     * page can be deleted, i.e. it is not the only one and holds no widget ([deleteCheck] refuses
+     * those).
+     */
+    fun showDeleteButton(pageCount: Int, pageHasWidgets: Boolean): Boolean =
+        pageCount > HomeAppGrid.MIN_PAGES && !pageHasWidgets
+
+    /** The same for a page of a Screen State (T-86): only an empty page, never its only one. */
+    fun showStateDeleteButton(pageCount: Int, pageHasApps: Boolean, pageHasWidgets: Boolean): Boolean =
+        pageCount > 1 && !pageHasApps && !pageHasWidgets
+
     /** True for the "+" page: right after the last home page, in edit mode only. */
     fun isAddPage(index: Int, pageCount: Int, editing: Boolean): Boolean =
         canAddPage(pageCount, editing) && index == pageCount

@@ -2,9 +2,6 @@ package com.phasma.launcher.wallpaper
 
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.State
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
@@ -15,14 +12,13 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.drawscope.scale
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.layout.positionInRoot
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.unit.Density
-import androidx.compose.ui.unit.IntOffset
-import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
 
 /** Twice the largest parallax shift, in px: the overscan of every layer ([WallpaperLayerGeometry.overscanZoom]). */
 internal fun Density.overscanMarginPx(): Float = 2 * ParallaxController.MAX_OFFSET_DP.dp.toPx()
@@ -43,6 +39,11 @@ class WallpaperDepthScene(
     private val offset: State<ParallaxOffset>,
     private val boundsInRoot: State<Rect>,
     dimAlpha: Float,
+    /**
+     * Reads the states that move the pages on screen (the pager's position): read while drawing,
+     * so a widget behind a layer redraws its part of the wallpaper on every frame of a swipe.
+     */
+    private val pageMotion: () -> Unit = {},
 ) {
     val layerCount: Int get() = layers.size
 
@@ -58,33 +59,69 @@ class WallpaperDepthScene(
 
     /**
      * Draws [indices] (back to front) exactly where [WallpaperRenderer] shows them, for a draw
-     * scope whose top-left corner is at [topLeftInRoot].
+     * scope laid out at [coordinates]. Its place on screen is read now, while drawing (pager,
+     * page transitions included): read from a state written after layout, it lagged one frame
+     * behind, and the redrawn part of the wallpaper slid off the rest of it during a swipe
+     * (Timothe's feedback of 2026-12-02). Positions and sizes stay in floats, as the renderer's
+     * `graphicsLayer` does, so the redrawn part does not shift by a rounded pixel.
      */
-    internal fun drawLayers(scope: DrawScope, indices: List<Int>, topLeftInRoot: Offset) = with(scope) {
+    internal fun drawLayers(scope: DrawScope, indices: List<Int>, coordinates: LayoutCoordinates) = with(scope) {
+        pageMotion()
         val bounds = boundsInRoot.value
-        if (bounds.width <= 0f || bounds.height <= 0f) return@with
+        if (bounds.width <= 0f || bounds.height <= 0f || !coordinates.isAttached) return@with
+        val placement = DepthPlacement.of(coordinates.localToRoot(Offset.Zero), coordinates.localToRoot(Offset(UNIT, UNIT)), UNIT)
         val zoom = WallpaperLayerGeometry.overscanZoom(bounds.width, bounds.height, overscanMarginPx())
-        val origin = bounds.topLeft - topLeftInRoot
         indices.forEach { index ->
             val image = layers.getOrNull(index) ?: return@forEach
             val shift = parallaxPx(ParallaxController.layerFactor(index, layers.size), this)
-            val rect = WallpaperLayerGeometry
+            val inRoot = WallpaperLayerGeometry
                 .layerRect(image.width, image.height, bounds.width, bounds.height, zoom, shift.x, shift.y)
-                .translate(origin)
-            drawImage(
-                image = image,
-                dstOffset = IntOffset(rect.left.roundToInt(), rect.top.roundToInt()),
-                dstSize = IntSize(rect.width.roundToInt(), rect.height.roundToInt()),
-                colorFilter = dim,
-            )
+                .translate(bounds.topLeft)
+            val local = placement.toLocal(inRoot)
+            translate(local.left, local.top) {
+                scale(local.width / image.width, local.height / image.height, pivot = Offset.Zero) {
+                    drawImage(image = image, colorFilter = dim)
+                }
+            }
+        }
+    }
+
+    private companion object {
+        /** Distance used to read the scale of the page (a page transition may shrink it). */
+        const val UNIT = 100f
+    }
+}
+
+/**
+ * Where a draw scope is on screen: [origin] is its top-left corner in the root, [scaleX] /
+ * [scaleY] how much its ancestors scale it (a page transition). Pure, JVM-tested.
+ */
+data class DepthPlacement(val origin: Offset, val scaleX: Float, val scaleY: Float) {
+
+    /** [rootRect] (root coordinates) in the scope's own coordinates: drawn there, it lands on [rootRect]. */
+    fun toLocal(rootRect: Rect): Rect = Rect(
+        left = (rootRect.left - origin.x) / scaleX,
+        top = (rootRect.top - origin.y) / scaleY,
+        right = (rootRect.right - origin.x) / scaleX,
+        bottom = (rootRect.bottom - origin.y) / scaleY,
+    )
+
+    companion object {
+        /** From the root positions of the scope's (0, 0) and ([unit], [unit]); a degenerate scale counts as 1. */
+        fun of(zero: Offset, unitPoint: Offset, unit: Float): DepthPlacement {
+            fun scaleOf(delta: Float) = (delta / unit).takeIf { it.isFinite() && kotlin.math.abs(it) > 1e-3f } ?: 1f
+            return DepthPlacement(zero, scaleOf(unitPoint.x - zero.x), scaleOf(unitPoint.y - zero.y))
         }
     }
 }
 
-/** Position of a widget on screen, kept by the widget (`remember { DepthAnchor() }`) for [wallpaperDepth]. */
+/**
+ * Where a widget is laid out, kept by the widget (`remember { DepthAnchor() }`) for
+ * [wallpaperDepth]. Not a state: its position on screen is read from it while drawing.
+ */
 @Stable
 class DepthAnchor {
-    internal var topLeftInRoot by mutableStateOf(Offset.Zero)
+    internal var coordinates: LayoutCoordinates? = null
 }
 
 /**
@@ -120,12 +157,13 @@ fun Modifier.wallpaperDepth(
     }
     if (scene == null || inFront.isEmpty()) return then(moved)
     return this
-        .onGloballyPositioned { anchor.topLeftInRoot = it.positionInRoot() }
+        .onPlaced { anchor.coordinates = it }
         .drawWithContent {
             drawContent()
+            val coordinates = anchor.coordinates ?: return@drawWithContent
             val shift = shiftOf(this)
             clipRect(shift.x, shift.y, shift.x + size.width, shift.y + size.height) {
-                scene.drawLayers(this, inFront, anchor.topLeftInRoot)
+                scene.drawLayers(this, inFront, coordinates)
             }
         }
         .then(moved)

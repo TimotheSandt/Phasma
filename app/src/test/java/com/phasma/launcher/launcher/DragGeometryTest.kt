@@ -1,5 +1,6 @@
 package com.phasma.launcher.launcher
 
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
@@ -61,5 +62,17 @@ class DragGeometryTest {
         // RTL: the list starts on the right.
         assertEquals(3, DragGeometry.insertionIndex(10f, centers, rtl = true))
         assertEquals(1, DragGeometry.insertionIndex(200f, centers, rtl = true))
+    }
+
+    @Test
+    fun `an app from home, the dock or a folder let go on the Retirer zone is removed, one from the drawer never`() {
+        val zone = Rect(100f, 50f, 300f, 110f)
+        val home = DragSource.Home(com.phasma.launcher.core.data.entity.HomeAppEntity(page = 0, packageName = "p", className = "c", cellX = 0, cellY = 0))
+        assertEquals(true, DragGeometry.isRemoveDrop(home, Offset(200f, 80f), zone))
+        assertEquals(true, DragGeometry.isRemoveDrop(DragSource.Dock, Offset(200f, 80f), zone))
+        assertEquals(true, DragGeometry.isRemoveDrop(DragSource.Folder(3), Offset(200f, 80f), zone))
+        assertEquals(false, DragGeometry.isRemoveDrop(DragSource.Drawer, Offset(200f, 80f), zone))
+        assertEquals(false, DragGeometry.isRemoveDrop(DragSource.Dock, Offset(200f, 200f), zone))
+        assertEquals(false, DragGeometry.isRemoveDrop(DragSource.Dock, Offset(200f, 80f), null))
     }
 }
