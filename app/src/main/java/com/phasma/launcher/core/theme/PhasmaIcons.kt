@@ -67,4 +67,28 @@ object PhasmaIcons {
             }
         }
     }
+
+    /** Four corners pointing out: make an icon or a folder large (T-108). */
+    val Expand: ImageVector by lazy {
+        materialIcon(name = "Phasma.Expand") {
+            materialPath {
+                moveTo(3f, 3f); lineTo(10f, 3f); lineTo(10f, 5f); lineTo(5f, 5f); lineTo(5f, 10f); lineTo(3f, 10f); close()
+                moveTo(21f, 3f); lineTo(21f, 10f); lineTo(19f, 10f); lineTo(19f, 5f); lineTo(14f, 5f); lineTo(14f, 3f); close()
+                moveTo(21f, 21f); lineTo(14f, 21f); lineTo(14f, 19f); lineTo(19f, 19f); lineTo(19f, 14f); lineTo(21f, 14f); close()
+                moveTo(3f, 21f); lineTo(3f, 14f); lineTo(5f, 14f); lineTo(5f, 19f); lineTo(10f, 19f); lineTo(10f, 21f); close()
+            }
+        }
+    }
+
+    /** Four corners pointing in: back to one cell (T-108). */
+    val Collapse: ImageVector by lazy {
+        materialIcon(name = "Phasma.Collapse") {
+            materialPath {
+                moveTo(8f, 3f); lineTo(10f, 3f); lineTo(10f, 10f); lineTo(3f, 10f); lineTo(3f, 8f); lineTo(8f, 8f); close()
+                moveTo(14f, 3f); lineTo(16f, 3f); lineTo(16f, 8f); lineTo(21f, 8f); lineTo(21f, 10f); lineTo(14f, 10f); close()
+                moveTo(14f, 14f); lineTo(21f, 14f); lineTo(21f, 16f); lineTo(16f, 16f); lineTo(16f, 21f); lineTo(14f, 21f); close()
+                moveTo(3f, 14f); lineTo(10f, 14f); lineTo(10f, 21f); lineTo(8f, 21f); lineTo(8f, 16f); lineTo(3f, 16f); close()
+            }
+        }
+    }
 }

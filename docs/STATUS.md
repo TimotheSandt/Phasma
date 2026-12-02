@@ -8,6 +8,7 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 |---|---|---|
 | T-106 style Matrice : réglages (valeurs par défaut, accent rouge, police à points, icônes monochromes), surfaces, cartes, polices, trame de points (`feat/t106-style-matrice`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LauncherLookTest` (6 tests), `PhasmaThemeSettingsTest` (8), `ThemeSettingsRepositoryTest` (7) et toute la suite ; rendu non vu (pas d'appareil, R-74) |
 | T-107 icônes monochromes : choix du dessin, place de la couche monochrome (`feat/t107-icones-monochromes`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `MonochromeIconsTest` (3 tests) et toute la suite ; rendu non vu (R-75) |
+| T-108 grands dossiers : grille, case du reste, appui sous le doigt (RTL compris), bascule 1 case ↔ 2 × 2 (`feat/t108-grands-dossiers`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LargeFoldersTest` (9 tests) et toute la suite ; gestes et rendu non vus (R-76) |
 
 ## 2026-12-02 — jalon Widgets de base (`milestone/widgets-base`)
 
