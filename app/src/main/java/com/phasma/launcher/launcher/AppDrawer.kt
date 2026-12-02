@@ -48,6 +48,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.phasma.launcher.R
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.launcher.categories.AppDrawerFilter
 import com.phasma.launcher.launcher.categories.CHANGE_CATEGORY_LABEL
 import com.phasma.launcher.launcher.categories.CategoryOverview
@@ -114,7 +115,7 @@ fun AppDrawer(
                         openCategoryId = null
                     },
                 ) {
-                    Text(if (view == DrawerView.CATEGORIES) "Liste complète" else "Catégories", color = Color.White)
+                    Text(if (view == DrawerView.CATEGORIES) "Liste complète" else "Catégories", color = LocalLauncherTheme.current.contentColor)
                 }
             }
         }
@@ -140,9 +141,9 @@ fun AppDrawer(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     IconButton(onClick = { openCategoryId = null }) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour aux catégories", tint = Color.White)
+                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour aux catégories", tint = LocalLauncherTheme.current.contentColor)
                     }
-                    Text(openCategory.name, color = Color.White, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(openCategory.name, color = LocalLauncherTheme.current.contentColor, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
             val filteredApps = remember(apps, searchQuery, categoryFilter, assignment) {
