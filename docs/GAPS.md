@@ -343,7 +343,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 ## Style Matrice (`milestone/style-matrice`, Q-51)
 - T-106 : le rendu (police Doto aux différentes tailles, trame de points, contrastes, horloges AOD et verrouillage) n'a été vu sur aucun écran : recette R-74. Seules les valeurs du thème et la trame sont testées sur JVM (`LauncherLookTest`).
 - T-106 : un réglage d'apparence déjà enregistré (style, accent) est gardé : un appareil où Timothe avait choisi « Verre dépoli » ou « Couleurs du système » le garde ; « Réinitialiser l'apparence » applique le style Matrice.
-- T-106 : la largeur de l'horloge est estimée (`timeText.length * 0.62`) pour la police système ; avec Doto, un texte un peu plus large peut être coupé dans un widget étroit (à voir en R-74).
+- T-106 : la largeur de l'horloge est estimée à 0,62 em par caractère (`ClockWidget`) ; Doto est à chasse fixe à 0,6 em (table `hmtx`), donc l'estimation reste un peu large et l'heure ne devrait pas être coupée. À confirmer à l'écran (R-74), comme le reste du rendu (revue de #103).
 - T-106 : les licences OFL des polices sont dans l'APK (`assets/licenses/`) mais ne sont pas encore affichées dans les réglages (écran « Licences » à faire).
 - T-107 : la lecture de la couche monochrome (Android 13+) et son dessin n'ont été vus sur aucun appareil (R-75) ; une app sans cette couche est seulement mise en gris (pas de glyphe généré). Le masque monochrome double le nombre d'images gardées en mémoire (un octet par pixel, au plus 192 × 192 px par app).
 
