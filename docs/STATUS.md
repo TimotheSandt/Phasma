@@ -12,7 +12,9 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 
 | T-91 météo : parseur Open-Meteo, codes WMO, pluie des deux heures, réglage du lieu, client (cache 15 min, erreurs HTTP, recherche en français) (`feat/t91-meteo`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `WeatherTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 
-Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 et R-61), la sonnerie du minuteur par l'horloge du téléphone, la demande de position.
+| T-92 santé : base du podomètre (jour, redémarrage), formats, objectif, barres de la semaine ; compilation avec Health Connect 1.1.0-beta01 (`feat/t92-sante`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `HealthLogicTest` (7 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-62), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect.
 
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 

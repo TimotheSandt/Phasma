@@ -46,6 +46,8 @@ object OfficialSettingsSpec {
     const val PRESETS = "presets"
     const val TARGET = "target"
     const val TEXT = "text"
+    const val GOAL = "goal"
+    const val SOURCE = "source"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -67,6 +69,11 @@ object OfficialSettingsSpec {
         )
         OfficialWidgetKind.NOTE -> listOf(SettingField.Text(TEXT, "Note", multiline = true))
         OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> listOf(SettingField.Place("Lieu"))
+        OfficialWidgetKind.STEPS -> listOf(
+            SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"),
+            SettingField.Choice(SOURCE, "Source", listOf("auto" to "Health Connect", "sensor" to "Podomètre du téléphone")),
+        )
+        OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
         else -> emptyList()
     }
 
@@ -90,6 +97,9 @@ object OfficialSettingsSpec {
             if (text.isNotBlank() && TimerState.parsePresets(text) == TimerState.DEFAULT_PRESETS &&
                 text.split(',', ';', ' ').none { it.trim().replace(',', '.').toDoubleOrNull() != null }
             ) return "Écrivez des minutes séparées par des virgules (ex. 1, 5, 10)"
+        }
+        values[GOAL]?.takeIf { it.isNotBlank() }?.let { goal ->
+            if (goal.trim().replace(" ", "").toLongOrNull()?.takeIf { it in 1_000..100_000 } == null) return "Objectif : un nombre de pas entre 1 000 et 100 000"
         }
         if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK) {
             if (WeatherPlaceSetting.read(values) == null) return "Choisissez une ville ou « Ma position »"

@@ -8,6 +8,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.health.HeartWidget
+import com.phasma.launcher.widgets.official.health.SleepWidget
+import com.phasma.launcher.widgets.official.health.StepsWeekWidget
+import com.phasma.launcher.widgets.official.health.StepsWidget
 import com.phasma.launcher.widgets.official.weather.WeatherWeekWidget
 import com.phasma.launcher.widgets.official.weather.WeatherWidget
 
@@ -42,6 +46,10 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.NOTE -> NoteWidget(settings, openSettings, modifier)
         OfficialWidgetKind.WEATHER -> WeatherWidget(settings, openSettings, modifier)
         OfficialWidgetKind.WEATHER_WEEK -> WeatherWeekWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STEPS -> StepsWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STEPS_WEEK -> StepsWeekWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.HEART -> HeartWidget(modifier)
+        OfficialWidgetKind.SLEEP -> SleepWidget(modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {

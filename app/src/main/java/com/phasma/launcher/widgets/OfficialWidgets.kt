@@ -9,6 +9,7 @@ import java.util.UUID
 enum class OfficialCategory(val label: String) {
     CLOCKS("Horloges et temps"),
     WEATHER("Météo"),
+    HEALTH("Santé et activité"),
     TOOLS("Outils"),
     F1("Formule 1"),
 }
@@ -104,6 +105,36 @@ enum class OfficialWidgetKind(
         sizes = listOf(4 to 2, 4 to 3, 2 to 3),
         category = OfficialCategory.WEATHER,
         configurable = true,
+    ),
+    STEPS(
+        id = "steps",
+        label = "Pas du jour",
+        description = "Pas, distance et calories, avec l'objectif ; Health Connect (OHealth, Samsung Health…) ou le podomètre du téléphone",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.HEALTH,
+        configurable = true,
+    ),
+    STEPS_WEEK(
+        id = "steps-week",
+        label = "Pas de la semaine",
+        description = "Une barre par jour sur 7 jours et la ligne de l'objectif (Health Connect)",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.HEALTH,
+        configurable = true,
+    ),
+    HEART(
+        id = "heart",
+        label = "Fréquence cardiaque",
+        description = "Dernière mesure et min / max du jour (Health Connect, montre connectée)",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.HEALTH,
+    ),
+    SLEEP(
+        id = "sleep",
+        label = "Sommeil",
+        description = "Durée de sommeil de la dernière nuit, coucher et lever (Health Connect)",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.HEALTH,
     ),
     BATTERY(
         id = "battery",
