@@ -5,6 +5,9 @@ import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.SpringSpec
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.border
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shadow
@@ -90,3 +93,21 @@ object Elevation {
 
 /** Smallest touch target (Material). */
 val MinTouchTarget = 48.dp
+
+/**
+ * Outline of a selected item on the wallpaper (UI audit P1-3): 2 dp in the accent, over a soft
+ * dark halo so that it shows on a light wallpaper too, in the theme's [shape]; fades in.
+ */
+@androidx.compose.runtime.Composable
+fun Modifier.selectionOutline(selected: Boolean, shape: androidx.compose.ui.graphics.Shape = LocalLauncherTheme.current.shape): Modifier {
+    val accent = LocalLauncherTheme.current.accent
+    val alpha by androidx.compose.animation.core.animateFloatAsState(
+        if (selected) 1f else 0f,
+        androidx.compose.animation.core.tween(Motion.FAST),
+        label = "selectionOutline",
+    )
+    if (alpha == 0f) return this
+    return this
+        .border(4.dp, Color.Black.copy(alpha = 0.25f * alpha), shape)
+        .border(2.dp, accent.copy(alpha = alpha), shape)
+}
