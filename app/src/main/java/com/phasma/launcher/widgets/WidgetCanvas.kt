@@ -19,6 +19,14 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Settings
+import com.phasma.launcher.core.theme.ItemActionBar
+import com.phasma.launcher.core.theme.ItemActionButton
+import com.phasma.launcher.core.theme.ItemActionDivider
+import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.PhasmaIcons
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Surface
@@ -113,6 +121,54 @@ data class WidgetPlacement(
 private const val REMOVE_LABEL = "Retirer le widget"
 private const val EDIT_LABEL = "Modifier le widget"
 private const val DEPTH_LABEL = "Changer la profondeur du widget"
+private const val SETTINGS_LABEL = "Paramètres du widget"
+private const val CONFIGURE_LABEL = "Configurer le widget"
+private const val FAVORITE_LABEL = "Ajouter aux favoris"
+
+/**
+ * Icons of a selected widget (T-84, Timothe's feedback of 2026-12-02), right under it, or right
+ * above it when it ends on one of the last two rows: "Profondeur" (with depth layers), "Paramètres"
+ * ([settings]: label to action, in a menu) and "Retirer". Leaving the selection is a tap elsewhere.
+ */
+@Composable
+private fun WidgetActionBar(
+    rect: GridRect,
+    cellHeight: Dp,
+    grid: GridSize,
+    canChangeDepth: Boolean,
+    onDepth: () -> Unit,
+    settings: List<Pair<String, () -> Unit>>,
+    onRemove: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    var settingsOpen by remember { mutableStateOf(false) }
+    ItemActionBar(itemHeight = cellHeight * rect.height, above = WidgetActionBarPlacement.above(rect, grid), onDismiss = onDismiss) {
+        if (canChangeDepth) ItemActionButton(PhasmaIcons.Layers, DEPTH_LABEL, onClick = onDepth)
+        Box {
+            ItemActionButton(Icons.Filled.Settings, SETTINGS_LABEL) { settingsOpen = true }
+            DropdownMenu(expanded = settingsOpen, onDismissRequest = { settingsOpen = false }) {
+                settings.forEach { (label, run) ->
+                    DropdownMenuItem(text = { Text(label) }, onClick = { settingsOpen = false; run() })
+                }
+            }
+        }
+        ItemActionDivider()
+        ItemActionButton(Icons.Filled.Close, REMOVE_LABEL, tint = OnWallpaper.error, onClick = onRemove)
+    }
+}
+
+/** Where the icons of a selected widget go (T-84). Pure, unit tested. */
+object WidgetActionBarPlacement {
+    /** Above the widget when it ends on one of the last two rows (the bar would cover the dock), else under it. */
+    fun above(rect: GridRect, grid: GridSize): Boolean = rect.bottom >= grid.rows - 1 && rect.y > 0
+}
+
+/** The activity of [this] context, if any (needed to open a widget's settings screen). */
+private tailrec fun android.content.Context.findActivity(): android.app.Activity? = when (this) {
+    is android.app.Activity -> this
+    is android.content.ContextWrapper -> baseContext.findActivity()
+    else -> null
+}
 
 /**
  * Widgets of one home page (T-33), drawn in the page's grid shared with the pinned apps (Q-10):
@@ -156,6 +212,7 @@ fun BoxScope.HomeWidgetLayer(
     favoritesViewModel: WidgetFavoritesViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
+    val activity = remember(context) { context.findActivity() }
     LaunchedEffect(jsonViewModel) {
         jsonViewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
@@ -218,6 +275,27 @@ fun BoxScope.HomeWidgetLayer(
                 canArrange = canArrange,
                 onArrange = { target -> arrange?.invoke(target) },
                 onRemove = { remove(widget) },
+                actionBar = {
+                    // T-84: icons right under the widget (above it on the last rows).
+                    WidgetActionBar(
+                        rect = rect,
+                        cellHeight = cellHeight,
+                        grid = grid,
+                        canChangeDepth = canChangeDepth,
+                        onDepth = { depthMenuFor = id },
+                        settings = buildList {
+                            if (onEditJson != null && widget.type == WidgetType.JSON) {
+                                add(EDIT_LABEL to { onSelect(null); onEditJson(id) })
+                            }
+                            if (widget.type == WidgetType.SYSTEM && activity != null && viewModel.canReconfigure(widget.appWidgetId)) {
+                                add(CONFIGURE_LABEL to { viewModel.reconfigure(activity, widget.appWidgetId) })
+                            }
+                            add(FAVORITE_LABEL to { depthMenuFor = null; favoriteFor = widget })
+                        },
+                        onRemove = { remove(widget) },
+                        onDismiss = { depthMenuFor = null },
+                    )
+                },
                 depth = DepthSetting(
                     scene = depthScene,
                     stored = widget.depthLayerIndex,
@@ -269,27 +347,6 @@ fun BoxScope.HomeWidgetLayer(
             modifier = Modifier.align(Alignment.BottomStart),
         )
     }
-    if (selectedId != null && selectedId in shown) {
-        val selectedJson = widgets.firstOrNull { it.widgetId == selectedId && it.type == WidgetType.JSON }
-        EditToolbar(
-            onDepth = if (canChangeDepth) ({ depthMenuFor = selectedId }) else null,
-            onEdit = if (onEditJson != null && selectedJson != null) ({
-                depthMenuFor = null
-                onSelect(null)
-                onEditJson(selectedJson.widgetId)
-            }) else null,
-            onFavorite = {
-                depthMenuFor = null
-                favoriteFor = widgets.firstOrNull { it.widgetId == selectedId }
-            },
-            onRemove = { widgets.firstOrNull { it.widgetId == selectedId }?.let(::remove) },
-            onDone = {
-                depthMenuFor = null
-                onSelect(null)
-            },
-            modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f),
-        )
-    }
     // T-73: the selected widget goes to a favorite group (a template of it, not the placed widget).
     favoriteFor?.let { widget ->
         val groups by favoritesViewModel.groups.collectAsStateWithLifecycle()
@@ -326,6 +383,7 @@ private fun GridWidget(
     canArrange: (GridRect) -> Boolean,
     onArrange: (GridRect) -> Unit,
     onRemove: () -> Unit,
+    actionBar: @Composable () -> Unit,
     depth: DepthSetting,
     content: @Composable () -> Unit,
 ) {
@@ -405,6 +463,7 @@ private fun GridWidget(
             )
     ) {
         content()
+        if (selected) actionBar()
         DropdownMenu(expanded = depth.showMenu, onDismissRequest = depth.onDismiss) {
             val current = WidgetDepth.effectiveDepth(depth.stored, depth.scene?.layerCount ?: 0)
             depth.choices.forEach { choice ->
@@ -445,32 +504,6 @@ private class DragContext(
     val canArrange: (GridRect) -> Boolean,
     val onArrange: (GridRect) -> Unit,
 )
-
-@Composable
-private fun EditToolbar(
-    onDepth: (() -> Unit)?,
-    onEdit: (() -> Unit)?,
-    onFavorite: () -> Unit,
-    onRemove: () -> Unit,
-    onDone: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    Surface(
-        modifier = modifier
-            .fillMaxWidth()
-            .padding(vertical = 4.dp),
-        color = Color.Black.copy(alpha = 0.6f),
-        shape = RoundedCornerShape(16.dp),
-    ) {
-        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
-            if (onEdit != null) TextButton(onClick = onEdit) { Text("Modifier", color = Color.White) }
-            if (onDepth != null) TextButton(onClick = onDepth) { Text("Profondeur", color = Color.White) }
-            TextButton(onClick = onFavorite) { Text("Favori", color = Color.White) }
-            TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
-            TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
-        }
-    }
-}
 
 /** Widgets with no room left on the grid (e.g. stacked by an older version): listed so they can be removed. */
 @Composable
