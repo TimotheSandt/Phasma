@@ -26,10 +26,18 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.Saver
+import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -64,6 +72,67 @@ enum class DrawerView {
     LIST,
 }
 
+/** What the drawer shows (T-77): the tiles, the apps of one category, or a flat list. Pure, unit tested. */
+internal object DrawerMode {
+
+    /** [overview]: the tiles; else the apps of [categoryId], or every app (filtered by the search) when null. */
+    data class Shown(val overview: Boolean, val categoryId: Long?)
+
+    /**
+     * [openCategoryId] is the category opened, if it still exists. A search, the full list or the
+     * lack of categories always shows the flat list.
+     */
+    fun of(hasCategories: Boolean, view: DrawerView, searching: Boolean, openCategoryId: Long?): Shown {
+        val inCategories = hasCategories && view == DrawerView.CATEGORIES && !searching
+        return Shown(overview = inCategories && openCategoryId == null, categoryId = openCategoryId.takeIf { inCategories })
+    }
+}
+
+/** What the drawer shows (T-77), hoisted so that a drag held against an edge can go back up (T-78). */
+@Stable
+class DrawerNavigation {
+    var view by mutableStateOf(DrawerView.CATEGORIES)
+
+    /** Category shown in [DrawerView.CATEGORIES], null = the tiles. */
+    var openCategoryId by mutableStateOf<Long?>(null)
+
+    /** One level up: from a category to the tiles; false when already at the top. */
+    fun up(): Boolean {
+        if (view != DrawerView.CATEGORIES || openCategoryId == null) return false
+        openCategoryId = null
+        return true
+    }
+
+    companion object {
+        /** Keeps the view and the open category across a rotation or the death of the process. */
+        val saver: Saver<DrawerNavigation, Any> = listSaver<DrawerNavigation, Any>(
+            save = { save(it.view, it.openCategoryId) },
+            restore = { saved ->
+                val (view, category) = restore(saved)
+                DrawerNavigation().apply {
+                    this.view = view
+                    openCategoryId = category
+                }
+            },
+        )
+
+        /** The saved form of a view and an open category (Bundle-safe: a name and a Long). Pure, unit tested. */
+        internal fun save(view: DrawerView, openCategoryId: Long?): List<Any> = listOf(view.name, openCategoryId ?: NO_CATEGORY)
+
+        /** Back from [save]; anything unreadable gives the tiles. */
+        internal fun restore(saved: List<Any>): Pair<DrawerView, Long?> {
+            val view = DrawerView.entries.firstOrNull { it.name == saved.getOrNull(0) } ?: return DrawerView.CATEGORIES to null
+            return view to (saved.getOrNull(1) as? Long)?.takeIf { it != NO_CATEGORY }
+        }
+
+        private const val NO_CATEGORY = -1L
+    }
+}
+
+/** The drawer's [DrawerNavigation], saved like the rest of the screen state. */
+@Composable
+fun rememberDrawerNavigation(): DrawerNavigation = rememberSaveable(saver = DrawerNavigation.saver) { DrawerNavigation() }
+
 /**
  * Full-screen app drawer with search (T-77, Timothe's feedback of 2026-12-02).
  * Shown full screen by a swipe up from anywhere on the home screen, dock included (Q-21).
@@ -71,8 +140,10 @@ enum class DrawerView {
  * category with a preview of its apps; a tap on a tile shows the apps of that category (Back or
  * the arrow returns to the tiles). The button at the top switches to the full list, sorted by
  * label, and back. A search always lists the matching apps of every category.
- * With [onAddToHome] / [onAddToDock], a long press on an app (or the TalkBack action) offers
- * "Ajouter à l'accueil" / "Ajouter au dock" (T-05), and "Changer de catégorie" with [categories].
+ * A long press on an app then a drag moves it (T-78, [AppDragController]): onto a category tile
+ * (its category changes), or held against an edge, out of the category, then out of the drawer
+ * onto home. Released without moving, it opens "Changer de catégorie". "Ajouter à l'accueil" /
+ * "Ajouter au dock" ([onAddToHome] / [onAddToDock]) stay only as TalkBack actions.
  */
 @Composable
 fun AppDrawer(
@@ -82,18 +153,25 @@ fun AppDrawer(
     onAddToHome: ((AppInfo) -> Unit)? = null,
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categories: DrawerCategories? = null,
+    navigation: DrawerNavigation = rememberDrawerNavigation(),
 ) {
     var searchQuery by remember { mutableStateOf("") }
-    var view by rememberSaveable { mutableStateOf(DrawerView.CATEGORIES) }
-    var openCategoryId by rememberSaveable { mutableStateOf<Long?>(null) }
+    val view = navigation.view
+    val openCategoryId = navigation.openCategoryId
+    val dragController = LocalAppDrag.current
     val assignment = categories?.assignment.orEmpty()
     val hasCategories = categories != null && categories.categories.isNotEmpty()
     val searching = searchQuery.isNotBlank()
     // A deleted category closes.
     val openCategory = openCategoryId?.let { id -> categories?.categories?.firstOrNull { it.id == id } }
-    val showOverview = hasCategories && view == DrawerView.CATEGORIES && !searching && openCategory == null
-    val categoryFilter = openCategory?.id?.takeIf { hasCategories && view == DrawerView.CATEGORIES && !searching }
-    BackHandler(enabled = categoryFilter != null) { openCategoryId = null }
+    val mode = DrawerMode.of(hasCategories, view, searching, openCategory?.id)
+    val showOverview = mode.overview
+    val categoryFilter = mode.categoryId
+    BackHandler(enabled = categoryFilter != null) { navigation.openCategoryId = null }
+    // T-78: a drop on a tile corrects the category, as "Changer de catégorie" does.
+    val onSetCategory = categories?.onSetCategory
+    SideEffect { dragController?.onCategoryDrop = onSetCategory?.let { set -> { app, id -> set(app, id) } } }
+    DisposableEffect(dragController) { onDispose { dragController?.onCategoryDrop = null } }
     var changingCategoryOf by remember { mutableStateOf<AppInfo?>(null) }
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -111,8 +189,8 @@ fun AppDrawer(
             if (hasCategories) {
                 TextButton(
                     onClick = {
-                        view = if (view == DrawerView.CATEGORIES) DrawerView.LIST else DrawerView.CATEGORIES
-                        openCategoryId = null
+                        navigation.view = if (view == DrawerView.CATEGORIES) DrawerView.LIST else DrawerView.CATEGORIES
+                        navigation.openCategoryId = null
                     },
                 ) {
                     Text(if (view == DrawerView.CATEGORIES) "Liste complète" else "Catégories", color = LocalLauncherTheme.current.contentColor)
@@ -120,27 +198,30 @@ fun AppDrawer(
             }
         }
 
-        if (showOverview) {
+        if (showOverview && categories != null) {
             val appsByCategory = remember(apps, assignment) {
-                apps.groupBy { assignment[it.packageName]?.categoryId }
-                    .mapNotNull { (id, list) -> id?.let { it to list } }
-                    .toMap()
+                AppDrawerFilter.byCategory(apps, assignment, AppInfo::packageName)
             }
             CategoryOverview(
                 categories = categories.categories,
                 appsByCategory = appsByCategory,
-                onOpen = { openCategoryId = it.id },
+                onOpen = { navigation.openCategoryId = it.id },
                 onAdd = categories.onAdd,
                 onRename = categories.onRename,
                 onDelete = categories.onDelete,
+                // T-78: tiles are drop targets for a dragged app.
+                onTilePositioned = dragController?.let { controller ->
+                    { id, bounds -> if (bounds == null) controller.categoryTiles.remove(id) else controller.categoryTiles[id] = bounds }
+                },
+                highlighted = dragController?.hoveredCategory,
             )
         } else {
-            if (categoryFilter != null) {
+            if (categoryFilter != null && openCategory != null) {
                 Row(
                     modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    IconButton(onClick = { openCategoryId = null }) {
+                    IconButton(onClick = { navigation.openCategoryId = null }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour aux catégories", tint = LocalLauncherTheme.current.contentColor)
                     }
                     Text(openCategory.name, color = LocalLauncherTheme.current.contentColor, fontSize = 18.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -186,9 +267,10 @@ fun AppDrawer(
 }
 
 /**
- * Single app item of the drawer: icon (48 dp) above a truncated label.
- * With [onAddToHome], [onAddToDock] or [onChangeCategory], a long press opens a menu with
- * "Ajouter à l'accueil" / "Ajouter au dock" / "Changer de catégorie" (also TalkBack actions).
+ * Single app item of the drawer: icon (48 dp) above a truncated label, centred in its cell.
+ * Long press then drag moves it over the home screen (T-78, [LocalAppDrag]); released without
+ * moving, it opens "Changer de catégorie" ([onChangeCategory]). [onAddToHome] / [onAddToDock]
+ * are TalkBack actions only (the buttons were removed, Timothe's feedback of 2026-12-02).
  */
 @Composable
 fun AppGridItem(
@@ -200,21 +282,39 @@ fun AppGridItem(
     onChangeCategory: (() -> Unit)? = null,
 ) {
     val iconBitmap = app.icon
-    val hasMenu = onAddToHome != null || onAddToDock != null || onChangeCategory != null
+    val dragController = LocalAppDrag.current
+    val canHold = dragController != null || onChangeCategory != null
     var showMenu by remember { mutableStateOf(false) }
     val currentOnClick by rememberUpdatedState(onClick)
+    val currentApp by rememberUpdatedState(app)
+    val hasCategoryMenu by rememberUpdatedState(onChangeCategory != null)
+    var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val dragged = dragController != null && dragController.isDraggingFrom(DragSource.Drawer) && dragController.drag?.app?.key == app.key
 
-    val gestures = if (!hasMenu) {
+    val gestures = if (!canHold) {
         Modifier.clickable(onClick = onClick)
     } else {
         Modifier
+            .onGloballyPositioned { coordinates = it }
             .pointerInput(Unit) {
-                detectTapGestures(onTap = { currentOnClick() }, onLongPress = { showMenu = true })
+                detectTapGestures(
+                    onTap = { currentOnClick() },
+                    onLongPress = { local ->
+                        val at = coordinates
+                        if (dragController != null && at != null && at.isAttached) {
+                            dragController.start(currentApp, DragSource.Drawer, at.localToRoot(local)) {
+                                if (hasCategoryMenu) showMenu = true
+                            }
+                        } else {
+                            showMenu = true
+                        }
+                    },
+                )
             }
-            // Same actions for TalkBack, which cannot perform the raw gestures.
+            // Same actions for TalkBack, which cannot drag.
             .semantics(mergeDescendants = true) {
                 onClick(label = "Ouvrir") { onClick(); true }
-                onLongClick(label = "Actions de l'app") { showMenu = true; true }
+                if (onChangeCategory != null) onLongClick(label = "Actions de l'app") { showMenu = true; true }
                 customActions = listOfNotNull(
                     onAddToHome?.let { add -> CustomAccessibilityAction(ADD_TO_HOME_LABEL) { add(); true } },
                     onAddToDock?.let { add -> CustomAccessibilityAction(ADD_TO_DOCK_LABEL) { add(); true } },
@@ -229,7 +329,8 @@ fun AppGridItem(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(8.dp)
-                .then(gestures),
+                .then(gestures)
+                .graphicsLayer { alpha = if (dragged) 0.3f else 1f },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             if (iconBitmap != null) {
@@ -257,35 +358,15 @@ fun AppGridItem(
                 modifier = Modifier.padding(top = 4.dp),
             )
         }
-        if (hasMenu) {
+        if (onChangeCategory != null) {
             DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
-                if (onAddToHome != null) {
-                    DropdownMenuItem(
-                        text = { Text(ADD_TO_HOME_LABEL) },
-                        onClick = {
-                            showMenu = false
-                            onAddToHome()
-                        },
-                    )
-                }
-                if (onAddToDock != null) {
-                    DropdownMenuItem(
-                        text = { Text(ADD_TO_DOCK_LABEL) },
-                        onClick = {
-                            showMenu = false
-                            onAddToDock()
-                        },
-                    )
-                }
-                if (onChangeCategory != null) {
-                    DropdownMenuItem(
-                        text = { Text(CHANGE_CATEGORY_LABEL) },
-                        onClick = {
-                            showMenu = false
-                            onChangeCategory()
-                        },
-                    )
-                }
+                DropdownMenuItem(
+                    text = { Text(CHANGE_CATEGORY_LABEL) },
+                    onClick = {
+                        showMenu = false
+                        onChangeCategory()
+                    },
+                )
             }
         }
     }

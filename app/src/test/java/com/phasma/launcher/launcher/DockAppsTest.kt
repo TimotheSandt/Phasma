@@ -78,6 +78,9 @@ class DockAppsTest {
 
 class DockLayoutTest {
 
+    private fun k(n: Int) = ComponentKey("pkg$n", "pkg$n.Main")
+    private val seven = (1..7).map(::k)
+
     private fun assertFloats(expected: List<Float>, actual: List<Float>) {
         assertEquals(expected.size, actual.size)
         expected.zip(actual).forEach { (e, a) -> assertEquals(e, a, 0.01f) }
@@ -113,25 +116,6 @@ class DockLayoutTest {
     }
 
     @Test
-    fun `dropped item takes the nearest slot`() {
-        val xs = DockLayout.positions(4, 400f, 50f) // gaps of 40: slots 90 apart
-        assertEquals(0, DockLayout.dropIndex(0, 40f, xs, 50f))
-        assertEquals(1, DockLayout.dropIndex(0, 50f, xs, 50f))
-        assertEquals(3, DockLayout.dropIndex(0, 1000f, xs, 50f))
-        assertEquals(0, DockLayout.dropIndex(3, -1000f, xs, 50f))
-        assertEquals(2, DockLayout.dropIndex(3, -100f, xs, 50f))
-    }
-
-    @Test
-    fun `right to left, a drag to the left of the screen moves the item towards the end`() {
-        val xs = DockLayout.positions(4, 400f, 50f)
-        // Slot 0 is on the right of the screen: dragging left goes to slot 1, dragging right stays.
-        assertEquals(1, DockLayout.dropIndex(0, -90f, xs, 50f, rtl = true))
-        assertEquals(0, DockLayout.dropIndex(0, 90f, xs, 50f, rtl = true))
-        assertEquals(2, DockLayout.dropIndex(3, 90f, xs, 50f, rtl = true))
-    }
-
-    @Test
     fun `left and right commands follow the screen, mirrored in right to left`() {
         assertEquals(DockLayout.SideTargets(left = 0, right = 2), DockLayout.sideTargets(1, 4, rtl = false))
         assertEquals(DockLayout.SideTargets(left = null, right = 1), DockLayout.sideTargets(0, 4, rtl = false))
@@ -141,5 +125,24 @@ class DockLayoutTest {
         assertEquals(DockLayout.SideTargets(left = 1, right = null), DockLayout.sideTargets(0, 4, rtl = true))
         assertEquals(DockLayout.SideTargets(left = null, right = 2), DockLayout.sideTargets(3, 4, rtl = true))
         assertEquals(DockLayout.SideTargets(left = null, right = null), DockLayout.sideTargets(0, 1, rtl = true))
+    }
+
+    @Test
+    fun `an app dropped into the dock goes before the shown app at that index`() {
+        val saved = listOf(k(1), k(2), k(3))
+        assertEquals(DockAdd.Added(listOf(k(9), k(1), k(2), k(3))), DockApps.insertVisible(saved, saved, k(9), 0))
+        assertEquals(DockAdd.Added(listOf(k(1), k(9), k(2), k(3))), DockApps.insertVisible(saved, saved, k(9), 1))
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3), k(9))), DockApps.insertVisible(saved, saved, k(9), 3))
+        assertEquals(DockAdd.Added(listOf(k(9))), DockApps.insertVisible(emptyList(), emptyList(), k(9), 0))
+    }
+
+    @Test
+    fun `a hidden app keeps its saved place, a full dock or a duplicate is refused`() {
+        val saved = listOf(k(1), k(2), k(3))
+        val visible = listOf(k(1), k(3)) // k(2) disabled
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(9), k(3))), DockApps.insertVisible(saved, visible, k(9), 1))
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3), k(9))), DockApps.insertVisible(saved, visible, k(9), 2))
+        assertEquals(DockAdd.AlreadyIn, DockApps.insertVisible(saved, visible, k(2), 0))
+        assertEquals(DockAdd.Full, DockApps.insertVisible(seven.take(5), seven.take(5), k(9), 0))
     }
 }

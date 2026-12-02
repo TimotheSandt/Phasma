@@ -30,6 +30,26 @@ object DockApps {
 
     fun remove(dock: List<ComponentKey>, app: ComponentKey): List<ComponentKey> = dock - app
 
+    /**
+     * [app] dropped into the dock at index [toVisibleIndex] of [visible], the apps shown (T-78):
+     * it goes just before the shown app at that index (after the last one when the index is past
+     * the end), the saved order of hidden apps being kept.
+     */
+    fun insertVisible(
+        saved: List<ComponentKey>,
+        visible: List<ComponentKey>,
+        app: ComponentKey,
+        toVisibleIndex: Int,
+    ): DockAdd {
+        if (app in saved) return DockAdd.AlreadyIn
+        if (saved.size >= MAX) return DockAdd.Full
+        val before = visible.getOrNull(toVisibleIndex.coerceAtLeast(0))
+        val at = before?.let { saved.indexOf(it) }?.takeIf { it >= 0 }
+            ?: visible.lastOrNull()?.let { last -> saved.indexOf(last).takeIf { it >= 0 }?.plus(1) }
+            ?: saved.size
+        return DockAdd.Added(saved.toMutableList().apply { add(at, app) })
+    }
+
     /** [app] moved to [toIndex] (clamped to the dock); unchanged if [app] is not in it. */
     fun move(dock: List<ComponentKey>, app: ComponentKey, toIndex: Int): List<ComponentKey> {
         val from = dock.indexOf(app)
@@ -109,18 +129,6 @@ object DockLayout {
         // Too narrow for the gaps: items are packed and centred.
         val start = if (gap > 0f) gap else (width - count * itemWidth) / 2f
         return List(count) { i -> start + i * (itemWidth + gap) }
-    }
-
-    /**
-     * Index where an item dragged by [dragX] (physical offset, positive = to the right of the
-     * screen) from slot [from] lands: the slot whose centre is nearest to the item's centre.
-     * [positions] are in reading order; with [rtl] they are mirrored on screen (`placeRelative`).
-     */
-    fun dropIndex(from: Int, dragX: Float, positions: List<Float>, itemWidth: Float, rtl: Boolean = false): Int {
-        if (positions.isEmpty()) return 0
-        val readingDrag = if (rtl) -dragX else dragX
-        val centre = positions[from.coerceIn(positions.indices)] + itemWidth / 2f + readingDrag
-        return positions.indices.minBy { kotlin.math.abs(positions[it] + itemWidth / 2f - centre) }
     }
 
     /**

@@ -142,6 +142,36 @@ class HomeAppsRepository @Inject constructor(
     }
 
     /**
+     * Pins [app] dropped on cell [cell] of [page] (T-78): there when that cell is free, else in
+     * the first free cell of that page; null when the page is full or does not exist.
+     */
+    suspend fun addAt(app: ComponentKey, page: Int, cell: GridRect): HomeAppEntity? = placementLock.withLock {
+        repeat(MAX_ADD_ATTEMPTS) {
+            val stateId = activeId()
+            val grid = gridSize.current()
+            val count = settings.pageCount.first()
+            if (page !in 0 until count) return@withLock null
+            val pages = readPages(count, grid, dao.getFor(stateId))
+            val probe = HomeAppEntity(
+                page = page,
+                packageName = app.packageName,
+                className = app.className,
+                cellX = cell.x,
+                cellY = cell.y,
+                defaultStateId = stateId,
+            )
+            val wanted = GridRect(cell.x, cell.y, 1, 1)
+            val spot = wanted.takeIf { HomeAppGrid.canPlace(probe, page, it, pages.shown, grid, pages::blocked) }
+                ?: HomeAppGrid.firstFreeCell(pages.shown, page, grid, pages::blocked)
+                ?: return@withLock null
+            val entity = probe.copy(cellX = spot.x, cellY = spot.y)
+            val id = writeOrNull { dao.insertIfDefaultStateExists(entity) ?: STATE_GONE } ?: return@withLock null
+            if (id != STATE_GONE) return@withLock entity.copy(id = id)
+        }
+        null
+    }
+
+    /**
      * Moves pinned app [id] to area [cell] of [page], or resizes it when [cell] is a square of
      * another size (Q-22); false (nothing saved) if the app is gone, the page does not exist, the
      * area is not a square inside the grid and free of apps and widgets, or the page would not

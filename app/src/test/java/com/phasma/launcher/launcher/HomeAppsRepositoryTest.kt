@@ -95,6 +95,25 @@ class HomeAppsRepositoryTest {
     }
 
     @Test
+    fun `an app dropped on a free cell is pinned there, on a taken cell in the first free one`() = runBlocking {
+        val dropped = repository.addAt(maps, 1, GridRect(2, 3, 1, 1))!!
+        assertEquals(listOf(1, 2, 3), listOf(dropped.page, dropped.cellX, dropped.cellY))
+        assertEquals(activeId(), dropped.defaultStateId)
+        val onTaken = repository.addAt(mail, 1, GridRect(2, 3, 1, 1))!!
+        assertEquals(listOf(1, 0, 0), listOf(onTaken.page, onTaken.cellX, onTaken.cellY))
+        assertEquals(2, dao.rows.size)
+    }
+
+    @Test
+    fun `an app dropped on a full or missing page is refused, nothing is saved`() = runBlocking {
+        repository.setPageCount(1)
+        repeat(grid.columns * grid.rows) { assertTrue(repository.add(ComponentKey("p$it", "c"), 0) != null) }
+        assertNull(repository.addAt(maps, 0, GridRect(0, 0, 1, 1)))
+        assertNull(repository.addAt(maps, 5, GridRect(0, 0, 1, 1)))
+        assertEquals(grid.columns * grid.rows, dao.rows.size)
+    }
+
+    @Test
     fun `move refuses a taken cell or a missing page and saves a free one`() = runBlocking {
         val a = repository.add(maps, 0)!!
         repository.add(mail, 0)!!

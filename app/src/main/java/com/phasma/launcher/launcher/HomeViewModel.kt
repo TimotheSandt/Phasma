@@ -318,6 +318,31 @@ class HomeViewModel @Inject constructor(
         }
     }
 
+    /**
+     * [app] dropped into the dock at shown index [toIndex] (T-78); [then] runs once it is saved
+     * (e.g. to remove it from home). Says why when refused (full, already in it).
+     */
+    fun dropIntoDock(app: AppInfo, toIndex: Int, then: () -> Unit = {}) {
+        viewModelScope.launch {
+            val visible = dockApps.value.map { it.key }
+            val result = try {
+                dockSettings.update(::defaultDock) { dock ->
+                    val added = DockApps.insertVisible(dock, visible, app.key, toIndex)
+                    ((added as? DockAdd.Added)?.dock ?: dock) to added
+                }
+            } catch (e: IOException) {
+                Log.w(TAG, "Dock not saved", e)
+                null
+            }
+            when (result) {
+                is DockAdd.Added -> then()
+                DockAdd.AlreadyIn -> _messages.tryEmit("« ${app.label} » est déjà dans le dock")
+                DockAdd.Full -> _messages.tryEmit("Le dock est plein (${DockApps.MAX} apps) : sortez-en une d'abord")
+                null -> _messages.tryEmit("Dock non enregistré (erreur de stockage) : réessayez")
+            }
+        }
+    }
+
     fun removeFromDock(app: AppInfo) = editDock { DockApps.remove(it, app.key) }
 
     /** [toIndex] is an index of the dock as shown ([dockApps]), which hides disabled apps. */
@@ -347,6 +372,36 @@ class HomeViewModel @Inject constructor(
                 if (placed == null) "Plus de place sur les pages d'accueil : retirez une app ou ajoutez une page"
                 else "« ${app.label} » ajoutée à la page ${placed.page + 1}"
             )
+        }
+    }
+
+    /**
+     * [app] dropped on cell ([column], [row]) of home page [page] (T-78), from the drawer, the
+     * dock or a folder: pinned there, or in the first free cell of that page. [then] runs once it
+     * is pinned (e.g. to take it out of the dock).
+     */
+    fun dropOnHome(app: AppInfo, page: Int, column: Int, row: Int, then: () -> Unit = {}) {
+        viewModelScope.launch {
+            val placed = homeAppsRepository.addAt(app.key, page, GridRect(column, row, 1, 1))
+            if (placed == null) _messages.tryEmit("Plus de place sur la page ${page + 1}") else then()
+        }
+    }
+
+    /**
+     * Pinned [app] dropped on cell ([column], [row]) of page [page] (T-78): moved there keeping
+     * its size, else (another page) to the first free area of that page; a message when the page
+     * is full, or when the place is taken on its own page (it stays where it was).
+     */
+    fun dropPinned(app: HomeAppEntity, page: Int, column: Int, row: Int) {
+        viewModelScope.launch {
+            val target = GridRect(column, row, app.spanX, app.spanY)
+            if (app.page == page && app.cellX == column && app.cellY == row) return@launch
+            if (homeAppsRepository.move(app.id, page, target)) return@launch
+            when {
+                // Same page: an app is not pushed elsewhere on the page it is already on.
+                app.page == page -> _messages.tryEmit("Cette place est prise : l'app reste où elle était")
+                !homeAppsRepository.moveToPage(app.id, page) -> _messages.tryEmit("Plus de place sur la page ${page + 1}")
+            }
         }
     }
 
@@ -389,11 +444,11 @@ class HomeViewModel @Inject constructor(
 
     // ── Edit mode (R-26, Q-21) ──────────────────────────────────────────────
 
-    /** Page "+": one more empty page at the end. */
-    fun addPage() {
+    /** Page "+": one more empty page at the end; [onAdded] gets its index (T-78: a drag goes to it). */
+    fun addPage(onAdded: (Int) -> Unit = {}) {
         viewModelScope.launch {
-            when (homeAppsRepository.addPage()) {
-                is AddPageResult.Added -> Unit
+            when (val result = homeAppsRepository.addPage()) {
+                is AddPageResult.Added -> onAdded(result.index)
                 AddPageResult.LimitReached -> _messages.tryEmit("Nombre maximal de pages atteint (${HomeAppGrid.MAX_PAGES})")
                 AddPageResult.SaveFailed -> _messages.tryEmit("Page non ajoutée (erreur de stockage) : réessayez")
             }
