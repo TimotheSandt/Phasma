@@ -96,6 +96,16 @@
             </intent-filter>
         </activity-alias>
 
+        <!-- ==================== F1 TV (T-95) ==================== -->
+        <activity
+            android:name=".widgets.official.f1live.F1AccountActivity"
+            android:exported="false"
+            android:label="Compte F1 TV" />
+        <activity
+            android:name=".widgets.official.f1live.F1LoginActivity"
+            android:exported="false"
+            android:label="Connexion formula1.com" />
+
         <!-- ==================== LAUNCHER ==================== -->
 
         <activity

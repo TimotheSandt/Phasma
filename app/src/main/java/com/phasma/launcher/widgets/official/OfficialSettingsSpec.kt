@@ -49,6 +49,8 @@ object OfficialSettingsSpec {
     const val GOAL = "goal"
     const val SOURCE = "source"
     const val DAYS = "days"
+    const val COLUMN = "column"
+    const val DRIVER = "driver"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -74,6 +76,11 @@ object OfficialSettingsSpec {
             SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"),
             SettingField.Choice(SOURCE, "Source", listOf("auto" to "Health Connect", "sensor" to "Podomètre du téléphone")),
         )
+        OfficialWidgetKind.F1_LIVE_TIMING -> listOf(
+            SettingField.Choice(COLUMN, "Colonne", listOf("interval" to "Écart au précédent", "leader" to "Écart au leader", "best" to "Meilleur tour")),
+        )
+        OfficialWidgetKind.F1_LIVE_POINTS -> listOf(SettingField.Choice(COLUMN, "Championnat", listOf("drivers" to "Pilotes", "teams" to "Constructeurs")))
+        OfficialWidgetKind.F1_LIVE_DRIVER -> listOf(SettingField.Text(DRIVER, "Pilote (code ou numéro)", hint = "Ex. LEC, VER ou 16 ; vide : le premier"))
         OfficialWidgetKind.AGENDA -> listOf(SettingField.Choice(DAYS, "Période", listOf("7" to "7 jours", "1" to "Aujourd'hui", "3" to "3 jours", "14" to "14 jours")))
         OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
         else -> emptyList()
