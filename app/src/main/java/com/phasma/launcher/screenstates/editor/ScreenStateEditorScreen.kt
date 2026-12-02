@@ -398,7 +398,6 @@ private fun ColorDot(color: Long, size: Dp) {
 @Composable
 private fun ColorSwatch(color: Long, label: String, selected: Boolean, onClick: () -> Unit) {
     Box(
-        contentAlignment = Alignment.Center,
         modifier = Modifier
             .size(32.dp)
             .background(Color(color.toInt()), CircleShape)
