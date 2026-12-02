@@ -300,4 +300,5 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 
 ## Retours accueil (jalon du 2026-12-02)
 - T-80 : la validation du mode édition par un appui sur une zone vide n'est testée qu'à la main (R-45). Avec TalkBack, la barre d'édition offre l'action « Valider et quitter le mode édition », et Retour quitte aussi ; non vérifié sur appareil.
+- T-77 : la logique de vue du tiroir (tuiles, catégorie ouverte, liste complète, recherche) n'est vérifiée qu'à la main (R-46) ; une fonction pure testée viendra avec le lot T-78, qui remanie cette logique. Tant que le classement n'a pas répondu (premier démarrage), les apps encore sans catégorie ne figurent dans aucune tuile : seules « Liste complète » et la recherche les montrent.
 
