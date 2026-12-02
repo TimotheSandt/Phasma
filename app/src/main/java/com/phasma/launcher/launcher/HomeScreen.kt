@@ -105,8 +105,9 @@ import com.phasma.launcher.settings.SettingsActivity
  *    drawer, opened by a swipe up from anywhere, the dock included (Q-21). The menu of the active
  *    Screen State (T-47) opens from "Menu de l'état" on its page. [onBottomZoneSwipeUp] would take
  *    the swipes that start in the bottom 20 %; nothing sets it.
- *  - Long press on an empty area: edit mode (R-26), with its action bar ("Screen States"
- *    included), "Supprimer la page" on every page and the "+" page after the last one.
+ *  - Long press on an empty area: edit mode (R-26), with its action bar (T-80: "Réglages",
+ *    "Screen States", "Widget", "Fond d'écran"), "Supprimer la page" on every page and the "+"
+ *    page after the last one. A tap on an empty area ends it (T-80).
  *  - Long press on the page indicator: Default State picker (T-50).
  */
 @Composable
@@ -200,6 +201,7 @@ fun HomeScreen(
             onMoveToPage = viewModel::movePinnedToPage,
             onRemove = viewModel::removePinned,
             onPageLongPress = { editing = true },
+            onPageTap = { editing = false }, // T-80: a tap on an empty area ends edit mode
             onEditWidget = widgetEditor::edit,
         )
     }
@@ -318,7 +320,8 @@ fun HomeScreen(
             when {
                 // T-44: left page of a suspended Screen State.
                 axisPage is AxisPage.Suspended -> SuspendedStatePage(axisPage.stateId, modifier = Modifier.fillMaxSize().then(transition))
-                axisPage is AxisPage.AddPage || homeIndex == null -> AddPagePage(onAdd = viewModel::addPage, modifier = transition)
+                axisPage is AxisPage.AddPage || homeIndex == null ->
+                    AddPagePage(onAdd = viewModel::addPage, modifier = transition, onTapEmpty = { editing = false })
                 // T-43: an active Screen State replaces home; its menu (T-47) opens from its page (Q-21).
                 shownState != null -> Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) {
                     ActiveScreenStatePage(shownState, onOpenMenu = viewModel::openScreenStateMenu)
@@ -366,20 +369,15 @@ fun HomeScreen(
             }
             HomeEditBar(
                 actions = homeEditActions(
-                    onWallpaper = { wallpaperPicker.launch("image/*") },
-                    onDepth = depthAction,
-                    depthLabel = if (depthModelState is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
-                    else "Activer la profondeur 3D (télécharge ~66 Mo)",
-                    onAddWidget = { addSystemWidget.launch() },
-                    onImportJson = { importJsonWidget(targetPage()) },
-                    onCreateWidget = { widgetEditor.create(targetPage()) },
-                    onScreenStates = { showScreenStates = true }, // v0.5 editor
                     onSettings = { context.startActivity(Intent(context, SettingsActivity::class.java)) }, // T-64
-                    onOnboarding = {
-                        editing = false
-                        onboardingViewModel.restart()
+                    onScreenStates = { showScreenStates = true }, // v0.5 editor
+                    // Import and "Créer un widget" are in the picker (tab « PHASMA », T-72).
+                    onAddWidget = { addSystemWidget.launch() },
+                    onWallpaper = { wallpaperPicker.launch("image/*") },
+                    depthAction = depthAction?.let { action ->
+                        (if (depthModelState is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
+                        else "Activer la profondeur 3D (télécharge ~66 Mo)") to action
                     },
-                    onDone = { editing = false },
                 ),
                 modifier = Modifier
                     .fillMaxWidth()

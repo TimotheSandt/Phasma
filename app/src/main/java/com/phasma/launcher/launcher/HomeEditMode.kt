@@ -3,35 +3,36 @@ package com.phasma.launcher.launcher
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.AccountBox
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Check
-import androidx.compose.material.icons.filled.Create
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
-import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.compositionLocalOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -40,7 +41,6 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import com.phasma.launcher.core.theme.LauncherSurface
@@ -53,77 +53,98 @@ import com.phasma.launcher.settings.BottomZoneIndicator
  */
 val LocalHideAppLabels = compositionLocalOf { false }
 
-/** One action of the edit bar: icon, TalkBack description, action. */
-class HomeEditAction(val icon: ImageVector, val description: String, val onClick: () -> Unit)
+/**
+ * One action of the edit bar: icon, label (shown under the icon and read by TalkBack), action.
+ * With [menu], a tap opens these entries instead (label to action), e.g. the wallpaper and the
+ * 3D depth download.
+ */
+class HomeEditAction(
+    val icon: ImageVector,
+    val description: String,
+    val onClick: () -> Unit,
+    val menu: List<Pair<String, () -> Unit>> = emptyList(),
+)
 
 /**
- * Actions of the edit bar, in order; "Terminé" is always the last one ([HomeEditBar] keeps it
- * visible). [onDepth] is null when the depth model needs no action (downloading or ready);
- * [onScreenStates] opens the Screen States editor (v0.5), none when null; [onCreateWidget] opens
- * the widget editor (T-75). [onOnboarding] relaunches the onboarding (T-63), also offered in the
- * settings ("Relancer l'accueil de PHASMA").
+ * Actions of the edit bar (T-80, Timothe's feedback of 2026-12-02): only "Réglages", "Screen
+ * States", "Widget" and "Fond d'écran". The rest moved: importing or creating a widget is in the
+ * widget picker (tab « PHASMA »), "Relancer l'accueil de PHASMA" in the settings, and the 3D depth
+ * download in the menu of "Fond d'écran" ([depthAction], null when there is nothing to do:
+ * downloading or ready). There is no "Terminé": a tap on an empty area of the page ends edit mode.
+ * [onScreenStates] opens the Screen States editor (v0.5), none when null.
  */
 fun homeEditActions(
-    onWallpaper: () -> Unit,
-    onDepth: (() -> Unit)?,
-    depthLabel: String,
-    onAddWidget: () -> Unit,
-    onImportJson: () -> Unit,
-    onCreateWidget: () -> Unit,
-    onScreenStates: (() -> Unit)?,
     onSettings: () -> Unit,
-    onOnboarding: () -> Unit,
-    onDone: () -> Unit,
+    onScreenStates: (() -> Unit)?,
+    onAddWidget: () -> Unit,
+    onWallpaper: () -> Unit,
+    depthAction: Pair<String, () -> Unit>?,
 ): List<HomeEditAction> = buildList {
-    add(HomeEditAction(Icons.Filled.AccountBox, "Fond d'écran", onWallpaper))
-    onDepth?.let { add(HomeEditAction(Icons.Filled.Star, depthLabel, it)) }
-    add(HomeEditAction(Icons.Filled.Add, "Ajouter un widget", onAddWidget))
-    add(HomeEditAction(Icons.AutoMirrored.Filled.List, "Importer un widget JSON", onImportJson))
-    add(HomeEditAction(Icons.Filled.Create, "Créer un widget", onCreateWidget))
+    add(HomeEditAction(Icons.Filled.Settings, "Réglages", onSettings))
     onScreenStates?.let { add(HomeEditAction(Icons.Filled.PlayArrow, "Screen States", it)) }
-    add(HomeEditAction(Icons.Filled.Settings, "Réglages de l'accueil", onSettings))
-    add(HomeEditAction(Icons.Filled.Info, "Relancer l'accueil de PHASMA", onOnboarding))
-    add(HomeEditAction(Icons.Filled.Check, "Terminé", onDone))
+    add(HomeEditAction(Icons.Filled.Add, "Widget", onAddWidget))
+    add(
+        HomeEditAction(
+            Icons.Filled.AccountBox,
+            "Fond d'écran",
+            onWallpaper,
+            menu = if (depthAction == null) emptyList() else listOf("Changer le fond d'écran" to onWallpaper, depthAction),
+        ),
+    )
 }
 
 /**
- * Edit mode bar: icons only, each with its TalkBack description. The last action ("Terminé",
- * see [homeEditActions]) is always visible at the end; the others share the rest of the width,
- * evenly spread, and scroll sideways when the window is too narrow for all of them.
+ * Edit mode bar (T-80): the actions side by side, evenly spread, each an icon above its label, in
+ * the launcher theme (T-71). Edit mode ends with a tap on an empty area of the page (or Back).
  */
 @Composable
 fun HomeEditBar(actions: List<HomeEditAction>, modifier: Modifier = Modifier) {
-    LauncherSurface(modifier = modifier.padding(horizontal = 16.dp)) { // T-71: launcher theme
-
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(4.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            BoxWithConstraints(modifier = Modifier.weight(1f)) {
-                Row(
-                    // At least the visible width, so that the icons stay spread when they all fit.
-                    modifier = Modifier.horizontalScroll(rememberScrollState()).widthIn(min = maxWidth),
-                    horizontalArrangement = Arrangement.SpaceEvenly,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    actions.dropLast(1).forEach { EditBarButton(it) }
-                }
+    LauncherSurface(modifier = modifier.padding(horizontal = 16.dp)) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                actions.forEach { EditBarButton(it) }
             }
-            actions.lastOrNull()?.let { EditBarButton(it, accent = true) }
+            Text(
+                EDIT_DONE_HINT,
+                color = LocalLauncherTheme.current.contentColor.copy(alpha = 0.7f),
+                fontSize = 11.sp,
+                modifier = Modifier.padding(bottom = 6.dp),
+            )
         }
     }
 }
 
-/** Icon of the edit bar; [accent]: "Terminé", on the theme's accent colour (T-71). */
+/** Hint under the edit bar: how to leave edit mode now that "Terminé" is gone (T-80). */
+const val EDIT_DONE_HINT = "Touchez l'écran pour valider"
+
+/** Icon and label of the edit bar; an action with a menu opens it. */
 @Composable
-private fun EditBarButton(action: HomeEditAction, accent: Boolean = false) {
+private fun EditBarButton(action: HomeEditAction) {
     val theme = LocalLauncherTheme.current
-    IconButton(
-        onClick = action.onClick,
-        modifier = if (accent) Modifier.padding(4.dp).clip(theme.shape).background(theme.accent) else Modifier,
-    ) {
-        val tint = if (accent && theme.accent.luminance() > 0.5f) Color.Black else theme.contentColor
-        Icon(action.icon, contentDescription = action.description, tint = tint)
+    var menuOpen by remember { mutableStateOf(false) }
+    Box {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier
+                .clip(theme.shape)
+                .clickable(role = Role.Button, onClickLabel = action.description) {
+                    if (action.menu.isEmpty()) action.onClick() else menuOpen = true
+                }
+                .padding(horizontal = 10.dp, vertical = 4.dp)
+                .widthIn(min = 64.dp),
+        ) {
+            Icon(action.icon, contentDescription = null, tint = theme.contentColor)
+            Text(action.description, color = theme.contentColor, fontSize = 12.sp, maxLines = 1)
+        }
+        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+            action.menu.forEach { (label, run) ->
+                DropdownMenuItem(text = { Text(label) }, onClick = { menuOpen = false; run() })
+            }
+        }
     }
 }
 
@@ -175,10 +196,21 @@ fun DeletePageButton(page: Int, onClick: () -> Unit, modifier: Modifier = Modifi
     }
 }
 
-/** Page "+" after the last home page in edit mode: one glassy button at the top adds a page. */
+/**
+ * Page "+" after the last home page in edit mode: one glassy button at the top adds a page, and
+ * the pager stays on the new page (its key, `NavigationAxis.keyAt`, T-80). A tap elsewhere ends
+ * edit mode ([onTapEmpty]).
+ */
 @Composable
-fun AddPagePage(onAdd: () -> Unit, modifier: Modifier = Modifier) {
-    Box(modifier = modifier.fillMaxSize().padding(top = 40.dp), contentAlignment = Alignment.TopCenter) {
+fun AddPagePage(onAdd: () -> Unit, modifier: Modifier = Modifier, onTapEmpty: () -> Unit = {}) {
+    val currentOnTap by rememberUpdatedState(onTapEmpty)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .pointerInput(Unit) { detectTapGestures(onTap = { currentOnTap() }) }
+            .padding(top = 40.dp),
+        contentAlignment = Alignment.TopCenter,
+    ) {
         GlassButton(Icons.Filled.Add, "Ajouter une page", onAdd)
     }
 }

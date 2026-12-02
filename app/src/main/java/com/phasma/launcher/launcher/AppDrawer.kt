@@ -36,6 +36,7 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -172,9 +173,11 @@ fun AppGridItem(
             }
     }
 
-    Box(modifier = modifier) {
+    // The whole cell, icon and name centred in it (T-77: they were stuck to the left of their cell).
+    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             modifier = Modifier
+                .fillMaxWidth()
                 .padding(8.dp)
                 .then(gestures),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -200,6 +203,7 @@ fun AppGridItem(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 color = Color.White,
+                textAlign = TextAlign.Center,
                 modifier = Modifier.padding(top = 4.dp),
             )
         }

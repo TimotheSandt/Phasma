@@ -280,3 +280,8 @@ Choix faits dans `feat/t70-tri-apps` (choix d'affichage et de catégories en Q-1
 6. **Quand** : le modèle sauvegardé est lu dès l'ouverture du tiroir, et aucun classement n'est montré avant (pas de passage par « Autres » au démarrage à froid) ; la classification tourne quand le tiroir est ouvert (le ViewModel garde le résultat), hors du thread principal ; rien au démarrage du launcher.
 7. **Catégorie par défaut supprimée puis recréée** : taper à nouveau son nom (casse et accents ignorés) la recrée avec sa clé, donc ses règles, son nom d'origine et sa place.
 Options : garder (proposé) ; régler le poids ou le seuil après essai sur téléphone ; stocker le modèle dans Room si Timothe veut une seule source de données.
+
+## Q-37 — Retours de Timothe du 2026-12-02 (jalon Retours accueil) : lectures choisies (provisoires, réversibles)
+Le message laisse plusieurs points ouverts. Lecture retenue pour chacun, à corriger si elle ne correspond pas :
+1. **Barre d'édition (T-80)** : seuls « Réglages », « Screen States », « Widget » et « Fond d'écran » restent. Rien n'est supprimé : « Importer un widget JSON » et « Créer un widget » sont dans le sélecteur de widgets (onglet « PHASMA ») ; « Relancer l'accueil de PHASMA » est dans les Réglages ; « Activer la profondeur 3D » passe dans un petit menu de « Fond d'écran » (seulement tant que le modèle n'est pas téléchargé). « Terminé » disparaît : un appui simple sur une zone vide de la page (ou sur la page « + ») valide et quitte le mode édition ; un appui sur une app sélectionnée enlève d'abord la sélection. Retour (geste système) quitte aussi.
+2. **Nouvelle page (T-80)** : après « Ajouter une page », l'accueil reste sur la page créée (au lieu de suivre la page « + » qui s'est décalée).
