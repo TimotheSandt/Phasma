@@ -51,10 +51,12 @@ class ScreenStateEditorTest {
 
     private val meteo = WidgetChoice("w1", "Météo", listOf(FieldChoice("temp", "Température")))
     private var catalogGate = CompletableDeferred<Unit>().also { it.complete(Unit) }
+    private var catalogFails = false
     private val editor = ScreenStateEditor(
         scope, repository, manager,
         catalog = {
             catalogGate.await()
+            if (catalogFails) throw IllegalStateException("disk I/O error")
             WidgetCatalog(listOf(meteo), emptyList())
         },
         warn = { _, _ -> },
@@ -83,6 +85,21 @@ class ScreenStateEditorTest {
         assertEquals(setOf("w1"), editPage().form.widgetIds)
         editor.update(editPage().form.copy(name = "S2"))
         editor.save()
+        assertEquals(listOf("w1"), repository.get("s")?.widgetIds)
+    }
+
+    @Test
+    fun `a state saved while the widgets cannot be read keeps its widgets`() = runBlocking {
+        val stored = ScreenState(id = "s", name = "S", widgetIds = listOf("w1"))
+        repository.save(stored)
+        catalogFails = true
+        editor.refreshWidgets()
+
+        editor.edit(stored)
+        editor.update(editPage().form.copy(name = "S2"))
+        editor.save()
+
+        assertEquals("S2", repository.get("s")?.name)
         assertEquals(listOf("w1"), repository.get("s")?.widgetIds)
     }
 

@@ -1,5 +1,7 @@
 package com.phasma.launcher.screenstates
 
+import kotlinx.coroutines.CancellationException
+
 /**
  * Badge rule of the left pages (T-48, spec 02 §6.4), pure.
  *
@@ -33,4 +35,33 @@ object SuspendedBadges {
     }
 
     fun seen(badges: Set<String>, stateId: String): Set<String> = badges - stateId
+
+    /**
+     * Writes the change from [saved] (what the database holds) to [now], one badge at a time, and
+     * returns what the database holds afterwards. A failed write stops there ([onError]) but keeps
+     * the badges written before it, so the next change clears them too.
+     */
+    suspend fun persist(
+        saved: Set<String>,
+        now: Set<String>,
+        write: suspend (stateId: String, pending: Boolean) -> Unit,
+        onError: (Exception) -> Unit,
+    ): Set<String> {
+        var stored = saved
+        try {
+            for (id in now - saved) {
+                write(id, true)
+                stored = stored + id
+            }
+            for (id in saved - now) {
+                write(id, false)
+                stored = stored - id
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            onError(e)
+        }
+        return stored
+    }
 }

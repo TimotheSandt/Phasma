@@ -98,8 +98,18 @@ class DefaultStatePickerViewModel @Inject constructor(
                     _messages.tryEmit("Création impossible : aucun Default State actif")
                     return@launch
                 }
-                manager.switchTo(id)
-                _messages.tryEmit("Default State « $trimmed » créé")
+                // Created whatever happens next: a failed switch must not read as a failed creation.
+                val switched = try {
+                    manager.switchTo(id)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    false
+                }
+                _messages.tryEmit(
+                    if (switched) "Default State « $trimmed » créé"
+                    else "Default State « $trimmed » créé mais pas activé : choisissez-le dans la liste",
+                )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

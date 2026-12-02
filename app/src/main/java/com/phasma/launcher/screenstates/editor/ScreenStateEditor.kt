@@ -153,6 +153,17 @@ class ScreenStateEditor(
     /** The last [refreshWidgets] failed: editing keeps every widget of a state as it is. */
     private val loadFailed = MutableStateFlow(false)
 
+    /**
+     * Widgets [ScreenStateForms.validate] keeps. While they cannot be read, those of the form are
+     * kept as they are (without fields: a condition on one of them is refused until they are read).
+     */
+    private fun widgetsForSave(form: ScreenStateForm): List<WidgetChoice> {
+        val known = _widgets
+        if (!loadFailed.value) return known
+        val knownIds = known.mapTo(HashSet()) { it.widgetId }
+        return known + form.widgetIds.filterNot { it in knownIds }.map { WidgetChoice(it, it, emptyList()) }
+    }
+
     fun newState() {
         _page.value = EditorPage.Edit(ScreenStateForm(), isNew = true, session = nextSession())
     }
@@ -187,7 +198,7 @@ class ScreenStateEditor(
     fun save() {
         val current = _page.value as? EditorPage.Edit ?: return
         if (!_saving.compareAndSet(expect = false, update = true)) return
-        when (val result = ScreenStateForms.validate(current.form, _widgets) { UUID.randomUUID().toString() }) {
+        when (val result = ScreenStateForms.validate(current.form, widgetsForSave(current.form)) { UUID.randomUUID().toString() }) {
             is FormResult.Invalid -> {
                 _page.value = current.copy(errors = result.errors)
                 _saving.value = false
