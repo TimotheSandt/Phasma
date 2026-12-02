@@ -156,7 +156,7 @@ fun HomeScreen(
     // T-78: one drag of an app across the drawer, the pages and the dock; the drawer's view is
     // hoisted so that an edge can take the drag out of a category.
     val dragController = remember { AppDragController() }
-    val drawerNavigation = remember { DrawerNavigation() }
+    val drawerNavigation = rememberDrawerNavigation()
     var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
     var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
@@ -220,7 +220,7 @@ fun HomeScreen(
             }
         }
     }
-    // Held against an edge: up one level in the drawer, then out of it; on home, the previous or
+    // Held against an edge: up one level in the drawer at a time, then out of it; on home, the previous or
     // next page, and a new page after the last one.
     LaunchedEffect(dragController, pagerState) {
         snapshotFlow { dragController.edge }.collectLatest { edge ->
@@ -228,9 +228,10 @@ fun HomeScreen(
             delay(EDGE_DWELL_MS)
             while (true) {
                 val again = when {
+                    // Still held: from a category to the tiles, then out of the drawer, then as on home.
                     showDrawer -> {
                         if (!drawerNavigation.up()) showDrawer = false
-                        false
+                        true
                     }
                     edge == DragEdge.TOP || edge == DragEdge.BOTTOM -> false
                     else -> turnPageWhileDragging(
@@ -593,7 +594,7 @@ fun AppDrawerOverlay(
     onAddToHome: ((AppInfo) -> Unit)? = null,
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categoriesViewModel: AppCategoriesViewModel = hiltViewModel(),
-    navigation: DrawerNavigation = remember { DrawerNavigation() },
+    navigation: DrawerNavigation = rememberDrawerNavigation(),
 ) {
     // Categories of the drawer (T-70): classified while the drawer is open, off the main thread.
     val context = LocalContext.current
