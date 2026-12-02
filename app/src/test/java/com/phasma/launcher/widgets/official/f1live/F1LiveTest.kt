@@ -2,6 +2,7 @@ package com.phasma.launcher.widgets.official.f1live
 
 import com.google.gson.JsonParser
 import com.phasma.launcher.widgets.official.f1.F1DataException
+import com.phasma.launcher.widgets.official.f1.F1TokenRefused
 import com.phasma.launcher.widgets.official.f1.F1Race
 import com.phasma.launcher.widgets.official.f1.F1SessionTime
 import kotlinx.coroutines.flow.take
@@ -220,6 +221,7 @@ class F1LiveTest {
             fail("expected an error")
         } catch (e: F1DataException) {
             assertTrue(e.message!!.contains("refusé"))
+            assertTrue(e is F1TokenRefused) // the repository then waits for a new token (revue #97)
         }
     }
 }

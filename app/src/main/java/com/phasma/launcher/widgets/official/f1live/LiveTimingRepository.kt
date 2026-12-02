@@ -4,6 +4,7 @@ import android.util.Log
 import com.google.gson.JsonParseException
 import com.google.gson.JsonParser
 import com.phasma.launcher.widgets.official.f1.F1DataException
+import com.phasma.launcher.widgets.official.f1.F1TokenRefused
 import com.phasma.launcher.widgets.official.f1.F1Race
 import com.phasma.launcher.widgets.official.f1.F1SessionTime
 import com.phasma.launcher.widgets.official.f1.JolpicaClient
@@ -108,7 +109,7 @@ class LiveTimingConnection internal constructor(client: OkHttpClient, private va
 
                 override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
                     val code = response?.code
-                    close(F1DataException(if (code == 401 || code == 403) "Jeton F1 TV refusé (HTTP $code)" else "Direct interrompu", t))
+                    close(if (code == 401 || code == 403) F1TokenRefused("Jeton F1 TV refusé (HTTP $code)", t) else F1DataException("Direct interrompu", t))
                 }
 
                 override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
@@ -128,7 +129,7 @@ class LiveTimingConnection internal constructor(client: OkHttpClient, private va
             .build()
         try {
             http.newCall(request).execute().use { response ->
-                if (response.code == 401 || response.code == 403) throw F1DataException("Jeton F1 TV refusé (HTTP ${response.code}) : reconnectez-vous")
+                if (response.code == 401 || response.code == 403) throw F1TokenRefused("Jeton F1 TV refusé (HTTP ${response.code}) : reconnectez-vous")
                 if (!response.isSuccessful) throw F1DataException("Direct F1 indisponible (HTTP ${response.code})")
                 val body = response.body?.string().orEmpty()
                 return LiveNegotiation.connectionToken(body) ?: throw F1DataException("Réponse de connexion F1 inattendue")
@@ -168,6 +169,10 @@ class LiveTimingRepository @Inject constructor(
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
+    /** Token the feed refused: not tried again until a new one is saved (revue #97). */
+    @Volatile
+    private var refused: String? = null
+
     /** Until when the feed is joined outside a session window (« Essayer pendant 30 min »). */
     @Volatile
     private var forceUntil: Instant = Instant.EPOCH
@@ -180,6 +185,11 @@ class LiveTimingRepository @Inject constructor(
             when {
                 token == null -> {
                     emit(LiveUi.NeedsLogin)
+                    delay(30_000)
+                    continue
+                }
+                token.value == refused -> {
+                    emit(LiveUi.Expired(now))
                     delay(30_000)
                     continue
                 }
@@ -218,6 +228,11 @@ class LiveTimingRepository @Inject constructor(
                 }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: F1TokenRefused) {
+                Log.w(TAG, "Live timing: ${e.message}")
+                refused = token!!.value
+                emit(LiveUi.Expired(now))
+                continue
             } catch (e: F1DataException) {
                 Log.w(TAG, "Live timing: ${e.message}")
                 emit(LiveUi.Failed(e.message ?: "Direct interrompu"))
