@@ -304,6 +304,7 @@ Le message laisse plusieurs points ouverts. Lecture retenue pour chacun, à corr
 
 ## Q-47 — Widget Claude (T-97) : sans clé API (2026-12-02, choix provisoire, réversible)
 « Des trucs pour Claude pour gérer les projets » : claude.ai n'a pas d'API publique pour lister ou piloter ses projets et ses sessions Claude Code. Le widget « Claude » envoie donc une question à l'app Claude (partage de texte) ou ouvre claude.ai avec la question, propose des questions enregistrées et des raccourcis vers Claude Code et les Projets ; la gestion des projets côté code passe par les widgets GitHub (PR, CI, revue Claude visible dans l'état de la CI). Option possible plus tard : réponses dans le widget avec une clé API Anthropic de Timothe (payant à l'usage, clé chiffrée) ; à décider.
+
 ## Q-38 — Retours de Timothe sur la v0.10.0 (jalon Retours v0.10, 2026-12-02) : lectures choisies (provisoires, réversibles)
 Lecture retenue pour chaque point du message, à corriger si elle ne correspond pas :
 1. **« Supprimer la page » (T-84)** : le bouton n'apparaît que si la page peut l'être (plus d'une page, aucun widget dessus). Pendant le glisser d'une app venue de l'accueil, du dock ou d'un dossier, une zone « Retirer » apparaît en haut de l'écran : y lâcher l'app la retire de l'accueil (elle reste dans le tiroir). Les widgets gardent leur bouton « Retirer ».
