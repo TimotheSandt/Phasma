@@ -54,7 +54,7 @@ fun ItemActionBar(itemHeight: Dp, above: Boolean, onDismiss: () -> Unit, buttons
             Row(
                 modifier = Modifier
                     .shadow(Elevation.bar, shape)
-                    .background(Color.Black.copy(alpha = 0.72f), shape)
+                    .background(Color.Black.copy(alpha = Scrim.ACTION), shape)
                     .height(BAR_HEIGHT)
                     .padding(horizontal = Spacing.xs),
                 verticalAlignment = Alignment.CenterVertically,

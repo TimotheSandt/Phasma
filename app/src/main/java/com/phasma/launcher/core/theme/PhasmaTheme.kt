@@ -2,7 +2,10 @@ package com.phasma.launcher.core.theme
 
 import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Shapes
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.dynamicDarkColorScheme
 import androidx.compose.material3.dynamicLightColorScheme
@@ -56,9 +59,20 @@ fun PhasmaTheme(
 
     MaterialTheme(
         colorScheme = colorScheme,
+        // One family of rounded corners for menus, cards, dialogs and sheets (UI audit P1-1).
+        shapes = PhasmaShapes,
         content = content
     )
 }
+
+/** Rounded corners of the Material components, matched to the launcher surfaces (UI audit P1-1). */
+private val PhasmaShapes = Shapes(
+    extraSmall = RoundedCornerShape(8.dp),
+    small = RoundedCornerShape(12.dp),
+    medium = RoundedCornerShape(16.dp),
+    large = RoundedCornerShape(24.dp),
+    extraLarge = RoundedCornerShape(28.dp),
+)
 
 /** Share of black mixed into the accent on a light colour scheme. */
 private const val LIGHT_ACCENT_DARKENING = 0.45f

@@ -612,9 +612,13 @@ class HomeViewModel @Inject constructor(
         val pages = activeStatePages.value ?: return
         if (pages.size <= 1) return
         viewModelScope.launch {
-            val done = homeAppsRepository.deleteEmptyStatePage(pages, position) &&
-                statePages.setPageCount(state.id, pages.size - 1)
-            if (!done) _messages.tryEmit("Page non supprimée : retirez d'abord ses apps et ses widgets")
+            // Two writes (Room, then the state's layout): if the second fails, the pages are already
+            // moved back and the last one is left empty, which shows as an empty page (review of #93).
+            if (!homeAppsRepository.deleteEmptyStatePage(pages, position)) {
+                _messages.tryEmit("Page non supprimée : retirez d'abord ses apps et ses widgets")
+            } else if (!statePages.setPageCount(state.id, pages.size - 1)) {
+                _messages.tryEmit("Page vidée mais pas retirée (Screen State introuvable) : réessayez sur la dernière page")
+            }
         }
     }
 
