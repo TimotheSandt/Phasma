@@ -46,6 +46,7 @@ class SuspendedBadgesTest {
         )
         assertEquals(SuspendedBadges.Update(setOf("bourse"), listOf("bourse")), update)
     }
+
     @Test
     fun `a failed badge write keeps the writes done before it, so a later clear still reaches the database`() = runBlocking {
         val database = mutableMapOf<String, Boolean>()

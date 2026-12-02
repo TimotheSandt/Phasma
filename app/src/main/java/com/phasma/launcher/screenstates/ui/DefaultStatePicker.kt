@@ -103,7 +103,8 @@ class DefaultStatePickerViewModel @Inject constructor(
                     manager.switchTo(id)
                 } catch (e: CancellationException) {
                     throw e
-                } catch (_: Exception) {
+                } catch (e: Exception) {
+                    Log.w("DefaultStatePicker", "Default State created but not switched to", e)
                     false
                 }
                 _messages.tryEmit(
