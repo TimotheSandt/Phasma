@@ -102,6 +102,7 @@ import java.io.File
 import android.content.Intent
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
+import com.phasma.launcher.core.theme.Scrim
 import com.phasma.launcher.settings.BottomZoneIndicator
 import com.phasma.launcher.settings.SettingsActivity
 
@@ -635,6 +636,22 @@ fun HomeScreen(
         // ── Onboarding (T-63), over everything while it is not finished ─────
         OnboardingHost(viewModel = onboardingViewModel, onAddWidget = { addSystemWidget.launch() })
 
+        // ── Edges where a dragged app acts, lit while it is held there (T-85) ──
+        if (dragController.moved) {
+            val hints = if (showDrawer) {
+                val label = DragEdgeHints.drawer(inCategory = drawerNavigation.view == DrawerView.CATEGORIES && drawerNavigation.openCategoryId != null)
+                DragEdge.entries.associateWith { label }
+            } else {
+                val homePage = (axis.pageAt(pagerState.currentPage) as? AxisPage.Home)?.index
+                val canAdd = pageCount < HomeAppGrid.MAX_PAGES
+                buildMap {
+                    DragEdgeHints.home(forward = isRtl, homePage, axis.homePageCount, canAdd)?.let { put(DragEdge.LEFT, it) }
+                    DragEdgeHints.home(forward = !isRtl, homePage, axis.homePageCount, canAdd)?.let { put(DragEdge.RIGHT, it) }
+                }
+            }
+            DragEdgeIndicators(hints = hints, active = dragController.edge)
+        }
+
         // ── The dragged app under the finger (T-78) ─────────────────────────
         AppDragOverlay(dragController, appsByKey)
     }
@@ -651,6 +668,9 @@ private fun openPickerOnKey(event: KeyEvent, open: () -> Unit): Boolean {
     if (event.type == KeyEventType.KeyUp) open()
     return true
 }
+
+/** Swipe down that closes the drawer (150 px before, about 56 dp on most phones). */
+private const val DRAWER_CLOSE_DP = 56
 
 /** Black veil over the wallpaper for icon readability (also applied to layers drawn over widgets, T-30). */
 private const val WALLPAPER_DIM_ALPHA = 0.25f
@@ -695,7 +715,7 @@ fun AppDrawerOverlay(
     Box(
         modifier = modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.85f))
+            .background(Color.Black.copy(alpha = Scrim.DRAWER))
     ) {
         // Scrim tap dismisses the drawer
         Box(
@@ -715,15 +735,16 @@ fun AppDrawerOverlay(
             onClose = onDismiss,
             modifier = Modifier
                 .fillMaxSize()
-                .padding(top = 24.dp) // leave a small scrim strip at top
                 .pointerInput(Unit) {
                     var cumulativeDown = 0f
+                    // In dp, the same on every screen density (UI audit P2-13).
+                    val closePx = DRAWER_CLOSE_DP.dp.toPx()
                     detectVerticalDragGestures(
                         onDragEnd = { cumulativeDown = 0f },
                         onDragCancel = { cumulativeDown = 0f },
                         onVerticalDrag = { _, dragAmount ->
                             cumulativeDown += dragAmount
-                            if (cumulativeDown > 150f) {
+                            if (cumulativeDown > closePx) {
                                 onDismiss()
                                 cumulativeDown = 0f
                             }

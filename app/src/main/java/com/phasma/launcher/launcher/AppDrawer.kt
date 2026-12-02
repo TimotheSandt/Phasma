@@ -5,6 +5,23 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.navigationBars
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.automirrored.filled.List
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.TextFieldDefaults
+import androidx.compose.ui.text.input.ImeAction
+import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.PhasmaIcons
+import com.phasma.launcher.core.theme.Radius
+import com.phasma.launcher.core.theme.Spacing
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.activity.compose.BackHandler
@@ -206,26 +223,68 @@ fun AppDrawer(
     DisposableEffect(dragController) { onDispose { dragController?.onCategoryDrop = null } }
     var changingCategoryOf by remember { mutableStateOf<AppInfo?>(null) }
 
-    Column(modifier = modifier.fillMaxSize()) {
+    val theme = LocalLauncherTheme.current
+    // Edge to edge: under the status bar, above the navigation bar and the keyboard (UI audit P1-7).
+    Column(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).imePadding()) {
+        // Handle: the drawer closes with a swipe down.
+        Box(
+            Modifier
+                .padding(top = Spacing.s)
+                .align(Alignment.CenterHorizontally)
+                .size(width = 32.dp, height = 4.dp)
+                .background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(50)),
+        )
         Row(
-            modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 16.dp, bottom = 8.dp),
+            modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.s),
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            // Search pill (UI audit P1-8).
             TextField(
                 value = searchQuery,
                 onValueChange = { searchQuery = it },
                 placeholder = { Text(stringResource(R.string.search_apps)) },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                trailingIcon = if (searching) ({
+                    IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer la recherche") }
+                }) else null,
+                shape = RoundedCornerShape(Radius.xl),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.White.copy(alpha = 0.18f),
+                    unfocusedContainerColor = Color.White.copy(alpha = 0.12f),
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    focusedTextColor = Color.White,
+                    unfocusedTextColor = Color.White,
+                    focusedPlaceholderColor = Color.White.copy(alpha = OnWallpaper.TERTIARY),
+                    unfocusedPlaceholderColor = Color.White.copy(alpha = OnWallpaper.TERTIARY),
+                    focusedLeadingIconColor = Color.White.copy(alpha = OnWallpaper.SECONDARY),
+                    unfocusedLeadingIconColor = Color.White.copy(alpha = OnWallpaper.SECONDARY),
+                    focusedTrailingIconColor = Color.White,
+                    unfocusedTrailingIconColor = Color.White,
+                    cursorColor = theme.accent,
+                ),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                // "Rechercher" on the keyboard opens the first app found.
+                keyboardActions = KeyboardActions(onSearch = {
+                    AppDrawerFilter.filter(apps, searchQuery, null, assignment, AppInfo::label, AppInfo::packageName).firstOrNull()?.let(onAppClick)
+                }),
                 modifier = Modifier.weight(1f),
                 singleLine = true,
             )
             if (hasCategories) {
-                TextButton(
+                val toList = view == DrawerView.CATEGORIES
+                IconButton(
                     onClick = {
-                        navigation.view = if (view == DrawerView.CATEGORIES) DrawerView.LIST else DrawerView.CATEGORIES
+                        navigation.view = if (toList) DrawerView.LIST else DrawerView.CATEGORIES
                         navigation.openCategoryId = null
                     },
+                    modifier = Modifier.padding(start = Spacing.xs),
                 ) {
-                    Text(if (view == DrawerView.CATEGORIES) "Liste complète" else "Catégories", color = LocalLauncherTheme.current.contentColor)
+                    Icon(
+                        if (toList) Icons.AutoMirrored.Filled.List else PhasmaIcons.Apps,
+                        contentDescription = if (toList) "Liste complète" else "Catégories",
+                        tint = theme.contentColor,
+                    )
                 }
             }
         }
@@ -265,8 +324,22 @@ fun AppDrawer(
             val filteredApps = remember(apps, searchQuery, categoryFilter, assignment) {
                 AppDrawerFilter.filter(apps, searchQuery, categoryFilter, assignment, AppInfo::label, AppInfo::packageName)
             }
+            if (filteredApps.isEmpty() && searching) {
+                // Nothing found (UI audit P2-6).
+                Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 48.dp)) {
+                    Icon(Icons.Filled.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(48.dp))
+                    Text(
+                        "Aucune app pour « ${searchQuery.trim()} »",
+                        color = Color.White.copy(alpha = OnWallpaper.SECONDARY),
+                        fontSize = 14.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier.padding(top = Spacing.m, start = Spacing.xl, end = Spacing.xl),
+                    )
+                }
+            }
             LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
+                contentPadding = WindowInsets.navigationBars.asPaddingValues(),
                 modifier = Modifier
                     .fillMaxSize()
                     .padding(horizontal = 8.dp)
@@ -371,7 +444,7 @@ fun AppGridItem(
             if (iconBitmap != null) {
                 Image(
                     bitmap = iconBitmap,
-                    contentDescription = app.label,
+                    contentDescription = null, // the name below is read (UI audit P1-12)
                     modifier = Modifier.size(48.dp),
                     contentScale = ContentScale.Fit,
                 )
