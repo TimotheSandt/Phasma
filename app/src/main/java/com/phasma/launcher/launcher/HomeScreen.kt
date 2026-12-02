@@ -234,6 +234,7 @@ fun HomeScreen(
     }
     // Held against an edge: up one level in the drawer at a time, then out of it; on home, the previous or
     // next page, and a new page after the last one.
+    val rtlNow by rememberUpdatedState(isRtl)
     LaunchedEffect(dragController, pagerState) {
         snapshotFlow { dragController.edge }.collectLatest { edge ->
             if (edge == null) return@collectLatest
@@ -247,7 +248,7 @@ fun HomeScreen(
                     }
                     edge == DragEdge.TOP || edge == DragEdge.BOTTOM -> false
                     else -> turnPageWhileDragging(
-                        forward = (edge == DragEdge.RIGHT) != isRtl,
+                        forward = (edge == DragEdge.RIGHT) != rtlNow,
                         axis = { currentAxis },
                         pagerState = pagerState,
                         addPage = { onAdded -> viewModel.addPage(onAdded) },
