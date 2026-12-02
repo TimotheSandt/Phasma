@@ -11,6 +11,7 @@ Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
 | T-90 widgets de base : logique des horloges, chronomètre, minuteur, compte à rebours, horloges du monde, lune, réveil, batterie, réglages par widget (`feat/t90-widgets-base`) | `./gradlew :app:testDebugUnitTest` puis `./gradlew :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (13 tests), `OfficialSettingsTest` (8), `OfficialWidgetsTest` et toute la suite passent ; lint sans erreur ; `compileDebugKotlin --rerun` sans avertissement `w:` |
 
 Non vérifié : l'affichage et les gestes des widgets sur appareil (recette R-60), la sonnerie du minuteur par l'horloge du téléphone.
+
 ## 2026-12-02 — jalon Retours v0.10 (`milestone/retours-v0.10`, Q-38)
 
 Build local disponible (Linux, JDK 21, Gradle 8.11.1, `sdk.dir` corrigé dans `local.properties`) ; la CI fait foi pour la fusion.
@@ -278,6 +279,7 @@ Non vérifié : tout sur appareil (recettes R-36 et R-37), flou réel `BlurEffec
 | Stabilité Compose (une exécution, bloc `composeCompiler` retiré ensuite) | `./gradlew :app:compileDebugKotlin --rerun-tasks` avec `reportsDestination` / `metricsDestination` | *strong skipping* actif ; 425 fonctions redémarrables, aucune composable nommée non « skippable » ; 167 classes inférées instables (GAPS) |
 
 Non vérifié : les 15 tests instrumentés n'ont jamais tourné (aucun appareil ni émulateur ; recette R-40, CI en Q-33) ; aucun gain mesuré sur appareil ; compatibilité OEM seulement documentée (`docs/OEM.md`).
+
 ## 2026-12-01 — widget « F1 en direct » (T-74, `feat/t74-widget-f1`, Q-29)
 
 | Vérification | Commande | Résultat |
