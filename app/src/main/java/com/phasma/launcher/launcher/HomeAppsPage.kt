@@ -403,6 +403,11 @@ private fun PinnedAppCell(
     val folderApps = item.folderApps
     // A folder opens; an app starts.
     val launch = if (folderApps != null) ({ actions.onOpenFolder(item.entity) }) else ({ launchSafely(context, app.launchIntent) })
+    // The gesture detector lives as long as the cell (pointerInput(Unit)): it reads these. An app that
+    // becomes a folder keeps its id, so its cell (and detector) stay: a captured `launch` opened the
+    // first app instead of the folder (Timothe's feedback of 2026-12-02).
+    val currentLaunch by rememberUpdatedState(launch)
+    val currentApp by rememberUpdatedState(app)
     // One free-cell search per page: kept while the pinned apps, the page and the grid stay the same.
     val otherPages = remember(allPinned, page, pageCount, grid) {
         (0 until pageCount).filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null }
@@ -444,12 +449,12 @@ private fun PinnedAppCell(
             .onGloballyPositioned { cellCoordinates = it }
             .appGestures(
                 isMoving = { currentSelection == AppMode.Move },
-                onTap = launch,
+                onTap = { currentLaunch() },
                 onLongPress = { local ->
                     if (currentSelection != AppMode.Move) currentOnSelect(AppMode.Actions)
                     val coordinates = cellCoordinates
                     if (dragController != null && coordinates != null && coordinates.isAttached) {
-                        dragController.start(app, DragSource.Home(currentEntity), coordinates.localToRoot(local))
+                        dragController.start(currentApp, DragSource.Home(currentEntity), coordinates.localToRoot(local))
                     }
                 },
             )
