@@ -131,7 +131,7 @@ private fun AccountScreen(viewModel: F1AccountViewModel) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     var pasting by remember { mutableStateOf(false) }
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        viewModel.reload(if (result.resultCode == Activity.RESULT_OK) "Connecté à F1 TV" else "Connexion annulée")
+        viewModel.reload(F1LoginResult.message(result.resultCode))
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(
@@ -251,9 +251,10 @@ class F1LoginActivity : ComponentActivity() {
         val token = F1TvTokens.find(text) ?: return false
         done = true
         Thread {
-            runCatching { store.save(token) }
+            // A failed write (disk full, Keystore) must not look like a success (revue #101).
+            val saved = runCatching { store.save(token) }.isSuccess
             runOnUiThread {
-                setResult(Activity.RESULT_OK)
+                setResult(if (saved) Activity.RESULT_OK else RESULT_SAVE_FAILED)
                 finish()
             }
         }.start()
@@ -267,10 +268,21 @@ class F1LoginActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val LOGIN_URL = "https://account.formula1.com/#/fr/login"
-        val COOKIE_ORIGINS = listOf("https://account.formula1.com", "https://www.formula1.com", "https://f1tv.formula1.com", "https://id.formula1.com", "https://formula1.com")
-        const val STORAGE_DUMP = "(function(){var o=[];try{for(var i=0;i<localStorage.length;i++){o.push(localStorage.getItem(localStorage.key(i)));}}catch(e){}" +
+    companion object {
+        /** Result of the sign-in when the token was found but could not be saved. */
+        const val RESULT_SAVE_FAILED = Activity.RESULT_FIRST_USER
+        private const val LOGIN_URL = "https://account.formula1.com/#/fr/login"
+        private val COOKIE_ORIGINS = listOf("https://account.formula1.com", "https://www.formula1.com", "https://f1tv.formula1.com", "https://id.formula1.com", "https://formula1.com")
+        private const val STORAGE_DUMP = "(function(){var o=[];try{for(var i=0;i<localStorage.length;i++){o.push(localStorage.getItem(localStorage.key(i)));}}catch(e){}" +
             "try{for(var j=0;j<sessionStorage.length;j++){o.push(sessionStorage.getItem(sessionStorage.key(j)));}}catch(e){}return o.join(' ');})()"
+    }
+}
+
+/** Message of the account screen after the sign-in screen closed with [resultCode] (T-95). Pure. */
+object F1LoginResult {
+    fun message(resultCode: Int): String = when (resultCode) {
+        Activity.RESULT_OK -> "Connecté à F1 TV"
+        F1LoginActivity.RESULT_SAVE_FAILED -> "Connexion réussie, mais le jeton n'a pas pu être enregistré (espace disque ?) : réessayez"
+        else -> "Connexion annulée"
     }
 }

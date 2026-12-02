@@ -242,4 +242,11 @@ class F1LiveTest {
         assertEquals(LiveUi.NeedsLogin, liveTokenGate(null, refusal, now))
         assertEquals(LiveUi.Expired(Instant.ofEpochSecond(1_900_000_000L)), liveTokenGate(token, refusal, 1_900_000_000L))
     }
+
+    @Test
+    fun `a sign-in whose token could not be saved is not shown as connected (revue #101)`() {
+        assertEquals("Connecté à F1 TV", F1LoginResult.message(android.app.Activity.RESULT_OK))
+        assertTrue(F1LoginResult.message(F1LoginActivity.RESULT_SAVE_FAILED).contains("pas pu être enregistré"))
+        assertEquals("Connexion annulée", F1LoginResult.message(android.app.Activity.RESULT_CANCELED))
+    }
 }
