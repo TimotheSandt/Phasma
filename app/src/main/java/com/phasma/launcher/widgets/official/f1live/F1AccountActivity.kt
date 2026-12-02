@@ -82,17 +82,17 @@ class F1AccountViewModel @Inject constructor(
     fun paste(text: String): Boolean {
         val token = F1TvTokens.find(text) ?: return false
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { store.save(token) }
-            reload("Jeton enregistré")
+            val saved = withContext(Dispatchers.IO) { F1LoginResult.trySave { store.save(token) } }
+            reload(if (saved) "Jeton enregistré" else "Le jeton n'a pas pu être enregistré (espace disque ?) : réessayez")
         }
         return true
     }
 
     fun signOut() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { store.clear() }
+            val cleared = withContext(Dispatchers.IO) { F1LoginResult.trySave { store.clear() } }
             CookieManager.getInstance().removeAllCookies(null)
-            reload("Déconnecté : le jeton et les cookies formula1.com sont effacés")
+            reload(if (cleared) "Déconnecté : le jeton et les cookies formula1.com sont effacés" else "Le jeton n'a pas pu être effacé : réessayez")
         }
     }
 
@@ -252,7 +252,7 @@ class F1LoginActivity : ComponentActivity() {
         done = true
         Thread {
             // A failed write (disk full, Keystore) must not look like a success (revue #101).
-            val saved = runCatching { store.save(token) }.isSuccess
+            val saved = F1LoginResult.trySave { store.save(token) }
             runOnUiThread {
                 setResult(if (saved) Activity.RESULT_OK else RESULT_SAVE_FAILED)
                 finish()
@@ -280,6 +280,17 @@ class F1LoginActivity : ComponentActivity() {
 
 /** Message of the account screen after the sign-in screen closed with [resultCode] (T-95). Pure. */
 object F1LoginResult {
+    /**
+     * Runs a write of the token store; false when it failed (disk full, Keystore…), so that a
+     * failure is never reported as a success (revue #101, #102).
+     */
+    fun trySave(write: () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (e: Exception) {
+        false
+    }
+
     fun message(resultCode: Int): String = when (resultCode) {
         Activity.RESULT_OK -> "Connecté à F1 TV"
         F1LoginActivity.RESULT_SAVE_FAILED -> "Connexion réussie, mais le jeton n'a pas pu être enregistré (espace disque ?) : réessayez"
