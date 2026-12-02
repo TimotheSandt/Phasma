@@ -2,6 +2,16 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
+
+Pas de build local dans l'environnement de travail (dépôt Google Maven injoignable) : la CI (`.github/workflows/ci.yml`) fait foi.
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-80 barre d'édition à quatre boutons, validation par appui, page créée gardée (PR #74, `fix/t80-edition-simplifiee`, 8c60a4b) | CI « Build, tests, lint », run 46818871225 : `./gradlew :app:assembleDebug`, `:app:test`, `:app:lintDebug`, puis tests instrumentés compilés et release | Vert (BUILD SUCCESSFUL à chaque étape), aucun avertissement Kotlin (`w:`) dans le journal ; `HomeEditActionsTest` et `NavigationAxisTest` (clé de la page « + ») passent ; revue Claude « prêt à fusionner ». |
+
+Non vérifié : tout l'affichage sur appareil (recette R-45, aucun appareil branché).
+
 ## 2026-12-02 — revue de code par Claude (remplace CodeRabbit)
 
 | Vérification | Commande | Résultat |
