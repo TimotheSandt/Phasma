@@ -48,6 +48,7 @@ object OfficialSettingsSpec {
     const val TEXT = "text"
     const val GOAL = "goal"
     const val SOURCE = "source"
+    const val DAYS = "days"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -73,6 +74,7 @@ object OfficialSettingsSpec {
             SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"),
             SettingField.Choice(SOURCE, "Source", listOf("auto" to "Health Connect", "sensor" to "Podomètre du téléphone")),
         )
+        OfficialWidgetKind.AGENDA -> listOf(SettingField.Choice(DAYS, "Période", listOf("7" to "7 jours", "1" to "Aujourd'hui", "3" to "3 jours", "14" to "14 jours")))
         OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
         else -> emptyList()
     }

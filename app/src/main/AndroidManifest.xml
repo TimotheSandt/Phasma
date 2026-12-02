@@ -45,6 +45,9 @@
     <uses-permission android:name="android.permission.health.READ_SLEEP" />
     <uses-permission android:name="android.permission.ACTIVITY_RECOGNITION" />
 
+    <!-- T-93 : widgets agenda et condition « Agenda » des Screen States (lecture seule). -->
+    <uses-permission android:name="android.permission.READ_CALENDAR" />
+
     <!-- Query installed packages (app drawer) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />

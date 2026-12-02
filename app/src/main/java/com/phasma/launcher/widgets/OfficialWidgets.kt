@@ -10,6 +10,7 @@ enum class OfficialCategory(val label: String) {
     CLOCKS("Horloges et temps"),
     WEATHER("Météo"),
     HEALTH("Santé et activité"),
+    AGENDA("Agenda"),
     TOOLS("Outils"),
     F1("Formule 1"),
 }
@@ -135,6 +136,21 @@ enum class OfficialWidgetKind(
         description = "Durée de sommeil de la dernière nuit, coucher et lever (Health Connect)",
         sizes = listOf(2 to 2, 2 to 1),
         category = OfficialCategory.HEALTH,
+    ),
+    AGENDA(
+        id = "agenda",
+        label = "Agenda",
+        description = "Événements des prochains jours de l'agenda du téléphone, groupés par jour",
+        sizes = listOf(4 to 3, 4 to 2, 2 to 2),
+        category = OfficialCategory.AGENDA,
+        configurable = true,
+    ),
+    NEXT_EVENT(
+        id = "next-event",
+        label = "Prochain événement",
+        description = "Le prochain rendez-vous (ou celui en cours) et le temps restant",
+        sizes = listOf(4 to 1, 2 to 2, 2 to 1),
+        category = OfficialCategory.AGENDA,
     ),
     BATTERY(
         id = "battery",

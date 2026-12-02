@@ -1,5 +1,7 @@
 package com.phasma.launcher.screenstates
 
+import com.phasma.launcher.core.calendar.CalendarEventSource
+
 import android.util.Log
 import com.phasma.launcher.core.data.dao.WidgetDataDao
 import com.phasma.launcher.screenstates.di.ElapsedRealtime
@@ -33,6 +35,7 @@ import javax.inject.Singleton
  *  - API condition: field reaches a threshold (eq, gt, lt, contains), see [TriggerConditions]
  *  - Calendar schedule: weekly time slots
  *  - Combined: schedule opens a window, API confirms activation
+ *  - Calendar: a matching event of the phone's calendar is in progress (T-93)
  *  - Manual: user-initiated (no evaluation needed)
  *
  * Delays are measured with [ElapsedRealtime] (monotonic); [clock] only gives the local time of the
@@ -49,6 +52,8 @@ class ScreenStateTriggerEvaluator @Inject constructor(
     private val manager: ScreenStateManager,
     @ScreenStatesClock private val clock: Clock,
     private val elapsed: ElapsedRealtime,
+    /** Phone calendar, read only when a state has a calendar trigger (T-93). */
+    private val calendar: CalendarEventSource = CalendarEventSource.NONE,
 ) {
     /** Changed by tests only. */
     internal var tickMillis: Long = TICK_MILLIS
@@ -93,9 +98,16 @@ class ScreenStateTriggerEvaluator @Inject constructor(
         val now = elapsed.millis()
         val local = LocalDateTime.now(clock)
         debouncer.retain(states.mapTo(HashSet(), ScreenState::id))
+        val events = if (states.any { it.trigger is StateTrigger.Calendar }) {
+            val wall = clock.millis()
+            calendar.events(wall - TriggerConditions.CALENDAR_LOOKAHEAD_MS, wall + TriggerConditions.CALENDAR_LOOKAHEAD_MS)
+        } else {
+            emptyList()
+        }
         val signals = buildMap {
             for (state in states) {
-                debouncer.update(state.id, state.trigger, TriggerConditions.signal(state.trigger, values, local), now)?.let { put(state.id, it) }
+                val raw = TriggerConditions.signal(state.trigger, values, local, events, clock.zone)
+                debouncer.update(state.id, state.trigger, raw, now)?.let { put(state.id, it) }
             }
         }
         val commands = TriggerDecider.decide(states, signals, manager.engineState.value, now, suspendedEndGraceMillis)
