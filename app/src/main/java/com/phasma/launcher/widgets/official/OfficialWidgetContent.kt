@@ -45,7 +45,9 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
             kind = kind,
             initial = settings,
             onSave = { saved ->
-                handle.update { old -> old + saved.filterValues { it.isNotEmpty() } - saved.filterValues { it.isEmpty() }.keys }
+                // Keys of the dialog's fields that are no longer in `saved` were cleared (a switch turned off).
+                val cleared = OfficialSettingsSpec.keysOf(kind) - saved.filterValues { it.isNotEmpty() }.keys
+                handle.update { old -> old - cleared + saved.filterValues { it.isNotEmpty() } }
                 editing = false
             },
             onDismiss = { editing = false },

@@ -64,6 +64,9 @@ object OfficialSettingsSpec {
         else -> emptyList()
     }
 
+    /** Every settings key the dialog of [kind] writes. */
+    fun keysOf(kind: OfficialWidgetKind): Set<String> = fieldsFor(kind).mapTo(HashSet()) { it.key }
+
     /** Message of the first invalid value of [values] for [kind], or null when they can be saved. */
     fun validate(kind: OfficialWidgetKind, values: Map<String, String>): String? {
         values[ZONE]?.takeIf { it.isNotBlank() }?.let { zone ->

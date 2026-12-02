@@ -52,6 +52,12 @@ class OfficialSettingsTest {
     }
 
     @Test
+    fun `the keys of a dialog are those of its fields, so a switch turned off is cleared`() {
+        assertEquals(setOf("seconds", "dateLine", "zone"), OfficialSettingsSpec.keysOf(OfficialWidgetKind.CLOCK))
+        assertEquals(emptySet<String>(), OfficialSettingsSpec.keysOf(OfficialWidgetKind.STOPWATCH))
+    }
+
+    @Test
     fun `validation messages`() {
         assertNull(OfficialSettingsSpec.validate(OfficialWidgetKind.CLOCK, mapOf("zone" to "Asia/Tokyo")))
         assertNotNull(OfficialSettingsSpec.validate(OfficialWidgetKind.CLOCK, mapOf("zone" to "Mars/Olympus")))
