@@ -20,7 +20,10 @@ import android.graphics.Bitmap
  * Performance: Uses Modifier.graphicsLayer{} instead of Modifier.offset{}
  * to stay on the render thread (no recomposition on every sensor update).
  *
- * Widgets are inserted between layers based on their depthLayerIndex.
+ * Touches pass through: the layers have no pointer input.
+ *
+ * Widgets placed behind layer k (`depthLayerIndex`, T-30) are drawn on top of this renderer by
+ * the widget grid, which then draws layers k-1 … 0 again over them ([wallpaperDepth]).
  */
 @Composable
 fun WallpaperRenderer(
@@ -33,7 +36,7 @@ fun WallpaperRenderer(
 
     Box(modifier = modifier.fillMaxSize()) {
         // Layers are ordered front (index 0) to back: draw the deepest first so the front stays on top.
-        layers.indices.reversed().forEach { index ->
+        WidgetDepth.layersBackToFront(layers.size).forEach { index ->
             val layer = layers[index]
             val factor = ParallaxController.layerFactor(index, layers.size)
 
@@ -48,13 +51,9 @@ fun WallpaperRenderer(
                         translationX = (offset.x * factor).dp.toPx()
                         translationY = (offset.y * factor).dp.toPx()
                         // Overscan so a fully shifted layer never uncovers the screen edge.
-                        val margin = 2 * ParallaxController.MAX_OFFSET_DP.dp.toPx()
-                        if (size.width > 0f && size.height > 0f) {
-                            // Same zoom on both axes to keep ContentScale.Crop's proportions.
-                            val zoom = 1f + margin / minOf(size.width, size.height)
-                            scaleX = zoom
-                            scaleY = zoom
-                        }
+                        val zoom = WallpaperLayerGeometry.overscanZoom(size.width, size.height, overscanMarginPx())
+                        scaleX = zoom
+                        scaleY = zoom
                     }
             )
         }

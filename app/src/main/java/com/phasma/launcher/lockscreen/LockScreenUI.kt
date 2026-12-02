@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -40,6 +41,7 @@ import java.util.Locale
  * Shared Compose UI for the lock screen.
  * Used by both LockScreenOverlayService and LockScreenActivity.
  *
+ * @param screenState Screen State to show (name, compact widgets), null for the Default State.
  * @param wallpaperPath Optional path to the current wallpaper image.
  *                      When null, falls back to a solid black background.
  *                      Controlled by WallpaperRepository.isLockScreenWallpaperShared.
@@ -49,6 +51,7 @@ fun LockScreenUI(
     onUnlock: () -> Unit,
     modifier: Modifier = Modifier,
     wallpaperPath: String? = null,
+    screenState: LockScreenStateDisplay? = null,
 ) {
     // Live clock — ticks every second
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -124,7 +127,8 @@ fun LockScreenUI(
                 modifier = Modifier.padding(top = 8.dp),
             )
 
-            // TODO (v0.4): Compact widgets area
+            // Active (or kept) Screen State: its name and compact widgets (T-49).
+            screenState?.let { LockScreenStateBlock(it, Modifier.padding(top = 24.dp)) }
 
             Text(
                 text = stringResource(R.string.swipe_to_unlock),
@@ -132,6 +136,31 @@ fun LockScreenUI(
                 color = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier.padding(top = 48.dp),
             )
+        }
+    }
+}
+
+/** Name of the Screen State and its compact widgets, under the date. */
+@Composable
+private fun LockScreenStateBlock(state: LockScreenStateDisplay, modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(16.dp))
+            .padding(horizontal = 16.dp, vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Text(
+            text = state.name,
+            fontSize = 16.sp,
+            fontWeight = FontWeight.Medium,
+            color = Color(state.accentColor.toInt()),
+        )
+        state.widgets.forEach { widget ->
+            Text(text = widget.title, fontSize = 13.sp, color = Color.White.copy(alpha = 0.8f))
+            widget.lines.forEach { (label, value) ->
+                Text(text = "$label : $value", fontSize = 15.sp, color = Color.White)
+            }
         }
     }
 }

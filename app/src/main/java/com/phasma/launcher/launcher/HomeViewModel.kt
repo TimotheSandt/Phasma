@@ -8,6 +8,13 @@ import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
+import com.phasma.launcher.screenstates.NavigationEngine
+import com.phasma.launcher.screenstates.ScreenState
+import com.phasma.launcher.screenstates.ScreenStateManager
+import com.phasma.launcher.screenstates.ScrollRequest
+import com.phasma.launcher.screenstates.ui.ScreenStateActions
+import com.phasma.launcher.screenstates.ui.ScreenStateMenu
+import com.phasma.launcher.screenstates.ui.ScreenStateMenuAction
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxController
@@ -37,7 +44,7 @@ import javax.inject.Inject
 /**
  * ViewModel for the home screen.
  * Coordinates with LockScreenManager (auto-enable on first launch),
- * WallpaperRepository (active wallpaper, picker), and NavigationEngine (v0.5+).
+ * WallpaperRepository (active wallpaper, picker), and NavigationEngine (T-43: axis, menu T-47).
  */
 @HiltViewModel
 class HomeViewModel @Inject constructor(
@@ -46,6 +53,9 @@ class HomeViewModel @Inject constructor(
     private val wallpaperRepository: WallpaperRepository,
     private val modelDownloadManager: ModelDownloadManager,
     private val homeAppsRepository: HomeAppsRepository,
+    private val pageTransitionSettings: PageTransitionSettings,
+    private val screenStateManager: ScreenStateManager,
+    private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     val parallaxController: ParallaxController,
 ) : ViewModel() {
@@ -77,6 +87,10 @@ class HomeViewModel @Inject constructor(
     val pinnedApps: StateFlow<List<HomeAppEntity>> = homeAppsRepository.pinnedApps
         .stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
 
+    /** Transition between home pages (T-16, DataStore). */
+    val pageTransition: StateFlow<PageTransition> = pageTransitionSettings.transition
+        .stateIn(viewModelScope, SharingStarted.Eagerly, PageTransition.DEFAULT)
+
     /** "Masquer le nom des apps" (R-26): home pages and dock, not the drawer. */
     val hideAppLabels: StateFlow<Boolean> = homeAppsRepository.hideAppLabels
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
@@ -95,6 +109,29 @@ class HomeViewModel @Inject constructor(
     val activeWallpaper: StateFlow<WallpaperEntity?> = wallpaperRepository.activeWallpaper
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    // ── Screen States on the navigation axis (T-43 / T-47 / T-48) ─────────────
+
+    /** Active Screen State, null = the Default State is shown. */
+    val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
+
+    /** Suspended states, oldest first: the left pages of the axis ([com.phasma.launcher.screenstates.NavigationAxis]). */
+    val suspendedStateIds: StateFlow<List<String>> = navigationEngine.suspendedPages
+        .map { stack -> stack.map { it.stateId } }
+        .stateIn(viewModelScope, SharingStarted.Eagerly, navigationEngine.suspendedPages.value.map { it.stateId })
+
+    /** Axis index to scroll to after a transition (home after "Suspendre", "Réactiver"…). */
+    val scrollRequests: SharedFlow<ScrollRequest> = navigationEngine.scrollRequests
+
+    /** A badge just appeared on a left page: vibrate once (T-48). */
+    val badgeRaised: SharedFlow<String> = navigationEngine.badgeRaised
+
+    /** Id of the state the menu was opened for (button on its page, Q-21), null = closed. */
+    private val screenStateMenuOpenFor = MutableStateFlow<String?>(null)
+
+    /** Entries of the menu of the active state (T-47); empty = closed. Closes itself when the state ends. */
+    val screenStateMenu: StateFlow<List<ScreenStateMenuAction>> =
+        combine(screenStateMenuOpenFor, screenStateManager.activeState, ScreenStateMenu::visibleActions).stateIn(viewModelScope, SharingStarted.Eagerly, emptyList())
+
     private val _activeWallpaperLayers = MutableStateFlow<List<Bitmap>>(emptyList())
     val activeWallpaperLayers: StateFlow<List<Bitmap>> = _activeWallpaperLayers.asStateFlow()
 
@@ -107,6 +144,13 @@ class HomeViewModel @Inject constructor(
                 val launchable = appList.mapTo(HashSet()) { it.key }
                 homeAppsRepository.removeUninstalled(launchable, appRepository::componentExists)
                 if (appList.isNotEmpty()) updateDockForApps(appList, launchable)
+            }
+        }
+
+        // T-47: the menu closes for good when its state ends (a new gesture is needed to reopen it).
+        viewModelScope.launch {
+            screenStateManager.activeState.collect { active ->
+                if (screenStateMenuOpenFor.value != active?.id) screenStateMenuOpenFor.value = null
             }
         }
 
@@ -160,6 +204,47 @@ class HomeViewModel @Inject constructor(
      */
     fun onDownloadDepthModel() {
         viewModelScope.launch { modelDownloadManager.ensureModelDownloaded() }
+    }
+
+    fun setPageTransition(transition: PageTransition) {
+        viewModelScope.launch {
+            if (!pageTransitionSettings.setTransition(transition)) {
+                _messages.tryEmit("Transition non enregistrée (erreur de stockage) : réessayez")
+            }
+        }
+    }
+
+    /**
+     * "Menu de l'état" button on the page of the active Screen State (T-47, Q-21): opens its menu
+     * while a state is active; does nothing otherwise. A swipe up always opens the drawer.
+     */
+    fun openScreenStateMenu() {
+        val active = screenStateManager.activeState.value
+        if (ScreenStateMenu.actionsFor(active).isEmpty()) return
+        screenStateMenuOpenFor.value = active?.id
+    }
+
+    fun dismissScreenStateMenu() {
+        screenStateMenuOpenFor.value = null
+    }
+
+    fun onScreenStateMenuAction(action: ScreenStateMenuAction) {
+        screenStateMenuOpenFor.value = null
+        viewModelScope.launch {
+            val message = ScreenStateActions.run(action.label) {
+                when (action) {
+                    ScreenStateMenuAction.SUSPEND -> navigationEngine.suspendActive()
+                    ScreenStateMenuAction.QUIT -> navigationEngine.quitActive()
+                    ScreenStateMenuAction.GO_HOME -> { navigationEngine.goHome(); null }
+                }
+            }
+            message?.let { _messages.tryEmit(it) }
+        }
+    }
+
+    /** The pager settled on axis index [axisIndex]; [suspendedStateId] if it is a left page (badge seen, T-48). */
+    fun onPageShown(axisIndex: Int, suspendedStateId: String?) {
+        navigationEngine.onPageShown(axisIndex, suspendedStateId)
     }
 
     // ── Dock (T-05, Q-23) ───────────────────────────────────────────────────

@@ -3,6 +3,7 @@ package com.phasma.launcher.launcher
 import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.HomeAppEntity
+import com.phasma.launcher.screenstates.DefaultStateRepository
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridSize
 import com.phasma.launcher.widgets.HomeGridSize
@@ -12,8 +13,13 @@ import com.phasma.launcher.widgets.WidgetGrid
 import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 import java.io.IOException
 import javax.inject.Inject
@@ -21,6 +27,11 @@ import javax.inject.Singleton
 
 /**
  * Apps pinned on the home pages and number of pages (T-69).
+ *
+ * Apps belong to a Default State (schema v6, T-50): every read and write here is about the
+ * active one ([DefaultStateRepository.ensureActive]), so switching Default State changes the
+ * apps of the home pages and keeps those of the others. The number of pages and the widgets are
+ * shared by every Default State (Q-20).
  *
  * Apps share each page's grid with the widgets (Q-10): every change reads the apps and the
  * widgets of the pages and writes under [WidgetPlacementLock], the lock every widget placement
@@ -34,13 +45,25 @@ class HomeAppsRepository @Inject constructor(
     private val widgetDao: WidgetDao,
     private val placementLock: WidgetPlacementLock,
     private val gridSize: HomeGridSize,
+    private val defaultStates: DefaultStateRepository,
 ) : PageApps {
 
-    val pinnedApps: Flow<List<HomeAppEntity>> = dao.observeAll()
+    /** Apps of the active Default State; follows a switch at once. */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    val pinnedApps: Flow<List<HomeAppEntity>> = defaultStates.observeActive()
+        .map { it?.id }
+        .distinctUntilChanged()
+        .flatMapLatest { id -> if (id == null) flowOf(emptyList()) else dao.observeFor(id) }
     val pageCount: Flow<Int> = settings.pageCount
 
-    /** For the widget placement paths, already under [WidgetPlacementLock]: must not take it. */
-    override suspend fun appsOn(pageIndex: Int): List<HomeAppEntity> = dao.getAll().filter { it.page == pageIndex }
+    private suspend fun activeId(): String = defaultStates.ensureActive().id
+
+    /**
+     * Apps of the active Default State on page [pageIndex], the ones the page draws. For the
+     * widget placement paths, already under [WidgetPlacementLock]: must not take it.
+     */
+    override suspend fun appsOn(pageIndex: Int): List<HomeAppEntity> =
+        dao.getFor(activeId()).filter { it.page == pageIndex }
 
     /**
      * The pages as drawn: [stored] apps, [shown] apps at their displayed area (those that fit
@@ -65,8 +88,8 @@ class HomeAppsRepository @Inject constructor(
             { page -> blocked(if (page < deleted) page else page + 1) }
     }
 
-    private suspend fun readPages(pageCount: Int, grid: GridSize): Pages {
-        val stored = dao.getAll()
+    /** The pages as drawn with the apps [stored] (the apps of one Default State). */
+    private suspend fun readPages(pageCount: Int, grid: GridSize, stored: List<HomeAppEntity>): Pages {
         val pages = (0 until pageCount).toSet() + stored.map { it.page }
         val shown = mutableListOf<HomeAppEntity>()
         val blocked = mutableMapOf<Int, List<GridRect>>()
@@ -87,20 +110,35 @@ class HomeAppsRepository @Inject constructor(
         return Pages(stored, shown, blocked)
     }
 
+    /** [readPages] for every Default State that has apps (at least one, empty, entry). */
+    private suspend fun readAllPages(pageCount: Int, grid: GridSize): List<Pages> =
+        dao.getAll().groupBy { it.defaultStateId }.values
+            .map { readPages(pageCount, grid, it) }
+            .ifEmpty { listOf(readPages(pageCount, grid, emptyList())) }
+
     /** Pins [app] in the first free cell from [currentPage] on ([HomeAppGrid.placeNew]); null when every page is full. */
     suspend fun add(app: ComponentKey, currentPage: Int): HomeAppEntity? = placementLock.withLock {
-        val grid = gridSize.current()
-        val count = settings.pageCount.first()
-        val pages = readPages(count, grid)
-        val spot = HomeAppGrid.placeNew(pages.shown, currentPage, count, grid, pages::blocked) ?: return@withLock null
-        val entity = HomeAppEntity(
-            page = spot.page,
-            packageName = app.packageName,
-            className = app.className,
-            cellX = spot.x,
-            cellY = spot.y,
-        )
-        writeOrNull { entity.copy(id = dao.insert(entity)) }
+        // The active Default State may be deleted between its read and the insert: the insert
+        // checks it in its transaction, and the placement is redone for the new active one.
+        repeat(MAX_ADD_ATTEMPTS) {
+            val stateId = activeId()
+            val grid = gridSize.current()
+            val count = settings.pageCount.first()
+            val pages = readPages(count, grid, dao.getFor(stateId))
+            val spot = HomeAppGrid.placeNew(pages.shown, currentPage, count, grid, pages::blocked) ?: return@withLock null
+            val entity = HomeAppEntity(
+                page = spot.page,
+                packageName = app.packageName,
+                className = app.className,
+                cellX = spot.x,
+                cellY = spot.y,
+                defaultStateId = stateId,
+            )
+            // null: refused by the database (e.g. the unique cell index), nothing is saved.
+            val id = writeOrNull { dao.insertIfDefaultStateExists(entity) ?: STATE_GONE } ?: return@withLock null
+            if (id != STATE_GONE) return@withLock entity.copy(id = id)
+        }
+        null
     }
 
     /**
@@ -113,7 +151,7 @@ class HomeAppsRepository @Inject constructor(
         val grid = gridSize.current()
         val count = settings.pageCount.first()
         if (page !in 0 until count) return@withLock false
-        val pages = readPages(count, grid)
+        val pages = readPages(count, grid, dao.getFor(activeId()))
         val app = pages.stored.firstOrNull { it.id == id } ?: return@withLock false
         // Its own stored cell does not block it.
         val ownCell = GridRect(app.cellX, app.cellY, 1, 1)
@@ -136,7 +174,7 @@ class HomeAppsRepository @Inject constructor(
         val grid = gridSize.current()
         val count = settings.pageCount.first()
         if (page !in 0 until count) return@withLock false
-        val pages = readPages(count, grid)
+        val pages = readPages(count, grid, dao.getFor(activeId()))
         val app = pages.stored.firstOrNull { it.id == id } ?: return@withLock false
         val others = pages.shown.filter { it.id != id }
         val cell = listOf(app.spanX, 1).distinct().firstNotNullOfOrNull { size ->
@@ -148,7 +186,7 @@ class HomeAppsRepository @Inject constructor(
     suspend fun remove(id: Long) = placementLock.withLock { dao.deleteById(id) }
 
     /**
-     * Removes the pinned apps that are no longer launchable and whose activity no longer exists
+     * Removes the pinned apps (of every Default State) that are no longer launchable and whose activity no longer exists
      * ([componentExists], a PackageManager query run on IO): a disabled activity keeps its
      * shortcut, which comes back when it is enabled again. An empty [launchable] list is
      * ignored: it means the query failed, not that every app was uninstalled.
@@ -168,7 +206,9 @@ class HomeAppsRepository @Inject constructor(
     /**
      * Sets the number of home pages ([HomeAppGrid.planPageCount]): the apps of removed pages are
      * moved first, around the widgets of the remaining pages, in one transaction, then the count
-     * is saved. Refusals change nothing.
+     * is saved. Refusals change nothing. The count is shared by every Default State: each one's
+     * apps are planned on its own grid (around the shared widgets), and the first refusal wins
+     * (nothing moves anywhere).
      * Room and DataStore cannot share a transaction: if the count cannot be saved after the
      * move, [PageCountPlan.SaveFailed] is returned. That state is safe (every app is on a page
      * that stays, the pages to remove are just left without apps) and a new call finishes the
@@ -187,19 +227,22 @@ class HomeAppsRepository @Inject constructor(
         }
         if (widgetPages.isNotEmpty()) return PageCountPlan.RefusedWidgets(widgetPages)
         val grid = gridSize.current()
-        val pages = readPages(newCount, grid)
-        // Kept pages as drawn; every app of a removed page moves, even one that was not drawn.
-        val apps = pages.shown.filter { it.page < newCount } + pages.stored.filter { it.page >= newCount }
-        val plan = HomeAppGrid.planPageCount(apps, newCount, emptySet(), grid, pages::blocked)
-        if (plan is PageCountPlan.Apply) {
-            if (plan.moved.isNotEmpty()) dao.updateAll(plan.moved)
-            try {
-                settings.setPageCount(plan.pageCount)
-            } catch (e: IOException) {
-                return PageCountPlan.SaveFailed(plan.moved)
+        val moves = mutableListOf<HomeAppEntity>()
+        for (pages in readAllPages(newCount, grid)) {
+            // Kept pages as drawn; every app of a removed page moves, even one that was not drawn.
+            val apps = pages.shown.filter { it.page < newCount } + pages.stored.filter { it.page >= newCount }
+            when (val one = HomeAppGrid.planPageCount(apps, newCount, emptySet(), grid, pages::blocked)) {
+                is PageCountPlan.Apply -> moves += one.moved
+                else -> return one
             }
         }
-        return plan
+        if (moves.isNotEmpty()) dao.updateAll(moves)
+        try {
+            settings.setPageCount(newCount)
+        } catch (e: IOException) {
+            return PageCountPlan.SaveFailed(moves)
+        }
+        return PageCountPlan.Apply(newCount, moves)
     }
 
     /** Runs a write; null if the database refused it (e.g. the unique cell index): nothing is saved. */
@@ -238,12 +281,30 @@ class HomeAppsRepository @Inject constructor(
         }
     }
 
-    /** What "Supprimer la page" must ask for [page] ([HomePages.deleteCheck]). Read only. */
+    /**
+     * What "Supprimer la page" must ask for [page] ([HomePages.deleteCheck]). Read only. Pages
+     * are shared by every Default State: the apps counted (and moved or removed) are those of
+     * every Default State on that page, and "move" is offered only if all of them fit.
+     */
     suspend fun pageDeleteCheck(page: Int): PageDeleteCheck = placementLock.withLock {
         val count = settings.pageCount.first()
         val grid = gridSize.current()
-        val pages = readPages(count, grid)
-        HomePages.deleteCheck(pages.asDrawn(), page, count, widgetPages(page..page), grid, pages.blockedAfterDeleting(page))
+        val groups = readAllPages(count, grid)
+        val widgets = widgetPages(page..page)
+        var apps = 0
+        var canMove = true
+        for (pages in groups) {
+            when (val check = HomePages.deleteCheck(pages.asDrawn(), page, count, widgets, grid, pages.blockedAfterDeleting(page))) {
+                is PageDeleteCheck.HasApps -> {
+                    apps += check.apps
+                    canMove = canMove && check.canMove
+                }
+                is PageDeleteCheck.Empty -> Unit
+                PageDeleteCheck.RefusedLastPage, PageDeleteCheck.RefusedWidgets -> return@withLock check
+            }
+        }
+        val snapshot = HomePages.snapshot(groups.flatMap { it.stored }, page, count)
+        if (apps == 0) PageDeleteCheck.Empty(snapshot) else PageDeleteCheck.HasApps(apps, canMove, snapshot)
     }
 
     /**
@@ -258,33 +319,41 @@ class HomeAppsRepository @Inject constructor(
     suspend fun deletePage(page: Int, keepApps: Boolean, expected: PageSnapshot): PageDeletePlan = placementLock.withLock {
         val count = settings.pageCount.first()
         val grid = gridSize.current()
-        val pages = readPages(count, grid)
+        val groups = readAllPages(count, grid)
         // The confirmation was given for this page as it was then: refused if anything moved since.
-        if (HomePages.snapshot(pages.stored, page, count) != expected) return@withLock PageDeletePlan.Stale
-        val plan = HomePages.planDelete(
-            pages.asDrawn(), page, count, widgetPages(page..page), keepApps, grid, pages.blockedAfterDeleting(page),
+        if (HomePages.snapshot(groups.flatMap { it.stored }, page, count) != expected) return@withLock PageDeletePlan.Stale
+        val widgets = widgetPages(page..page)
+        // Every Default State's apps: pages are shared, the first refusal changes nothing.
+        val plans = groups.map { pages ->
+            HomePages.planDelete(pages.asDrawn(), page, count, widgets, keepApps, grid, pages.blockedAfterDeleting(page))
+        }
+        plans.firstOrNull { it !is PageDeletePlan.Apply }?.let { return@withLock it }
+        val applied = plans.filterIsInstance<PageDeletePlan.Apply>()
+        val plan = PageDeletePlan.Apply(
+            pageCount = applied.first().pageCount,
+            removedIds = applied.flatMap { it.removedIds },
+            rewritten = applied.flatMap { it.rewritten },
+            widgetPageMoves = applied.first().widgetPageMoves,
         )
-        if (plan is PageDeletePlan.Apply) {
-            val widgetPages = plan.widgetPageMoves.keys.flatMap { old ->
-                widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(old)).first()
-            }.mapNotNull { widget ->
-                HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.widgetId to it }
-            }.toMap()
-            // The plan works on the pages as drawn. An app it does not relocate only changes page:
-            // its stored cell and size are kept (an app drawn elsewhere keeps its stored place).
-            val stored = pages.stored.associateBy { it.id }
-            val rewritten = plan.rewritten.map { app ->
-                val before = stored[app.id] ?: return@map app
-                val renumbered = HomePages.renumber(before.page, page, count)
-                if (renumbered >= plan.pageCount) app else before.copy(page = renumbered)
-            }
-            // Apps and widgets together: all or nothing (one Room transaction).
-            dao.deletePage(plan.removedIds, rewritten, widgetPages)
-            try {
-                settings.setPageCount(plan.pageCount)
-            } catch (e: IOException) {
-                return@withLock PageDeletePlan.SaveFailed(plan.removedIds.size)
-            }
+        val widgetPages = plan.widgetPageMoves.keys.flatMap { old ->
+            widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(old)).first()
+        }.mapNotNull { widget ->
+            HomePages.movedWidgetPageId(widget.pageId, plan.widgetPageMoves)?.let { widget.widgetId to it }
+        }.toMap()
+        // The plan works on the pages as drawn. An app it does not relocate only changes page:
+        // its stored cell and size are kept (an app drawn elsewhere keeps its stored place).
+        val stored = groups.flatMap { it.stored }.associateBy { it.id }
+        val rewritten = plan.rewritten.map { app ->
+            val before = stored[app.id] ?: return@map app
+            val renumbered = HomePages.renumber(before.page, page, count)
+            if (renumbered >= plan.pageCount) app else before.copy(page = renumbered)
+        }
+        // Apps and widgets together: all or nothing (one Room transaction).
+        dao.deletePage(plan.removedIds, rewritten, widgetPages)
+        try {
+            settings.setPageCount(plan.pageCount)
+        } catch (e: IOException) {
+            return@withLock PageDeletePlan.SaveFailed(plan.removedIds.size)
         }
         plan
     }
@@ -292,6 +361,14 @@ class HomeAppsRepository @Inject constructor(
     private suspend fun widgetPages(pages: IntRange): Set<Int> = pages.filter { page ->
         widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page)).first().isNotEmpty()
     }.toSet()
+
+    private companion object {
+        /** Attempts of [add] when the active Default State keeps being deleted under it. */
+        const val MAX_ADD_ATTEMPTS = 3
+
+        /** Returned by the insert when the Default State is gone (the placement is redone). */
+        const val STATE_GONE = -1L
+    }
 }
 
 /** Outcome of [HomeAppsRepository.addPage]. */

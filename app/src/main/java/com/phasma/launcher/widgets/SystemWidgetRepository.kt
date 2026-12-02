@@ -2,6 +2,7 @@ package com.phasma.launcher.widgets
 
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.wallpaper.WidgetDepth
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -72,7 +73,9 @@ class SystemWidgetRepository @Inject constructor(
             val shown = others[other.widgetId] ?: return@mapNotNull null
             if (shown == WidgetGrid.rectOf(other)) null else other.at(shown)
         }
-        val updates = normalised + widget.at(rect)
+        // The stored row, not the UI's copy: columns changed meanwhile (depth, T-30) are kept.
+        val stored = page.firstOrNull { it.widgetId == widget.widgetId } ?: return@withLock false
+        val updates = normalised + stored.at(rect)
         // The same resolution as the display, run on the rows as they would be stored: refuse a
         // move after which the page would not be drawn as checked, widgets and apps alike (e.g. a
         // widget in overflow taking its area back, or an app drawn elsewhere returning to its cell).
@@ -80,6 +83,19 @@ class SystemWidgetRepository @Inject constructor(
         val after = WidgetGrid.resolveHome(page.map { updated[it.widgetId] ?: it }, apps, grid).placed
         if (after != displayed + (widget.widgetId to rect)) return@withLock false
         widgetDao.updateAll(updates)
+        true
+    }
+
+    /**
+     * Stores [depthLayerIndex] for the widget [widgetId] (T-30), on the stored row so its
+     * position is kept. The value is clamped to `0..`[WidgetDepth.MAX_DEPTH]; the drawing clamps
+     * it again to the wallpaper's layer count ([WidgetDepth.effectiveDepth]).
+     * @return false, with nothing written, if the widget no longer exists.
+     */
+    suspend fun updateDepth(widgetId: String, depthLayerIndex: Int): Boolean = placementLock.withLock {
+        val stored = widgetDao.getById(widgetId) ?: return@withLock false
+        val depth = depthLayerIndex.coerceIn(0, WidgetDepth.MAX_DEPTH)
+        if (stored.depthLayerIndex != depth) widgetDao.update(stored.copy(depthLayerIndex = depth))
         true
     }
 

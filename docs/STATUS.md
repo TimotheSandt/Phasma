@@ -58,6 +58,49 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 | Corrections de la revue : test rouge en commit séparé pour les bugs listés ci-contre ; corrigés sans test rouge préalable : conservation des activités désactivées, annulation du glisser des apps, nettoyage des rendus du pont SDK | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 291 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement dans les fichiers touchés. Tests rouges avant correction : `JsonWidgetImporterTest` (token existant vers une nouvelle origine, hauteur avec `full` inconnu, copie gardée si la base est illisible), `WidgetDataFetcherTest` (token envoyé à un autre hôte dès la première requête, noms d'en-têtes), `WidgetDataRefresherTest` (ligne `widget_data` recréée), `LegacyTokenMigrationTest` (token retiré qui revient), `HomeAppGridTest` (relâchement au-delà du seuil de mouvement, commit `bb6e470` ; l'annulation du glisser n'a pas eu de test rouge), `HomeAppsRepositoryTest` (IOException de DataStore, widget ajouté sur une page retirée), `SystemWidgetPlacementTest` (taille minimale réduite). Nouveaux : `TokenOriginsTest` 5. Dialogue de confirmation, gestes, désactivation d'app et pont SDK non vérifiés sur appareil (R-13, R-19, GAPS). |
 | Revue CodeRabbit de #37 (userinfo dans l'URL, CWE-346 ; pont SDK déconnecté) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 294 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement dans les fichiers touchés. Tests rouges en commit séparé (`TokenOriginsTest`, `WidgetDataFetcherTest` : la requête partait vers l'hôte placé avant le `@`) ; pont SDK corrigé sans test rouge préalable (règles `needsIdleRecheck` / `keepsRenders` testées après coup). |
 
+## 2026-12-01 — widgets entre les couches de profondeur (T-30, `feat/t30-widgets-profondeur`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Logique de profondeur et enregistrement | `./gradlew :app:testDebugUnitTest` | `WidgetDepthTest` 9 (ordre de dessin, profondeur bornée au nombre de couches, facteur de parallax, choix proposés, géométrie des couches), `SystemWidgetRepositoryTest` 11 dont 3 nouveaux. Test rouge en commit séparé (`0a533a1`) : un déplacement depuis une copie périmée réécrivait l'ancienne profondeur |
+| Build + tests + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 306 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun nouvel avertissement (79 avant et après). Rendu, gestes et parallax non vérifiés sur appareil (recette R-22, GAPS) |
+
+## 2026-11-30 — moteur des Screen States (T-41, T-45, T-51, T-52, `feat/t41-moteur-screen-states`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Migration v3 → v4 et moteur | `./gradlew :app:testDebugUnitTest` | 347 tests, 0 échec, dont `MigrationsTest` 5 (schéma v4 identique à l'export, ordre de la pile conservé), `ScreenStateMachineTest` 10, `ScreenStateManagerTest` 8 (pile persistée et relue par un nouveau gestionnaire, écriture ratée = rien de publié), `TriggerConditionsTest` 11, `StateTriggerCodecTest` 4, `TriggerDecisionsTest` 11, `ScreenStateTriggerEvaluatorTest` 5 (anti-rebond, priorité, `eventStillActive`, boucle sur les `Flow`), `DefaultStateRepositoryTest` 5, `ScreenStateModelTest` 3 — DAO factices, horloge fixe |
+| Build + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, aucun avertissement Kotlin, lint 0 erreur. Non vérifiés : `migrate3To4` instrumenté et démarrage sur téléphone (recette R-21) ; aucun comportement visible (pas d'UI) |
+| Revue CodeRabbit de #41 (7 remarques) et fusion de `milestone/v0.5` (#40) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL, 366 tests, 0 échec (nouveaux : position après suppressions, `switchTo` concurrents, lecture ratée après écriture de la pile, changement d'heure pendant l'anti-rebond, déclencheur modifié, commande sur un ancien instantané, `IfActive`), aucun avertissement Kotlin, lint 0 erreur, build release OK. Chaque test a d'abord échoué (commit séparé). Atomicité des transactions Default State non testable sur JVM (Room) |
+
+
+## 2026-12-01 — finitions de l'accueil (T-13, T-15, T-16, `feat/t16-finitions-accueil`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Indicateur, transitions, zones, préférence | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 313 tests, 0 échec, dont `PageIndicatorMathTest` 5, `PageTransitionTest` 6, `GestureZoneHandlerTest` 5, `PageTransitionSettingsTest` 3 (DataStore réel) ; aucun avertissement Kotlin ; lint 0 erreur. UI non vérifiée sur appareil (R-23) ; menu Screen State absent (GAPS, T-47) |
+| Revue CodeRabbit #39 (Fondu en RTL, échec d'écriture DataStore) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 316 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Test rouge en commit séparé : `PageTransitionTest` (translation du Fondu non inversée en RTL). `PageTransitionSettingsTest` : une écriture qui échoue renvoie `false` sans exception (message « Transition non enregistrée » côté `HomeViewModel`), une annulation est relancée. RTL non vérifié sur appareil |
+| Fusion de `milestone/v0.5` (#40, widgets entre les couches) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 328 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Conflit de `HomeScreen.kt` résolu en gardant `depthScene` et `pageTransition` ; interaction Profondeur × widgets derrière une couche notée dans GAPS |
+
+## 2026-12-01 — navigation et pages des Screen States (T-43, T-44, T-47, T-48, `feat/t43-navigation-screen-states`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Axe, badge, menu, moteur de navigation, widgets compacts | `./gradlew clean` puis `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 404 tests, 0 échec, dont `NavigationAxisTest` 6, `SuspendedBadgesTest` 4, `NavigationEngineTest` 3 (passe par `ScreenStateManager`, pile persistée), `ScreenStateMenuTest` 2, `JsonWidgetDisplayTest` 10 (+1 compact) ; aucun avertissement Kotlin ; lint 0 erreur |
+| Récepteur de test réservé au debug | `aapt2 dump xmltree app-debug.apk --file AndroidManifest.xml` | `ScreenStateDebugReceiver` exporté, protégé par `android.permission.DUMP` ; absent de `src/main` (pas dans la release) |
+| Revue CodeRabbit de #42 (5 remarques : défilement interrompu, menu après fin d'état, axe périmé après Réactiver, erreur d'écriture, recette) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 412 tests, 0 échec, dont `ScrollRequestsTest` 3, `ScreenStateActionsTest` 3, `ScreenStateMenuTest` 3, `NavigationEngineTest` 4 ; aucun avertissement Kotlin ; lint 0 erreur |
+
+Non vérifié : tout ce qui est visible (pager, pages, menu, badge, vibration) ; aucun appareil branché. Recette R-24.
+
+## 2026-12-01 — éditeur de Screen States, Default States, transitions, lock screen (T-42 / T-46 / T-49 / T-50, `feat/t50-editeur-default-states`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Migration v4 → v5, formulaire, surfaces, changement de Default State | `./gradlew :app:testDebugUnitTest` | 417 tests, 0 échec, dont `MigrationsTest` 9 (schéma v5 identique à l'export ; « Principal » créé et reçoit les apps ; Default States existants gardés, apps à l'actif ; premier activé s'il n'y en a pas ; `badgePending` à 0), `ScreenStateFormTest` 11 (messages de validation, formulaire ↔ `StateTrigger` ↔ JSON pour les 4 types, réglages conservés, `screenStateTrigger`), `DefaultStateSwitchTest` 5, `SurfaceStatesTest` 4, `JsonWidgetCompactTest` 3, `DefaultStateNamesTest` 1, `SuspendedBadgeTest` 1 |
+| Build + lint | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL, aucun avertissement Kotlin, lint 0 erreur, aucun nouvel avertissement (le `ModifierParameter` restant est celui de `Dock`, déjà là). Non vérifiés : UI et migration sur appareil (recette R-25, `migrate4To5`) |
+| Revue CodeRabbit de #43 (11 remarques) et fusion de `milestone/v0.5` | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL, 424 tests, 0 échec, aucun avertissement Kotlin, lint 0 erreur (79 avertissements, comme avant), build release OK. Tests d'abord rouges (commits séparés) : `DefaultStateSwitchTest` (app orpheline), `ScreenStateEditorTest` 4 (widgets non encore lus, double sauvegarde, session du formulaire, erreurs d'activation), `ScreenStateWidgetsTest` 2 (widget supprimé, erreur de lecture). Sans test JVM : accessibilité de l'indicateur (TalkBack, clavier), collecte liée au cycle de vie du lock screen, erreur de changement de Default State (ViewModel) |
+| Fusion de `milestone/v0.5` (#42 navigation) dans #43 | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL, 446 tests, 0 échec, aucun avertissement Kotlin, lint 0 erreur (78 avertissements), build release OK. Conflits : `ScreenStatesModule` (les trois tâches de démarrage gardées), docs (Q-19 avant Q-20, R-24 avant R-25). La couche `ActiveScreenStateLayer` (doublon de la page d'état de #42) est retirée, `JsonWidgetCompact` remplacé par `JsonWidgetDisplay.compactFields`. Badge persisté : `NavigationEngineTest` « a badge not seen yet survives a restart » d'abord rouge |
+
 ## 2026-12-01 — accueil après la recette v0.4 (`fix/v04-pages-edition`, Q-21, R-26)
 
 | Vérification | Commande | Résultat |
@@ -81,8 +124,25 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 | Revue CodeRabbit #47 + fusion de `dev` (#44) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 322 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Tests rouges avant correction : `HomeAppGridTest` (réduction des pages refusée alors que tout tenait en 1 × 1), `HomeAppsRepositoryTest` et `SystemWidgetRepositoryTest` (déplacement accepté puis élément dessiné ailleurs). Ajoutés avec leur correction : `GridResizeTest` (RTL), `WidgetSizingTest` (mesure à la taille transmise). Non testables sur JVM : z-index de la poignée, grille relue à la confirmation d'un import JSON (R-27). |
 | Fusion de `origin/dev` (#45 mode édition, page « + », suppression de page, noms masquables ; #46 sélecteur de widgets, dock) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 376 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. La suppression de page passe par la grille commune (`HomePages.planDelete` avec la vraie grille et les widgets des pages restantes, tailles gardées si possible) : nouveau test `HomeAppsRepositoryTest` « deleting a page keeps the size of the apps… ». UI du mode édition sur la grille commune non vérifiée sur appareil (R-26, R-27). |
 
+## 2026-12-01 — fusion de `dev` (#44 à #47) dans le jalon v0.5 (`chore/sync-dev-v0.5`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Migrations renumérotées (v4 de `dev` prioritaire ; Screen States 4 → 5, Default States 5 → 6, base v6) | `./gradlew :app:testDebugUnitTest` | 529 tests, 0 échec, dont `MigrationsTest` 13 (chaque étape = schéma exporté, chaîne 1 → 6 = `6.json`, chaînes 3 → 6 et 4 → 6 avec lignes et tailles, 5 → 6 garde `spanX` / `spanY`), `NavigationAxisTest` 7 (plus de « Toutes les apps », page « + » en mode édition), `HomeAppsRepositoryTest` 25 (dont suppression de page et réduction pour tous les Default States) |
+| Build complet | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; aucun avertissement Kotlin (recompilation `--rerun-tasks` de main, tests JVM et tests instrumentés) ; lint 0 erreur, 77 avertissements ; release OK. `4.json` identique à `dev`, `5.json` / `6.json` générés par KSP |
+
+Non vérifié : tout l'affichage (aucun appareil branché), `MigrationInstrumentedTest` (compilé, non lancé). Recettes R-24 à R-27.
+
 ## 2026-12-01 — revue CodeRabbit complémentaire de la PR #48 sur le code de `dev` (`fix/v04-revue-complementaire`)
 
 | Vérification | Commande | Résultat |
 |---|---|---|
 | Corrections de la revue #48 (dock en RTL et relecture après erreur, comptage des cellules libres, `addPage` sous verrou et `AddPageResult`, coordonnées stockées gardées par `deletePage`, barre d'édition étroite, carte de téléchargement, masquage des noms, ID de widget sur annulation, vue hôte unique, padding de la vue hôte, minimum accepté, aperçus hors thread principal) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 386 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur, aucun avertissement sur les fichiers touchés. Tests rouges avant correction (commits séparés) : `DockLayoutTest` (gauche / droite en RTL), `DockSettingsTest` (erreur passagère), `HomeAppGridTest` (cellule couverte deux fois), `HomeAppsRepositoryTest` (ajouts simultanés, coordonnées stockées, échec ≠ limite), `WidgetSizingTest` (minimum accepté, padding). Le reste (UI, ViewModel, vue hôte) est à vérifier sur appareil : R-29 |
+
+## 2026-12-01 — fusion de `dev` (#49) dans le jalon v0.5 (`chore/sync-dev-v0.5-b`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Fusion (conflits `HomeAppsRepository`, `HomeEditMode`, docs) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 539 tests, 0 échec ; aucun avertissement Kotlin (recompilation `--rerun-tasks` de main, tests JVM et instrumentés) ; lint 0 erreur, 77 avertissements ; release OK. `addPage` (sous verrou, `AddPageResult`) et `deletePage` (cellules stockées gardées) de `dev` appliqués aux apps de tous les Default States ; profondeur T-30 gardée dans `HomeWidgetLayer`, `movableContentOf` de la vue hôte dans `SystemWidgetItem`. R-29 gardée avec son numéro |
+
+Non vérifié : affichage sur appareil (recette R-29 et suivantes), tests instrumentés.

@@ -89,6 +89,7 @@ import com.phasma.launcher.widgets.GridIcons
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridResize
 import com.phasma.launcher.widgets.GridSize
+import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.widgets.HomeWidgetLayer
 import com.phasma.launcher.widgets.ResizeHandle
 import com.phasma.launcher.widgets.SHRINK_LABEL
@@ -142,6 +143,7 @@ private data class AppSelection(val id: Long, val mode: AppMode)
  * ([HomeAppGrid.resize]). Every action is also a TalkBack custom action ("Agrandir" / "Réduire"
  * included). Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress],
  * R-26); a tap there ends the selection. Names are hidden with [LocalHideAppLabels].
+ * With [depthScene], widgets can sit behind wallpaper layers (T-30).
  */
 @Composable
 fun HomeAppsGrid(
@@ -151,6 +153,7 @@ fun HomeAppsGrid(
     allPinned: List<HomeAppEntity>,
     actions: HomeAppActions,
     modifier: Modifier = Modifier,
+    depthScene: WallpaperDepthScene? = null,
     widgetsViewModel: SystemWidgetsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -219,6 +222,7 @@ fun HomeAppsGrid(
                     selectedWidget = id
                     if (id != null) selectedApp = null
                 },
+                depthScene = depthScene,
                 viewModel = widgetsViewModel,
             )
             pinned.forEach { item ->

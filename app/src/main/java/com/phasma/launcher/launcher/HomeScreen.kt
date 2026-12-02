@@ -22,7 +22,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.rememberPagerState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import android.widget.Toast
 import androidx.compose.runtime.LaunchedEffect
@@ -53,19 +52,50 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
+import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
+import androidx.compose.foundation.focusable
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.runtime.snapshotFlow
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEvent
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.LayoutDirection
+import com.phasma.launcher.screenstates.AxisPage
+import com.phasma.launcher.screenstates.NavigationAxis
+import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
+import com.phasma.launcher.screenstates.ui.ActiveScreenStatePage
+import com.phasma.launcher.screenstates.ui.BadgeHaptics
+import com.phasma.launcher.screenstates.ui.DefaultStatePicker
+import com.phasma.launcher.screenstates.ui.HomeEdgeBadge
+import com.phasma.launcher.screenstates.ui.ScreenStateMenuSheet
+import com.phasma.launcher.screenstates.ui.SuspendedStatePage
+import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
 import java.io.File
 
 /**
  * Main home screen Composable.
  *  - Wallpaper (depth layers with parallax, or the static image)
- *  - Home pages in a HorizontalPager (T-69); every app is in the drawer, opened by a swipe up
- *    from anywhere, the dock included (Q-21). [onBottomZoneSwipeUp] (T-47, v0.5) takes the
- *    swipes that start in the bottom 20 % only when it is set; by default nothing is set.
- *  - Long press on an empty area: edit mode (R-26), with its action bar, "Supprimer la page" on
- *    every page and the "+" page after the last one.
+ *  - One HorizontalPager on the navigation axis (T-43, [NavigationAxis]): suspended Screen States
+ *    on the left, home, the other home pages, and the "+" page in edit mode. Every app is in the
+ *    drawer, opened by a swipe up from anywhere, the dock included (Q-21). The menu of the active
+ *    Screen State (T-47) opens from "Menu de l'état" on its page. [onBottomZoneSwipeUp] would take
+ *    the swipes that start in the bottom 20 %; nothing sets it.
+ *  - Long press on an empty area: edit mode (R-26), with its action bar ("Screen States"
+ *    included), "Supprimer la page" on every page and the "+" page after the last one.
+ *  - Long press on the page indicator: Default State picker (T-50).
  */
 @Composable
 fun HomeScreen(
@@ -82,23 +112,43 @@ fun HomeScreen(
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
     val hideAppLabels by viewModel.hideAppLabels.collectAsStateWithLifecycle()
     val pageDeletePrompt by viewModel.pageDeletePrompt.collectAsStateWithLifecycle()
+    val pageTransition by viewModel.pageTransition.collectAsStateWithLifecycle()
+    val activeScreenState by viewModel.activeScreenState.collectAsStateWithLifecycle()
+    val suspendedStateIds by viewModel.suspendedStateIds.collectAsStateWithLifecycle()
+    val screenStateMenu by viewModel.screenStateMenu.collectAsStateWithLifecycle()
+    val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
+    // T-30: widgets behind a depth layer read these while drawing only (no recomposition).
+    val parallaxOffset = viewModel.parallaxController.offset.collectAsStateWithLifecycle()
+    val wallpaperBounds = remember { mutableStateOf(Rect.Zero) }
+    val depthScene = remember(activeWallpaperLayers, parallaxOffset) {
+        activeWallpaperLayers.takeIf { it.size > 1 }?.let { layers ->
+            WallpaperDepthScene(layers.map { it.asImageBitmap() }, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA)
+        }
+    }
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
     var showHomeSettings by remember { mutableStateOf(false) }
+    var showTransitionDialog by remember { mutableStateOf(false) }
+    var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
+    var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
-    // Home pages only; in edit mode, the "+" page after them (R-26).
+    // T-43: suspended states (left, negative axis), home pages, then in edit mode the "+" page (R-26).
+    val axis = remember(suspendedStateIds, pageCount, editing) {
+        NavigationAxis(suspendedStateIds, pageCount, showAddPage = HomePages.canAddPage(pageCount, editing))
+    }
+    val currentAxis by rememberUpdatedState(axis)
     val pagerState = rememberPagerState(
-        initialPage = 0,
-        pageCount = { HomePages.pagerPageCount(pageCount, editing) }
+        initialPage = axis.homePagerIndex,
+        pageCount = { currentAxis.pagerPageCount }
     )
     // Leaving edit mode on the "+" page, or deleting the last page: back to the last page that exists.
-    LaunchedEffect(pageCount, editing) {
-        val last = HomePages.pagerPageCount(pageCount, editing) - 1
+    LaunchedEffect(axis) {
+        val last = axis.pagerPageCount - 1
         if (pagerState.currentPage > last) pagerState.scrollToPage(last)
     }
-    // Home page targeted by the actions (the "+" page targets the last one).
-    val targetPage = { HomePages.targetPage(pagerState.currentPage, pageCount) }
+    // Home page targeted by the actions: never a left page; the "+" page targets the last one.
+    val targetPage = { currentAxis.homeActionPage(pagerState.currentPage) }
     val bottomZoneHandler by rememberUpdatedState(onBottomZoneSwipeUp)
     val onSwipeUp: (SwipeUpTarget) -> Unit = { target ->
         when (target) {
@@ -114,6 +164,18 @@ fun HomeScreen(
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
     BackHandler(enabled = editing && !showDrawer) { editing = false }
+    // T-43: scroll after a transition; T-48: a shown left page clears its badge, a new badge vibrates.
+    LaunchedEffect(viewModel, pagerState) {
+        collectScrollRequests(viewModel.scrollRequests, snapshotFlow { currentAxis }) { pagerState.animateScrollToPage(it) }
+    }
+    LaunchedEffect(viewModel, pagerState) {
+        snapshotFlow { currentAxis to pagerState.settledPage }.collect { (shownAxis, page) ->
+            viewModel.onPageShown(shownAxis.axisIndexOf(page), (shownAxis.pageAt(page) as? AxisPage.Suspended)?.stateId)
+        }
+    }
+    LaunchedEffect(viewModel) {
+        viewModel.badgeRaised.collect { BadgeHaptics.vibrateClick(context) }
+    }
     val appsByKey = remember(apps) { apps.associateBy { it.key } }
     val homeAppActions = remember(viewModel) {
         HomeAppActions(
@@ -133,7 +195,8 @@ fun HomeScreen(
     ) { uri: Uri? ->
         uri?.let { viewModel.onWallpaperPicked(it) }
     }
-    val importJsonWidget = rememberJsonWidgetImport() // T-37: picker + token dialog
+    // T-37: picker + token dialog; a file with a screenStateTrigger opens the editor, which proposes the state.
+    val importJsonWidget = rememberJsonWidgetImport(onScreenStateTrigger = { showScreenStates = true })
 
     val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = targetPage)
 
@@ -151,7 +214,9 @@ fun HomeScreen(
             WallpaperRenderer(
                 parallaxController = viewModel.parallaxController,
                 layers = activeWallpaperLayers,
-                modifier = Modifier.fillMaxSize(),
+                modifier = Modifier
+                    .fillMaxSize()
+                    .onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() },
             )
         } else if (activeWallpaper != null) {
             AsyncImage(
@@ -170,15 +235,17 @@ fun HomeScreen(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(Color.Black.copy(alpha = 0.25f))
+                .background(Color.Black.copy(alpha = WALLPAPER_DIM_ALPHA))
         )
 
         // ── Layer 1: Home pages ─────────────────────────────────────────────
         // Gesture: upward swipe from anywhere on the page → AppDrawer (Q-21, no 80 % limit).
         // detectVerticalDragGestures is safe with HorizontalPager because the
         // pager only consumes horizontal drags and leaves vertical ones untouched.
+        // The dock is a sibling drawn above the pager: a drag on it never reaches here (Q-18).
         HorizontalPager(
             state = pagerState,
+            key = { currentAxis.keyAt(it) }, // T-43: a change of the left stack keeps the page on screen
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -212,31 +279,49 @@ fun HomeScreen(
                     )
                 }
         ) { page ->
-            if (HomePages.isAddPage(page, pageCount, editing)) {
-                AddPagePage(onAdd = viewModel::addPage)
-            } else {
-                val pagePinned = remember(pinnedApps, appsByKey, page) {
-                    // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
-                    pinnedApps.filter { it.page == page }
-                        .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
+            val axisPage = axis.pageAt(page)
+            val homeIndex = (axisPage as? AxisPage.Home)?.index
+            val transition = Modifier.pageTransition(pagerState, page, pageTransition, isRtl) // T-16
+            // OVERLAY_LEFT is not implemented: it shows the same page as FULL_REPLACE (docs/GAPS.md).
+            val shownState = activeScreenState?.takeIf { homeIndex == 0 }
+            // T-46: the home page fades in when the active Screen State changes (on, off, other).
+            val stateTransition = if (homeIndex == 0) rememberScreenStateTransition(activeScreenState?.id) else Modifier
+            when {
+                // T-44: left page of a suspended Screen State.
+                axisPage is AxisPage.Suspended -> SuspendedStatePage(axisPage.stateId, modifier = Modifier.fillMaxSize().then(transition))
+                axisPage is AxisPage.AddPage || homeIndex == null -> AddPagePage(onAdd = viewModel::addPage, modifier = transition)
+                // T-43: an active Screen State replaces home; its menu (T-47) opens from its page (Q-21).
+                shownState != null -> Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) {
+                    ActiveScreenStatePage(shownState, onOpenMenu = viewModel::openScreenStateMenu)
+                    HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
                 }
-                Box(modifier = Modifier.fillMaxSize()) {
-                    // One grid for widgets and apps on the whole page except the dock (Q-10).
-                    HomeAppsGrid(
-                        page = page,
-                        pageCount = pageCount,
-                        pinned = pagePinned,
-                        allPinned = pinnedApps,
-                        actions = homeAppActions,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                    // Over the grid (its rows come from the screen height, not from what is left).
-                    if (editing) {
-                        DeletePageButton(
-                            page = page,
-                            onClick = { viewModel.requestDeletePage(page) },
-                            modifier = Modifier.align(Alignment.TopCenter),
+                else -> {
+                    val pagePinned = remember(pinnedApps, appsByKey, homeIndex) {
+                        // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
+                        pinnedApps.filter { it.page == homeIndex }
+                            .mapNotNull { entity -> appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) } }
+                    }
+                    Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) {
+                        // One grid for widgets and apps on the whole page except the dock (Q-10);
+                        // widgets can sit behind wallpaper layers (T-30).
+                        HomeAppsGrid(
+                            page = homeIndex,
+                            pageCount = pageCount,
+                            pinned = pagePinned,
+                            allPinned = pinnedApps,
+                            actions = homeAppActions,
+                            modifier = Modifier.fillMaxSize(),
+                            depthScene = depthScene,
                         )
+                        // Over the grid (its rows come from the screen height, not from what is left).
+                        if (editing) {
+                            DeletePageButton(
+                                page = homeIndex,
+                                onClick = { viewModel.requestDeletePage(homeIndex) },
+                                modifier = Modifier.align(Alignment.TopCenter),
+                            )
+                        }
+                        if (homeIndex == 0) HomeEdgeBadge(modifier = Modifier.align(Alignment.CenterStart)) // T-48
                     }
                 }
             }
@@ -256,7 +341,7 @@ fun HomeScreen(
                     else "Activer la profondeur 3D (télécharge ~66 Mo)",
                     onAddWidget = { addSystemWidget.launch() },
                     onImportJson = { importJsonWidget(targetPage()) },
-                    onScreenStates = null, // no Screen States entry yet (v0.5)
+                    onScreenStates = { showScreenStates = true }, // v0.5 editor
                     onSettings = { showHomeSettings = true },
                     onDone = { editing = false },
                 ),
@@ -285,11 +370,19 @@ fun HomeScreen(
 
         // ── Page indicator ──────────────────────────────────────────────────
         PageIndicator(
-            currentPage = pagerState.currentPage,
-            pageCount = pagerState.pageCount,
+            pagerState = pagerState,
+            homePageCount = pageCount,
+            leftPageCount = axis.leftCount,
             modifier = Modifier
                 .align(Alignment.BottomCenter)
-                .padding(bottom = 80.dp)
+                .padding(bottom = 68.dp)
+                // T-50: long press → Default State picker; 12 dp around the dots to hit it. Also a
+                // TalkBack long-click action, and Enter / D-pad centre once focused (keyboard).
+                .pointerInput(Unit) { detectTapGestures(onLongPress = { showDefaultStates = true }) }
+                .semantics { onLongClick(label = "Choisir un Default State") { showDefaultStates = true; true } }
+                .onKeyEvent { event -> openPickerOnKey(event) { showDefaultStates = true } }
+                .focusable()
+                .padding(12.dp)
         )
 
         // ── Depth model download status (T-22) ──────────────────────────────
@@ -316,8 +409,33 @@ fun HomeScreen(
                 hideAppLabels = hideAppLabels,
                 onHideAppLabels = viewModel::setHideAppLabels,
                 onDismiss = { showHomeSettings = false },
+                transitionLabel = pageTransition.label,
+                onTransition = {
+                    showHomeSettings = false
+                    showTransitionDialog = true
+                },
             )
         }
+
+        if (showTransitionDialog) {
+            PageTransitionDialog(
+                current = pageTransition,
+                onChoose = { transition ->
+                    showTransitionDialog = false
+                    viewModel.setPageTransition(transition)
+                },
+                onDismiss = { showTransitionDialog = false },
+            )
+        }
+
+        if (showScreenStates) {
+            ScreenStatesEditorDialog(onDismiss = { showScreenStates = false })
+        }
+        DefaultStatePicker(
+            visible = showDefaultStates,
+            currentPage = targetPage(),
+            onDismiss = { showDefaultStates = false },
+        )
 
         // ── AppDrawer overlay ───────────────────────────────────────────────
         // The drawer shows every name: "Masquer le nom des apps" does not apply to it.
@@ -339,9 +457,35 @@ fun HomeScreen(
                 )
             }
         }
+
+        // ── Menu of the active Screen State (T-47), opened by "Menu de l'état" on its page ──
+        activeScreenState?.let { active ->
+            if (screenStateMenu.isNotEmpty()) {
+                ScreenStateMenuSheet(
+                    stateName = active.name,
+                    actions = screenStateMenu,
+                    onAction = viewModel::onScreenStateMenuAction,
+                    onDismiss = viewModel::dismissScreenStateMenu,
+                )
+            }
+        }
     }
     }
 }
+
+/** Enter, numpad Enter or D-pad centre released: [open] runs (Default State picker, T-50). */
+private fun openPickerOnKey(event: KeyEvent, open: () -> Unit): Boolean {
+    val key = event.key
+    val activates = key == Key.Enter ||
+        key == Key.NumPadEnter ||
+        key == Key.DirectionCenter
+    if (!activates) return false
+    if (event.type == KeyEventType.KeyUp) open()
+    return true
+}
+
+/** Black veil over the wallpaper for icon readability (also applied to layers drawn over widgets, T-30). */
+private const val WALLPAPER_DIM_ALPHA = 0.25f
 
 // ────────────────────────────────────────────────────────────────────────────
 // Sub-composables
@@ -396,34 +540,6 @@ fun AppDrawerOverlay(
                     )
                 }
         )
-    }
-}
-
-/**
- * Animated dot indicator for horizontal pages.
- */
-@Composable
-fun PageIndicator(
-    currentPage: Int,
-    pageCount: Int,
-    modifier: Modifier = Modifier
-) {
-    Row(
-        modifier = modifier,
-        horizontalArrangement = Arrangement.spacedBy(6.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        repeat(pageCount) { index ->
-            Box(
-                modifier = Modifier
-                    .size(if (index == currentPage) 8.dp else 6.dp)
-                    .background(
-                        color = if (index == currentPage) Color.White
-                        else Color.White.copy(alpha = 0.4f),
-                        shape = CircleShape,
-                    )
-            )
-        }
     }
 }
 

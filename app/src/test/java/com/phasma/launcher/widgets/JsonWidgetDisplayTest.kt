@@ -129,4 +129,20 @@ class JsonWidgetDisplayTest {
         val ui = JsonWidgetDisplay.present(JsonWidgetConfigLoad.Failed("absent"), null, 0L, utc)
         assertEquals(JsonWidgetUi("Widget JSON", emptyList(), JsonWidgetStatus.Failed("Configuration illisible : absent", null)), ui)
     }
+
+    @Test
+    fun `compact layout (T-44) keeps its order, else the first fields of the full layout`() {
+        val compact = config(twoFields.format(""", "layouts": { "compact": ["b", "zz"], "full": ["a"] }"""))
+        assertEquals(listOf("b"), JsonWidgetDisplay.compactFields(compact).map { it.id })
+        val data = WidgetDataEntity("w", """{"a":"1","b":"2"}""", fetchedAt = millis(1, 10, 0))
+        val ui = JsonWidgetDisplay.present(JsonWidgetConfigLoad.Loaded(compact), data, millis(1, 11, 0), utc, compact = true)
+        assertEquals(listOf("2"), ui.rows.map { it.value })
+        assertEquals(listOf("a"), JsonWidgetDisplay.present(JsonWidgetConfigLoad.Loaded(compact), data, millis(1, 11, 0), utc).rows.map { it.fieldId })
+
+        val noCompact = config(twoFields.format(""", "layouts": { "full": ["b", "a"] }"""))
+        assertEquals(listOf("b", "a"), JsonWidgetDisplay.compactFields(noCompact).map { it.id })
+        val three = config(twoFields.format("").replace("""{ "id": "b", "jsonPath": "$.b", "label": "B" }""",
+            """{ "id": "b", "jsonPath": "$.b", "label": "B" }, { "id": "c", "jsonPath": "$.c", "label": "C" }"""))
+        assertEquals(listOf("a", "b"), JsonWidgetDisplay.compactFields(three).map { it.id })
+    }
 }

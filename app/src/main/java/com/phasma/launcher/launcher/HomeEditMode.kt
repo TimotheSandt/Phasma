@@ -53,8 +53,8 @@ class HomeEditAction(val icon: ImageVector, val description: String, val onClick
 
 /**
  * Actions of the edit bar, in order; "Terminé" is always the last one ([HomeEditBar] keeps it
- * visible). [onDepth] is null when the depth model needs no action
- * (downloading or ready), [onScreenStates] while no Screen States entry exists (v0.5).
+ * visible). [onDepth] is null when the depth model needs no action (downloading or ready);
+ * [onScreenStates] opens the Screen States editor (v0.5), none when null.
  */
 fun homeEditActions(
     onWallpaper: () -> Unit,
@@ -178,28 +178,50 @@ fun PageDeleteDialog(
     )
 }
 
-/** "Réglages de l'accueil": for now one switch, "Masquer le nom des apps" (DataStore). */
+/**
+ * "Réglages de l'accueil": "Masquer le nom des apps" (DataStore) and, with [onTransition],
+ * "Transition des pages" (T-16, currently [transitionLabel]), which opens its own dialog.
+ */
 @Composable
-fun HomeSettingsDialog(hideAppLabels: Boolean, onHideAppLabels: (Boolean) -> Unit, onDismiss: () -> Unit) {
+fun HomeSettingsDialog(
+    hideAppLabels: Boolean,
+    onHideAppLabels: (Boolean) -> Unit,
+    onDismiss: () -> Unit,
+    transitionLabel: String? = null,
+    onTransition: (() -> Unit)? = null,
+) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Réglages de l'accueil") },
         text = {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .toggleable(value = hideAppLabels, role = Role.Switch, onValueChange = onHideAppLabels)
-                    .padding(vertical = 8.dp),
-            ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("Masquer le nom des apps")
-                    Text(
-                        "Sur l'accueil et le dock. Le tiroir garde les noms.",
-                        style = MaterialTheme.typography.bodySmall,
-                    )
+            Column {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .toggleable(value = hideAppLabels, role = Role.Switch, onValueChange = onHideAppLabels)
+                        .padding(vertical = 8.dp),
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Masquer le nom des apps")
+                        Text(
+                            "Sur l'accueil et le dock. Le tiroir garde les noms.",
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                    }
+                    Switch(checked = hideAppLabels, onCheckedChange = null)
                 }
-                Switch(checked = hideAppLabels, onCheckedChange = null)
+                if (onTransition != null) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(role = Role.Button, onClick = onTransition)
+                            .padding(vertical = 8.dp),
+                    ) {
+                        Text("Transition des pages")
+                        transitionLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+                    }
+                }
             }
         },
         confirmButton = { TextButton(onClick = onDismiss) { Text("Fermer") } },

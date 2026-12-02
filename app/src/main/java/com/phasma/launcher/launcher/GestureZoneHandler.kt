@@ -11,7 +11,7 @@ enum class SwipeUpTarget {
     /** Full-screen app drawer (every app, search, "Ajouter à l'accueil"). */
     AppDrawer,
 
-    /** `onBottomZoneSwipeUp` of `HomeScreen` (T-47, v0.5), only when it is set. */
+    /** `onBottomZoneSwipeUp` of `HomeScreen`, only when it is set (nothing sets it, Q-21). */
     BottomZoneHandler,
 }
 
@@ -20,8 +20,9 @@ enum class SwipeUpTarget {
  *
  * Zone layout (Q-21, since the v0.4 fixes):
  *  - Swipe up anywhere, the dock and the area just above it included: opens the AppDrawer.
- *  - Bottom 20% of the screen: still recognised ([isBottomZone]) so that T-47 can hand it to
- *    `onBottomZoneSwipeUp` when that callback is set; by default nothing is set and the drawer opens.
+ *  - Bottom 20% of the screen: still recognised ([isBottomZone]) and handed to
+ *    `onBottomZoneSwipeUp` when that callback is set. Nothing sets it: the menu of the active
+ *    Screen State (T-47) opens from a button on its page (Q-21), so the drawer opens.
  *  - Full width: swipe left/right for page navigation
  */
 object GestureZoneHandler {
@@ -34,7 +35,7 @@ object GestureZoneHandler {
     /**
      * Classifies a swipe up that has travelled [upwardDragPx] (negative = up) and started at
      * [startY] on a screen [height] high. [bottomZoneHandlerSet] is true when `HomeScreen` got an
-     * `onBottomZoneSwipeUp` callback (T-47); without it, every zone opens the drawer.
+     * `onBottomZoneSwipeUp` callback; without it (always, Q-21), every zone opens the drawer.
      */
     fun swipeUpTarget(
         startY: Float,

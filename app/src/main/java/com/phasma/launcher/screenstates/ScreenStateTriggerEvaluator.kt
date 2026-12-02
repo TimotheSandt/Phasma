@@ -1,72 +1,124 @@
 package com.phasma.launcher.screenstates
 
+import android.util.Log
+import com.phasma.launcher.core.data.dao.WidgetDataDao
+import com.phasma.launcher.screenstates.di.ElapsedRealtime
+import com.phasma.launcher.screenstates.di.ScreenStatesClock
+import com.phasma.launcher.widgets.WidgetValuesCodec
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import java.time.Clock
+import java.time.LocalDateTime
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Continuously evaluates trigger conditions for Screen States.
+ * Evaluates the triggers of every Screen State (T-45) and drives [ScreenStateManager].
+ *
+ * Inputs: the configured states, the values of `widget_data` (written by widget polling), and a tick
+ * every [tickMillis] for schedules and the debounce delay. A data or configuration change is evaluated
+ * at once (Room `Flow`); without changes the tick re-evaluates in memory, no database read.
  *
  * Trigger types:
- *  - API condition: field reaches a threshold (eq, gt, lt, contains)
- *  - Calendar schedule: time window activation/deactivation
+ *  - API condition: field reaches a threshold (eq, gt, lt, contains), see [TriggerConditions]
+ *  - Calendar schedule: weekly time slots
  *  - Combined: schedule opens a window, API confirms activation
  *  - Manual: user-initiated (no evaluation needed)
  *
- * Also monitors suspended states in the left-page stack:
- *  - If a suspended state's condition becomes true again,
- *    sets eventStillActive = true and triggers the animated badge.
- *  - If a suspended state's event ends naturally,
- *    triggers autoDeactivateSuspended().
+ * Delays are measured with [ElapsedRealtime] (monotonic); [clock] only gives the local time of the
+ * schedule slots, so changing the device time cannot shorten the debounce.
+ *
+ * Each evaluation: raw signals → [TriggerDebouncer] → [TriggerDecider] → manager commands. Suspended
+ * states are never re-activated automatically: their `eventStillActive` follows the trigger (badge,
+ * T-48), and their page goes away when the event ends (rules in docs/QUESTIONS.md Q-16).
  */
 @Singleton
 class ScreenStateTriggerEvaluator @Inject constructor(
-    private val screenStateManager: ScreenStateManager,
-    private val navigationEngine: NavigationEngine,
+    private val repository: ScreenStateRepository,
+    private val widgetDataDao: WidgetDataDao,
+    private val manager: ScreenStateManager,
+    @ScreenStatesClock private val clock: Clock,
+    private val elapsed: ElapsedRealtime,
 ) {
+    /** Changed by tests only. */
+    internal var tickMillis: Long = TICK_MILLIS
+    internal var debouncer = TriggerDebouncer(DEBOUNCE_MILLIS)
+    internal var suspendedEndGraceMillis: Long = SUSPENDED_END_GRACE_MILLIS
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private var job: Job? = null
 
-    /**
-     * Start the evaluation loop.
-     */
-    fun startEvaluating() {
-        scope.launch {
-            while (true) {
-                evaluateAllTriggers()
-                delay(5000) // Check every 5 seconds
-            }
+    /** Starts the loop once (later calls do nothing). Returns immediately. */
+    @Synchronized
+    fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            Log.i(TAG, "Screen State evaluator started")
+            run()
         }
     }
 
-    private suspend fun evaluateAllTriggers() {
-        // TODO: For each configured Screen State:
-        //  1. Check if its trigger condition is met
-        //  2. If met and not already active → activate
-        //  3. If no longer met and active → deactivate (CONDITION_LOST)
-        //
-        // For suspended states:
-        //  1. Check if the event resumed
-        //  2. If resumed → update eventStillActive, trigger badge + haptic
-        //  3. If event ended → autoDeactivateSuspended()
+    /** The evaluation loop; runs until cancelled. A failed round is logged and the loop goes on. */
+    suspend fun run() {
+        manager.initialize()
+        val values: Flow<Map<String, Map<String, String?>>> = widgetDataDao.observeAll()
+            .map { rows -> rows.associate { it.widgetId to WidgetValuesCodec.decode(it.valuesJson) } }
+            .distinctUntilChanged()
+        combine(repository.observeAll().distinctUntilChanged(), values, ticks()) { states, data, _ -> states to data }
+            .collect { (states, data) ->
+                try {
+                    evaluate(states, data)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Screen State evaluation failed", e)
+                }
+            }
     }
 
-    /**
-     * Evaluate a single trigger condition.
-     */
-    fun evaluateCondition(
-        operator: String,
-        actualValue: String,
-        expectedValue: String
-    ): Boolean = when (operator) {
-        "eq" -> actualValue == expectedValue
-        "gt" -> (actualValue.toDoubleOrNull() ?: 0.0) > (expectedValue.toDoubleOrNull() ?: 0.0)
-        "lt" -> (actualValue.toDoubleOrNull() ?: 0.0) < (expectedValue.toDoubleOrNull() ?: 0.0)
-        "contains" -> actualValue.contains(expectedValue, ignoreCase = true)
-        else -> false
+    /** One evaluation round; [values] is widgetId → field id → value. */
+    suspend fun evaluate(states: List<ScreenState>, values: Map<String, Map<String, String?>>) {
+        manager.refreshConfigurations(states)
+        // Durations (debounce, grace) on monotonic time; the wall clock only places the schedule slots.
+        val now = elapsed.millis()
+        val local = LocalDateTime.now(clock)
+        debouncer.retain(states.mapTo(HashSet(), ScreenState::id))
+        val signals = buildMap {
+            for (state in states) {
+                debouncer.update(state.id, state.trigger, TriggerConditions.signal(state.trigger, values, local), now)?.let { put(state.id, it) }
+            }
+        }
+        val commands = TriggerDecider.decide(states, signals, manager.engineState.value, now, suspendedEndGraceMillis)
+        for (command in commands) manager.command(command)
+    }
+
+    private fun ticks(): Flow<Unit> = flow {
+        while (true) {
+            emit(Unit)
+            delay(tickMillis)
+        }
+    }
+
+    companion object {
+        private const val TAG = "ScreenStates"
+
+        /** Re-evaluation without data change (schedule boundaries, debounce). */
+        const val TICK_MILLIS = 30_000L
+
+        /** A trigger value must hold this long before it counts (Q-16). */
+        const val DEBOUNCE_MILLIS = 30_000L
+
+        /** An API-only suspended state whose condition stays false this long is over (Q-16). */
+        const val SUSPENDED_END_GRACE_MILLIS = 30 * 60_000L
     }
 }

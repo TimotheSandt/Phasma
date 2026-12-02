@@ -29,7 +29,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - T-33 : le nombre de lignes vient de la hauteur de l'écran (`homeGridSize`), pas de la page mesurée : sur un écran qui tourne ou change de taille, des widgets ou des apps peuvent se retrouver relogés (affichage seulement, `WidgetGrid.resolveHome`) ou « hors de la grille » (liste avec « Retirer », et « Déplacer vers la page N » pour une app). On ne peut pas déplacer un widget vers une autre page. Le redimensionnement par le coin garde le coin haut gauche (une seule poignée, en bas à droite, Q-22).
 - T-33 : un widget Android dont la taille minimale dépasse la grille de la page (règle Android 70 × n − 30 dp) est refusé avec « Plus de place sur cette page pour ce widget », au lieu d'être réduit ; la largeur réelle d'une colonne n'est pas mesurée (la règle suppose des colonnes d'au moins 70 dp, soit un écran d'au moins 280 dp de large).
 - T-33 : la hauteur par défaut d'un widget JSON est estimée depuis son nombre de champs (`WidgetGrid.jsonWidgetHeight`) ; un contenu plus haut est coupé (pas de défilement dans la carte).
-- T-30 : `depthLayerIndex` ignoré : tous les widgets sont dessinés devant toutes les couches du fond d'écran. Passer un widget derrière la couche 0 demande de découper `WallpaperRenderer` (couches arrière / couche 0) et de dessiner la grille de widgets entre les deux, hors du pager des icônes.
+- T-30 (`Modifier.wallpaperDepth`) jamais exécuté sur appareil (recette R-22) : superposition exacte des couches redessinées sur celles du fond (arrondis au pixel près), dessin par-dessus un `AppWidgetHostView`, suivi pendant le glisser entre pages (`onGloballyPositioned`) et fluidité ne sont vérifiés que par la compilation et `WidgetDepthTest`. La zone tactile d'un widget derrière une couche ne suit pas la parallax (au plus 20 dp d'écart avec l'image, comme pendant un glisser) ; les couches redessinées sont coupées au rectangle du widget, pas à ses coins arrondis (sans effet visible : ce sont les mêmes pixels que le fond). Le réglage n'existe pas pour les widgets SDK (non dessinés sur la grille). Depuis la fusion de `dev` (grille commune), le widget est dessiné par `HomeWidgetLayer` dans la grille de la page : même modificateur, non revérifié sur appareil.
 - Grille commune et redimensionnement (Q-10, Q-22, `fix/v04-grille-unifiee`) jamais exécutés sur appareil (recette R-27) ; `MigrationInstrumentedTest.migrate3To4` écrit et compilé mais jamais lancé (migration validée sur JVM par `MigrationsTest`, R-27 étape 10) : poignée de coin (`ResizeHandle`, frère de l'élément pour que ses gestes ne la voient pas), mise à l'échelle d'un `AppWidgetHostView` par `ScaledContent` (`placeWithLayer`) et transmission des touchers à la vue agrandie, `updateAppWidgetSize` (`WidgetHostManager.reportSize`, taille de mise en page en dp, pas la taille agrandie), sens de la poignée et des dépôts en RTL (`GridResize.alongLayout`), barre d'icônes des apps dans une `Popup` non focalisable (accessible à TalkBack ? à vérifier), mode « Déplacer » (l'app suit le doigt sans appui long). Pas d'animation pendant le redimensionnement : un contour montre la taille visée, l'élément change de taille au relâcher.
 - Grille commune et mode édition (#45) : le bouton « Supprimer la page » est posé par-dessus la grille, en haut de la page, car les lignes de la grille viennent de la hauteur de l'écran ; il couvre le milieu de la première ligne en mode édition (les éléments de cette ligne restent atteignables sur les côtés et par TalkBack). Non vérifié sur appareil (R-26, R-27).
 - Grille commune : une app enregistrée par-dessus un autre élément (cas d'une ancienne mise en page) est affichée ailleurs, mais sa cellule enregistrée reste réservée aux nouvelles apps (index unique de `home_apps`) : elle peut paraître vide. Le déplacer ou le redimensionner l'enregistre à sa nouvelle place. Les widgets restent prioritaires : un widget enregistré sur une app valide la déplace à l'affichage.
@@ -76,7 +76,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Une mise à jour de l'APK pendant une connexion ouverte n'est pas surveillée par un récepteur de paquets : la signature est revérifiée quand Android coupe le canal (`onServiceDisconnected` ou `onBindingDied`, ce que la mise à jour provoque normalement), jamais avant. Une réinstallation avec une autre clé passe par une désinstallation, qui coupe le canal.
 
 ## Comportements discutables figés par des tests
-- `ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0 (« abc » > -1 est vrai). Test : `ScreenStateTriggerEvaluatorTest`. À trancher en v0.5 (ignorer la condition ? la rendre fausse ?).
+- ~~`ScreenStateTriggerEvaluator.evaluateCondition` : en `gt` / `lt`, une valeur non numérique vaut 0.0.~~ Tranché en v0.5 (Q-16) : la condition est fausse. Test : `TriggerConditionsTest`.
 
 ## TODO présents dans le code (`main`, 2026-11-30)
 - `aod/AodMinimalScreen.kt:37` : Apply BurnInProtection offset via graphicsLayer
@@ -94,18 +94,10 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - `aod/AodContent.kt:15` : Read mode preference from AodViewModel
 - `widgets/WidgetCanvas.kt:54` : Render each widget at its position (SDK ; les widgets système et JSON passent par `HomeWidgetGrid`)
 - `lockscreen/LockScreenUI.kt:127` : (v0.4): Compact widgets area
-- `screenstates/NavigationEngine.kt:88` : Transition to the full Screen State via ScreenStateManager.activateState()
-- `screenstates/NavigationEngine.kt:106` : Trigger animated scroll in the UI
-- `screenstates/NavigationEngine.kt:113` : Load page definitions from DefaultStateRepository
-- `screenstates/DefaultStateManager.kt:56` : Notify NavigationEngine.applyDefaultState(stateId)
-- `screenstates/DefaultStateManager.kt:57` : Notify GlobalPageRegistry.update(stateId)
+- `screenstates/NavigationEngine.kt:123` : Load page definitions from DefaultStateRepository (pages droites d'un Default State, lot Default States)
 - `lockscreen/Receivers.kt:45` : (v0.7): Notify LockScreenManager to switch to overlay mode
 - `wallpaper/LayerSplitter.kt:33` : Implement layer splitting
 - `settings/SettingsScreen.kt:40` : Settings sections
-- `screenstates/ScreenStateTriggerEvaluator.kt:47` : For each configured Screen State:
-- `screenstates/ScreenStateManager.kt:42` : Notify StateTransitionEngine to animate the transition
-- `screenstates/ScreenStateManager.kt:53` : Delegate to NavigationEngine.suspendScreenState()
-- `screenstates/ScreenStateManager.kt:62` : Notify StateTransitionEngine
 wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with actual layer Bitmap/ImageBitmap type
 - `wallpaper/WallpaperRenderer.kt:41` : Draw the layer bitmap
 
@@ -131,11 +123,54 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Pont SDK : la revérification d'un paquet déconnecté n'est pas encore liée à la reconnexion (`WidgetSdkBridge.kt:163`), et un contrôle d'arrêt obsolète peut vider les rendus d'une nouvelle connexion (`:208`). Sans effet tant qu'aucun écran n'utilise le pont SDK ; à traiter avec la première UI SDK.
 - R-13 : pour rejouer la recette, réinitialiser aussi le token déjà enregistré (désinstaller ou effacer les données).
 
+## Moteur des Screen States (v0.5, T-41 / T-45 / T-51 / T-52, `feat/t41-moteur-screen-states`)
+- ~~**Aucune UI** dans ce lot : rien ne crée de Screen State (pas d'éditeur), rien n'affiche `activeState` ni la pile gauche.~~ Éditeur et affichage de l'état actif : lot `feat/t50-editeur-default-states` (voir plus bas) ; la pile gauche reste au lot navigation. Le moteur tourne au démarrage mais n'a rien à évaluer sur un téléphone. Tout le comportement n'est prouvé que par des tests JVM (DAO factices, horloge fixe).
+- ~~`StateTransitionEngine` n'est pas appelé par `ScreenStateManager` (animations, lock screen, AOD)~~ (branché, lot `feat/t50-editeur-default-states`) ; `DefaultStateManager.switchTo` ne notifie ni `NavigationEngine` ni `GlobalPageRegistry` : lot navigation.
+- `displayMode = OVERLAY_LEFT` existe dans le modèle (colonne v4) mais se comporte comme `FULL_REPLACE` : la page overlay de l'extension v1.4 (`overlayPages`, `compactWidgetIds`) est hors lot.
+- L'état **actif** n'est pas persisté : après un redémarrage, seul un état dont le déclencheur est encore rempli revient (après l'anti-rebond, 30 s) ; une activation manuelle est perdue. La liste des états « désactivés définitivement » (pour ne pas les relancer tant que la condition tient) est aussi en mémoire seulement : après redémarrage, un état désactivé à la main pendant que sa condition tient revient.
+- ~~Le `screenStateTrigger` d'un fichier de widget JSON (`stateId` + `condition` sans `widgetId`) n'est pas recopié dans le Screen State : il faudra le faire à l'import ou dans l'éditeur.~~ L'éditeur le propose (voir plus bas). Le moteur ne lit que `ScreenStateEntity.triggerJson`.
+- Données périmées : si le polling échoue, `widget_data` garde les dernières valeurs et la condition reste évaluée dessus (un état peut rester actif indéfiniment). Option à trancher avec Q-16 : ignorer les valeurs plus vieilles qu'un délai.
+- Limite recommandée de 3 états suspendus (spec 02 §9.2) : seulement la constante `ScreenStateManager.MAX_RECOMMENDED_SUSPENDED`, aucune alerte.
+- Badge T-48 : fait en mémoire (lot navigation, voir plus bas) ; pas d'indicateur « vu » persisté.
+- Le format de `pagesJson` (pages internes d'un Screen State) n'est pas défini par la spec : gardé tel quel.
+- Le tick de 30 s tourne tant que le processus vit (calcul en mémoire, aucune lecture de base) ; en Doze il est gelé avec le processus, donc un créneau horaire peut s'ouvrir avec du retard. Pas de réveil `AlarmManager` (à voir avec l'énergie, v0.6).
+- `MigrationInstrumentedTest.migrate4To5` (ex-`migrate3To4` du jalon, renuméroté à la fusion de `dev`) écrit mais non exécuté (appareil requis).
+
+
+## Finitions de l'accueil (T-13, T-15, T-16, `feat/t16-finitions-accueil`)
+- Menu Screen State : fait avec T-47 (lot navigation, voir plus bas) ; depuis la fusion de `dev` (Q-21), il s'ouvre par un bouton de la page de l'état actif et le glissement vers le haut ouvre toujours le tiroir.
+- Jamais exécuté sur appareil (recette R-23) : indicateur animé, glyphe « + » de la page d'ajout (la page « Toutes les apps » n'existe plus depuis la fusion de `dev`), transitions Fondu et Profondeur, dialogue « Transition des pages », zones de geste. Seuls les calculs sont testés (JVM).
+- La transition s'applique aussi à la page « + » du mode édition (la page « Toutes les apps » n'existe plus). En Fondu, les deux pages sont superposées pendant le glissement ; le fond d'écran (`WallpaperRenderer`) n'est pas concerné.
+- ~~La zone basse se mesure sur la hauteur du pager (plein écran), pas sur la zone hors dock : voir Q-18.~~ Sans objet depuis la fusion de `dev` (Q-21) : le glissement vers le haut ouvre toujours le tiroir.
+- **Avec les widgets entre les couches (T-30, #40)** : la transition s'applique à la page entière, donc aussi au premier plan redessiné par `wallpaperDepth` sur un widget placé derrière une couche. En Fondu, ce morceau s'efface avec le widget au-dessus du même fond (raccord attendu). En Profondeur, il est réduit avec la page pendant le glissement et ne coïncide plus exactement avec le fond (décalage visible pendant le geste seulement, aucun à l'arrêt). Non vérifié sur appareil (R-22 étape 4 avec chaque transition). Correction possible : exclure le morceau redessiné de la mise à l'échelle, dans `WallpaperDepthScene.kt` (hors de ce lot).
+
+## Navigation et pages des Screen States (T-43 / T-44 / T-47 / T-48, `feat/t43-navigation-screen-states`)
+- **Jamais exécuté sur appareil** (recette R-24) : pager sur l'axe, pages gauches, page de l'état actif, menu de l'état (bouton « Menu de l'état » depuis la fusion de `dev`), badge et vibration. Seuls l'axe, la règle du badge, le menu et le moteur sont testés (JVM). Aucun éditeur dans ce lot : un état de test s'injecte par `adb` dans le build debug (`app/src/debug/.../ScreenStateDebugReceiver.kt`).
+- ~~**Badge en mémoire seulement** : pas d'indicateur « vu » persisté (pas de changement de schéma Room dans ce lot, Q-19). Un badge apparu puis un redémarrage du processus : le badge est perdu ; une reprise d'événement survenue pendant que le processus était arrêté ne donne pas de badge (la première pile lue sert de référence).~~ Persisté depuis la migration v5 (`suspended_states.badgePending`, `NavigationEngine.restoreBadges` / `persistBadges`, test `NavigationEngineTest`). Une écriture ratée garde le badge en mémoire jusqu'au changement suivant.
+- **Vibration seulement launcher ouvert** : l'événement `NavigationEngine.badgeRaised` n'est écouté que par `HomeScreen` ; un badge apparu launcher fermé (ou en arrière-plan) s'affiche au retour, sans vibration.
+- **Page de l'état actif minimale** : nom, widgets JSON liés (`ScreenState.widgetIds`, disposition complète), « Suspendre », « Quitter ». Pas de fond d'écran propre (`wallpaperId` ignoré), pas de pages internes (`pagesJson` sans format), pas de transition animée (`StateTransitionEngine` non branché). Les widgets Android et SDK liés à un état ne sont pas affichés (seuls les widgets `type = JSON` le sont), ni sur la page active ni sur les pages gauches.
+- Les pages 1 et suivantes restent celles du Default State pendant un Screen State actif.
+- `OVERLAY_LEFT` : même page que `FULL_REPLACE` (overlay non fait).
+- **Pages gauches** : pas de fond d'écran du Screen State en arrière-plan (spec 01 §2.5) : le fond courant reste visible. Aucune alerte au-delà de `MAX_RECOMMENDED_SUSPENDED`.
+- « Aller à l'accueil » du menu (T-47) ramène à l'index 0 de l'axe (la page de l'état actif) : sans effet visible si on y est déjà (Q-19).
+- Un état supprimé pendant qu'il est suspendu : sa page affiche son identifiant tant que le moteur le garde dans la pile (`ScreenStateRepository.delete` ne passe pas par le gestionnaire).
+- `DefaultStateManager.switchTo` ne notifie toujours pas `NavigationEngine` (`applyDefaultState` vide, lot Default States).
+
+## Éditeur, Default States, transitions et lock screen (v0.5, T-42 / T-46 / T-49 / T-50, `feat/t50-editeur-default-states`)
+- **Rien n'est vérifié sur appareil** (recette R-25) : éditeur, couche de l'état actif et son animation, bloc du lock screen, sélecteur de Default States, migration des Default States sur Room réel (`MigrationInstrumentedTest.migrate5To6`, ex-`migrate4To5`, et chaîne `migrate1To6`, écrits, non exécutés). Seuls la logique pure et les dépôts sont testés (JVM, DAO factices) ; `StateTransitionEngine` lui-même (flux, appel de `LockScreenManager`) n'a pas de test JVM (`LockScreenManager` demande un `Context`).
+- **Affichage de l'état actif sur l'accueil** : c'est la page d'index 0 du lot navigation (`ActiveScreenStatePage`) ; ce lot n'y ajoute que l'animation (fondu + glissement) à chaque changement d'état actif. La couche plein écran de la première version de #43 a été retirée à la fusion de #42 (elle doublait cette page et bloquait les pages gauches). Pas encore : fond d'écran (`wallpaperId`) de l'état, pages internes (`pagesJson`), widgets Android ou SDK (seuls les widgets JSON sont proposés et affichés).
+- **Transition** : un seul style (`StateTransitionStyle.FADE_SLIDE`, 350 ms), non réglable.
+- **AOD** : `StateTransitionEngine.aodState` est publié mais aucun écran AOD ne le lit (mode partagé non fait).
+- **Lock screen** : nom et widgets compacts seulement ; le fond d'écran de l'état n'est pas appliqué. Avec `KEEP_SCREEN_STATE`, seul l'état suspendu **le plus récent** est gardé (choix Q-20).
+- **Default States** : seules les apps épinglées sont propres à chaque Default State (Q-20). Les widgets (`widgets.pageId`), le dock, le fond d'écran, le nombre de pages et les pages globales (`GlobalPageRegistry`) restent communs. Pas d'UI pour renommer, réordonner ni supprimer un Default State (le dépôt sait supprimer). `NavigationEngine.applyDefaultState` reste vide (lot navigation).
+- **Éditeur** : un créneau se saisit en texte `HH:mm` (pas de sélecteur d'heure) ; la priorité va de 0 à 100 ; un widget retiré de l'accueil disparaît de la liste d'un état à sa prochaine ouverture dans l'éditeur, mais reste dans `widgetsJson` tant que l'état n'est pas réenregistré (ignoré à l'affichage). La proposition depuis `screenStateTrigger` utilise `stateId` comme identifiant de l'état ; elle disparaît dès qu'un état porte cet identifiant.
+- **`suspended_states.badgePending`** (v6 depuis la fusion de `dev`, Q-19) : branché sur le badge de #42 après la fusion (relu au démarrage de `NavigationEngine`, écrit à chaque changement) ; `replaceSuspended` le conserve. Non vérifié sur appareil (R-24 avec un redémarrage du processus).
+
 ## Accueil après la recette v0.4 (`fix/v04-pages-edition`, Q-21)
 - Jamais exécuté sur appareil (recette R-26) : mode édition, barre d'icônes, « Supprimer la page », page « + », dialogue « Réglages de l'accueil », glissement vers le haut depuis le dock et la zone basse, nom des apps masqué.
 - Suppression d'une page : apps et widgets sont écrits dans une seule transaction Room (`HomeAppDao.deletePage`), puis le nombre de pages (DataStore) ; si seul ce dernier échoue, une page vide reste à la fin (message affiché). L'annulation en cas d'échec n'est testée que sur un DAO factice qui imite `@Transaction` (pas de Room réel dans les tests JVM).
 - Une page qui contient des widgets ne peut pas être supprimée : les widgets ne sont pas déplacés (même règle que la réduction du nombre de pages, T-69).
-- « Screen States » n'est pas dans la barre du mode édition : aucune entrée n'existe encore (`HomeScreen.kt`, `onScreenStates = null`). `onBottomZoneSwipeUp` n'est fourni par personne (T-47, v0.5).
+- ~~« Screen States » n'est pas dans la barre du mode édition : aucune entrée n'existe encore (`HomeScreen.kt`, `onScreenStates = null`).~~ Branché à la fusion dans v0.5 (éditeur de Screen States). `onBottomZoneSwipeUp` n'est fourni par personne : T-47 passe par un bouton (Q-21).
 - « Masquer le nom des apps » ne change rien au dock : le dock n'affiche pas de noms (y compris après Q-23 ; le nom reste annoncé par TalkBack). Un dock qui en afficherait doit lire `LocalHideAppLabels`.
 - Pas d'animation d'entrée en mode édition (pas de tremblement des icônes), pas de réordonnancement des pages par glisser.
 - `HomeAppGrid.kt` parle encore de la page « Toutes les apps » dans ses commentaires (fichier d'un autre lot, non modifié ici).
@@ -148,6 +183,12 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - En mode édition, la barre remplace le dock : le dock se modifie hors mode édition, par appui long (Q-23, point 3).
 - Accessibilité clavier du dock : même limite que les apps de l'accueil (`pointerInput`, pas de focus au clavier ni au D-pad) ; les actions TalkBack marchent.
 - Le sélecteur ne se met pas à jour s'il reste ouvert pendant l'installation d'une app : la liste est relue à chaque ouverture.
+
+## Fusion de `dev` dans le jalon v0.5 (`chore/sync-dev-v0.5`, 2026-12-01)
+- Rien n'est vérifié sur appareil : axe de navigation avec la page « + », bouton « Menu de l'état », icône « Screen States » de la barre d'édition, « Transition des pages » dans « Réglages de l'accueil », profondeur des widgets (T-30) dans la grille commune, apps par Default State avec leur taille. `MigrationInstrumentedTest` (`migrate3To4` à `migrate5To6`, `migrate1To6`) compilé, jamais lancé ; les migrations sont validées sur JVM (`MigrationsTest`).
+- Grille commune et Default States : les widgets sont communs, les apps propres à chaque Default State. Un widget est placé (ajout, déplacement) autour des apps du Default State **actif** seulement (`HomeAppsRepository.appsOn`) : dans un autre Default State, une app peut alors se trouver sous ce widget ; elle est affichée ailleurs (le widget est prioritaire, `WidgetGrid.resolveHome`) ou listée « hors de la grille », rien n'est perdu. Option : vérifier les apps de tous les Default States au placement d'un widget.
+- « Supprimer la page » compte et traite les apps de tous les Default States présentes sur la page (le dialogue ne dit pas lesquelles sont dans un autre Default State).
+- `HomeScreen(onBottomZoneSwipeUp)` et `SwipeUpTarget.BottomZoneHandler` restent dans le code (crochet de `dev`) sans être utilisés.
 
 ## Revue complémentaire v0.4 (PR #48, `fix/v04-revue-complementaire`)
 - Jamais exécuté sur appareil (recette R-29) : barre d'édition défilante avec « Terminé » fixe (`HomeEditBar`), place de la carte de téléchargement en mode édition, actions TalkBack gauche / droite en RTL (dock, apps, widgets), libération de l'ID d'un widget sur annulation (`SystemWidgetsViewModel.commit`), `movableContentOf` de la vue hôte (`SystemWidgetItem`), padding lu par `AppWidgetHostView.getDefaultPaddingForWidget`, `setExecutor` des aperçus. Le message d'échec de « Masquer le nom des apps » (`HomeViewModel.setHideAppLabels`) n'a pas de test JVM (ViewModel Android).

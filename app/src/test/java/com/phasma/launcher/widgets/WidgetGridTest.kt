@@ -175,6 +175,7 @@ class SystemWidgetRepositoryTest {
         }
         override suspend fun getJsonWidgets() = rows.filter { it.type == WidgetType.JSON }
         override suspend fun getById(id: String) = rows.firstOrNull { it.widgetId == id }
+        override fun observeById(id: String): Flow<WidgetEntity?> = error("unused")
         override suspend fun insert(widget: WidgetEntity) {
             rows.removeAll { it.widgetId == widget.widgetId }
             rows += widget
@@ -206,6 +207,31 @@ class SystemWidgetRepositoryTest {
     fun `valid placement is stored`() = runBlocking {
         assertTrue(repository.updatePlacement(a, GridRect(0, 2, 4, 1), grid))
         assertEquals(WidgetEntity("a", pageId = "home:0", x = 0f, y = 2f, width = 4, height = 1), dao.getById("a"))
+    }
+
+    @Test
+    fun `a move from a stale copy keeps the columns stored meanwhile`() = runBlocking {
+        // The depth was changed (T-30) after the UI read `a`: the move must not write it back.
+        dao.update(a.copy(depthLayerIndex = 2))
+        assertTrue(repository.updatePlacement(a, GridRect(0, 2, 2, 2), grid))
+        assertEquals(a.copy(depthLayerIndex = 2, y = 2f), dao.getById("a"))
+    }
+
+    @Test
+    fun `depth is stored on the stored row and clamped`() = runBlocking {
+        dao.update(a.copy(x = 0f, y = 2f)) // moved meanwhile
+        assertTrue(repository.updateDepth("a", 2))
+        assertEquals(a.copy(y = 2f, depthLayerIndex = 2), dao.getById("a"))
+        assertTrue(repository.updateDepth("a", 99))
+        assertEquals(com.phasma.launcher.wallpaper.WidgetDepth.MAX_DEPTH, dao.getById("a")!!.depthLayerIndex)
+        assertTrue(repository.updateDepth("a", -3))
+        assertEquals(0, dao.getById("a")!!.depthLayerIndex)
+    }
+
+    @Test
+    fun `depth of a removed widget is refused`() = runBlocking {
+        assertFalse(repository.updateDepth("gone", 1))
+        assertEquals(listOf(a, b), dao.rows)
     }
 
     @Test
