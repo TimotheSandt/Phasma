@@ -457,6 +457,7 @@ fun HomeScreen(
                     .align(Alignment.BottomCenter)
                     .navigationBarsPadding() // edge-to-edge: above the system bar (review #62)
                     .padding(bottom = 16.dp),
+                onDone = { editing = false },
             )
         } else {
             Dock(
