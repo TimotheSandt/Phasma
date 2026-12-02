@@ -4,6 +4,7 @@ import android.os.SystemClock
 import android.util.Log
 import com.phasma.launcher.core.AppStartupTask
 import com.phasma.launcher.screenstates.DefaultStateManager
+import com.phasma.launcher.screenstates.EventPollingManager
 import com.phasma.launcher.screenstates.NavigationEngine
 import com.phasma.launcher.screenstates.ScreenStateTriggerEvaluator
 import com.phasma.launcher.screenstates.StateTransitionEngine
@@ -72,6 +73,12 @@ object ScreenStatesModule {
             }
         }
     }
+    /** Event polling of the active Screen State's widgets (T-53) from app start; returns at once. */
+    @Provides
+    @IntoSet
+    fun provideEventPollingStartup(eventPolling: EventPollingManager): AppStartupTask =
+        AppStartupTask { eventPolling.start() }
+
     /** Follows the left stack for the badges (T-48) from app start; returns at once. */
     @Provides
     @IntoSet

@@ -113,6 +113,8 @@ class HomeAppActions(
     val onMoveToPage: (HomeAppEntity, Int) -> Unit,
     val onRemove: (HomeAppEntity) -> Unit,
     val onPageLongPress: () -> Unit,
+    /** Opens a JSON widget in the widget editor (T-75), from its edit toolbar. */
+    val onEditWidget: ((String) -> Unit)? = null,
 )
 
 /** What a selected app shows (Q-22). */
@@ -223,6 +225,7 @@ fun HomeAppsGrid(
                     if (id != null) selectedApp = null
                 },
                 depthScene = depthScene,
+                onEditJson = actions.onEditWidget,
                 viewModel = widgetsViewModel,
             )
             pinned.forEach { item ->

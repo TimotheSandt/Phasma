@@ -59,6 +59,9 @@ object JsonPathExtractor {
     /** Read one [path] from [json]. @throws IllegalArgumentException if the JSON or the path is invalid. */
     fun read(json: String, path: String): String? = read(parseJson(json), parsePath(path))
 
+    /** Read one [path] from an already parsed [root] (editor preview, T-75). @throws IllegalArgumentException if the path is invalid. */
+    fun read(root: JsonElement, path: String): String? = read(root, parsePath(path))
+
     private val elementAdapter = Gson().getAdapter(JsonElement::class.java)
 
     /** Strict parsing: Gson's JsonParser is lenient and would read `<html>` as a string. */

@@ -70,6 +70,20 @@ interface WidgetDao {
         return true
     }
 
+    /**
+     * Writes [data] only if its widget still exists and still reads its configuration from
+     * [configPath], in one transaction: a WebSocket message received with a configuration that
+     * the editor has just replaced is not written (revue #56).
+     * @return false, with nothing written, otherwise.
+     */
+    @Transaction
+    suspend fun upsertDataIfConfig(data: WidgetDataEntity, configPath: String?): Boolean {
+        val widget = getById(data.widgetId) ?: return false
+        if (widget.jsonConfigPath != configPath) return false
+        upsertData(data)
+        return true
+    }
+
     @Query("DELETE FROM widgets WHERE pageId = :pageId")
     suspend fun deleteAllForPage(pageId: String)
 }

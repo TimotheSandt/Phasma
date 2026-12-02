@@ -39,6 +39,7 @@ fun interface AddSystemWidgetLauncher {
 @Composable
 fun rememberAddSystemWidgetLauncher(
     currentPage: () -> Int,
+    onCreateWidget: ((pageIndex: Int) -> Unit)? = null,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
 ): AddSystemWidgetLauncher {
     val context = LocalContext.current
@@ -159,6 +160,12 @@ fun rememberAddSystemWidgetLauncher(
             onChoose = { info ->
                 showPicker = false
                 choose(info)
+            },
+            onCreateWidget = onCreateWidget?.let { create ->
+                {
+                    showPicker = false
+                    create(pickerPage)
+                }
             },
         )
     }

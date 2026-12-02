@@ -33,7 +33,7 @@ class JsonWidgetParserTest {
         assertEquals("GET", api.method)
         assertEquals(emptyMap<String, String>(), api.headers)
         assertEquals(30, api.pollingIntervalSec)
-        assertEquals(5, api.eventIntervalSec)
+        assertNull(api.eventIntervalSec) // event mode is explicit (Q-26)
         assertNull(api.webSocketUrl)
     }
 

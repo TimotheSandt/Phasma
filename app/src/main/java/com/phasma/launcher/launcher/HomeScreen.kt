@@ -55,6 +55,7 @@ import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
+import com.phasma.launcher.widgets.editor.rememberWidgetEditor
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import androidx.compose.foundation.focusable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -177,12 +178,16 @@ fun HomeScreen(
         viewModel.badgeRaised.collect { BadgeHaptics.vibrateClick(context) }
     }
     val appsByKey = remember(apps) { apps.associateBy { it.key } }
-    val homeAppActions = remember(viewModel) {
+    // T-75: widget editor (edit bar, widget picker, « Modifier » on a selected JSON widget).
+    val widgetEditor = rememberWidgetEditor(onScreenStateTrigger = { showScreenStates = true })
+
+    val homeAppActions = remember(viewModel, widgetEditor) {
         HomeAppActions(
             onMove = viewModel::movePinned,
             onMoveToPage = viewModel::movePinnedToPage,
             onRemove = viewModel::removePinned,
             onPageLongPress = { editing = true },
+            onEditWidget = widgetEditor::edit,
         )
     }
 
@@ -198,7 +203,7 @@ fun HomeScreen(
     // T-37: picker + token dialog; a file with a screenStateTrigger opens the editor, which proposes the state.
     val importJsonWidget = rememberJsonWidgetImport(onScreenStateTrigger = { showScreenStates = true })
 
-    val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = targetPage)
+    val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = targetPage, onCreateWidget = widgetEditor::create)
 
     // Sensor only while the launcher is visible (ON_START..ON_STOP), not just while composed.
     LifecycleStartEffect(viewModel.parallaxController) {
@@ -341,6 +346,7 @@ fun HomeScreen(
                     else "Activer la profondeur 3D (télécharge ~66 Mo)",
                     onAddWidget = { addSystemWidget.launch() },
                     onImportJson = { importJsonWidget(targetPage()) },
+                    onCreateWidget = { widgetEditor.create(targetPage()) },
                     onScreenStates = { showScreenStates = true }, // v0.5 editor
                     onSettings = { showHomeSettings = true },
                     onDone = { editing = false },

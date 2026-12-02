@@ -28,7 +28,7 @@ object WidgetsModule {
     @Provides
     fun provideHomeGridSize(@ApplicationContext context: Context): HomeGridSize = DisplayHomeGridSize(context)
 
-    /** Standby polling of JSON widgets (T-38). Unique work with KEEP: re-enqueueing is a no-op. */
+    /** Standby polling of JSON widgets (T-38). Unique work with UPDATE: re-enqueueing keeps the period. */
     @Provides
     @IntoSet
     fun provideWidgetPollingStartup(manager: ApiPollingManager): AppStartupTask =

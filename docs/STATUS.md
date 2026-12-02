@@ -146,3 +146,50 @@ Non vérifié : tout l'affichage (aucun appareil branché), `MigrationInstrument
 | Fusion (conflits `HomeAppsRepository`, `HomeEditMode`, docs) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain` | BUILD SUCCESSFUL ; 539 tests, 0 échec ; aucun avertissement Kotlin (recompilation `--rerun-tasks` de main, tests JVM et instrumentés) ; lint 0 erreur, 77 avertissements ; release OK. `addPage` (sous verrou, `AddPageResult`) et `deletePage` (cellules stockées gardées) de `dev` appliqués aux apps de tous les Default States ; profondeur T-30 gardée dans `HomeWidgetLayer`, `movableContentOf` de la vue hôte dans `SystemWidgetItem`. R-29 gardée avec son numéro |
 
 Non vérifié : affichage sur appareil (recette R-29 et suivantes), tests instrumentés.
+
+## 2026-12-01 — éditeur de widgets (T-75, `feat/t75-editeur-widgets`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Éditeur de widgets : arbre et jsonPath, brouillon ↔ config v1, « Tester », modification d'un widget existant, export sans token | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 564 tests, 0 échec, dont `JsonTreeTest` (7 : chemins `$.a.b[0].c`, clés spéciales `['a b']` / `["it's"]`, relecture de chaque chemin par `JsonPathExtractor`), `WidgetDraftsTest` (9 : config relue par `JsonWidgetParser`, ordre / style / vues, exemple Open-Meteo rouvert et modifié avec le même `id`, aucun token en clair dans l'export), `JsonWidgetImporterTest` (5 nouveaux : `replace` garde ID, page, position, taille, profondeur, change de fichier et supprime l'ancien ; échec = config inchangée), `WidgetDataFetcherTest` (4 nouveaux : `fetchBody`, token saisi envoyé sans être stocké, redirection vers une autre origine refusée, limite de taille) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : tout l'écran sur appareil (recette R-30), aucun appareil branché.
+
+## 2026-12-01 — revue CodeRabbit de la PR #52 (éditeur de widgets, `feat/t75-editeur-widgets`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| 11 remarques : limites de l'arbre avant parcours, tokens dans les noms d'en-têtes, valeur secrète jamais exportée, glisser sans retour arrière, statut « vérification… » d'un nouveau token, sessions, test invalidé par un changement de source, tokens et approbations liés à l'origine (éditeur et `fetchBody`), un fichier par export | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 576 tests, 0 échec (12 nouveaux : `FieldReorderTest`, `WidgetEditorStateTest`, 3 dans `WidgetDraftsTest`, 1 dans `WidgetDataFetcherTest`, rouges avant correction sauf un) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés). `JsonTree` : pas de test de coût (comportement inchangé, couvert par `JsonTreeTest`) |
+
+| Deuxième passage de la revue #52 : clé de source structurée (`SourceKey`), préfixe secret limité aux schémas connus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 578 tests, 0 échec (2 rouges avant correction) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements |
+
+## 2026-12-01 — polling temps réel (T-53, T-54, T-56, T-57, T-58, `feat/t53-polling-evenement`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Arbre de décision, règle « dû » (15 min minimum), boucle événement (temps virtuel, WakeLock compté), arrêt à la sortie de l'état, tour périodique qui saute les widgets non dus | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 602 tests, 0 échec, dont `PollingDecisionTest` 11, `EventPollingLoopTest` 5, `EventPollingFollowerTest` 6, `WidgetDataRefresherTest` 9 (+2) ; aucun avertissement Kotlin ; lint 0 erreur |
+| Revue #54 (WakeLock en échec isolé) et mode événement explicite (Q-26.1) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 604 tests, 0 échec (tests rouges d'abord : `EventPollingLoopTest` WakeLock, `PollingDecisionTest` widget sans `eventIntervalSec`) ; aucun avertissement Kotlin ; lint 0 erreur |
+
+Non vérifié : WakeLock réel, comportement en Doze, recette R-31 (aucun appareil branché).
+
+## 2026-12-01 — client WebSocket des widgets JSON (T-55, `feat/t55-websocket`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| `WidgetWebSocketClient` : messages reçus avec tokens résolus (URL et en-têtes), reconnexion après fermeture par le serveur et après poignée de main refusée, fermeture (1000) à l'annulation du collecteur, messages non JSON et binaires ignorés, message trop gros (1009 puis reconnexion), arrêt si le token est délié, refus d'un token lié à une autre origine, redirection non suivie, refus de `ws://`, de l'userinfo et d'un token dans l'hôte, backoff plafonné ; `WebSocketMessageValues` (mêmes `jsonPath` que le polling) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 593 tests, 0 échec, dont `WidgetWebSocketClientTest` (15, MockWebServer, passé 3 fois de suite) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : `wss://` réel et appareil ; rien n'appelle encore le client (lot d'intégration, GAPS). Choix en Q-27.
+
+| Revue CodeRabbit de la PR #55 : ping (réseau perdu sans signal), pas d'annulation d'une fermeture déjà engagée, test de révocation sans course, jitter du backoff | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 595 tests, 0 échec (2 nouveaux, rouges avant correction : connexion muette détectée par ping puis rouverte, jitter) ; aucun avertissement Kotlin ; lint 0 erreur, 77 avertissements (aucun sur les fichiers touchés) |
+
+## 2026-12-01 — WebSocket branché au mode événement (T-54, T-55, T-56, `feat/t54-websocket-integration`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Cible `WEBSOCKET` : `EventPollingLoop` lance `WebSocketEventSession` (faux client), chaque message écrit par `WidgetDataRefresher.applyMessage` (valeurs, `fetchedAt` = `lastAttemptAt`, avertissements dans `lastError`, anciennes valeurs gardées si le message est illisible, rien pour un widget supprimé), lu par `WidgetDataDao.observeAll` ; WakeLock tenu seulement pendant l'écriture ; repli sur la boucle à `eventIntervalSec` (refus, flux en erreur) ou veille sans intervalle ; socket fermé à la sortie de l'état (T-56) et rouvert à l'activation suivante ; journal sans valeur de token ; exemples de la recette R-32 | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 639 tests, 0 échec, dont `WebSocketEventSessionTest` 10, `EventPollingWebSocketTest` 4, `WidgetDataRefresherTest` 12 (+3), `PollingDecisionTest` 12 ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+| Serveur de la recette joignable et sans abonnement | `wscat -c wss://data-stream.binance.vision/ws/btcusdt@miniTicker` (depuis le PC) | Un message JSON `24hrMiniTicker` par seconde (`"c"` = prix) ; `wss://echo.websocket.org` n'envoie qu'un accueil non JSON |
+| Q-28 tranchée : repli après 3 connexions échouées d'affilée sans connexion ouverte (`Policy.maxConsecutiveFailures`, `ConnectionsFailed`), compte remis à zéro par une connexion ouverte, pas de réouverture avant la fin de l'état | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 642 tests, 0 échec (rouges d'abord : `WidgetWebSocketClientTest` « gives up after 3 failed connections in a row », `WebSocketEventSessionTest` « repeated failed connections… » ; `an opened connection resets the failure count` vert dès le départ, il fige le comportement existant) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+| Revue CodeRabbit #56 : session rouverte quand l'éditeur remplace la configuration (`watchWidget`, `SessionConfig.path`), écriture refusée pour un ancien fichier (`WidgetDao.upsertDataIfConfig`, `MessageWrite.CONFIG_CHANGED`), socket ouvert fermé quand le token ou son origine est retiré (vérification à chaque message) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 647 tests, 0 échec (5 rouges d'abord, commit 3646f11 : 3 dans `WebSocketEventSessionTest`, 1 dans `WidgetDataRefresherTest`, 1 dans `WidgetWebSocketClientTest`, ce dernier passé 3 fois de suite) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+| Revue #56 (point Trivial) : le repli relit l'`eventIntervalSec` courant du widget à la fin du socket (`EventPollingLoop` `fallbackOf`, `PollingDecision.fallbackTarget`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 649 tests, 0 échec (2 rouges d'abord, commit 4d14e07) ; aucun avertissement Kotlin ; lint 0 erreur, 76 avertissements (aucun sur les fichiers touchés) |
+
+Non vérifié : `wss://` réel depuis l'app, appareil, WakeLock réel, Doze (recette R-32). Choix de repli en Q-28.

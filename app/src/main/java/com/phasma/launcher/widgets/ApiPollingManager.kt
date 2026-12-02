@@ -8,19 +8,21 @@ import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
+import androidx.work.workDataOf
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Schedules API polling for JSON-imported widgets.
+ * Schedules standby API polling for JSON-imported widgets ([PollingMode.WORK_MANAGER], spec 02 §5.4).
  *
- * Standby mode (T-38, done): one unique periodic WorkManager job every 15 min (Android minimum,
- * Doze compatible), network required, that refreshes every JSON widget ([WidgetPollingWorker]).
+ * Standby mode (T-38): one unique periodic WorkManager job every 15 min (Android minimum, Doze
+ * compatible), network required, shared by every JSON widget ([WidgetPollingWorker]); each run
+ * refreshes only the widgets whose `pollingIntervalSec` (15 min minimum) has elapsed.
  *
- * Event mode (coroutines + WakeLock at 1–60 s while a Screen State is active) and WebSocket
- * are planned for v0.6: see docs/GAPS.md.
+ * Event mode (coroutine loop at 1–60 s while a Screen State is active, T-53) is run by
+ * `screenstates.EventPollingManager` with [EventPollingLoop]; WebSocket (T-55) is not wired yet.
  */
 @Singleton
 class ApiPollingManager @Inject constructor(
@@ -29,13 +31,16 @@ class ApiPollingManager @Inject constructor(
 
     private val workManager by lazy { WorkManager.getInstance(context) }
 
-    /** Idempotent: keeps the existing schedule if it is already enqueued. */
+    /** Idempotent: an already enqueued job keeps its schedule (its request is updated). */
     fun startStandbyPolling() {
         val request = PeriodicWorkRequestBuilder<WidgetPollingWorker>(STANDBY_INTERVAL_MINUTES, TimeUnit.MINUTES)
             .setConstraints(networkConstraints())
+            .setInputData(workDataOf(WidgetPollingWorker.KEY_ONLY_DUE to true))
             .build()
 
-        workManager.enqueueUniquePeriodicWork(STANDBY_WORK_NAME, ExistingPeriodicWorkPolicy.KEEP, request)
+        // UPDATE (not KEEP): installs the « only due » input on a job enqueued by an older version,
+        // without resetting its period.
+        workManager.enqueueUniquePeriodicWork(STANDBY_WORK_NAME, ExistingPeriodicWorkPolicy.UPDATE, request)
     }
 
     /**
