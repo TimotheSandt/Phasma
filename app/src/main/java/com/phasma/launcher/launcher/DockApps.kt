@@ -133,18 +133,6 @@ object DockLayout {
     }
 
     /**
-     * Index where an item dragged by [dragX] (physical offset, positive = to the right of the
-     * screen) from slot [from] lands: the slot whose centre is nearest to the item's centre.
-     * [positions] are in reading order; with [rtl] they are mirrored on screen (`placeRelative`).
-     */
-    fun dropIndex(from: Int, dragX: Float, positions: List<Float>, itemWidth: Float, rtl: Boolean = false): Int {
-        if (positions.isEmpty()) return 0
-        val readingDrag = if (rtl) -dragX else dragX
-        val centre = positions[from.coerceIn(positions.indices)] + itemWidth / 2f + readingDrag
-        return positions.indices.minBy { kotlin.math.abs(positions[it] + itemWidth / 2f - centre) }
-    }
-
-    /**
      * Destination indices of the item at [index] among [count] for the "move left" and "move
      * right" commands (menu and TalkBack), or null at the edge. Left and right are on screen: with
      * [rtl] the row is mirrored, so moving left goes towards the end of the list.
