@@ -1,0 +1,54 @@
+package com.phasma.launcher.widgets.official
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.phasma.launcher.widgets.OfficialWidgetKind
+import com.phasma.launcher.widgets.custom.F1Widget
+
+/**
+ * Draws the official widget [widgetId] of [kind] (T-74, T-83) with its settings, and its settings
+ * dialog when asked. [fast]: an active Screen State shows it (F1: continuous replay).
+ */
+@Composable
+fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Boolean, modifier: Modifier = Modifier) {
+    if (kind == OfficialWidgetKind.F1_LIVE) {
+        F1Widget(fast = fast, modifier = modifier)
+        return
+    }
+    val handle = rememberOfficialSettings(widgetId)
+    val settings = handle.values
+    var editing by rememberSaveable(widgetId) { mutableStateOf(false) }
+    val openSettings = { editing = true }
+    if (settings == null) {
+        OfficialCard(modifier) { WidgetMessage(kind.label) }
+        return
+    }
+    when (kind) {
+        OfficialWidgetKind.CLOCK -> ClockWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.ANALOG_CLOCK -> AnalogClockWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WORLD_CLOCK -> WorldClockWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STOPWATCH -> StopwatchWidget(handle, modifier)
+        OfficialWidgetKind.TIMER -> TimerWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.COUNTDOWN -> CountdownWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.NEXT_ALARM -> NextAlarmWidget(modifier)
+        OfficialWidgetKind.BATTERY -> BatteryWidget(modifier)
+        OfficialWidgetKind.MOON -> MoonWidget(modifier)
+        OfficialWidgetKind.NOTE -> NoteWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.F1_LIVE -> Unit // drawn above
+    }
+    if (editing && kind.configurable) {
+        OfficialSettingsDialog(
+            kind = kind,
+            initial = settings,
+            onSave = { saved ->
+                handle.update { old -> old + saved.filterValues { it.isNotEmpty() } - saved.filterValues { it.isEmpty() }.keys }
+                editing = false
+            },
+            onDismiss = { editing = false },
+        )
+    }
+}

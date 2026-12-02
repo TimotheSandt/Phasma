@@ -247,14 +247,17 @@ private fun PhasmaWidgetsTab(
     ) {
         val chooseOfficial = actions.onChooseOfficial
         if (chooseOfficial != null) {
-            item(key = "title-official") { SectionTitle("Widgets officiels") }
-            items(OfficialWidgetKind.entries, key = { "official-${it.id}" }) { kind ->
-                PickerRow(
-                    title = kind.label,
-                    lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
-                    onClick = { chooseOfficial(kind, null) },
-                    onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
-                )
+            // One section per category (T-83), in the order of OfficialCategory.
+            OfficialWidgetKind.entries.groupBy { it.category }.toSortedMap().forEach { (category, kinds) ->
+                item(key = "title-official-${category.name}") { SectionTitle(category.label) }
+                items(kinds, key = { "official-${it.id}" }) { kind ->
+                    PickerRow(
+                        title = kind.label,
+                        lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
+                        onClick = { chooseOfficial(kind, null) },
+                        onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
+                    )
+                }
             }
         }
         item(key = "title-json") { SectionTitle("Widgets JSON") }

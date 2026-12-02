@@ -2,6 +2,16 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Widgets de base (`milestone/widgets-base`)
+
+Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-83 widgets de base : logique des horloges, chronomètre, minuteur, compte à rebours, horloges du monde, lune, réveil, batterie, réglages par widget (`feat/t83-widgets-base`) | `./gradlew :app:testDebugUnitTest` puis `./gradlew :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (13 tests), `OfficialSettingsTest` (8), `OfficialWidgetsTest` et toute la suite passent ; lint sans erreur ; `compileDebugKotlin --rerun` sans avertissement `w:` |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recette R-51), la sonnerie du minuteur par l'horloge du téléphone.
+
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 
 Pas de build local dans l'environnement de travail (dépôt Google Maven injoignable) : la CI (`.github/workflows/ci.yml`) fait foi.
