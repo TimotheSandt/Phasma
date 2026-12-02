@@ -261,7 +261,7 @@ class MigrationsTest {
     @Test
     fun `chain 1 to 6 ends on the exported v6 schema`() {
         val migrated = createFromSchema(1)
-        Migrations.ALL.forEach { migrated.run(it) }
+        Migrations.ALL.filter { it.endVersion <= 6 }.forEach { migrated.run(it) }
         val expected = createFromSchema(6)
 
         assertEquals(expected.tables(), migrated.tables())
@@ -313,6 +313,56 @@ class MigrationsTest {
             listOf(listOf("3", "1", "2", "3", "3", "principal")),
             db.query("SELECT id, cellX, cellY, spanX, spanY, defaultStateId FROM home_apps"),
         )
+    }
+
+    @Test
+    fun `migration 6 to 7 keeps every row and adds empty favorite tables`() {
+        val db = createFromSchema(6)
+        db.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO widgets (widgetId, type, appWidgetId, jsonConfigPath, depthLayerIndex, pageId, x, y, width, height) " +
+                    "VALUES ('official-f1-a', 'OFFICIAL', -1, NULL, 0, 'home:1', 0.0, 0.0, 4, 3)",
+            )
+            st.execute(
+                "INSERT INTO default_states (id, name, wallpaperId, isActive, pageLayoutJson, dockAppsJson, globalPageIds, orderIndex) " +
+                    "VALUES ('principal', 'Principal', 0, 1, '[]', '[]', '[]', 0)",
+            )
+            st.execute(
+                "INSERT INTO home_apps (id, page, packageName, className, cellX, cellY, defaultStateId, spanX, spanY) " +
+                    "VALUES (1, 0, 'maps', 'maps.Main', 1, 2, 'principal', 2, 2)",
+            )
+        }
+
+        db.run(Migrations.MIGRATION_6_7)
+
+        assertEquals(listOf(listOf("official-f1-a", "OFFICIAL", "4", "3")), db.query("SELECT widgetId, type, width, height FROM widgets"))
+        assertEquals(listOf(listOf("1", "2", "2", "principal")), db.query("SELECT id, spanX, spanY, defaultStateId FROM home_apps"))
+        assertEquals(listOf(listOf("0")), db.query("SELECT COUNT(*) FROM favorite_groups"))
+        assertEquals(listOf(listOf("0")), db.query("SELECT COUNT(*) FROM favorite_widgets"))
+        db.createStatement().use { st ->
+            st.execute("INSERT INTO favorite_groups (name, position) VALUES ('Course', 0)")
+            st.execute(
+                "INSERT INTO favorite_widgets (groupId, position, kind, ref, label, width, height, jsonText) " +
+                    "VALUES (1, 0, 'OFFICIAL', 'f1', 'F1 en direct', 4, 3, NULL)",
+            )
+        }
+        assertEquals(
+            listOf(listOf("1", "Course", "f1", null)),
+            db.query("SELECT g.id, g.name, w.ref, w.jsonText FROM favorite_groups g JOIN favorite_widgets w ON w.groupId = g.id"),
+        )
+    }
+
+    @Test
+    fun `chain 1 to 7 ends on the exported v7 schema`() {
+        val migrated = createFromSchema(1)
+        Migrations.ALL.forEach { migrated.run(it) }
+        val expected = createFromSchema(7)
+
+        assertEquals(expected.tables(), migrated.tables())
+        for (table in expected.tables()) {
+            assertEquals("columns of $table", expected.columns(table), migrated.columns(table))
+            assertEquals("indices of $table", expected.indices(table), migrated.indices(table))
+        }
     }
 
     private fun schema(version: Int): JsonObject =

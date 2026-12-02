@@ -1,6 +1,8 @@
 package com.phasma.launcher.widgets
 
 import com.phasma.launcher.core.data.entity.WidgetDataEntity
+import com.phasma.launcher.widgets.dsl.DslView
+import com.phasma.launcher.widgets.dsl.DslWidget
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -33,11 +35,15 @@ sealed interface JsonWidgetConfigLoad {
     data class Failed(val message: String) : JsonWidgetConfigLoad
 }
 
-/** Everything the home screen draws for one JSON widget. */
+/**
+ * Everything the home screen draws for one JSON widget. [dsl] is set when the file has a `dsl`
+ * text (T-76): the card then draws it instead of [title] and [rows] (still filled, for the AOD).
+ */
 data class JsonWidgetUi(
     val title: String,
     val rows: List<JsonFieldRow>,
     val status: JsonWidgetStatus,
+    val dsl: DslView? = null,
 )
 
 /**
@@ -59,13 +65,19 @@ object JsonWidgetDisplay {
     private val timeOnly = DateTimeFormatter.ofPattern("HH:mm")
     private val dayAndTime = DateTimeFormatter.ofPattern("dd/MM HH:mm")
 
-    /** [compact]: fields of [compactFields] (left page of a suspended Screen State, T-44), else [shownFields]. */
+    /**
+     * [compact]: fields of [compactFields] (left page of a suspended Screen State, T-44), else
+     * [shownFields]. [withDsl]: evaluate the widget DSL (T-76); false for the surfaces that only
+     * draw the title and fields (AOD, lock screen). [checkCancelled] is called during the evaluation.
+     */
     fun present(
         load: JsonWidgetConfigLoad,
         data: WidgetDataEntity?,
         now: Long,
         zone: ZoneId,
         compact: Boolean = false,
+        withDsl: Boolean = true,
+        checkCancelled: () -> Unit = {},
     ): JsonWidgetUi {
         val lastUpdate = data?.fetchedAt?.let { formatTime(it, now, zone) }
         return when (load) {
@@ -74,20 +86,35 @@ object JsonWidgetDisplay {
                 rows = emptyList(),
                 status = JsonWidgetStatus.Failed("Configuration illisible : ${load.message}", null),
             )
-            is JsonWidgetConfigLoad.Loaded -> JsonWidgetUi(
-                title = load.config.label,
-                rows = rows(
-                    load.config,
-                    data?.let { WidgetValuesCodec.decode(it.valuesJson) }.orEmpty(),
-                    if (compact) compactFields(load.config) else shownFields(load.config),
-                ),
-                status = when {
-                    data?.lastError != null -> JsonWidgetStatus.Failed(data.lastError, lastUpdate)
-                    lastUpdate != null -> JsonWidgetStatus.Updated(lastUpdate)
-                    else -> JsonWidgetStatus.Waiting
-                },
-            )
+            is JsonWidgetConfigLoad.Loaded -> {
+                val values = data?.let { WidgetValuesCodec.decode(it.valuesJson) }.orEmpty()
+                JsonWidgetUi(
+                    title = load.config.label,
+                    rows = rows(
+                        load.config,
+                        values,
+                        if (compact) compactFields(load.config) else shownFields(load.config),
+                    ),
+                    status = when {
+                        data?.lastError != null -> JsonWidgetStatus.Failed(data.lastError, lastUpdate)
+                        lastUpdate != null -> JsonWidgetStatus.Updated(lastUpdate)
+                        else -> JsonWidgetStatus.Waiting
+                    },
+                    dsl = if (withDsl) dsl(load.config, values, compact, checkCancelled) else null,
+                )
+            }
         }
+    }
+
+    /** DSL view of [config] with [values], or null when the file has no `dsl` (classic card). */
+    fun dsl(
+        config: ApiWidgetConfig,
+        values: Map<String, String?>,
+        compact: Boolean = false,
+        checkCancelled: () -> Unit = {},
+    ): DslView? {
+        val source = config.dsl ?: return null
+        return DslWidget.render(source, values, config.fields.mapTo(HashSet()) { it.id }, compact, checkCancelled = checkCancelled)
     }
 
     /**

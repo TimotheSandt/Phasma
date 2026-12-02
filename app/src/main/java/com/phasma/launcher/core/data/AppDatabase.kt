@@ -2,13 +2,17 @@ package com.phasma.launcher.core.data
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import androidx.room.TypeConverters
 import com.phasma.launcher.core.data.dao.DefaultStateDao
+import com.phasma.launcher.core.data.dao.FavoriteDao
 import com.phasma.launcher.core.data.dao.HomeAppDao
 import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.core.data.dao.WallpaperDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.dao.WidgetDataDao
 import com.phasma.launcher.core.data.entity.DefaultStateEntity
+import com.phasma.launcher.core.data.entity.FavoriteGroupEntity
+import com.phasma.launcher.core.data.entity.FavoriteWidgetEntity
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.data.entity.ScreenStateEntity
 import com.phasma.launcher.core.data.entity.SuspendedStateEntity
@@ -25,10 +29,13 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
         WidgetEntity::class,
         WidgetDataEntity::class,
         HomeAppEntity::class,
+        FavoriteGroupEntity::class,
+        FavoriteWidgetEntity::class,
     ],
-    version = 6,
+    version = 7,
     exportSchema = true
 )
+@TypeConverters(WidgetTypeConverter::class)
 abstract class AppDatabase : RoomDatabase() {
     abstract fun defaultStateDao(): DefaultStateDao
     abstract fun screenStateDao(): ScreenStateDao
@@ -36,4 +43,5 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun widgetDao(): WidgetDao
     abstract fun widgetDataDao(): WidgetDataDao
     abstract fun homeAppDao(): HomeAppDao
+    abstract fun favoriteDao(): FavoriteDao
 }

@@ -48,7 +48,7 @@ data class TriggerDraft(
 
 /**
  * What the widget editor edits (T-75). Holds no token value: an export of it cannot carry one.
- * [configId], [eventIntervalSec] and [webSocketUrl] are kept from an opened file (not edited).
+ * [configId], [eventIntervalSec], [webSocketUrl] and [dsl] (T-76) are kept from an opened file (not edited).
  */
 data class WidgetDraft(
     val configId: String? = null,
@@ -60,6 +60,7 @@ data class WidgetDraft(
     val eventIntervalSec: Int? = null,
     val webSocketUrl: String? = null,
     val trigger: TriggerDraft? = null,
+    val dsl: String? = null,
 )
 
 /** Result of [WidgetDrafts.build]. */
@@ -196,6 +197,7 @@ object WidgetDrafts {
                 )
             },
             layouts = LayoutConfig(compact = compact, full = full),
+            dsl = draft.dsl,
         )
     }
 
@@ -246,6 +248,7 @@ object WidgetDrafts {
                 ),
             )
         }
+        config.dsl?.let { root["dsl"] = it }
         return gson.toJson(root)
     }
 
@@ -343,6 +346,7 @@ object WidgetDrafts {
             trigger = config.screenStateTrigger?.let {
                 TriggerDraft(it.stateId, it.condition.field, it.condition.operator, it.condition.value)
             },
+            dsl = config.dsl,
         )
     }
 

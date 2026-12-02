@@ -57,6 +57,7 @@ import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WallpaperRenderer
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.editor.rememberWidgetEditor
+import com.phasma.launcher.widgets.homeGridSize
 import com.phasma.launcher.widgets.rememberAddSystemWidgetLauncher
 import com.phasma.launcher.launcher.onboarding.OnboardingHost
 import com.phasma.launcher.launcher.onboarding.OnboardingViewModel
@@ -213,7 +214,13 @@ fun HomeScreen(
     // T-37: picker + token dialog; a file with a screenStateTrigger opens the editor, which proposes the state.
     val importJsonWidget = rememberJsonWidgetImport(onScreenStateTrigger = { showScreenStates = true })
 
-    val addSystemWidget = rememberAddSystemWidgetLauncher(currentPage = targetPage, onCreateWidget = widgetEditor::create)
+    val addSystemWidget = rememberAddSystemWidgetLauncher(
+        currentPage = targetPage,
+        onCreateWidget = widgetEditor::create,
+        onImportJson = { page -> importJsonWidget(page) },
+        // T-73: a new home page holding a favorite group's widgets.
+        onCreatePageFromGroup = { groupId -> viewModel.createPageWithFavorites(groupId, homeGridSize(context)) },
+    )
 
     // Sensor only while the launcher is visible (ON_START..ON_STOP), not just while composed,
     // and only when the parallax is on (settings, T-64).
@@ -332,6 +339,8 @@ fun HomeScreen(
                             actions = homeAppActions,
                             modifier = Modifier.fillMaxSize(),
                             depthScene = depthScene,
+                            // T-74: widgets of the active Screen State refresh fast (F1 widget).
+                            fastWidgetIds = activeScreenState?.widgetIds?.toSet().orEmpty(),
                         )
                         // Over the grid (its rows come from the screen height, not from what is left).
                         if (editing) {

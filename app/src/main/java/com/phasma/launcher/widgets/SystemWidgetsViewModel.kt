@@ -8,6 +8,7 @@ import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.NonCancellable
@@ -90,6 +91,25 @@ class SystemWidgetsViewModel @Inject constructor(
     }
 
     /**
+     * Adds an official PHASMA widget (T-74) on [pageIndex], off the main thread; a Toast if it does
+     * not fit. [preferred]: a favorite's stored size, tried first (T-73).
+     */
+    fun addOfficial(kind: OfficialWidgetKind, pageIndex: Int, grid: GridSize, preferred: Pair<Int, Int>? = null) {
+        viewModelScope.launch {
+            try {
+                repository.addOfficial(kind, pageIndex, grid, preferred)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: NoRoomForWidgetException) {
+                _errors.trySend(e.message.orEmpty())
+            } catch (e: Exception) {
+                Log.e(TAG, "Adding official widget ${kind.id} failed", e)
+                _errors.trySend("Impossible d'ajouter le widget")
+            }
+        }
+    }
+
+    /**
      * Moves or resizes [widget] to [rect] (T-33), off the main thread. [onFailed] runs on the
      * main thread if nothing was stored, so the UI can go back to the last valid position.
      */
@@ -130,7 +150,8 @@ class SystemWidgetsViewModel @Inject constructor(
         viewModelScope.launch {
             try {
                 repository.remove(widget)
-                hostManager.deleteWidget(widget.appWidgetId)
+                // Only Android widgets hold an appWidgetId (official ones keep -1, T-74).
+                if (widget.type == WidgetType.SYSTEM) hostManager.deleteWidget(widget.appWidgetId)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

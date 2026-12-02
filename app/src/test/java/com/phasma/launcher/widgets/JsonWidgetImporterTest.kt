@@ -58,6 +58,8 @@ class JsonWidgetImporterTest {
         }
         override suspend fun getJsonWidgets() = inserted.filter { it.type == WidgetType.JSON }
         override fun observeJsonWidgets(): Flow<List<WidgetEntity>> = error("unused")
+
+        override suspend fun getOfficialWidgets() = inserted.filter { it.type == WidgetType.OFFICIAL }
         override suspend fun insert(widget: WidgetEntity) {
             if (failInsert) throw IllegalStateException("db down")
             if (hangInsert) {
@@ -325,6 +327,22 @@ class JsonWidgetImporterTest {
     }
 
     @Test
+    fun `a favorite page gives the area itself, kept only while it is free (T-73)`() = runBlocking {
+        dao.inserted += WidgetEntity("system:1", pageId = "home:0", x = 0f, y = 0f, width = 2, height = 2)
+        val ready = importer.checkNow(noToken) as JsonWidgetCheck.Ready
+
+        val entity = importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid, at = GridRect(2, 0, 2, 2))
+        assertEquals(GridRect(2, 0, 2, 2), WidgetGrid.rectOf(entity))
+
+        val before = dao.inserted.toList()
+        assertThrows(NoRoomForWidgetException::class.java) {
+            runBlocking { importer.commit(ready, emptyMap(), widgetsDir(), "home:0", grid, at = GridRect(1, 1, 2, 2)) }
+        }
+        assertEquals(before, dao.inserted)
+        assertEquals(1, widgetsDir().listFiles()!!.size)
+    }
+
+    @Test
     fun `json widget too wide for the free rows takes a narrower free area (R-16, 4 rows)`() = runBlocking {
         // Recipe R-16 on a 640 dp screen: 4 rows, an Android 2 × 2 widget, then a 3-field card (3 rows).
         val threeFields = noToken.replace(
@@ -462,6 +480,31 @@ class JsonWidgetImporterTest {
         val ready = importer.checkNow(demo.readText())
         assertTrue(ready.toString(), ready is JsonWidgetCheck.Ready)
         assertEquals(emptyList<String>(), (ready as JsonWidgetCheck.Ready).missingTokens)
+    }
+
+    @Test
+    fun `dsl example widgets from docs import without token (T-76)`() {
+        for (name in listOf("widget-exemple-dsl-meteo.json", "widget-exemple-dsl-trace.json")) {
+            val file = File("../docs/exemples/$name").takeIf { it.exists() } ?: File("docs/exemples/$name")
+            val ready = importer.checkNow(file.readText())
+            assertTrue("$name: $ready", ready is JsonWidgetCheck.Ready)
+            assertEquals(emptyList<String>(), (ready as JsonWidgetCheck.Ready).missingTokens)
+            assertTrue(name, ready.config.dsl!!.startsWith("widget "))
+        }
+    }
+
+    @Test
+    fun `a copy of a dsl widget keeps its dsl (PHASMA tab and favorites, T-72 T-73 T-76)`() = runBlocking {
+        // The PHASMA tab and the favorites keep the file text and place it again with check + commit.
+        val file = File("../docs/exemples/widget-exemple-dsl-trace.json").takeIf { it.exists() }
+            ?: File("docs/exemples/widget-exemple-dsl-trace.json")
+        val original = JsonWidgetParser().parse(file.readText())
+        val first = importer.commit(importer.check(file.readText()) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir(), "home:0", grid)
+        val copyText = File(first.jsonConfigPath!!).readText()
+        val copy = importer.commit(importer.check(copyText) as JsonWidgetCheck.Ready, emptyMap(), widgetsDir(), "home:1", grid)
+        val copied = JsonWidgetParser().parse(File(copy.jsonConfigPath!!).readText())
+        assertEquals(original.dsl, copied.dsl)
+        assertTrue(JsonWidgetDisplay.dsl(copied, emptyMap()) is com.phasma.launcher.widgets.dsl.DslView.Rendered)
     }
 
     // ── replace: the widget editor modifies a saved widget (T-75) ────────────

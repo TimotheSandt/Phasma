@@ -21,6 +21,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.hilt.navigation.compose.hiltViewModel
+import com.phasma.launcher.widgets.favorites.WidgetFavoritesViewModel
 
 private const val TAG = "AddSystemWidget"
 private const val NO_ID = AppWidgetManager.INVALID_APPWIDGET_ID
@@ -40,7 +41,10 @@ fun interface AddSystemWidgetLauncher {
 fun rememberAddSystemWidgetLauncher(
     currentPage: () -> Int,
     onCreateWidget: ((pageIndex: Int) -> Unit)? = null,
+    onImportJson: ((pageIndex: Int) -> Unit)? = null,
+    onCreatePageFromGroup: ((groupId: Long) -> Unit)? = null,
     viewModel: SystemWidgetsViewModel = hiltViewModel(),
+    favoritesViewModel: WidgetFavoritesViewModel = hiltViewModel(),
 ): AddSystemWidgetLauncher {
     val context = LocalContext.current
     val page by rememberUpdatedState(currentPage)
@@ -52,6 +56,10 @@ fun rememberAddSystemWidgetLauncher(
     // Add / remove failures reported by the ViewModel (single collector: this launcher).
     LaunchedEffect(viewModel) {
         viewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    // Favorites and JSON copies (T-72, T-73), also from the "Favori" button of a placed widget.
+    LaunchedEffect(favoritesViewModel) {
+        favoritesViewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
 
     fun reset() {
@@ -161,12 +169,36 @@ fun rememberAddSystemWidgetLauncher(
                 showPicker = false
                 choose(info)
             },
-            onCreateWidget = onCreateWidget?.let { create ->
-                {
+            actions = WidgetPickerActions(
+                onCreateWidget = onCreateWidget?.let { create ->
+                    {
+                        showPicker = false
+                        create(pickerPage)
+                    }
+                },
+                // T-74: official PHASMA widgets need no bind nor configuration: placed at once.
+                onChooseOfficial = { kind, preferred ->
                     showPicker = false
-                    create(pickerPage)
-                }
-            },
+                    viewModel.addOfficial(kind, pickerPage, homeGridSize(context), preferred)
+                },
+                onImportJson = onImportJson?.let { import ->
+                    {
+                        showPicker = false
+                        import(pickerPage)
+                    }
+                },
+                // T-72: a copy of an imported JSON widget, its tokens already stored.
+                onChooseJson = { template ->
+                    showPicker = false
+                    favoritesViewModel.addJsonCopy(template, pickerPage, homeGridSize(context))
+                },
+                onCreatePageFromGroup = onCreatePageFromGroup?.let { create ->
+                    { groupId ->
+                        showPicker = false
+                        create(groupId)
+                    }
+                },
+            ),
         )
     }
 
