@@ -113,6 +113,8 @@ class HomeAppActions(
     val onMoveToPage: (HomeAppEntity, Int) -> Unit,
     val onRemove: (HomeAppEntity) -> Unit,
     val onPageLongPress: () -> Unit,
+    /** Tap on an empty area with nothing selected: ends edit mode (T-80). */
+    val onPageTap: () -> Unit = {},
     /** Opens a JSON widget in the widget editor (T-75), from its edit toolbar. */
     val onEditWidget: ((String) -> Unit)? = null,
 )
@@ -183,6 +185,7 @@ fun HomeAppsGrid(
         WidgetGrid.resolveHome(SystemWidgetPlacement.drawable(widgets), shownEntities, grid)
     }
     val onPageLongPress by rememberUpdatedState(actions.onPageLongPress)
+    val onPageTap by rememberUpdatedState(actions.onPageTap)
     val editing = selectedApp != null || selectedWidget != null
 
     Box(
@@ -192,6 +195,8 @@ fun HomeAppsGrid(
             .pointerInput(Unit) {
                 detectTapGestures(
                     onTap = {
+                        // A tap first ends the selection; on a page with nothing selected it ends edit mode (T-80).
+                        if (selectedApp == null && selectedWidget == null) onPageTap()
                         selectedApp = null
                         selectedWidget = null
                     },

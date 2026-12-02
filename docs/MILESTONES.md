@@ -26,6 +26,7 @@ Source : `docs/CustomLauncher_Roadmap_Kanban.md` (v0.1 à v0.7), recalé sur l'�
 | v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68), thème du launcher (T-71) | Squelettes AOD et réglages. |
 | Widgets+ | Widgets officiels PHASMA, widgets supplémentaires, groupes favoris avec leur page (T-72, T-73), Widget DSL de l'extension 05 avec primitives de dessin | Demandé le 2026-12-01, après v0.7. |
 | Apps+ | Tri intelligent des apps par catégorie, corrigeable, qui apprend (T-70) | Demandé le 2026-12-01. Branche `milestone/apps-plus` (depuis `milestone/widgets-plus`) ; T-70 en PR (`feat/t70-tri-apps`, choix par défaut Q-14). |
+| Retours accueil | Retours de Timothe du 2026-12-02 : tiroir par catégories avec aperçus (T-77), glisser-déposer des apps (T-78), dossiers (T-79), mode édition simplifié (T-80), Screen States en pages (T-81), widgets d'état à leur cadence et éditeur d'états revu (T-82) | Branche `milestone/retours-accueil` (depuis `milestone/apps-plus`), lectures choisies en Q-37. |
 | Prod | Durcissement : exigence relevée (avertissements à zéro, tests instrumentés en CI, release signée) | À définir après v0.7. |
 | Linux | Portage sur une distribution Linux (LNX-01) | Cible à préciser (`QUESTIONS.md` Q-01). |
 

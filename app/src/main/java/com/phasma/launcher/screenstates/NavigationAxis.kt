@@ -70,12 +70,13 @@ data class NavigationAxis(
     /**
      * Stable key of the page at [pagerIndex], for `HorizontalPager(key = …)`: when the left stack or
      * the page count changes, the pager keeps the page with the same key on screen (same suspended
-     * state, same home page, "+" page) instead of the same index.
+     * state, same home page) instead of the same index. The "+" page has the key of the home page
+     * it becomes ("home:n"): once the page is added, the pager stays on the new page (T-80).
      */
     fun keyAt(pagerIndex: Int): String = when (val page = pageAt(pagerIndex)) {
         is AxisPage.Suspended -> "suspended:${page.stateId}"
         is AxisPage.Home -> "home:${page.index}"
-        AxisPage.AddPage -> "add-page"
+        AxisPage.AddPage -> "home:$homes"
     }
 
     companion object {
