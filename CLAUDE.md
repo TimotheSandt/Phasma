@@ -25,7 +25,7 @@ Non vérifiés ici : `./gradlew :app:connectedAndroidTest` (appareil ou émulate
 - `local.properties` (non versionné) peut contenir le chemin du SDK Windows (`C:\Users\…`). Sous Linux, mettre `sdk.dir=/home/<user>/Android/Sdk`, sinon le build ne trouve pas le SDK.
 - Le premier build télécharge Gradle 8.11.1, Android Platform 35 et Build-Tools 34 (plusieurs minutes, réseau requis).
 - Les fichiers venus de Windows arrivent en CRLF : `.gitattributes` impose LF, ne pas le contourner.
-- Le modèle MiDaS (~30 Mo) n'est pas dans le dépôt et ne doit pas y entrer (téléchargé au premier lancement).
+- Le modèle MiDaS (~66 Mo, TFLite officiel) n'est pas dans le dépôt et ne doit pas y entrer (téléchargé au premier lancement).
 
 ## Règles Git
 - `main` : versions validées, **réservée à Timothe**. L'IA ne la modifie jamais (ni commit, ni push, ni PR fusionnée vers `main`).
