@@ -20,8 +20,12 @@ Source : `docs/CustomLauncher_Roadmap_Kanban.md` (v0.1 à v0.7), recalé sur l'�
 | v0.3 | Profondeur IA et parallax (T-21 à T-30) | Commencé : travail non commité de Timothe rangé sur `feat/v0.3-profondeur` ; inférence TFLite, téléchargement, inpainting et benchmark GPU encore en stub. |
 | v0.4 | Widgets (T-31 à T-40) | Squelettes présents, polling en stub. |
 | v0.5 | Screen States et navigation avancée (T-41 à T-52) | Squelettes présents, nombreux TODO. Jalon le plus risqué d'après la roadmap. |
+| Éditeur de widgets | Éditeur simple de widgets dans le launcher (T-75) : choisir une API, cliquer les champs de la réponse, les placer sur une carte, sans écrire de JSON | Décidé par Timothe le 2026-12-01 : juste après v0.5. |
 | v0.6 | Énergie et polling temps réel (T-53 à T-58) | Absent. |
-| v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68) | Squelettes AOD et réglages. |
+| F1 live | Premier widget officiel PHASMA : F1 en direct (T-74), vitrine des Screen States (v0.5) et du temps réel (v0.6) | Décidé par Timothe le 2026-12-01 : juste après v0.6. |
+| v0.7 | AOD, réglages, onboarding, finitions (T-59 à T-68), thème du launcher (T-71) | Squelettes AOD et réglages. |
+| Widgets+ | Widgets officiels PHASMA, widgets supplémentaires, groupes favoris avec leur page (T-72, T-73), Widget DSL de l'extension 05 avec primitives de dessin | Demandé le 2026-12-01, après v0.7. |
+| Apps+ | Tri intelligent des apps par catégorie, corrigeable, qui apprend (T-70) | Demandé le 2026-12-01 ; à placer après v0.5 ou avec v0.7 (Q-14). |
 | Prod | Durcissement : exigence relevée (avertissements à zéro, tests instrumentés en CI, release signée) | À définir après v0.7. |
 | Linux | Portage sur une distribution Linux (LNX-01) | Cible à préciser (`QUESTIONS.md` Q-01). |
 

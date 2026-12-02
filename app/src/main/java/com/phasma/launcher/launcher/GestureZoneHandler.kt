@@ -3,17 +3,50 @@ package com.phasma.launcher.launcher
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.unit.IntSize
 
+/** Where a swipe up on the home screen leads ([GestureZoneHandler.swipeUpTarget]). */
+enum class SwipeUpTarget {
+    /** Not far enough up yet. */
+    None,
+
+    /** Full-screen app drawer (every app, search, "Ajouter à l'accueil"). */
+    AppDrawer,
+
+    /** `onBottomZoneSwipeUp` of `HomeScreen` (T-47, v0.5), only when it is set. */
+    BottomZoneHandler,
+}
+
 /**
  * Determines gesture zones based on screen position.
  *
- * Zone layout:
- *  - Top 80% of screen: swipe up opens AppDrawer / global pages
- *  - Bottom 20% of screen: swipe up opens Screen State menu (if active)
+ * Zone layout (Q-21, since the v0.4 fixes):
+ *  - Swipe up anywhere, the dock and the area just above it included: opens the AppDrawer.
+ *  - Bottom 20% of the screen: still recognised ([isBottomZone]) so that T-47 can hand it to
+ *    `onBottomZoneSwipeUp` when that callback is set; by default nothing is set and the drawer opens.
  *  - Full width: swipe left/right for page navigation
  */
 object GestureZoneHandler {
 
     private const val BOTTOM_ZONE_RATIO = 0.20f
+
+    /** Upward travel (px) before a swipe up counts on the pages. */
+    const val SWIPE_UP_THRESHOLD_PX = 150f
+
+    /**
+     * Classifies a swipe up that has travelled [upwardDragPx] (negative = up) and started at
+     * [startY] on a screen [height] high. [bottomZoneHandlerSet] is true when `HomeScreen` got an
+     * `onBottomZoneSwipeUp` callback (T-47); without it, every zone opens the drawer.
+     */
+    fun swipeUpTarget(
+        startY: Float,
+        height: Float,
+        upwardDragPx: Float,
+        bottomZoneHandlerSet: Boolean,
+        threshold: Float = SWIPE_UP_THRESHOLD_PX,
+    ): SwipeUpTarget = when {
+        upwardDragPx > -threshold -> SwipeUpTarget.None
+        bottomZoneHandlerSet && startY > height * (1f - BOTTOM_ZONE_RATIO) -> SwipeUpTarget.BottomZoneHandler
+        else -> SwipeUpTarget.AppDrawer
+    }
 
     /**
      * Returns true if the touch point is in the bottom 20% zone.

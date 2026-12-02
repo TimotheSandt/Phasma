@@ -14,8 +14,8 @@ android {
         applicationId = "com.phasma.launcher"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -27,7 +27,7 @@ android {
 
     // Release signing only when the CI (or the developer) provides a keystore through the
     // environment: nothing secret ever lives in the repository. See .github/workflows/release.yml.
-    val releaseKeystore = System.getenv("PHASMA_KEYSTORE_PATH")?.let(::file)?.takeIf { it.exists() }
+    val releaseKeystore = System.getenv("PHASMA_KEYSTORE_PATH")?.takeIf { it.isNotBlank() }?.let(::file)?.takeIf { it.isFile }
     signingConfigs {
         if (releaseKeystore != null) {
             create("release") {
@@ -51,7 +51,11 @@ android {
         }
         debug {
             isMinifyEnabled = false
-            applicationIdSuffix = ".debug"
+            // Same package as the release build, so an APK from the CI (dev, PR) installs as an
+            // update of the installed PHASMA instead of a second app. Signed with the release key
+            // when the CI provides it; local builds without the key keep the local debug key
+            // (they then need an uninstall first, see CLAUDE.md).
+            if (releaseKeystore != null) signingConfig = signingConfigs.getByName("release")
         }
     }
 
@@ -62,6 +66,11 @@ android {
 
     kotlinOptions {
         jvmTarget = "17"
+    }
+
+    // Exported Room schemas, read by MigrationTestHelper (instrumented tests).
+    sourceSets {
+        getByName("androidTest").assets.srcDir("$projectDir/schemas")
     }
 
     buildFeatures {
@@ -96,6 +105,8 @@ dependencies {
     implementation(libs.hilt.android)
     ksp(libs.hilt.compiler)
     implementation(libs.hilt.navigation.compose)
+    implementation(libs.androidx.hilt.work)
+    ksp(libs.androidx.hilt.compiler)
 
     // Room
     implementation(libs.room.runtime)
@@ -131,6 +142,7 @@ dependencies {
     // Testing
     testImplementation(libs.junit)
     testImplementation(libs.okhttp.mockwebserver)
+    testImplementation(libs.sqlite.jdbc)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(platform(libs.compose.bom))

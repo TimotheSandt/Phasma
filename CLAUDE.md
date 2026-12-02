@@ -21,6 +21,7 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk   # démo sur appareil 
 Non vérifiés ici : `./gradlew :app:connectedAndroidTest` (appareil ou émulateur requis), `./gradlew :app:assembleRelease`. Pas de formateur configuré (voir GAPS).
 
 ## Pièges de l'environnement
+- Debug et release ont le même paquet (`com.phasma.launcher`). Les APK de la CI sont signés avec la clé de release (secrets `PHASMA_*`) et s'installent par-dessus ; un APK compilé en local (clé debug locale) exige de désinstaller d'abord.
 - `local.properties` (non versionné) peut contenir le chemin du SDK Windows (`C:\Users\…`). Sous Linux, mettre `sdk.dir=/home/<user>/Android/Sdk`, sinon le build ne trouve pas le SDK.
 - Le premier build télécharge Gradle 8.11.1, Android Platform 35 et Build-Tools 34 (plusieurs minutes, réseau requis).
 - Les fichiers venus de Windows arrivent en CRLF : `.gitattributes` impose LF, ne pas le contourner.
@@ -41,7 +42,7 @@ Non vérifiés ici : `./gradlew :app:connectedAndroidTest` (appareil ou émulate
 - **Ne pas casser l'existant** : avant un refactoring, un test fige le comportement.
 - Aucune fonctionnalité supprimée sans accord. Aucun stub présenté comme fonctionnel : tout TODO est listé dans `docs/GAPS.md`.
 - Ambiguïté, désaccord, décision d'architecture imprévue : l'écrire dans `docs/QUESTIONS.md` et demander.
-- Respecter les couches de `docs/ARCHITECTURE.md` (core ← launcher/lockscreen/wallpaper ← aod ← widgets ← screenstates).
+- Respecter les couches de `docs/ARCHITECTURE.md` (« Layering rule ») : `core` en bas (n'importe aucune fonctionnalité), `launcher` en haut (assemble tout, n'est importé par personne), entre fonctionnalités suivre l'arbre. Vérifié par `CoreLayeringTest` et `LauncherLayeringTest`.
 - Chaque ajout met à jour `docs/STATUS.md` (et `FEATURES.md`), sans réécrire le reste.
 - **Bug** : branche `fix/`, d'abord un test qui échoue, puis la correction.
 - **Retour de PR** : attendre la fin de tous les jobs CI et de la revue CodeRabbit, puis un seul tri : corriger maintenant / jalon ultérieur / désaccord argumenté.

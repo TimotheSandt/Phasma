@@ -29,7 +29,25 @@ jobs:
 
       - uses: gradle/actions/setup-gradle@v6
 
+      - name: Decode release keystore
+        id: keystore
+        env:
+          KEYSTORE_BASE64: ${{ secrets.PHASMA_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "$KEYSTORE_BASE64" ]; then
+            echo "$KEYSTORE_BASE64" | base64 --decode > "$RUNNER_TEMP/release.jks"
+            echo "path=$RUNNER_TEMP/release.jks" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No PHASMA_KEYSTORE_BASE64 secret: the debug APK is signed with a throwaway key and will not install over PHASMA."
+          fi
+
       - name: Build debug
+        # Signed with the release key when available, so the artifact updates the installed app.
+        env:
+          PHASMA_KEYSTORE_PATH: ${{ steps.keystore.outputs.path }}
+          PHASMA_KEYSTORE_PASSWORD: ${{ secrets.PHASMA_KEYSTORE_PASSWORD }}
+          PHASMA_KEY_ALIAS: ${{ secrets.PHASMA_KEY_ALIAS }}
+          PHASMA_KEY_PASSWORD: ${{ secrets.PHASMA_KEY_PASSWORD }}
         run: ./gradlew :app:assembleDebug --console=plain
 
       - name: Unit tests
@@ -37,6 +55,10 @@ jobs:
 
       - name: Lint
         run: ./gradlew :app:lintDebug --console=plain
+
+      - name: Release build (R8)
+        # Catches minification errors before a release tag does.
+        run: ./gradlew :app:assembleRelease --console=plain
 
       - name: Debug APK
         if: always() # published even when tests or lint fail, as long as the build produced it
@@ -56,3 +78,7 @@ jobs:
             app/build/reports/
             app/build/test-results/
           if-no-files-found: ignore
+
+      - name: Remove keystore
+        if: always()
+        run: rm -f "$RUNNER_TEMP/release.jks"

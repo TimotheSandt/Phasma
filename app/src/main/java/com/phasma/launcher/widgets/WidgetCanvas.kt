@@ -1,9 +1,70 @@
 package com.phasma.launcher.widgets
 
+import android.widget.Toast
+import android.view.ViewGroup
+import androidx.compose.animation.core.VectorConverter
+import androidx.compose.animation.core.animate
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.Surface
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalLayoutDirection
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.onLongClick
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.zIndex
+import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.launcher.core.data.entity.WidgetEntity
+import com.phasma.launcher.core.data.entity.WidgetType
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 
 /**
  * Composable canvas for placing and arranging widgets.
@@ -24,7 +85,7 @@ fun WidgetCanvas(
             .forEach { widget ->
                 // TODO: Render each widget at its position
                 //  - System widgets: AndroidView wrapping AppWidgetHostView
-                //  - JSON widgets: Custom Compose UI from parsed fields
+                //  - System and JSON widgets: drawn by HomeWidgetLayer (shared page grid, T-33, Q-10)
                 //  - SDK widgets: Bridge to external APK rendering
             }
     }
@@ -41,3 +102,445 @@ data class WidgetPlacement(
     val width: Int,   // Grid units
     val height: Int,  // Grid units
 )
+
+private const val REMOVE_LABEL = "Retirer le widget"
+private const val EDIT_LABEL = "Modifier le widget"
+
+/**
+ * Widgets of one home page (T-33), drawn in the page's grid shared with the pinned apps (Q-10):
+ * Android system widgets and imported JSON widgets at the areas of [layout] (the whole page,
+ * [WidgetGrid.resolveHome]), on cells of [cellWidth] × [cellHeight]. Called inside the page's
+ * grid box, which draws the pinned apps too.
+ *
+ * Long-press on a widget selects it ([selectedId], [onSelect]) and the same gesture can drag it;
+ * at the end of the drag it snaps to the nearest cell ([WidgetGrid.drop]). A selected widget
+ * shows a corner handle ([ResizeHandle]): dragging it resizes the widget, snapped to the sizes
+ * the provider accepts ([WidgetSizing.minSpans]; past its largest accepted size the widget is
+ * drawn larger, [WidgetSizing.renderFor]). A valid position is shown at once and saved off the
+ * main thread; an invalid one (out of the grid, over another widget or an app) or a failed save
+ * goes back to the last valid position. Remove, "Agrandir" / "Réduire" and moves by one cell are
+ * also TalkBack custom actions.
+ */
+@Composable
+fun BoxScope.HomeWidgetLayer(
+    widgets: List<WidgetEntity>,
+    layout: GridLayout,
+    grid: GridSize,
+    cellWidth: Dp,
+    cellHeight: Dp,
+    selectedId: String?,
+    onSelect: (String?) -> Unit,
+    viewModel: SystemWidgetsViewModel = hiltViewModel(),
+    jsonViewModel: JsonWidgetsViewModel = hiltViewModel(),
+) {
+    val context = LocalContext.current
+    LaunchedEffect(jsonViewModel) {
+        jsonViewModel.errors.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
+    }
+    // Positions chosen by the user, shown until the database confirms them (or the save fails).
+    val pending = remember { PendingPlacements(mutableStateMapOf()) }
+    val currentOnSelect by rememberUpdatedState(onSelect)
+    LaunchedEffect(widgets) {
+        val stored = widgets.associate { it.widgetId to WidgetGrid.rectOf(it) }
+        pending.confirm(stored)
+        if (selectedId != null && selectedId !in stored) currentOnSelect(null)
+    }
+    if (widgets.isEmpty()) return
+
+    val widgetAreas = layout.placed.filterKeys { !WidgetGrid.isAppKey(it) }
+    val appAreas = layout.placed.filterKeys(WidgetGrid::isAppKey).values.toList()
+    val shown = widgetAreas + pending.areas().filterKeys { it in widgetAreas }
+
+    fun remove(widget: WidgetEntity) {
+        if (selectedId == widget.widgetId) onSelect(null)
+        if (widget.type == WidgetType.JSON) jsonViewModel.remove(widget) else viewModel.remove(widget)
+    }
+
+    widgets.forEach { widget ->
+        val id = widget.widgetId
+        val rect = shown[id] ?: return@forEach
+        key(id) {
+            val spec = remember(widget.appWidgetId, widget.type) {
+                if (widget.type == WidgetType.SYSTEM) viewModel.sizeSpec(widget.appWidgetId) else null
+            }
+            val limits = spec?.let { WidgetSizing.minSpans(it, cellWidth.value, cellHeight.value) } ?: SpanLimits()
+            val others = shown.filterKeys { it != id }.values.toList() + appAreas
+            val place: (GridRect) -> Unit = { target ->
+                val token = pending.put(id, target)
+                viewModel.updatePlacement(widget, target, grid) { pending.failed(id, token) }
+            }
+            GridWidget(
+                rect = rect,
+                cellWidth = cellWidth,
+                cellHeight = cellHeight,
+                selected = selectedId == id,
+                others = others,
+                grid = grid,
+                limits = limits,
+                onSelect = { onSelect(id) },
+                onPlace = place,
+                onRemove = { remove(widget) },
+            ) {
+                when (widget.type) {
+                    WidgetType.JSON -> JsonWidgetItem(widget = widget, rect = rect, grid = grid, viewModel = jsonViewModel)
+                    else -> SystemWidgetItem(
+                        widget = widget,
+                        spec = spec,
+                        rect = rect,
+                        cellWidth = cellWidth,
+                        cellHeight = cellHeight,
+                        viewModel = viewModel,
+                    )
+                }
+            }
+            if (selectedId == id) {
+                val density = LocalDensity.current
+                val cellWidthPx = with(density) { cellWidth.toPx() }
+                val cellHeightPx = with(density) { cellHeight.toPx() }
+                ResizeHandle(
+                    rect = rect,
+                    cellWidth = cellWidth,
+                    cellHeight = cellHeight,
+                    others = others,
+                    grid = grid,
+                    resize = { dx, dy -> GridResize.resize(rect, dx, dy, cellWidthPx, cellHeightPx, limits, grid) },
+                    onResize = place,
+                    grow = GridResize.grow(rect, limits, others, grid),
+                    shrink = GridResize.shrink(rect, limits),
+                )
+            }
+        }
+    }
+    val overflow = layout.overflow.filterNot(WidgetGrid::isAppKey)
+    if (overflow.isNotEmpty()) {
+        OverflowNotice(
+            widgets = widgets.filter { it.widgetId in overflow },
+            onRemove = ::remove,
+            modifier = Modifier.align(Alignment.BottomStart),
+        )
+    }
+    if (selectedId != null && selectedId in shown) {
+        EditToolbar(
+            onRemove = { widgets.firstOrNull { it.widgetId == selectedId }?.let(::remove) },
+            onDone = { onSelect(null) },
+            modifier = Modifier.align(Alignment.BottomCenter).zIndex(4f),
+        )
+    }
+}
+
+/** One widget at its area, with the drag and the TalkBack actions. */
+@Composable
+private fun GridWidget(
+    rect: GridRect,
+    cellWidth: Dp,
+    cellHeight: Dp,
+    selected: Boolean,
+    others: List<GridRect>,
+    grid: GridSize,
+    limits: SpanLimits,
+    onSelect: () -> Unit,
+    onPlace: (GridRect) -> Unit,
+    onRemove: () -> Unit,
+    content: @Composable () -> Unit,
+) {
+    val density = LocalDensity.current
+    val scope = rememberCoroutineScope()
+    // Read only in graphicsLayer {}: dragging redraws without recomposing.
+    var drag by remember { mutableStateOf(Offset.Zero) }
+    var returning by remember { mutableStateOf<Job?>(null) }
+    // The gesture coroutine lives as long as the widget: it reads the latest values through these.
+    val current by rememberUpdatedState(DragContext(rect, others, grid, selected, onSelect, onPlace))
+    val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
+    val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
+    val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
+    val moves = listOf(
+        Triple("Déplacer le widget vers la gauche", -1, 0),
+        Triple("Déplacer le widget vers la droite", 1, 0),
+        Triple("Déplacer le widget vers le haut", 0, -1),
+        Triple("Déplacer le widget vers le bas", 0, 1),
+    )
+    Box(
+        modifier = Modifier
+            .offset(x = cellWidth * rect.x, y = cellHeight * rect.y)
+            .size(width = cellWidth * rect.width, height = cellHeight * rect.height)
+            .zIndex(if (selected) 1f else 0f)
+            .semantics {
+                onLongClick(label = EDIT_LABEL) { onSelect(); true }
+                customActions = buildList {
+                    add(CustomAccessibilityAction(REMOVE_LABEL) { onRemove(); true })
+                    GridResize.grow(rect, limits, others, grid)?.let { target ->
+                        add(CustomAccessibilityAction(GROW_LABEL) { onPlace(target); true })
+                    }
+                    GridResize.shrink(rect, limits)?.let { target ->
+                        add(CustomAccessibilityAction(SHRINK_LABEL) { onPlace(target); true })
+                    }
+                    moves.forEach { (label, dx, dy) ->
+                        // Left/right are on screen: the grid is mirrored in RTL, as for the drag.
+                        val column = GridResize.alongLayout(dx.toFloat(), rtl).toInt()
+                        WidgetGrid.moveBy(rect, column, dy, others, grid)?.let { target ->
+                            add(CustomAccessibilityAction(label) { onPlace(target); true })
+                        }
+                    }
+                }
+            }
+            .widgetGestures(
+                isSelected = { current.selected },
+                onLongPress = { current.onSelect() },
+                // Both ways into a drag (long press, or a selected widget picked up again):
+                // a return animation still running would otherwise keep writing `drag`.
+                onDragStart = {
+                    returning?.cancel()
+                    returning = null
+                },
+                onDrag = { delta -> drag += delta },
+                onDragEnd = {
+                    val ctx = current
+                    val target = WidgetGrid.drop(ctx.rect, GridResize.alongLayout(drag.x, rtl), drag.y, cellWidthPx, cellHeightPx, ctx.others, ctx.grid)
+                    if (target != ctx.rect) {
+                        ctx.onPlace(target)
+                        drag = Offset.Zero
+                    } else {
+                        returning = scope.launch {
+                            animate(Offset.VectorConverter, drag, Offset.Zero) { value, _ -> drag = value }
+                        }
+                    }
+                },
+            )
+            .graphicsLayer {
+                translationX = drag.x
+                translationY = drag.y
+            }
+            .padding(4.dp)
+            .then(
+                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
+            )
+    ) {
+        content()
+    }
+}
+
+/** Values read by a running drag gesture. */
+private class DragContext(
+    val rect: GridRect,
+    val others: List<GridRect>,
+    val grid: GridSize,
+    val selected: Boolean,
+    val onSelect: () -> Unit,
+    val onPlace: (GridRect) -> Unit,
+)
+
+@Composable
+private fun EditToolbar(onRemove: () -> Unit, onDone: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp),
+        color = Color.Black.copy(alpha = 0.6f),
+        shape = RoundedCornerShape(16.dp),
+    ) {
+        Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+            TextButton(onClick = onRemove) { Text("Retirer", color = Color.White) }
+            TextButton(onClick = onDone) { Text("Terminé", color = Color.White) }
+        }
+    }
+}
+
+/** Widgets with no room left on the grid (e.g. stacked by an older version): listed so they can be removed. */
+@Composable
+private fun OverflowNotice(widgets: List<WidgetEntity>, onRemove: (WidgetEntity) -> Unit, modifier: Modifier = Modifier) {
+    var showMenu by remember { mutableStateOf(false) }
+    Box(modifier = modifier) {
+        Text(
+            "${widgets.size} widget(s) hors de la grille",
+            color = Color.White,
+            fontSize = 12.sp,
+            modifier = Modifier
+                .clickable { showMenu = true }
+                .padding(8.dp),
+        )
+        DropdownMenu(expanded = showMenu, onDismissRequest = { showMenu = false }) {
+            widgets.forEach { widget ->
+                DropdownMenuItem(
+                    text = { Text("Retirer « ${widget.widgetId} »") },
+                    onClick = {
+                        showMenu = false
+                        onRemove(widget)
+                    },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Imported JSON widget: label, fields of `layouts.full`, then last update, waiting state or
+ * error. The card fills its area; its content grows or shrinks with it ([WidgetSizing.jsonCardScale]).
+ */
+@Composable
+private fun JsonWidgetItem(widget: WidgetEntity, rect: GridRect, grid: GridSize, viewModel: JsonWidgetsViewModel) {
+    val flow = remember(viewModel, widget.widgetId, widget.jsonConfigPath) { viewModel.display(widget) }
+    val ui by flow.collectAsStateWithLifecycle(initialValue = null)
+    val current = ui
+    val scale = if (current == null) 1f else WidgetSizing.jsonCardScale(rect, current.rows.size, grid)
+    Surface(
+        modifier = Modifier.fillMaxSize(),
+        color = Color.Black.copy(alpha = 0.4f),
+        shape = RoundedCornerShape(12.dp),
+    ) {
+        ScaledContent(scale = scale, modifier = Modifier.fillMaxSize().clipToBounds()) {
+            Column(modifier = Modifier.clipToBounds().padding(12.dp)) {
+                if (current == null) {
+                    Text("Chargement…", color = Color.White.copy(alpha = 0.7f), fontSize = 12.sp)
+                } else {
+                    JsonWidgetContent(current)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JsonWidgetContent(ui: JsonWidgetUi) {
+    Text(ui.title, color = Color.White, fontSize = 16.sp, fontWeight = FontWeight.Bold)
+    ui.rows.forEach { row ->
+        Text(
+            row.label,
+            color = Color.White.copy(alpha = 0.7f),
+            fontSize = 12.sp,
+            modifier = Modifier.padding(top = 6.dp),
+        )
+        Text(
+            row.value,
+            color = Color(row.colorArgb.toInt()),
+            fontSize = row.fontSizeSp.sp,
+            fontWeight = if (row.bold) FontWeight.Bold else FontWeight.Normal,
+        )
+    }
+    val (statusText, statusColor) = when (val status = ui.status) {
+        JsonWidgetStatus.Waiting -> "En attente de données" to Color.White.copy(alpha = 0.6f)
+        is JsonWidgetStatus.Updated -> "Mis à jour à ${status.time}" to Color.White.copy(alpha = 0.6f)
+        is JsonWidgetStatus.Failed -> buildString {
+            append("Erreur : ").append(status.message)
+            status.lastUpdate?.let { append(" (données de ").append(it).append(")") }
+        } to Color(0xFFFFB4AB)
+    }
+    Text(
+        statusText,
+        color = statusColor,
+        fontSize = 11.sp,
+        maxLines = 3,
+        overflow = TextOverflow.Ellipsis,
+        modifier = Modifier.padding(top = 8.dp),
+    )
+}
+
+/**
+ * Android widget: its host view laid out at the size given to the provider, told to it through
+ * `updateAppWidgetSize` ([SystemWidgetsViewModel.reportSize]); past its largest accepted size,
+ * that size is drawn larger ([WidgetSizing.renderFor], Q-22), centred. It fills its area only
+ * when that size is the area ([WidgetSizing.fillsArea]).
+ */
+@Composable
+private fun SystemWidgetItem(
+    widget: WidgetEntity,
+    spec: WidgetSizeSpec?,
+    rect: GridRect,
+    cellWidth: Dp,
+    cellHeight: Dp,
+    viewModel: SystemWidgetsViewModel,
+) {
+    if (spec != null) {
+        val context = LocalContext.current
+        val hostView = remember(widget.appWidgetId) { viewModel.createHostView(context, widget.appWidgetId) }
+        // One AndroidView node, moved (not rebuilt) between the scaled and the direct branch: two
+        // nodes would attach the same host view twice when the widget is resized across them.
+        val hosted = remember(hostView) {
+            movableContentOf {
+                AndroidView(
+                    factory = {
+                        // Never two parents, whatever composition does.
+                        (hostView.parent as? ViewGroup)?.removeView(hostView)
+                        hostView
+                    },
+                    modifier = Modifier.fillMaxSize(),
+                )
+            }
+        }
+        val render = WidgetSizing.renderFor(spec, rect, cellWidth.value, cellHeight.value)
+        LaunchedEffect(hostView, render.widthDp, render.heightDp) {
+            viewModel.reportSize(hostView, render.widthDp, render.heightDp)
+        }
+        // Measured at the size told to the provider whenever it differs from the area, scaled or not.
+        if (render.scaled || !WidgetSizing.fillsArea(render, rect, cellWidth.value, cellHeight.value)) {
+            ScaledContent(
+                scale = render.scale,
+                baseWidth = render.widthDp.dp,
+                baseHeight = render.heightDp.dp,
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                hosted()
+            }
+        } else {
+            hosted()
+        }
+    } else {
+        Surface(
+            modifier = Modifier.fillMaxSize(),
+            color = Color.Black.copy(alpha = 0.4f),
+            shape = RoundedCornerShape(12.dp),
+        ) {
+            Box(contentAlignment = Alignment.Center) {
+                Text("Widget indisponible", color = Color.White)
+            }
+        }
+    }
+}
+
+/**
+ * Gestures of a grid widget, seen before the hosted AppWidgetHostView (Initial pass): a plain
+ * detector would never fire because the View consumes the touches.
+ * - Not selected: a long press calls [onLongPress], then the rest of the same gesture drags.
+ * - Selected: the gesture drags at once.
+ * [onDragStart] runs at the start of every drag, in both cases.
+ * Drag events are consumed, which sends ACTION_CANCEL to the View and keeps the pager and the
+ * drawer swipe out of it. Deltas are in the widget's untranslated frame (this modifier sits
+ * before the graphicsLayer that moves it), so they are plain finger movements.
+ */
+private fun Modifier.widgetGestures(
+    isSelected: () -> Boolean,
+    onLongPress: () -> Unit,
+    onDragStart: () -> Unit,
+    onDrag: (Offset) -> Unit,
+    onDragEnd: () -> Unit,
+): Modifier = pointerInput(Unit) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+        val dragging = if (isSelected()) {
+            down.consume()
+            true
+        } else {
+            val released = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+                while (true) {
+                    val change = awaitPointerEvent(PointerEventPass.Initial).changes
+                        .firstOrNull { it.id == down.id } ?: break
+                    val moved = (change.position - down.position).getDistance() > viewConfiguration.touchSlop
+                    if (!change.pressed || change.isConsumed || moved) break
+                }
+                true
+            }
+            if (released == null) onLongPress() // timeout: still pressed and not moved
+            released == null
+        }
+        if (dragging) {
+            onDragStart()
+            while (true) {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val change = event.changes.firstOrNull { it.id == down.id }
+                if (change != null && change.pressed) onDrag(change.position - change.previousPosition)
+                event.changes.forEach { it.consume() }
+                if (change == null || !change.pressed) break
+            }
+            onDragEnd()
+        }
+    }
+}
