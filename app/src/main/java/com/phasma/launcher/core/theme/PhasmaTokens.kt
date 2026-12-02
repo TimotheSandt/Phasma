@@ -61,6 +61,9 @@ object Scrim {
     /** Floating action bars. */
     const val BAR = 0.60f
 
+    /** Icon bar right under a selected item ([ItemActionBar]): darker, it sits over other items. */
+    const val ACTION = 0.72f
+
     /** Under an open folder or a card. */
     const val OVERLAY = 0.55f
 
