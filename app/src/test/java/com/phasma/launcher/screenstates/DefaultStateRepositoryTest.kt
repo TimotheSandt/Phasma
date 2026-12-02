@@ -1,7 +1,10 @@
 package com.phasma.launcher.screenstates
 
+import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
@@ -110,5 +113,26 @@ class DefaultStateRepositoryTest {
         assertEquals(first.id, manager.activeDefaultState.value?.id)
         assertTrue(runCatching { manager.deleteDefaultState(first.id) }.exceptionOrNull() is IllegalArgumentException)
         assertEquals("Week-end 2", repository.get(manager.duplicateDefaultState(first.id, "Week-end 2"))?.name)
+    }
+
+    @Test
+    fun `copying a page waits for the page layout lock, so a page removed meanwhile cannot keep the copy`() = runBlocking {
+        val placementLock = WidgetPlacementLock()
+        val manager = DefaultStateManager(repository, placementLock)
+        manager.initialize()
+        val held = CompletableDeferred<Unit>()
+        val release = CompletableDeferred<Unit>()
+        // As if setPageCount were between its read of the apps and its moves.
+        val holder = launch(Dispatchers.Default) { placementLock.withLock { held.complete(Unit); release.await() } }
+        held.await()
+
+        val copying = launch(Dispatchers.Default) { manager.createDefaultStateCopyingPage("Copie", 0) }
+        delay(200)
+        assertEquals(1, dao.count()) // still waiting
+        release.complete(Unit)
+        holder.join()
+        copying.join()
+
+        assertEquals(2, dao.count())
     }
 }
