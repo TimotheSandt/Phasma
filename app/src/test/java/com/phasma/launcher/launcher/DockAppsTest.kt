@@ -142,4 +142,23 @@ class DockLayoutTest {
         assertEquals(DockLayout.SideTargets(left = null, right = 2), DockLayout.sideTargets(3, 4, rtl = true))
         assertEquals(DockLayout.SideTargets(left = null, right = null), DockLayout.sideTargets(0, 1, rtl = true))
     }
+
+    @Test
+    fun `an app dropped into the dock goes before the shown app at that index`() {
+        val saved = listOf(k(1), k(2), k(3))
+        assertEquals(DockAdd.Added(listOf(k(9), k(1), k(2), k(3))), DockApps.insertVisible(saved, saved, k(9), 0))
+        assertEquals(DockAdd.Added(listOf(k(1), k(9), k(2), k(3))), DockApps.insertVisible(saved, saved, k(9), 1))
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3), k(9))), DockApps.insertVisible(saved, saved, k(9), 3))
+        assertEquals(DockAdd.Added(listOf(k(9))), DockApps.insertVisible(emptyList(), emptyList(), k(9), 0))
+    }
+
+    @Test
+    fun `a hidden app keeps its saved place, a full dock or a duplicate is refused`() {
+        val saved = listOf(k(1), k(2), k(3))
+        val visible = listOf(k(1), k(3)) // k(2) disabled
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(9), k(3))), DockApps.insertVisible(saved, visible, k(9), 1))
+        assertEquals(DockAdd.Added(listOf(k(1), k(2), k(3), k(9))), DockApps.insertVisible(saved, visible, k(9), 2))
+        assertEquals(DockAdd.AlreadyIn, DockApps.insertVisible(saved, visible, k(2), 0))
+        assertEquals(DockAdd.Full, DockApps.insertVisible(seven.take(5), seven.take(5), k(9), 0))
+    }
 }

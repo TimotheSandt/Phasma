@@ -40,6 +40,10 @@ import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -74,7 +78,8 @@ class DrawerCategories(
  * smaller and smaller ones, the rest as "+N"), its name and its number of apps; then a "+" tile
  * to add a category. A tap opens the category ([onOpen]); a long press offers "Renommer" and
  * "Supprimer" ("Autres" cannot be deleted). In the launcher theme ([LocalLauncherTheme]).
- * [tileModifier] lets the caller register each tile, e.g. as a drop target (T-78).
+ * [onTilePositioned] gets each tile's bounds in the root (null once it leaves the screen), for
+ * the drop of a dragged app (T-78); [highlighted] is the tile under it.
  */
 @Composable
 fun CategoryOverview(
@@ -85,7 +90,7 @@ fun CategoryOverview(
     onRename: (Long, String) -> Unit,
     onDelete: (Long) -> Unit,
     modifier: Modifier = Modifier,
-    tileModifier: (AppCategory) -> Modifier = { Modifier },
+    onTilePositioned: ((Long, Rect?) -> Unit)? = null,
     highlighted: Long? = null,
 ) {
     var renaming by remember { mutableStateOf<AppCategory?>(null) }
@@ -101,6 +106,9 @@ fun CategoryOverview(
     ) {
         gridItems(categories, key = { it.id }) { category ->
             var menu by remember { mutableStateOf(false) }
+            if (onTilePositioned != null) {
+                DisposableEffect(category.id) { onDispose { onTilePositioned(category.id, null) } }
+            }
             Box {
                 CategoryTile(
                     category = category,
@@ -112,7 +120,8 @@ fun CategoryOverview(
                         CustomAccessibilityAction(RENAME_LABEL) { renaming = category; true },
                         if (category.isOther) null else CustomAccessibilityAction(DELETE_LABEL) { deleting = category; true },
                     ),
-                    modifier = tileModifier(category),
+                    modifier = if (onTilePositioned == null) Modifier
+                    else Modifier.onGloballyPositioned { onTilePositioned(category.id, it.boundsInRoot()) },
                 )
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(RENAME_LABEL) }, onClick = { menu = false; renaming = category })

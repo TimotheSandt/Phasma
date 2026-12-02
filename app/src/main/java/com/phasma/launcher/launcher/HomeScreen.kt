@@ -1,6 +1,14 @@
 package com.phasma.launcher.launcher
 
 import android.net.Uri
+import androidx.compose.foundation.pager.PagerState
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Offset
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withTimeoutOrNull
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -145,6 +153,10 @@ fun HomeScreen(
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf(false) }
+    // T-78: one drag of an app across the drawer, the pages and the dock; the drawer's view is
+    // hoisted so that an edge can take the drag out of a category.
+    val dragController = remember { AppDragController() }
+    val drawerNavigation = remember { DrawerNavigation() }
     var showScreenStates by remember { mutableStateOf(false) } // v0.5 editor
     var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
@@ -192,6 +204,48 @@ fun HomeScreen(
         viewModel.badgeRaised.collect { BadgeHaptics.vibrateClick(context) }
     }
     val appsByKey = remember(apps) { apps.associateBy { it.key } }
+
+    // ── Drag of an app (T-78) ───────────────────────────────────────────────
+    LaunchedEffect(showDrawer) { if (showDrawer) drawerNavigation.openCategoryId = null }
+    SideEffect {
+        dragController.verticalEdges = showDrawer
+        dragController.onDrop = { drag, at ->
+            if (showDrawer) {
+                // In the drawer: onto a category tile, which becomes the app's category.
+                dragController.categoryTiles.entries.firstOrNull { it.value.contains(at) }?.key?.let { category ->
+                    dragController.onCategoryDrop?.invoke(drag.app, category)
+                }
+            } else {
+                dropOnHome(drag, at, dragController, currentAxis, pagerState.currentPage, dockApps, isRtl, viewModel)
+            }
+        }
+    }
+    // Held against an edge: up one level in the drawer, then out of it; on home, the previous or
+    // next page, and a new page after the last one.
+    LaunchedEffect(dragController, pagerState) {
+        snapshotFlow { dragController.edge }.collectLatest { edge ->
+            if (edge == null) return@collectLatest
+            delay(EDGE_DWELL_MS)
+            while (true) {
+                val again = when {
+                    showDrawer -> {
+                        if (!drawerNavigation.up()) showDrawer = false
+                        false
+                    }
+                    edge == DragEdge.TOP || edge == DragEdge.BOTTOM -> false
+                    else -> turnPageWhileDragging(
+                        forward = (edge == DragEdge.RIGHT) != isRtl,
+                        axis = { currentAxis },
+                        pagerState = pagerState,
+                        addPage = { onAdded -> viewModel.addPage(onAdded) },
+                    )
+                }
+                if (!again) break
+                delay(EDGE_REPEAT_MS)
+            }
+        }
+    }
+    DisposableEffect(dragController) { onDispose { dragController.cancel() } }
     // T-75: widget editor (edit bar, widget picker, « Modifier » on a selected JSON widget).
     val widgetEditor = rememberWidgetEditor(onScreenStateTrigger = { showScreenStates = true })
 
@@ -239,8 +293,12 @@ fun HomeScreen(
     val backdropImage = remember(backdropBitmap) { backdropBitmap?.asImageBitmap() }
     val glassBackdrop = remember(backdropImage) { backdropImage?.let { GlassBackdrop(it, wallpaperBounds) } }
 
-    CompositionLocalProvider(LocalHideAppLabels provides hideAppLabels, LocalGlassBackdrop provides glassBackdrop) {
-    Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }) {
+    CompositionLocalProvider(
+        LocalHideAppLabels provides hideAppLabels,
+        LocalGlassBackdrop provides glassBackdrop,
+        LocalAppDrag provides dragController,
+    ) {
+    Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }.appDragTracker(dragController)) {
 
         // ── Layer 0: Wallpaper ──────────────────────────────────────────────
         if (activeWallpaperLayers.isNotEmpty()) {
@@ -361,8 +419,8 @@ fun HomeScreen(
             }
         }
 
-        // ── Dock, or the edit bar in edit mode ──────────────────────────────
-        if (editing) {
+        // ── Dock, or the edit bar in edit mode (the dock comes back during a drag, T-78) ──
+        if (editing && !dragController.moved) {
             val depthAction = when (depthModelState) {
                 is DownloadState.NotStarted, is DownloadState.Error -> viewModel::onDownloadDepthModel
                 else -> null // T-22: opt-in only; nothing to do while downloading or once ready
@@ -477,6 +535,7 @@ fun HomeScreen(
                     onAddToHome = { app -> viewModel.addToHome(app, targetPage()) },
                     onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
+                    navigation = drawerNavigation,
                 )
             }
         }
@@ -495,6 +554,9 @@ fun HomeScreen(
 
         // ── Onboarding (T-63), over everything while it is not finished ─────
         OnboardingHost(viewModel = onboardingViewModel, onAddWidget = { addSystemWidget.launch() })
+
+        // ── The dragged app under the finger (T-78) ─────────────────────────
+        AppDragOverlay(dragController)
     }
     }
 }
@@ -530,6 +592,7 @@ fun AppDrawerOverlay(
     onAddToHome: ((AppInfo) -> Unit)? = null,
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categoriesViewModel: AppCategoriesViewModel = hiltViewModel(),
+    navigation: DrawerNavigation = remember { DrawerNavigation() },
 ) {
     // Categories of the drawer (T-70): classified while the drawer is open, off the main thread.
     val context = LocalContext.current
@@ -568,6 +631,7 @@ fun AppDrawerOverlay(
             onAddToHome = onAddToHome,
             onAddToDock = onAddToDock,
             categories = categories,
+            navigation = navigation,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 24.dp) // leave a small scrim strip at top
@@ -588,6 +652,88 @@ fun AppDrawerOverlay(
         )
     }
 }
+
+/**
+ * Drop of a dragged app on home (T-78): into the dock (at the slot under the finger), or onto the
+ * cell under the finger of the home page shown. From the dock to a page, the app leaves the
+ * dock; from a page to the dock, it leaves the page. A page that is not a home grid (a
+ * suspended Screen State, the "+" page) takes nothing.
+ */
+private fun dropOnHome(
+    drag: AppDrag,
+    at: Offset,
+    controller: AppDragController,
+    axis: NavigationAxis,
+    pagerPage: Int,
+    dockApps: List<AppInfo>,
+    rtl: Boolean,
+    viewModel: HomeViewModel,
+) {
+    val app = drag.app
+    val source = drag.source
+    val dock = controller.dock
+    if (dock != null && dock.bounds.contains(at)) {
+        val index = DragGeometry.insertionIndex(at.x, dock.centers, rtl)
+        when (source) {
+            DragSource.Dock -> {
+                val from = dockApps.indexOfFirst { it.key == app.key }
+                val to = if (from in 0 until index) index - 1 else index
+                if (from >= 0 && to != from) viewModel.moveInDock(app, to)
+            }
+            is DragSource.Home -> viewModel.dropIntoDock(app, index) { viewModel.removePinned(source.entity) }
+            DragSource.Drawer, is DragSource.Folder -> viewModel.dropIntoDock(app, index)
+        }
+        return
+    }
+    val page = (axis.pageAt(pagerPage) as? AxisPage.Home)?.index ?: return
+    val target = controller.homeGrids[page] ?: return
+    val (column, row) = DragGeometry.cellAt(at.x, at.y, target.bounds, target.grid, target.rtl) ?: return
+    when (source) {
+        is DragSource.Home -> {
+            // The finger holds the centre of a large icon: its top-left cell is up and to the start.
+            val entity = source.entity
+            val x = (column - (entity.spanX - 1) / 2).coerceIn(0, (target.grid.columns - entity.spanX).coerceAtLeast(0))
+            val y = (row - (entity.spanY - 1) / 2).coerceIn(0, (target.grid.rows - entity.spanY).coerceAtLeast(0))
+            viewModel.dropPinned(entity, page, x, y)
+        }
+        DragSource.Dock -> viewModel.dropOnHome(app, page, column, row) { viewModel.removeFromDock(app) }
+        DragSource.Drawer, is DragSource.Folder -> viewModel.dropOnHome(app, page, column, row)
+    }
+}
+
+/**
+ * One page turn while an app is held against a side of home (T-78): the next page ([forward])
+ * or the previous one; after the last page, a new page is added and shown. False when there is
+ * nowhere to go (first page, maximum reached, not on a home page).
+ */
+private suspend fun turnPageWhileDragging(
+    forward: Boolean,
+    axis: () -> NavigationAxis,
+    pagerState: PagerState,
+    addPage: ((Int) -> Unit) -> Unit,
+): Boolean {
+    val current = axis()
+    val home = (current.pageAt(pagerState.currentPage) as? AxisPage.Home)?.index ?: return false
+    if (!forward) {
+        if (home == 0) return false
+        pagerState.animateScrollToPage(current.pagerIndexOf(home - 1))
+        return true
+    }
+    if (home < current.homePageCount - 1) {
+        pagerState.animateScrollToPage(current.pagerIndexOf(home + 1))
+        return true
+    }
+    if (current.homePageCount >= HomeAppGrid.MAX_PAGES) return false
+    val added = CompletableDeferred<Int>()
+    addPage { added.complete(it) }
+    val index = withTimeoutOrNull(PAGE_ADD_WAIT_MS) { added.await() } ?: return false
+    withTimeoutOrNull(PAGE_ADD_WAIT_MS) { snapshotFlow { axis() }.first { it.homePageCount > index } } ?: return false
+    pagerState.animateScrollToPage(axis().pagerIndexOf(index))
+    return true
+}
+
+/** How long a page added during a drag may take to be saved and shown. */
+private const val PAGE_ADD_WAIT_MS = 2_000L
 
 /**
  * Small status card for the MiDaS model download: progress while downloading, the error

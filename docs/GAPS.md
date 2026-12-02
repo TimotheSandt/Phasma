@@ -297,4 +297,4 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Les noms des catégories par défaut sont écrits en français dans la base (pas de traduction si la langue du téléphone change) ; les libellés de l'interface sont en dur, comme le reste du tiroir.
 - La classification tourne seulement quand le tiroir est ouvert : rien sur l'accueil ni dans le dock (pas de dossiers par catégorie).
 - Le poids d'une correction (5), le lissage (0,5) et le seuil (0,6) sont réglés sur une liste de 102 apps écrite à la main (`RealisticPhone`), pas sur un vrai téléphone. La liste des préfixes génériques de l'étape « app voisine » est faite à la main et sera incomplète (autres fabricants, éditeurs de nombreuses apps de natures différentes).
-
+- T-78 : le glisser-déposer (gestes, bords, création de page en glissant) n'est vérifié qu'à la main (R-47) ; seules les règles de géométrie (`DragGeometryTest`) et d'insertion dans le dock (`DockAppsTest`) sont testées. La vue du tiroir (catégorie ouverte, liste complète) n'est plus gardée après un redémarrage de l'activité.

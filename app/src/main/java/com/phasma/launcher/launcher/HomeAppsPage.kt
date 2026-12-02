@@ -44,6 +44,12 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -142,8 +148,9 @@ private data class AppSelection(val id: Long, val mode: AppMode)
  *
  * Tap launches. Long press selects the app and shows a row of icon buttons (move, resize,
  * remove, app info, uninstall, each with its TalkBack label); without lifting the finger the
- * same gesture drags it, and it snaps to the nearest free area at the end ([HomeAppGrid.drop])
- * or goes back. "Redimensionner" shows a corner handle: the icon grows over several cells
+ * same gesture drags it over the whole home screen (T-78, [AppDragController]): onto a cell of
+ * this page or, held against a side, of the previous / next page, or into the dock. The grid
+ * registers where it is drawn ([HomeGridTarget]). "Redimensionner" shows a corner handle: the icon grows over several cells
  * ([HomeAppGrid.resize]). Every action is also a TalkBack custom action ("Agrandir" / "Réduire"
  * included). Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress],
  * R-26); a tap there ends the selection. Names are hidden with [LocalHideAppLabels].
@@ -186,7 +193,21 @@ fun HomeAppsGrid(
     }
     val onPageLongPress by rememberUpdatedState(actions.onPageLongPress)
     val onPageTap by rememberUpdatedState(actions.onPageTap)
-    val editing = selectedApp != null || selectedWidget != null
+    val dragController = LocalAppDrag.current
+    val draggingAny = dragController?.moved == true
+    val editing = selectedApp != null || selectedWidget != null || draggingAny
+    // T-78: where this page's grid is drawn, for a drop (the pager composes the next pages too).
+    var gridBounds by remember { mutableStateOf<Rect?>(null) }
+    val rtlGrid = LocalLayoutDirection.current == LayoutDirection.Rtl
+    SideEffect {
+        val bounds = gridBounds
+        if (dragController != null && bounds != null) {
+            dragController.homeGrids[page] = HomeGridTarget(page, bounds, grid, rtlGrid, layout.placed)
+        }
+    }
+    DisposableEffect(dragController, page) {
+        onDispose { if (dragController?.homeGrids?.get(page)?.bounds == gridBounds) dragController?.homeGrids?.remove(page) }
+    }
 
     Box(
         modifier = modifier
@@ -213,6 +234,7 @@ fun HomeAppsGrid(
                 .windowInsetsPadding(WindowInsets.statusBars)
                 .padding(horizontal = 8.dp)
                 .padding(bottom = WidgetGrid.BOTTOM_RESERVE_DP.dp)
+                .onGloballyPositioned { gridBounds = it.boundsInRoot() }
                 .then(if (editing) Modifier.homeCellGuides(grid.columns, grid.rows) else Modifier),
         ) {
             val cellWidth = maxWidth / grid.columns
@@ -279,8 +301,8 @@ fun HomeAppsGrid(
 @Composable
 private fun EmptyPageHint(modifier: Modifier = Modifier) {
     Text(
-        "Cette page est vide.\nAppui long sur une app du tiroir > « Ajouter à l'accueil ».\n" +
-            "Glissez vers le haut pour voir toutes vos apps.",
+        "Cette page est vide.\nGlissez vers le haut pour voir vos apps, puis appui long sur une app " +
+            "et glissez-la vers un bord de l'écran pour la poser ici.",
         color = Color.White.copy(alpha = 0.8f),
         fontSize = 13.sp,
         textAlign = TextAlign.Center,
@@ -345,27 +367,27 @@ private fun PinnedAppCell(
 ) {
     val context = LocalContext.current
     val density = LocalDensity.current
-    val scope = rememberCoroutineScope()
     val app = item.app
     val entity = item.entity.copy(cellX = rect.x, cellY = rect.y, spanX = rect.width, spanY = rect.height)
-    // Read only in graphicsLayer {}: dragging redraws without recomposing.
-    var drag by remember { mutableStateOf(Offset.Zero) }
-    var dragging by remember { mutableStateOf(false) }
-    var returning by remember { mutableStateOf<Job?>(null) }
-    val current by rememberUpdatedState(entity)
-    val currentOthers by rememberUpdatedState(others)
-    val currentGrid by rememberUpdatedState(grid)
     val currentSelection by rememberUpdatedState(selection)
-    val currentOnPlace by rememberUpdatedState(onPlace)
     val currentOnSelect by rememberUpdatedState(onSelect)
-    val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
-    val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
+    val currentEntity by rememberUpdatedState(item.entity)
     // The grid is mirrored in RTL, the finger movement is not (GridResize.alongLayout).
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
+    val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
+    val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
     val iconBitmap = app.icon
     // Other apps and the widgets, as drawn.
     val obstacles: (Int) -> Collection<GridRect> = { others }
     val noApps = emptyList<HomeAppEntity>()
+    // T-78: a long press starts the drag of the whole home screen (other pages, dock, folders).
+    val dragController = LocalAppDrag.current
+    var cellCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val draggingThis = dragController?.isDraggingHome(item.entity.id) == true
+    // The buttons would hide the cells under the finger once the app moves.
+    LaunchedEffect(draggingThis) {
+        if (draggingThis && currentSelection == AppMode.Actions) currentOnSelect(null)
+    }
 
     val launch = { launchSafely(context, app.launchIntent) }
     // One free-cell search per page: kept while the pinned apps, the page and the grid stay the same.
@@ -381,7 +403,7 @@ private fun PinnedAppCell(
         modifier = Modifier
             .offset(x = cellWidth * rect.x, y = cellHeight * rect.y)
             .size(width = cellWidth * rect.width, height = cellHeight * rect.height)
-            .zIndex(if (dragging || selected) 1f else 0f)
+            .zIndex(if (selected) 1f else 0f)
             .semantics(mergeDescendants = true) {
                 onClick(label = "Ouvrir") { launch(); true }
                 onLongClick(label = "Actions de l'app") { onSelect(AppMode.Actions); true }
@@ -403,44 +425,23 @@ private fun PinnedAppCell(
                     }
                 }
             }
+            .onGloballyPositioned { cellCoordinates = it }
             .appGestures(
                 isMoving = { currentSelection == AppMode.Move },
                 onTap = launch,
-                onLongPress = { currentOnSelect(AppMode.Actions) },
-                onDragStart = {
-                    returning?.cancel()
-                    returning = null
-                    dragging = true
-                    // The buttons would hide the cells under the finger.
-                    if (currentSelection == AppMode.Actions) currentOnSelect(null)
-                },
-                onDrag = { delta -> drag += delta },
-                onDragEnd = {
-                    dragging = false
-                    val target = HomeAppGrid.drop(current, GridResize.alongLayout(drag.x, rtl), drag.y, cellWidthPx, cellHeightPx, noApps, currentGrid) { currentOthers }
-                    if (target != HomeAppGrid.rectOf(current)) {
-                        currentOnPlace(target)
-                        drag = Offset.Zero
-                    } else {
-                        returning = scope.launch {
-                            animate(Offset.VectorConverter, drag, Offset.Zero) { value, _ -> drag = value }
-                        }
-                    }
-                },
-                onDragCancel = {
-                    dragging = false
-                    returning = scope.launch {
-                        animate(Offset.VectorConverter, drag, Offset.Zero) { value, _ -> drag = value }
+                onLongPress = { local ->
+                    if (currentSelection != AppMode.Move) currentOnSelect(AppMode.Actions)
+                    val coordinates = cellCoordinates
+                    if (dragController != null && coordinates != null && coordinates.isAttached) {
+                        dragController.start(app, DragSource.Home(currentEntity), coordinates.localToRoot(local))
                     }
                 },
             )
-            .graphicsLayer {
-                translationX = drag.x
-                translationY = drag.y
-            }
+            // Faded at its place while it follows the finger (AppDragOverlay).
+            .graphicsLayer { alpha = if (draggingThis) 0.3f else 1f }
             .padding(4.dp)
             .then(
-                if (dragging || selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
+                if (selected) Modifier.border(2.dp, Color.White, RoundedCornerShape(12.dp)) else Modifier
             ),
         contentAlignment = Alignment.Center,
     ) {
@@ -587,27 +588,25 @@ private fun uninstall(context: Context, packageName: String) = launchSafely(
 
 /**
  * Gestures of a pinned app: a tap calls [onTap]; a press held without moving calls
- * [onLongPress], then the rest of the same gesture drags ([onDragStart], [onDrag], then
- * [onDragEnd] on a normal release or [onDragCancel] when the system cancels the gesture).
- * A movement before the long press is left to the pager and the drawer swipe. The down event is
- * consumed so that the page's own long press does not fire on an icon.
- * While [isMoving] (mode "Déplacer"), a press drags at once and a tap does nothing.
+ * [onLongPress] with the press position (the home screen then drags the app, T-78: the rest of
+ * the gesture is followed by `appDragTracker`). A movement before the long press is left to the
+ * pager and the drawer swipe. The down event is consumed so that the page's own long press does
+ * not fire on an icon. While [isMoving] (mode "Déplacer"), a press drags at once.
  */
 private fun Modifier.appGestures(
     isMoving: () -> Boolean,
     onTap: () -> Unit,
-    onLongPress: () -> Unit,
-    onDragStart: () -> Unit,
-    onDrag: (Offset) -> Unit,
-    onDragEnd: () -> Unit,
-    onDragCancel: () -> Unit,
+    onLongPress: (Offset) -> Unit,
 ): Modifier = pointerInput(Unit) {
     awaitEachGesture {
         val down = awaitFirstDown()
         down.consume()
+        if (isMoving()) {
+            onLongPress(down.position)
+            return@awaitEachGesture
+        }
         var tapped = false
-        val moving = isMoving()
-        val held = moving || withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
+        val held = withTimeoutOrNull(viewConfiguration.longPressTimeoutMillis) {
             while (true) {
                 val change = awaitPointerEvent().changes.firstOrNull { it.id == down.id } ?: break
                 val step = HomeAppGrid.pressStep(
@@ -624,38 +623,7 @@ private fun Modifier.appGestures(
             false
         } == null
         if (tapped) onTap()
-        if (!held) return@awaitEachGesture
-        if (!moving) onLongPress()
-        var dragging = false
-        var total = Offset.Zero
-        var cancelled = false
-        while (true) {
-            val event = awaitPointerEvent()
-            val change = event.changes.firstOrNull { it.id == down.id }
-            // Decided before consuming: a consumed release is a cancellation.
-            val step = HomeAppGrid.dragStep(
-                present = change != null,
-                pressed = change?.pressed == true,
-                consumed = change?.isConsumed == true,
-            )
-            if (step != DragStep.Move) {
-                change?.consume()
-                cancelled = step == DragStep.Cancel
-                break
-            }
-            change ?: break
-            val delta = change.position - change.previousPosition
-            total += delta
-            if (!dragging && total.getDistance() > viewConfiguration.touchSlop) {
-                dragging = true
-                onDragStart()
-                onDrag(total)
-            } else if (dragging) {
-                onDrag(delta)
-            }
-            change.consume()
-        }
-        if (dragging) if (cancelled) onDragCancel() else onDragEnd()
+        if (held) onLongPress(down.position)
     }
 }
 
