@@ -41,8 +41,11 @@ class AppDrawerFilterTest {
     }
 
     @Test
-    fun `counts per category`() {
-        assertEquals(mapOf(1L to 2, 2L to 1, 3L to 1), AppDrawerFilter.counts(apps, assignment, App::packageName))
+    fun `apps per category keep their order, an app not classified yet is in none`() {
+        val byCategory = AppDrawerFilter.byCategory(apps + App("e", "Éditeur"), assignment, App::packageName)
+        assertEquals(mapOf(1L to 2, 2L to 1, 3L to 1), byCategory.mapValues { it.value.size })
+        assertEquals(listOf("a", "c"), byCategory.getValue(1L).map { it.packageName })
+        assertEquals(null, byCategory.values.flatten().firstOrNull { it.packageName == "e" })
     }
 
     @Test
