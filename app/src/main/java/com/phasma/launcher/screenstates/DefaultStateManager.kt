@@ -1,6 +1,7 @@
 package com.phasma.launcher.screenstates
 
 import com.phasma.launcher.core.data.entity.DefaultStateEntity
+import com.phasma.launcher.widgets.WidgetPlacementLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +24,8 @@ import javax.inject.Singleton
 @Singleton
 class DefaultStateManager @Inject constructor(
     private val repository: DefaultStateRepository,
+    /** Held by `HomeAppsRepository` while it lays out pages (count, deletion): a page copy waits for it. */
+    private val placementLock: WidgetPlacementLock = WidgetPlacementLock(),
 ) {
 
     /** Each operation (write, read, publication) runs whole: the published state matches the database. */
@@ -62,10 +65,15 @@ class DefaultStateManager @Inject constructor(
     /**
      * Create a new Default State whose page [page] starts with a copy of the apps of page [page]
      * of the active Default State (T-50). Null if there is no active Default State.
+     *
+     * Under [WidgetPlacementLock] (taken before the repository's lock, the order `HomeAppsRepository`
+     * uses): a page count reduction that read the apps before the copy cannot leave it on a removed page.
      */
     suspend fun createDefaultStateCopyingPage(name: String, page: Int): String? = mutex.withLock {
-        val active = repository.getActive() ?: return@withLock null
-        repository.createWithAppsOfPage(name, active.id, page)
+        placementLock.withLock {
+            val active = repository.getActive() ?: return@withLock null
+            repository.createWithAppsOfPage(name, active.id, page)
+        }
     }
 
     /**
