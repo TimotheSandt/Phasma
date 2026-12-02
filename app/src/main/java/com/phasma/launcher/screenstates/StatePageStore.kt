@@ -42,6 +42,33 @@ class StatePageStore @Inject constructor(
         true
     }
 
+    /** Saves [buttons] for state [stateId] (T-86); false when the state is gone. */
+    suspend fun setButtons(stateId: String, buttons: StateButtons): Boolean = edit(stateId) { it.copy(buttons = buttons) }
+
+    /**
+     * One more page for state [stateId] (T-86, "+" in edit mode): the position of the new page
+     * (0 = the first one), or null when the state is gone, has no first page yet, or already has
+     * [StatePages.MAX_PAGES].
+     */
+    suspend fun addPage(stateId: String): Int? = lock.withLock {
+        val entity = dao.getScreenStateById(stateId) ?: return@withLock null
+        val layout = StatePages.decode(entity.pagesJson)
+        if (layout.page == null || layout.pageCount >= StatePages.MAX_PAGES) return@withLock null
+        dao.insertScreenState(entity.copy(pagesJson = StatePages.encode(layout.copy(pageCount = layout.pageCount + 1))))
+        layout.pageCount
+    }
+
+    /** Sets the number of pages of [stateId] (clamped, [StatePages.clampPageCount]); false when the state is gone. */
+    suspend fun setPageCount(stateId: String, count: Int): Boolean =
+        edit(stateId) { it.copy(pageCount = StatePages.clampPageCount(count)) }
+
+    private suspend fun edit(stateId: String, change: (StatePageLayout) -> StatePageLayout): Boolean = lock.withLock {
+        val entity = dao.getScreenStateById(stateId) ?: return@withLock false
+        val layout = StatePages.decode(entity.pagesJson)
+        dao.insertScreenState(entity.copy(pagesJson = StatePages.encode(change(layout))))
+        true
+    }
+
     private companion object {
         val NEXT_PAGE = intPreferencesKey("screen_state_next_page")
     }

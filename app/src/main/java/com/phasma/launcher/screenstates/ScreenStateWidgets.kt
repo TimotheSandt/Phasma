@@ -38,13 +38,18 @@ class ScreenStateWidgets @Inject constructor(
         effectiveIds(state).flatMapLatest { ids -> observeIds(ids, compact, owner = "Screen State ${state.id}") }
 
     /**
-     * Widgets of [state] (T-82): those placed on its page (T-81), top to bottom then left to right;
-     * while its page holds none, those chosen before T-82 (`widgetIds`, [StatePages.effectiveWidgetIds]).
+     * Widgets of [state] (T-82): those placed on its pages (T-81, T-86), page by page, top to
+     * bottom then left to right; while its pages hold none, those chosen before T-82 (`widgetIds`,
+     * [StatePages.effectiveWidgetIds]).
      */
     fun effectiveIds(state: ScreenState): Flow<List<String>> {
-        val page = StatePages.decode(state.pagesJson).page ?: return flowOf(state.widgetIds)
-        return widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page))
-            .map { widgets -> StatePages.effectiveWidgetIds(StatePages.pageWidgetOrder(widgets.map { Triple(it.widgetId, it.y, it.x) }), state.widgetIds) }
+        val pages = StatePages.decode(state.pagesJson).pages
+        if (pages.isEmpty()) return flowOf(state.widgetIds)
+        val perPage = pages.map { page ->
+            widgetDao.getWidgetsForPage(SystemWidgetPlacement.pageIdFor(page))
+                .map { widgets -> StatePages.pageWidgetOrder(widgets.map { Triple(it.widgetId, it.y, it.x) }) }
+        }
+        return combine(perPage) { lists -> StatePages.effectiveWidgetIds(lists.flatMap { it }, state.widgetIds) }
             .distinctUntilChanged()
     }
 

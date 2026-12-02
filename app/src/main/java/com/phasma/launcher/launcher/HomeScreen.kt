@@ -160,11 +160,15 @@ fun HomeScreen(
     var showDefaultStates by remember { mutableStateOf(false) } // T-50
 
     // T-43: suspended states (left, negative axis), home pages, then in edit mode the "+" page (R-26).
-    // T-81: an active Screen State adds its name page left of home, and home shows its own page.
-    val activeStatePage by viewModel.activeStatePage.collectAsStateWithLifecycle()
+    // T-81 / T-86: an active Screen State adds its name page left of home, and every home page is
+    // replaced by the state's own pages (its own grids, its own number of pages).
+    val activeStatePages by viewModel.activeStatePages.collectAsStateWithLifecycle()
     val activeStateId = activeScreenState?.id
-    val axis = remember(suspendedStateIds, pageCount, editing, activeStateId) {
-        NavigationAxis(suspendedStateIds, pageCount, showAddPage = HomePages.canAddPage(pageCount, editing), activeStateId = activeStateId)
+    // Grid page of each home position: the home pages, or the state's pages (null while they are given).
+    val gridPages: List<Int>? = if (activeStateId != null) activeStatePages else remember(pageCount) { (0 until pageCount).toList() }
+    val shownPageCount = gridPages?.size ?: 1
+    val axis = remember(suspendedStateIds, shownPageCount, editing, activeStateId) {
+        NavigationAxis(suspendedStateIds, shownPageCount, showAddPage = HomePages.canAddPage(shownPageCount, editing), activeStateId = activeStateId)
     }
     val currentAxis by rememberUpdatedState(axis)
     val pagerState = rememberPagerState(
@@ -188,12 +192,10 @@ fun HomeScreen(
     }
     // Home page targeted by the actions: never a left page; the "+" page targets the last one.
     val targetPage = { currentAxis.homeActionPage(pagerState.currentPage) }
-    // Grid shown at a pager index: a home page, or the active Screen State's page at home (T-81).
-    val currentStatePage by rememberUpdatedState(activeStatePage.takeIf { activeStateId != null })
+    // Grid shown at a pager index: a home page, or a page of the active Screen State (T-81, T-86).
+    val currentGridPages by rememberUpdatedState(gridPages)
     val gridPageAt: (Int) -> Int? = { pagerIndex ->
-        (currentAxis.pageAt(pagerIndex) as? AxisPage.Home)?.index?.let { index ->
-            if (index == 0 && currentAxis.activeStateId != null) currentStatePage else index
-        }
+        (currentAxis.pageAt(pagerIndex) as? AxisPage.Home)?.index?.let { index -> currentGridPages?.getOrNull(index) }
     }
     // A widget goes on the grid shown, the state's page included.
     val widgetTargetPage = { gridPageAt(pagerState.currentPage) ?: targetPage() }
@@ -410,20 +412,22 @@ fun HomeScreen(
             val homeIndex = (axisPage as? AxisPage.Home)?.index
             val transition = Modifier.pageTransition(pagerState, page, pageTransition, isRtl) // T-16
             // OVERLAY_LEFT is not implemented: it shows the same page as FULL_REPLACE (docs/GAPS.md).
-            val shownState = activeScreenState?.takeIf { homeIndex == 0 }
+            // T-86: every home position shows a page of the active state.
+            val shownState = activeScreenState?.takeIf { homeIndex != null }
             // T-46: the home page fades in when the active Screen State changes (on, off, other).
-            val stateTransition = if (homeIndex == 0) rememberScreenStateTransition(activeScreenState?.id) else Modifier
+            val stateTransition = if (homeIndex != null) rememberScreenStateTransition(activeScreenState?.id) else Modifier
             when {
                 // T-44 / T-81: name page of a suspended Screen State, then of the active one.
                 axisPage is AxisPage.Suspended -> StateNamePage(axisPage.stateId, active = false, modifier = Modifier.fillMaxSize().then(transition))
                 axisPage is AxisPage.ActiveName -> StateNamePage(axisPage.stateId, active = true, modifier = Modifier.fillMaxSize().then(transition))
                 axisPage is AxisPage.AddPage || homeIndex == null ->
                     AddPagePage(onAdd = viewModel::addPage, modifier = transition, onTapEmpty = { editing = false })
-                // T-43 / T-81: an active Screen State replaces home by its own page, a normal grid.
-                shownState != null && activeStatePage == null ->
+                // T-43 / T-81 / T-86: an active Screen State replaces the home pages by its own, normal grids.
+                gridPages?.getOrNull(homeIndex) == null ->
                     Box(modifier = Modifier.fillMaxSize().then(transition).then(stateTransition)) // page being given
                 else -> {
-                    val gridPage = if (shownState != null) activeStatePage ?: homeIndex else homeIndex
+                    val pages = gridPages
+                    val gridPage = pages[homeIndex]
                     val pagePinned = remember(pinnedApps, appsByKey, gridPage) {
                         // Apps not (or no longer) installed are hidden; HomeViewModel removes them.
                         // A folder (T-79) shows its installed apps.
@@ -442,7 +446,7 @@ fun HomeScreen(
                         // widgets can sit behind wallpaper layers (T-30).
                         HomeAppsGrid(
                             page = gridPage,
-                            pageCount = pageCount,
+                            pages = pages,
                             pinned = pagePinned,
                             allPinned = pinnedApps,
                             actions = homeAppActions,
@@ -455,10 +459,17 @@ fun HomeScreen(
                             // Over the grid (its rows come from the screen height, not from what is left):
                             // "Supprimer la page" only when the page can be deleted, not during a drag (T-84).
                             overlay = { pageHasWidgets ->
-                                if (editing && shownState == null && !dragController.moved && HomePages.showDeleteButton(pageCount, pageHasWidgets)) {
+                                val deletable = if (shownState == null) {
+                                    HomePages.showDeleteButton(pageCount, pageHasWidgets)
+                                } else {
+                                    HomePages.showStateDeleteButton(pages.size, pagePinned.isNotEmpty(), pageHasWidgets)
+                                }
+                                if (editing && !dragController.moved && deletable) {
                                     DeletePageButton(
                                         page = homeIndex,
-                                        onClick = { viewModel.requestDeletePage(homeIndex) },
+                                        onClick = {
+                                            if (shownState == null) viewModel.requestDeletePage(homeIndex) else viewModel.deleteStatePage(homeIndex)
+                                        },
                                         modifier = Modifier.align(Alignment.TopCenter),
                                     )
                                 }
@@ -594,7 +605,7 @@ fun HomeScreen(
                         launchSafely(context, app.launchIntent)
                         showDrawer = false
                     },
-                    onAddToHome = { app -> viewModel.addToHome(app, targetPage()) },
+                    onAddToHome = { app -> viewModel.addToHome(app, widgetTargetPage()) },
                     onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
                     navigation = drawerNavigation,
@@ -643,7 +654,7 @@ fun HomeScreen(
                 DragEdge.entries.associateWith { label }
             } else {
                 val homePage = (axis.pageAt(pagerState.currentPage) as? AxisPage.Home)?.index
-                val canAdd = pageCount < HomeAppGrid.MAX_PAGES
+                val canAdd = axis.homePageCount < HomeAppGrid.MAX_PAGES
                 buildMap {
                     DragEdgeHints.home(forward = isRtl, homePage, axis.homePageCount, canAdd)?.let { put(DragEdge.LEFT, it) }
                     DragEdgeHints.home(forward = !isRtl, homePage, axis.homePageCount, canAdd)?.let { put(DragEdge.RIGHT, it) }

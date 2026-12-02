@@ -57,4 +57,14 @@ object PhasmaIcons {
             }
         }
     }
+
+    /** Two bars: pause ("Suspendre"). */
+    val Pause: ImageVector by lazy {
+        materialIcon(name = "Phasma.Pause") {
+            materialPath {
+                moveTo(6f, 5f); lineTo(10f, 5f); lineTo(10f, 19f); lineTo(6f, 19f); close()
+                moveTo(14f, 5f); lineTo(18f, 5f); lineTo(18f, 19f); lineTo(14f, 19f); close()
+            }
+        }
+    }
 }

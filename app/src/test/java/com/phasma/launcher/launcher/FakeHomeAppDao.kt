@@ -74,6 +74,19 @@ class FakeHomeAppDao(private val widgetRows: MutableList<WidgetEntity>? = null) 
         }
     }
 
+    override suspend fun movePage(from: Int, to: Int) = synchronized(rows) {
+        val moved = rows.filter { it.page == from }.map { it.copy(page = to) }
+        moved.forEach { app -> check(rows.none { it.id != app.id && sameCell(it, app) }) { "UNIQUE constraint failed" } }
+        rows.replaceAll { if (it.page == from) it.copy(page = to) else it }
+        publish()
+    }
+
+    override suspend fun moveWidgetPage(from: String, to: String) {
+        if (failWidgetWrites) throw IllegalStateException("disk I/O error")
+        val widgets = widgetRows ?: return
+        synchronized(widgets) { widgets.replaceAll { if (it.pageId == from) it.copy(pageId = to) else it } }
+    }
+
     /** Like Room's @Transaction: on failure, both tables go back to their state before the call. */
     override suspend fun arrange(rewritten: List<HomeAppEntity>, widgetAreas: Map<String, List<Int>>) {
         val appsBefore = synchronized(rows) { rows.toList() }
