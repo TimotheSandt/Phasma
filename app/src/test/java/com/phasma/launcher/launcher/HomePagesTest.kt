@@ -143,4 +143,11 @@ class HomePagesTest {
     fun `renumber puts the deleted page last`() {
         assertEquals(listOf(0, 3, 1, 2), (0..3).map { HomePages.renumber(it, 1, 4) })
     }
+
+    @Test
+    fun `the delete button shows only on a page that can be deleted`() {
+        assertTrue(HomePages.showDeleteButton(pageCount = 3, pageHasWidgets = false))
+        assertFalse(HomePages.showDeleteButton(pageCount = 1, pageHasWidgets = false)) // the only page
+        assertFalse(HomePages.showDeleteButton(pageCount = 3, pageHasWidgets = true)) // a widget on it
+    }
 }

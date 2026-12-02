@@ -17,6 +17,7 @@ import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -90,8 +91,14 @@ import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.HomeAppEntity
+import com.phasma.launcher.core.theme.ItemActionBar
+import com.phasma.launcher.core.theme.ItemActionButton
+import com.phasma.launcher.core.theme.ItemActionDivider
+import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.widgets.WidgetActionBarPlacement
 import com.phasma.launcher.widgets.GROW_LABEL
 import com.phasma.launcher.widgets.GridIcons
+import com.phasma.launcher.widgets.GridPush
 import com.phasma.launcher.widgets.GridRect
 import com.phasma.launcher.widgets.GridResize
 import com.phasma.launcher.widgets.GridSize
@@ -130,6 +137,11 @@ class HomeAppActions(
     val onEditWidget: ((String) -> Unit)? = null,
     /** Tap on a folder (T-79): opens it. */
     val onOpenFolder: (HomeAppEntity) -> Unit = {},
+    /**
+     * Item `key` of page `page` (app or widget) moved or resized to `target` over others, which
+     * make room (T-84); `onFailed` when refused.
+     */
+    val onArrange: (page: Int, key: String, target: GridRect, onFailed: () -> Unit) -> Unit = { _, _, _, failed -> failed() },
 )
 
 /** What a selected app shows (Q-22). */
@@ -178,6 +190,8 @@ fun HomeAppsGrid(
     depthScene: WallpaperDepthScene? = null,
     fastWidgetIds: Set<String> = emptySet(),
     allWidgetsFast: Boolean = false,
+    /** Drawn over the grid, told whether the page holds widgets (T-84: "Supprimer la page"). */
+    overlay: (@Composable BoxScope.(pageHasWidgets: Boolean) -> Unit)? = null,
     widgetsViewModel: SystemWidgetsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
@@ -266,6 +280,7 @@ fun HomeAppsGrid(
                 },
                 depthScene = depthScene,
                 onEditJson = actions.onEditWidget,
+                onArrange = { id, target, failed -> actions.onArrange(page, id, target, failed) },
                 fastWidgetIds = if (allWidgetsFast) widgets.mapTo(HashSet()) { it.widgetId } else fastWidgetIds,
                 viewModel = widgetsViewModel,
             )
@@ -279,7 +294,7 @@ fun HomeAppsGrid(
                         cellWidth = cellWidth,
                         cellHeight = cellHeight,
                         grid = grid,
-                        others = layout.placed.filterKeys { it != WidgetGrid.appKey(id) }.values.toList(),
+                        othersByKey = layout.placed.filterKeys { it != WidgetGrid.appKey(id) },
                         page = page,
                         pageCount = pageCount,
                         allPinned = allPinned,
@@ -291,6 +306,10 @@ fun HomeAppsGrid(
                         onPlace = { target ->
                             pending[id] = target
                             actions.onMove(item.entity, page, target) { pending.remove(id) }
+                        },
+                        onArrange = { target ->
+                            pending[id] = target
+                            actions.onArrange(page, WidgetGrid.appKey(id), target) { pending.remove(id) }
                         },
                         actions = actions,
                     )
@@ -306,6 +325,7 @@ fun HomeAppsGrid(
                 )
             }
         }
+        overlay?.invoke(this, widgets.isNotEmpty())
     }
 }
 
@@ -367,15 +387,17 @@ private fun PinnedAppCell(
     cellWidth: Dp,
     cellHeight: Dp,
     grid: GridSize,
-    others: List<GridRect>,
+    othersByKey: Map<String, GridRect>,
     page: Int,
     pageCount: Int,
     allPinned: List<HomeAppEntity>,
     selection: AppMode?,
     onSelect: (AppMode?) -> Unit,
     onPlace: (GridRect) -> Unit,
+    onArrange: (GridRect) -> Unit,
     actions: HomeAppActions,
 ) {
+    val others = othersByKey.values.toList()
     val context = LocalContext.current
     val density = LocalDensity.current
     val app = item.app
@@ -497,32 +519,34 @@ private fun PinnedAppCell(
             }
         }
         when (selection) {
-            AppMode.Actions -> AppButtonBar(rect = rect, cellHeight = cellHeight, onDismiss = { onSelect(null) }) {
-                BarButton(GridIcons.Move, MOVE_LABEL) { onSelect(AppMode.Move) }
-                BarButton(GridIcons.Resize, RESIZE_LABEL) { onSelect(AppMode.Resize) }
+            AppMode.Actions -> AppButtonBar(rect = rect, cellHeight = cellHeight, grid = grid, onDismiss = { onSelect(null) }) {
+                ItemActionButton(GridIcons.Move, MOVE_LABEL) { onSelect(AppMode.Move) }
+                ItemActionButton(GridIcons.Resize, RESIZE_LABEL) { onSelect(AppMode.Resize) }
                 if (folderApps != null) {
                     // A folder only leaves home: its apps stay in the drawer.
-                    BarButton(Icons.Filled.Close, REMOVE_FOLDER_LABEL) { onSelect(null); actions.onRemove(item.entity) }
+                    ItemActionButton(Icons.Filled.Close, REMOVE_FOLDER_LABEL) { onSelect(null); actions.onRemove(item.entity) }
                 } else {
-                    BarButton(Icons.Filled.Close, REMOVE_LABEL) { onSelect(null); actions.onRemove(item.entity) }
-                    BarButton(Icons.Filled.Info, INFO_LABEL) { onSelect(null); openAppInfo(context, app.packageName) }
-                    BarButton(Icons.Filled.Delete, UNINSTALL_LABEL) { onSelect(null); uninstall(context, app.packageName) }
+                    ItemActionButton(Icons.Filled.Close, REMOVE_LABEL) { onSelect(null); actions.onRemove(item.entity) }
+                    ItemActionButton(Icons.Filled.Info, INFO_LABEL) { onSelect(null); openAppInfo(context, app.packageName) }
+                    // Uninstalling is not undone: last, apart, in the error colour (UI audit P1-9).
+                    ItemActionDivider()
+                    ItemActionButton(Icons.Filled.Delete, UNINSTALL_LABEL, tint = OnWallpaper.error) { onSelect(null); uninstall(context, app.packageName) }
                 }
             }
-            AppMode.Move -> AppButtonBar(rect = rect, cellHeight = cellHeight, onDismiss = { onSelect(null) }) {
+            AppMode.Move -> AppButtonBar(rect = rect, cellHeight = cellHeight, grid = grid, onDismiss = { onSelect(null) }) {
                 otherPages.lastOrNull { it < page }?.let { target ->
-                    BarButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, moveToPageLabel(target)) {
+                    ItemActionButton(Icons.AutoMirrored.Filled.KeyboardArrowLeft, moveToPageLabel(target)) {
                         onSelect(null)
                         actions.onMoveToPage(item.entity, target)
                     }
                 }
                 otherPages.firstOrNull { it > page }?.let { target ->
-                    BarButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, moveToPageLabel(target)) {
+                    ItemActionButton(Icons.AutoMirrored.Filled.KeyboardArrowRight, moveToPageLabel(target)) {
                         onSelect(null)
                         actions.onMoveToPage(item.entity, target)
                     }
                 }
-                BarButton(Icons.Filled.Check, DONE_LABEL) { onSelect(null) }
+                ItemActionButton(Icons.Filled.Check, DONE_LABEL) { onSelect(null) }
             }
             AppMode.Resize, null -> Unit
         }
@@ -542,44 +566,21 @@ private fun PinnedAppCell(
                 onResize = onPlace,
                 grow = grow,
                 shrink = shrink,
+                // T-84: over other items, they make room if they can.
+                canArrange = { target -> GridPush.canArrange(target, othersByKey, grid) },
+                onArrange = onArrange,
             )
         }
     }
 }
 
 /**
- * Horizontal row of icon buttons over (or under, on the first row) a selected app, in a popup
- * that does not take the focus: the gesture that opened it can go on dragging the app.
+ * Icon buttons of a selected app ([ItemActionBar]): under it, or above it near the bottom of the
+ * page (same rule as the widgets, T-84).
  */
 @Composable
-private fun AppButtonBar(rect: GridRect, cellHeight: Dp, onDismiss: () -> Unit, buttons: @Composable RowScope.() -> Unit) {
-    val density = LocalDensity.current
-    val barHeight = 56.dp
-    val offsetY = with(density) {
-        if (rect.y > 0) -(barHeight + 4.dp).roundToPx() else (cellHeight * rect.height).roundToPx()
-    }
-    Popup(
-        alignment = Alignment.TopCenter,
-        offset = IntOffset(0, offsetY),
-        onDismissRequest = onDismiss,
-        properties = PopupProperties(focusable = false),
-    ) {
-        Surface(color = Color.Black.copy(alpha = 0.75f), shape = RoundedCornerShape(28.dp)) {
-            Row(
-                modifier = Modifier.height(barHeight).padding(horizontal = 4.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                content = buttons,
-            )
-        }
-    }
-}
-
-/** Icon-only button; [label] is read by TalkBack. */
-@Composable
-private fun BarButton(icon: ImageVector, label: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick) {
-        Icon(icon, contentDescription = label, tint = Color.White)
-    }
+private fun AppButtonBar(rect: GridRect, cellHeight: Dp, grid: GridSize, onDismiss: () -> Unit, buttons: @Composable RowScope.() -> Unit) {
+    ItemActionBar(itemHeight = cellHeight * rect.height, above = WidgetActionBarPlacement.above(rect, grid), onDismiss = onDismiss, buttons = buttons)
 }
 
 private const val MOVE_LABEL = "Déplacer"

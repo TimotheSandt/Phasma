@@ -68,6 +68,24 @@ class WidgetHostManager @Inject constructor(
 
     fun isBound(appWidgetId: Int): Boolean = getWidgetInfo(appWidgetId) != null
 
+    /** True when the provider of [appWidgetId] has a settings screen ("Configurer", T-84). */
+    fun canReconfigure(appWidgetId: Int): Boolean = getWidgetInfo(appWidgetId)?.configure != null
+
+    /**
+     * Opens the settings screen of widget [appWidgetId] again (T-84), through the host: it also
+     * starts a configuration activity that is not exported. False when it could not be started.
+     */
+    fun startReconfigure(activity: android.app.Activity, appWidgetId: Int, requestCode: Int): Boolean = try {
+        appWidgetHost.startAppWidgetConfigureActivityForResult(activity, appWidgetId, 0, requestCode, null)
+        true
+    } catch (e: android.content.ActivityNotFoundException) {
+        Log.w(TAG, "No settings screen for widget $appWidgetId", e)
+        false
+    } catch (e: SecurityException) {
+        Log.w(TAG, "Settings screen of widget $appWidgetId refused", e)
+        false
+    }
+
     /**
      * True if PHASMA's host holds at least one bound widget, i.e. the user allowed PHASMA to bind
      * one at least once (onboarding, T-63). Binder calls: not on the main thread.

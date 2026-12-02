@@ -9,6 +9,7 @@ Build local disponible (Linux, JDK 21, Gradle 8.11.1, `sdk.dir` corrigé dans `l
 | Vérification | Commande | Résultat |
 |---|---|---|
 | T-83 corrections v0.10 : dossier ouvert au lieu de sa première app, Retour dans le tiroir, couches redessinées sur un widget alignées (`fix/retours-v010-bugs`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 953 tests, 0 échec, dont `DrawerModeTest` (Retour) et `DepthPlacementTest` (3) ; aucun avertissement Kotlin (`w:`) ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-51). |
+| T-84 édition de l'accueil : bouton « Supprimer la page » conditionnel, zone « Retirer », barre d'icônes sous le widget, voisins poussés (`feat/t84-edition-accueil`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 966 tests, 0 échec, dont `GridPushTest` (6), `HomeAppsRepositoryTest` (+3 : app agrandie, widget déplacé, écriture ratée sans effet), `HomePagesTest`, `DragGeometryTest`, `WidgetActionBarPlacementTest` (2) ; aucun avertissement Kotlin ; lint 0 erreur, 74 avertissements. Affichage non vérifié sur appareil (R-52). |
 
 ## 2026-12-02 — jalon Retours accueil (`milestone/retours-accueil`, Q-37)
 
