@@ -682,6 +682,7 @@ fun AppDrawerOverlay(
             onAddToDock = onAddToDock,
             categories = categories,
             navigation = navigation,
+            onClose = onDismiss,
             modifier = Modifier
                 .fillMaxSize()
                 .padding(top = 24.dp) // leave a small scrim strip at top
