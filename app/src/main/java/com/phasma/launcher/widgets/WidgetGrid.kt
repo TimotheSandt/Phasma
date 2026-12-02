@@ -132,6 +132,9 @@ object WidgetGrid {
     /** True when [key] is an app key made by [appKey]. */
     fun isAppKey(key: String): Boolean = key.startsWith("app:")
 
+    /** Id of the pinned app of [key] made by [appKey]; null for a widget key. */
+    fun appIdOf(key: String): Long? = if (isAppKey(key)) key.removePrefix("app:").toLongOrNull() else null
+
     /** Stored area of a pinned app: its cell and its span. */
     fun appRect(app: HomeAppEntity): GridRect = GridRect(app.cellX, app.cellY, app.spanX, app.spanY)
 

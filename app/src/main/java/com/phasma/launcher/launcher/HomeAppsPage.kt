@@ -110,8 +110,13 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
-/** A pinned app and the installed app it points to. */
-data class PinnedApp(val entity: HomeAppEntity, val app: AppInfo)
+/**
+ * A pinned app and the installed app it points to. For a folder (T-79), [app] is
+ * [folderAppInfo] and [folderApps] its installed apps, in order (null for an app).
+ */
+data class PinnedApp(val entity: HomeAppEntity, val app: AppInfo, val folderApps: List<AppInfo>? = null) {
+    val isFolder: Boolean get() = folderApps != null
+}
 
 /** Actions of the home app grid, implemented by `HomeViewModel` and `HomeScreen`. */
 class HomeAppActions(
@@ -123,6 +128,8 @@ class HomeAppActions(
     val onPageTap: () -> Unit = {},
     /** Opens a JSON widget in the widget editor (T-75), from its edit toolbar. */
     val onEditWidget: ((String) -> Unit)? = null,
+    /** Tap on a folder (T-79): opens it. */
+    val onOpenFolder: (HomeAppEntity) -> Unit = {},
 )
 
 /** What a selected app shows (Q-22). */
@@ -152,7 +159,9 @@ private data class AppSelection(val id: Long, val mode: AppMode)
  * this page or, held against a side, of the previous / next page, or into the dock. The grid
  * registers where it is drawn ([HomeGridTarget]). "Redimensionner" shows a corner handle: the icon grows over several cells
  * ([HomeAppGrid.resize]). Every action is also a TalkBack custom action ("Agrandir" / "Réduire"
- * included). Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress],
+ * included). An app dropped on another one makes a folder, on a folder goes in it (T-79): a
+ * folder is drawn with [FolderIcon] and opens on a tap ([HomeAppActions.onOpenFolder]).
+ * Long press on an empty area enters edit mode ([HomeAppActions.onPageLongPress],
  * R-26); a tap there ends the selection. Names are hidden with [LocalHideAppLabels].
  * With [depthScene], widgets can sit behind wallpaper layers (T-30). [fastWidgetIds]: widgets shown
  * by the active Screen State, refreshed at their fast cadence (official widgets, T-74).
@@ -389,7 +398,9 @@ private fun PinnedAppCell(
         if (draggingThis && currentSelection == AppMode.Actions) currentOnSelect(null)
     }
 
-    val launch = { launchSafely(context, app.launchIntent) }
+    val folderApps = item.folderApps
+    // A folder opens; an app starts.
+    val launch = if (folderApps != null) ({ actions.onOpenFolder(item.entity) }) else ({ launchSafely(context, app.launchIntent) })
     // One free-cell search per page: kept while the pinned apps, the page and the grid stay the same.
     val otherPages = remember(allPinned, page, pageCount, grid) {
         (0 until pageCount).filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null }
@@ -405,12 +416,15 @@ private fun PinnedAppCell(
             .size(width = cellWidth * rect.width, height = cellHeight * rect.height)
             .zIndex(if (selected) 1f else 0f)
             .semantics(mergeDescendants = true) {
-                onClick(label = "Ouvrir") { launch(); true }
-                onLongClick(label = "Actions de l'app") { onSelect(AppMode.Actions); true }
+                if (folderApps != null) contentDescription = "Dossier ${app.label}, ${folderApps.size} app(s)"
+                onClick(label = if (folderApps != null) "Ouvrir le dossier" else "Ouvrir") { launch(); true }
+                onLongClick(label = if (folderApps != null) "Actions du dossier" else "Actions de l'app") { onSelect(AppMode.Actions); true }
                 customActions = buildList {
-                    add(CustomAccessibilityAction(REMOVE_LABEL) { actions.onRemove(item.entity); true })
-                    add(CustomAccessibilityAction(INFO_LABEL) { openAppInfo(context, app.packageName); true })
-                    add(CustomAccessibilityAction(UNINSTALL_LABEL) { uninstall(context, app.packageName); true })
+                    add(CustomAccessibilityAction(if (folderApps != null) REMOVE_FOLDER_LABEL else REMOVE_LABEL) { actions.onRemove(item.entity); true })
+                    if (folderApps == null) {
+                        add(CustomAccessibilityAction(INFO_LABEL) { openAppInfo(context, app.packageName); true })
+                        add(CustomAccessibilityAction(UNINSTALL_LABEL) { uninstall(context, app.packageName); true })
+                    }
                     grow?.let { add(CustomAccessibilityAction(GROW_LABEL) { onPlace(it); true }) }
                     shrink?.let { add(CustomAccessibilityAction(SHRINK_LABEL) { onPlace(it); true }) }
                     otherPages.forEach { target ->
@@ -451,9 +465,11 @@ private fun PinnedAppCell(
             Column(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.Center,
-                modifier = if (hideLabel) Modifier.semantics { contentDescription = app.label } else Modifier,
+                modifier = if (hideLabel && folderApps == null) Modifier.semantics { contentDescription = app.label } else Modifier,
             ) {
-                if (iconBitmap != null) {
+                if (folderApps != null) {
+                    FolderIcon(folderApps, 48.dp)
+                } else if (iconBitmap != null) {
                     Image(
                         bitmap = iconBitmap,
                         contentDescription = null,
@@ -477,9 +493,14 @@ private fun PinnedAppCell(
             AppMode.Actions -> AppButtonBar(rect = rect, cellHeight = cellHeight, onDismiss = { onSelect(null) }) {
                 BarButton(GridIcons.Move, MOVE_LABEL) { onSelect(AppMode.Move) }
                 BarButton(GridIcons.Resize, RESIZE_LABEL) { onSelect(AppMode.Resize) }
-                BarButton(Icons.Filled.Close, REMOVE_LABEL) { onSelect(null); actions.onRemove(item.entity) }
-                BarButton(Icons.Filled.Info, INFO_LABEL) { onSelect(null); openAppInfo(context, app.packageName) }
-                BarButton(Icons.Filled.Delete, UNINSTALL_LABEL) { onSelect(null); uninstall(context, app.packageName) }
+                if (folderApps != null) {
+                    // A folder only leaves home: its apps stay in the drawer.
+                    BarButton(Icons.Filled.Close, REMOVE_FOLDER_LABEL) { onSelect(null); actions.onRemove(item.entity) }
+                } else {
+                    BarButton(Icons.Filled.Close, REMOVE_LABEL) { onSelect(null); actions.onRemove(item.entity) }
+                    BarButton(Icons.Filled.Info, INFO_LABEL) { onSelect(null); openAppInfo(context, app.packageName) }
+                    BarButton(Icons.Filled.Delete, UNINSTALL_LABEL) { onSelect(null); uninstall(context, app.packageName) }
+                }
             }
             AppMode.Move -> AppButtonBar(rect = rect, cellHeight = cellHeight, onDismiss = { onSelect(null) }) {
                 otherPages.lastOrNull { it < page }?.let { target ->
@@ -558,6 +579,7 @@ private const val MOVE_LABEL = "Déplacer"
 private const val RESIZE_LABEL = "Redimensionner"
 private const val DONE_LABEL = "Terminé"
 private const val REMOVE_LABEL = "Retirer de l'accueil"
+private const val REMOVE_FOLDER_LABEL = "Retirer le dossier de l'accueil"
 private const val INFO_LABEL = "Infos de l'app"
 private const val UNINSTALL_LABEL = "Désinstaller"
 
