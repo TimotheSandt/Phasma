@@ -168,3 +168,19 @@ Langage visuel monochrome à caractères à points et fonctions de launcher de c
 | T-107 | Icônes monochromes (réglage, actif par défaut) : une app qui fournit une couche monochrome (icônes à thème d'Android 13) est dessinée en glyphe clair sur un disque sombre, les autres en niveaux de gris ; partout (accueil, dock, tiroir, dossiers, glisser) | À prouver | `launcher/MonochromeIcons.kt` (`look`, `layerBounds`), `AppRepository` (`AppInfo.monoIcon`, `drawMonochrome`, masque alpha `ALPHA_8`), `categories/AppCategoryUi.kt` (`AppIconImage`, utilisé par `HomeAppsPage`, `Dock`, `AppDrawer`, `FolderUi`). Test : `MonochromeIconsTest`. Démo : R-75 |
 | T-108 | Grands dossiers : un dossier de 2 × 2 cases ou plus montre ses apps en grille carrée (jusqu'à 4 × 4), chacune lancée d'un appui sans ouvrir le dossier ; la dernière case regroupe le reste en petites icônes avec « +N » et ouvre le dossier. Bouton « Agrandir / Réduire » dans la barre d'actions d'une app ou d'un dossier (1 case ↔ 2 × 2) ; actions TalkBack « Ouvrir … » | À prouver | `launcher/LargeFolders.kt` (`grid`, `tapAt`, `toggleSize`), `FolderUi.kt` (`LargeFolderTile`, `FolderRest`), `HomeAppsPage.kt` (`PinnedAppCell` : `largeFolder`, `tapAt`, `sizeToggle` ; `appGestures` donne la position de l'appui), `PhasmaIcons.Expand` / `Collapse`, `LauncherThemeValues.folderColor`. Test : `LargeFoldersTest`. Démo : R-76 |
 
+## Refonte DA (jalon `milestone/refonte-da`, demande de Timothe du 2026-12-03, Q-52)
+
+Options choisies dans `docs/design/2026-12-03-refonte-da.html` ; tout ce qui a reçu « Oui » ou « Bof » est offert au choix.
+
+| ID | Fonctionnalité | Statut | Preuve |
+|---|---|---|---|
+| T-109 | Moteur de styles : jeu de jetons complet par style (couleurs, polices, rayon, icônes, style de widgets, mouvement) ; styles Matrice 2 (D1), Strates (D2), Spectre (D3), Instrument (D4), Index (D5) ; anciens réglages gardés | À faire | |
+| T-110 | Style par Screen State : un état peut imposer un style, sinon le style global ; migration Room | À faire | |
+| T-111 | Polices libres embarquées (Unbounded, Instrument Serif, Geist, Geist Mono, Inter Tight, Inter) et choix de typographie TY1 à TY5 | À faire | |
+| T-112 | Icônes IC1 à IC5 et styles de widgets WS1 à WS5 au choix (WS5 : widget entre les couches) | À faire | |
+| T-113 | Accueil AC1 à AC3, dossiers DO1 et DO2, tiroir TI1 à TI3 au choix | À faire | |
+| T-114 | Éditeur de Screen States : recette (EE1), frise de la journée (EE2), aperçu vivant (EE3) | À faire | |
+| T-115 | Sélecteur et réglage des widgets (SW1, SW2), réglages (RE1, RE2), écran verrouillé et AOD (VE1, VE2) | À faire | |
+| T-116 | Animations MO1 à MO5 et transitions de Screen State TR1 à TR4 au choix, coupées par « Supprimer les animations » | À faire | |
+| T-117 | Parallax : fond agrandi, couches qui glissent dans le sens du changement de page, chacune à sa vitesse | À faire | |
+| T-118 | Profondeur : Depth Anything 3 Small (LiteRT, Apache 2.0) à la place de MiDaS v2.1, MiDaS en repli | À faire | |
