@@ -77,6 +77,9 @@ data class LauncherThemeValues(
     /** Card of an official widget: solid dark grey in "Matrice", a black veil otherwise. */
     val cardColor: Color get() = if (style == LauncherStyle.MATRIX) MATRIX_CARD else Color.Black.copy(alpha = Scrim.CARD)
 
+    /** Background of a folder on the home screen: dark grey in "Matrice", a light veil otherwise (T-108). */
+    val folderColor: Color get() = if (style == LauncherStyle.MATRIX) MATRIX_CARD else Color.White.copy(alpha = 0.28f)
+
     /** Hairline around a widget card; none in "Matrice" (flat cards). */
     val cardBorder: Color? get() = if (style == LauncherStyle.MATRIX) null else Color.White.copy(alpha = 0.08f)
 

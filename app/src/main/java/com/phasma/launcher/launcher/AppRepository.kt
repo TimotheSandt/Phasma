@@ -79,7 +79,8 @@ class AppRepository @Inject constructor(
             val activity = ri.activityInfo
             val iconKey = IconKey(activity.packageName, activity.name, activity.iconResource, activity.applicationInfo.sourceDir)
             used += iconKey
-            val icons = iconCache[iconKey] ?: drawIcons(ri.loadIcon(pm)).also { iconCache[iconKey] = it }
+            // An icon that could not be drawn is not cached: the next query tries again (revue de #104).
+            val icons = iconCache[iconKey] ?: drawIcons(ri.loadIcon(pm)).also { if (it.color != null) iconCache[iconKey] = it }
             AppInfo(
                 packageName = activity.packageName,
                 label = ri.loadLabel(pm).toString(),
