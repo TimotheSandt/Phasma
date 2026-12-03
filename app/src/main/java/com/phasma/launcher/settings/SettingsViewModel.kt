@@ -101,6 +101,10 @@ class SettingsViewModel @Inject constructor(
 
     fun setAccent(argb: Int?) = save { themeSettings.setAccent(argb) }
 
+    fun setDotFont(enabled: Boolean) = save { themeSettings.setDotFont(enabled) }
+
+    fun setMonochromeIcons(enabled: Boolean) = save { themeSettings.setMonochromeIcons(enabled) }
+
     fun resetTheme() = save { themeSettings.reset() }
 
     fun setHideAppLabels(hide: Boolean) = save { homePreferences.setHideAppLabels(hide) }

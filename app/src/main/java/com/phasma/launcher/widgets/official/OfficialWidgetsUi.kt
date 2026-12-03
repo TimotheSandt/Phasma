@@ -59,7 +59,6 @@ import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import com.phasma.launcher.core.theme.Motion
-import com.phasma.launcher.core.theme.Scrim
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -141,11 +140,14 @@ internal fun OfficialCard(
     onSettings: (() -> Unit)? = null,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val shape = LocalLauncherTheme.current.tileShape
+    val theme = LocalLauncherTheme.current
+    val shape = theme.tileShape
+    val border = theme.cardBorder
     Surface(
-        // Veil and hairline shared by every card on the wallpaper (UI audit, second pass, T-105).
-        modifier = modifier.fillMaxSize().border(1.dp, Color.White.copy(alpha = 0.08f), shape),
-        color = Color.Black.copy(alpha = Scrim.CARD),
+        // Veil and hairline shared by every card on the wallpaper (UI audit, second pass, T-105);
+        // a flat dark grey card in "Matrice" (T-106).
+        modifier = modifier.fillMaxSize().then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier),
+        color = theme.cardColor,
         shape = shape,
     ) {
         Box(

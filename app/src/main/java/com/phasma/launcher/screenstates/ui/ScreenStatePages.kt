@@ -469,7 +469,8 @@ private fun StateButtonsRow(actions: List<StateAction>, style: StateButtonStyle,
 private fun StateTitleText(name: String, style: StateTitleStyle, accent: Color) {
     val shadow = TextStyle(shadow = OnWallpaper.labelShadow)
     when (style) {
-        StateTitleStyle.LARGE -> Text(name, color = accent, fontSize = 34.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center, style = shadow)
+        // Dot font (T-106): the large title in the launcher's display face.
+        StateTitleStyle.LARGE -> Text(name, color = accent, fontSize = 34.sp, fontWeight = FontWeight.Bold, fontFamily = LocalLauncherTheme.current.displayFamily, textAlign = TextAlign.Center, style = shadow)
         StateTitleStyle.DISCREET -> Text(name, color = Color.White.copy(alpha = 0.9f), fontSize = 20.sp, fontWeight = FontWeight.Light, textAlign = TextAlign.Center, style = shadow)
         StateTitleStyle.BANNER -> Text(
             name,
@@ -482,6 +483,7 @@ private fun StateTitleText(name: String, style: StateTitleStyle, accent: Color) 
         StateTitleStyle.CAPITALS -> Text(
             name.uppercase(),
             color = Color.White,
+            fontFamily = LocalLauncherTheme.current.captionFamily,
             fontSize = 22.sp,
             fontWeight = FontWeight.SemiBold,
             letterSpacing = 4.sp,

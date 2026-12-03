@@ -2,6 +2,17 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-106 style Matrice : réglages (valeurs par défaut, accent rouge, police à points, icônes monochromes), surfaces, cartes, polices, trame de points (`feat/t106-style-matrice`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LauncherLookTest` (6 tests), `PhasmaThemeSettingsTest` (8), `ThemeSettingsRepositoryTest` (7) et toute la suite ; rendu non vu (pas d'appareil, R-74) |
+| T-107 icônes monochromes : choix du dessin, place de la couche monochrome (`feat/t107-icones-monochromes`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `MonochromeIconsTest` (3 tests) et toute la suite ; rendu non vu (R-75) |
+| T-108 grands dossiers : grille, case du reste, appui sous le doigt (RTL compris), bascule 1 case ↔ 2 × 2 (`feat/t108-grands-dossiers`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LargeFoldersTest` (9 tests) et toute la suite ; gestes et rendu non vus (R-76) |
+| Fin du jalon : CI de #103, #104, #105 (`Build, tests, lint`), version 0.12.0 (versionCode 12), synchronisation de `milestone/widgets-base` (#102) | CI « Build, tests, lint » : `./gradlew :app:assembleDebug`, `:app:test`, `:app:lintDebug`, tests instrumentés compilés, release | Vert ; revue Claude « prêt à fusionner » sur #104 et #105, un point sur #103 (largeur de l'horloge) traité par argument (Doto à chasse fixe 0,6 em) |
+
+Non vérifié : tout le rendu sur appareil (R-74 à R-76), aucun appareil ni émulateur disponible.
+
 ## 2026-12-02 — jalon Widgets de base (`milestone/widgets-base`)
 
 Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).

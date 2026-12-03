@@ -3,6 +3,7 @@ package com.phasma.launcher.core.theme
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.MutablePreferences
 import androidx.datastore.preferences.core.Preferences
+import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
@@ -23,7 +24,7 @@ class ThemeSettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
     val settings: Flow<PhasmaThemeSettings> = dataStore.data
-        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT]) }
+        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS]) }
         .distinctUntilChanged()
 
     suspend fun setStyle(style: LauncherStyle): Boolean = write { it[STYLE] = style.name }
@@ -34,11 +35,19 @@ class ThemeSettingsRepository @Inject constructor(
     /** Null: the system colours. */
     suspend fun setAccent(argb: Int?): Boolean = write { it[ACCENT] = PhasmaThemeSettings.encodeAccent(argb) }
 
-    /** Back to [PhasmaThemeSettings.DEFAULT]. */
+    /** Dot-matrix typeface for clocks, big numbers and titles (T-106). */
+    suspend fun setDotFont(enabled: Boolean): Boolean = write { it[DOT_FONT] = enabled }
+
+    /** App icons in one colour (T-107). */
+    suspend fun setMonochromeIcons(enabled: Boolean): Boolean = write { it[MONO_ICONS] = enabled }
+
+    /** Back to [PhasmaThemeSettings.DEFAULT] (the "Matrice" look since T-106). */
     suspend fun reset(): Boolean = write {
         it.remove(STYLE)
         it.remove(RADIUS)
         it.remove(ACCENT)
+        it.remove(DOT_FONT)
+        it.remove(MONO_ICONS)
     }
 
     private suspend fun write(change: (MutablePreferences) -> Unit): Boolean = try {
@@ -54,5 +63,7 @@ class ThemeSettingsRepository @Inject constructor(
         val STYLE = stringPreferencesKey("theme_style")
         val RADIUS = intPreferencesKey("theme_corner_radius_dp")
         val ACCENT = stringPreferencesKey("theme_accent")
+        val DOT_FONT = booleanPreferencesKey("theme_dot_font")
+        val MONO_ICONS = booleanPreferencesKey("theme_monochrome_icons")
     }
 }

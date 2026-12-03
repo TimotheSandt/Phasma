@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets.official.weather
 
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
@@ -236,7 +237,7 @@ fun WeatherWidget(settings: Map<String, String>, onSettings: () -> Unit, modifie
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     WeatherIcon(f.current.code, f.current.isDay, if (tall) 44.dp else 28.dp)
                     Column(Modifier.weight(1f)) {
-                        Text(deg(f.current.temperature), color = WidgetText, fontSize = if (tall) 30.sp else 22.sp, fontWeight = FontWeight.Light)
+                        Text(deg(f.current.temperature), color = WidgetText, fontSize = if (tall) 30.sp else 22.sp, style = LocalLauncherTheme.current.displayStyle)
                         Text(ready.place, color = WidgetMuted, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     }
                     if (wide || tall) Column(horizontalAlignment = Alignment.End, modifier = Modifier.padding(end = 18.dp)) {

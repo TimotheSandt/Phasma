@@ -1,5 +1,7 @@
 package com.phasma.launcher.aod
 
+import androidx.compose.ui.text.TextStyle
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import android.text.format.DateFormat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -84,7 +86,8 @@ private fun AodClock() {
     Text(
         text = AodTimeFormat.time(now, zone, locale, DateFormat.is24HourFormat(context)),
         fontSize = 96.sp,
-        fontWeight = FontWeight.Thin,
+        // Dot font (T-106): medium dots, few pixels lit; otherwise thin strokes, as before.
+        style = LocalLauncherTheme.current.let { if (it.dotFont) it.displayStyle.copy(fontWeight = FontWeight.Medium) else TextStyle(fontWeight = FontWeight.Thin) },
         color = ClockColor,
     )
     Text(

@@ -85,6 +85,7 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         label = { it.label },
         summary = {
             when (it) {
+                LauncherStyle.MATRIX -> "Monochrome : surfaces noires pleines à trame de points, sans bordure"
                 LauncherStyle.GLASSY ->
                     if (supportsRealBlur) "Le fond d'écran flouté derrière, un voile clair"
                     else "Un voile sombre translucide (le flou demande Android 12)"
@@ -107,7 +108,23 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
     AccentPicker(selected = theme.accentArgb, onSelect = viewModel::setAccent)
-    ActionRow("Réinitialiser l'apparence", "Verre dépoli, coins de 20 dp, couleurs du système", onClick = viewModel::resetTheme)
+    SwitchRow(
+        title = "Police à points",
+        summary = "Horloges, grands chiffres et titres en caractères à points",
+        checked = theme.dotFont,
+        onChange = viewModel::setDotFont,
+    )
+    SwitchRow(
+        title = "Icônes monochromes",
+        summary = "Les icônes des apps d'une seule couleur (Android 13+ pour les apps qui le prévoient, gris sinon)",
+        checked = theme.monochromeIcons,
+        onChange = viewModel::setMonochromeIcons,
+    )
+    ActionRow(
+        "Réinitialiser l'apparence",
+        "Style Matrice, coins de 20 dp, accent rouge, police à points, icônes monochromes",
+        onClick = viewModel::resetTheme,
+    )
 }
 
 /** "Couleurs du système" then the [ThemeAccents.presets], as round swatches. */

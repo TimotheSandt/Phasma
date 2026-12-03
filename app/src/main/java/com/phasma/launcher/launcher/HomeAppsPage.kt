@@ -1,5 +1,7 @@
 package com.phasma.launcher.launcher
 
+import com.phasma.launcher.core.theme.PhasmaIcons
+import com.phasma.launcher.launcher.categories.AppIconImage
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,7 +10,6 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -19,6 +20,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
@@ -30,7 +32,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -67,7 +68,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -417,7 +417,6 @@ private fun PinnedAppCell(
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
-    val iconBitmap = app.icon
     // Other apps and the widgets, as drawn.
     val obstacles: (Int) -> Collection<GridRect> = { others }
     val noApps = emptyList<HomeAppEntity>()
@@ -438,12 +437,31 @@ private fun PinnedAppCell(
     // first app instead of the folder (Timothe's feedback of 2026-12-02).
     val currentLaunch by rememberUpdatedState(launch)
     val currentApp by rememberUpdatedState(app)
+    // T-108: a folder of 2 × 2 cells or more shows its apps; a tap on one launches it.
+    val largeFolder = folderApps?.takeIf { LargeFolders.isLarge(rect.width) && LargeFolders.isLarge(rect.height) }
+        ?.let { LargeFolders.grid(it.size, minOf(rect.width, rect.height)) }
+    var tileCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
+    val tapAt: (Offset) -> Unit = tap@{ position ->
+        val tile = tileCoordinates
+        val cell = cellCoordinates
+        if (largeFolder == null || folderApps == null || tile == null || cell == null || !tile.isAttached || !cell.isAttached) {
+            launch()
+            return@tap
+        }
+        val local = tile.localPositionOf(cell, position)
+        when (val tap = LargeFolders.tapAt(local.x, local.y, tile.size.width.toFloat(), largeFolder, rtl)) {
+            is LargeFolders.Tap.Launch -> launchSafely(context, folderApps[tap.index].launchIntent)
+            LargeFolders.Tap.Open -> launch()
+        }
+    }
+    val currentTapAt by rememberUpdatedState(tapAt)
     // One free-cell search per page: kept while the pinned apps, the page and the grid stay the same.
     val otherPages = remember(allPinned, page, pages, grid) {
         pages.filter { it != page && HomeAppGrid.firstFreeCell(allPinned, it, grid) != null }
     }
     val grow = HomeAppGrid.grow(entity, noApps, grid, obstacles)
     val shrink = HomeAppGrid.shrink(entity)
+    val sizeToggle = LargeFolders.toggleSize(entity, noApps, grid, obstacles)
     val moves = APP_MOVES
     val selected = selection != null
 
@@ -458,6 +476,12 @@ private fun PinnedAppCell(
                 onLongClick(label = if (folderApps != null) "Actions du dossier" else "Actions de l'app") { onSelect(AppMode.Actions); true }
                 customActions = buildList {
                     add(CustomAccessibilityAction(if (folderApps != null) REMOVE_FOLDER_LABEL else REMOVE_LABEL) { actions.onRemove(item.entity); true })
+                    // T-108: each app shown by a large folder can be launched from TalkBack too.
+                    if (largeFolder != null && folderApps != null) {
+                        folderApps.take(largeFolder.direct).forEach { shown ->
+                            add(CustomAccessibilityAction("Ouvrir ${shown.label}") { launchSafely(context, shown.launchIntent); true })
+                        }
+                    }
                     if (folderApps == null) {
                         add(CustomAccessibilityAction(INFO_LABEL) { openAppInfo(context, app.packageName); true })
                         add(CustomAccessibilityAction(UNINSTALL_LABEL) { uninstall(context, app.packageName); true })
@@ -479,7 +503,7 @@ private fun PinnedAppCell(
             .onGloballyPositioned { cellCoordinates = it }
             .appGestures(
                 isMoving = { currentSelection == AppMode.Move },
-                onTap = { currentLaunch() },
+                onTap = { position -> currentTapAt(position) },
                 onLongPress = { local ->
                     if (currentSelection != AppMode.Move) currentOnSelect(AppMode.Actions)
                     val coordinates = cellCoordinates
@@ -495,42 +519,68 @@ private fun PinnedAppCell(
         contentAlignment = Alignment.Center,
     ) {
         val hideLabel = LocalHideAppLabels.current
-        // A larger square shows a larger icon and label (Q-22); a hidden name stays TalkBack's description (R-26).
-        ScaledContent(scale = WidgetSizing.appScale(rect), modifier = Modifier.fillMaxSize()) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.Center,
-                modifier = if (hideLabel && folderApps == null) Modifier.semantics { contentDescription = app.label } else Modifier,
-            ) {
-                if (folderApps != null) {
-                    FolderIcon(folderApps, 48.dp)
-                } else if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        contentScale = ContentScale.Fit,
+        if (largeFolder != null && folderApps != null) {
+            // T-108: the folder's apps in a square grid, its name under it.
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
+                BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                    LargeFolderTile(
+                        apps = folderApps,
+                        grid = largeFolder,
+                        size = minOf(maxWidth, maxHeight),
+                        modifier = Modifier.onGloballyPositioned { tileCoordinates = it },
                     )
-                } else {
-                    Box(modifier = Modifier.size(48.dp).background(Color.Gray, RoundedCornerShape(8.dp)))
                 }
                 if (!hideLabel) Text(
                     text = app.label,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                     color = Color.White,
-                    // Readable on a light wallpaper (UI audit P1-4).
                     style = TextStyle(shadow = OnWallpaper.labelShadow),
                     modifier = Modifier.padding(top = 4.dp),
                 )
+            }
+        } else {
+            // A larger square shows a larger icon and label (Q-22); a hidden name stays TalkBack's description (R-26).
+            ScaledContent(scale = WidgetSizing.appScale(rect), modifier = Modifier.fillMaxSize()) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.Center,
+                    modifier = if (hideLabel && folderApps == null) Modifier.semantics { contentDescription = app.label } else Modifier,
+                ) {
+                    if (folderApps != null) {
+                        FolderIcon(folderApps, 48.dp)
+                    } else {
+                        // Same drawing as everywhere (monochrome in "Matrice", T-107).
+                        AppIconImage(app, 48.dp)
+                    }
+                    if (!hideLabel) Text(
+                        text = app.label,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        color = Color.White,
+                        // Readable on a light wallpaper (UI audit P1-4).
+                        style = TextStyle(shadow = OnWallpaper.labelShadow),
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
         }
         when (selection) {
             AppMode.Actions -> AppButtonBar(rect = rect, cellHeight = cellHeight, grid = grid, onDismiss = { onSelect(null) }) {
                 ItemActionButton(GridIcons.Move, MOVE_LABEL) { onSelect(AppMode.Move) }
                 ItemActionButton(GridIcons.Resize, RESIZE_LABEL) { onSelect(AppMode.Resize) }
+                // T-108: one tap from one cell to 2 × 2 and back (a large folder shows its apps).
+                sizeToggle?.let { target ->
+                    val growing = target.width > rect.width
+                    ItemActionButton(if (growing) PhasmaIcons.Expand else PhasmaIcons.Collapse, if (growing) GROW_LABEL else SHRINK_LABEL) {
+                        onSelect(null)
+                        onPlace(target)
+                    }
+                }
                 if (folderApps != null) {
                     // A folder only leaves home: its apps stay in the drawer.
                     ItemActionButton(Icons.Filled.Close, REMOVE_FOLDER_LABEL) { onSelect(null); actions.onRemove(item.entity) }
@@ -634,7 +684,8 @@ private fun uninstall(context: Context, packageName: String) = launchSafely(
  */
 private fun Modifier.appGestures(
     isMoving: () -> Boolean,
-    onTap: () -> Unit,
+    /** A tap, at its position in the cell (T-108: large folders launch the app under the finger). */
+    onTap: (Offset) -> Unit,
     onLongPress: (Offset) -> Unit,
 ): Modifier = pointerInput(Unit) {
     awaitEachGesture {
@@ -661,7 +712,7 @@ private fun Modifier.appGestures(
             }
             false
         } == null
-        if (tapped) onTap()
+        if (tapped) onTap(down.position)
         if (held) onLongPress(down.position)
     }
 }
