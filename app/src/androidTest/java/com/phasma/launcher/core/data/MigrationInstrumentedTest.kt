@@ -7,6 +7,7 @@ import androidx.test.platform.app.InstrumentationRegistry
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -162,6 +163,25 @@ class MigrationInstrumentedTest {
     }
 
     @Test
+    fun migrate8To9() {
+        helper.createDatabase(DB_NAME, 8).use { db ->
+            db.execSQL(
+                "INSERT INTO screen_states (id, name, wallpaperId, lockScreenOnSuspend, accentColor, triggerJson, pagesJson, " +
+                    "widgetsJson, displayMode, priority) VALUES ('sport', 'Sport', 0, 'REVERT_TO_DEFAULT', 4290479868, '{}', " +
+                    "'[]', '[]', 'FULL_REPLACE', 3)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB_NAME, 9, true, Migrations.MIGRATION_8_9).use { db ->
+            db.query("SELECT launcherStyle FROM screen_states WHERE id = 'sport'").use { cursor ->
+                assertEquals(1, cursor.count)
+                cursor.moveToFirst()
+                assertTrue(cursor.isNull(0))
+            }
+        }
+    }
+
+    @Test
     fun migrate1To6() {
         helper.createDatabase(DB_NAME, 1).close()
 
@@ -213,6 +233,6 @@ class MigrationInstrumentedTest {
         const val DB_NAME = "migration-test"
 
         /** `AppDatabase.version` (checked by [roomOpensDatabaseMigratedFromVersion1]). */
-        const val LATEST = 8
+        const val LATEST = 9
     }
 }

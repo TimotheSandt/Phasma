@@ -93,6 +93,7 @@ class HomeViewModel @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val backdrop: StateFlow<Bitmap?> = themeSettings.settings
+        .combine(screenStateManager.activeState) { settings, state -> settings.forState(state?.launcherStyle) } // T-110
         .map { it.style.blurs && supportsRealBlur }
         .distinctUntilChanged()
         .flatMapLatest { blurred -> if (blurred) wallpaperRepository.activeBackdrop else flowOf(null) }

@@ -102,6 +102,23 @@ data class PhasmaThemeSettings(
     val monochromeIcons: Boolean = true,
     val typeface: PhasmaTypeface? = null,
 ) {
+    /**
+     * Settings with the look of a Screen State (T-110): [stateStyle] null or equal to [style]
+     * keeps these settings; another style brings its whole look (accent, rounding, typeface),
+     * the icon choice being kept.
+     */
+    fun forState(stateStyle: LauncherStyle?): PhasmaThemeSettings {
+        if (stateStyle == null || stateStyle == style) return this
+        val defaults = stateStyle.defaults
+        return copy(
+            style = stateStyle,
+            cornerRadiusDp = defaults.radiusDp,
+            accentArgb = defaults.accentArgb,
+            dotFont = true,
+            typeface = null,
+        )
+    }
+
     /** The face actually drawn: the chosen one, else the style's, else the system's with [dotFont] off. */
     val effectiveTypeface: PhasmaTypeface
         get() = typeface ?: if (dotFont) style.defaults.typeface else PhasmaTypeface.SYSTEM
