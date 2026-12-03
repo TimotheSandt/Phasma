@@ -159,7 +159,7 @@ class LauncherLookTest {
                 listOf(true, false).forEach { blurred ->
                     val card = v.widgetCardColor(blurred).compositeOver(Color.White)
                     assertTrue("$style $look blurred=$blurred", contrast(v.cardContent, card) >= 4.5f)
-                    assertTrue("$style $look muted", contrast(v.cardMuted, card) >= 3f)
+                    assertTrue("$style $look muted blurred=$blurred", contrast(v.cardMuted, card) >= 4.5f)
                 }
             }
         }

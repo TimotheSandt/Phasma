@@ -105,7 +105,7 @@ data class LauncherThemeValues(
     val cardMuted: Color
         get() = when {
             lightCards -> INSTRUMENT_MUTED
-            style == LauncherStyle.INDEX && widgetStyle != WidgetCardStyle.FLAT -> INDEX_MUTED
+            style == LauncherStyle.INDEX && (widgetStyle == WidgetCardStyle.CARD || widgetStyle == WidgetCardStyle.MODULE) -> INDEX_MUTED
             else -> Color.White.copy(alpha = 0.7f)
         }
 
@@ -305,8 +305,6 @@ fun LauncherSurface(
     border: Color? = LocalLauncherTheme.current.borderColor,
     dots: Color? = LocalLauncherTheme.current.dotGridColor,
     contentColor: Color = LocalLauncherTheme.current.surfaceContent,
-    /** Takes the touches that land on it (like `Surface`); a widget card handles its own. */
-    consumeTouches: Boolean = true,
     content: @Composable BoxScope.() -> Unit,
 ) {
     val backdrop = LocalGlassBackdrop.current.takeIf { blur && supportsRealBlur }
@@ -314,7 +312,7 @@ fun LauncherSurface(
     Box(
         modifier = modifier
             .semantics(mergeDescendants = false) { isTraversalGroup = true }
-            .then(if (consumeTouches) Modifier.pointerInput(Unit) {} else Modifier) // like Surface: a touch does not fall through
+            .pointerInput(Unit) {} // like Surface: a touch on it does not fall through to the page
             .clip(shape)
             .then(if (backdrop != null) Modifier.onGloballyPositioned { position.value = it.positionInRoot() } else Modifier),
         propagateMinConstraints = true,

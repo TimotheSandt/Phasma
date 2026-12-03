@@ -15,7 +15,7 @@ Non vérifié : le rendu sur appareil (R-77), aucun appareil ni émulateur dispo
 
 | Vérification | Commande | Résultat |
 |---|---|---|
-| T-112 styles de widgets WS1 à WS4 : réglage (stocké, celui du style, repris au changement de style), contraste AA du texte de chaque style × chaque look sur un fond blanc, encre d'Instrument seulement sur carte ou module | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL (2 min 42 s) : `LauncherLookTest` (14 tests), `ThemeSettingsRepositoryTest` (13) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-112 styles de widgets WS1 à WS4 : réglage (stocké, celui du style, repris au changement de style), contraste AA (4,5:1, texte principal et secondaire) de chaque style × chaque look sur un fond blanc, encre d'Instrument seulement sur carte ou module | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL (2 min 42 s) : `LauncherLookTest` (14 tests), `ThemeSettingsRepositoryTest` (13) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 
 Non vérifié : le rendu sur appareil (R-80).
 
