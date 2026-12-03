@@ -151,6 +151,30 @@ class LauncherLookTest {
         }
     }
 
+    @Test
+    fun `every widget look keeps its text readable over a white wallpaper`() {
+        LauncherStyle.entries.filter { it != LauncherStyle.GLASSY && it != LauncherStyle.OPAQUE }.forEach { style ->
+            WidgetCardStyle.entries.forEach { look ->
+                val v = LauncherThemeValues(style, 20.dp, Color.Red, widgetStyle = look)
+                listOf(true, false).forEach { blurred ->
+                    val card = v.widgetCardColor(blurred).compositeOver(Color.White)
+                    assertTrue("$style $look blurred=$blurred", contrast(v.cardContent, card) >= 4.5f)
+                    assertTrue("$style $look muted", contrast(v.cardMuted, card) >= 3f)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun `instrument cards are light only as a card or a module`() {
+        fun ink(look: WidgetCardStyle) = LauncherThemeValues(LauncherStyle.INSTRUMENT, 10.dp, Color.Red, widgetStyle = look).cardContent
+        assertEquals(LauncherThemeValues.INSTRUMENT_INK, ink(WidgetCardStyle.CARD))
+        assertEquals(LauncherThemeValues.INSTRUMENT_INK, ink(WidgetCardStyle.MODULE))
+        assertEquals(Color.White, ink(WidgetCardStyle.GLASS))
+        assertEquals(Color.White, ink(WidgetCardStyle.FLAT))
+        assertNull(LauncherThemeValues(LauncherStyle.STRATA, 10.dp, Color.Red, widgetStyle = WidgetCardStyle.FLAT).widgetCardBorder)
+    }
+
     private fun contrast(a: Color, b: Color): Float {
         val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
         return (hi + 0.05f) / (lo + 0.05f)

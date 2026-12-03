@@ -31,7 +31,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -56,9 +55,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.WidgetCardStyle
+import com.phasma.launcher.core.theme.LauncherSurface
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import com.phasma.launcher.core.theme.Motion
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.widgets.OfficialWidgetKind
@@ -145,20 +145,32 @@ internal fun OfficialCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val theme = LocalLauncherTheme.current
-    val shape = theme.tileShape
-    val border = theme.cardBorder
-    Surface(
-        // Veil and hairline shared by every card on the wallpaper (UI audit, second pass, T-105);
-        // a flat dark grey card in "Matrice" (T-106).
-        modifier = modifier.fillMaxSize().then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier),
-        color = theme.cardColor,
-        shape = shape,
+    // Veil and hairline shared by every card on the wallpaper (UI audit, second pass, T-105), in
+    // the look chosen for the widgets (T-112): solid card, glass (wallpaper blurred behind),
+    // module (frame and accent mark) or flat (a light veil only).
+    LauncherSurface(
+        modifier = modifier.fillMaxSize(),
+        shape = theme.tileShape,
+        blur = theme.widgetStyle == WidgetCardStyle.GLASS,
+        container = theme::widgetCardColor,
+        border = theme.widgetCardBorder,
+        dots = null,
+        contentColor = theme.cardContent,
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier),
         ) {
+            if (theme.widgetStyle == WidgetCardStyle.MODULE) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 6.dp)
+                        .size(width = 14.dp, height = 3.dp)
+                        .background(theme.accent, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
+                )
+            }
             content()
             if (onSettings != null) {
                 // 40 dp of touch area for a 16 dp gear (T-105: easier to hit, still discreet).
