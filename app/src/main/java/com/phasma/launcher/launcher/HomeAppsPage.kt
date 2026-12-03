@@ -444,7 +444,7 @@ private fun PinnedAppCell(
     val tapAt: (Offset) -> Unit = tap@{ position ->
         val tile = tileCoordinates
         val cell = cellCoordinates
-        if (largeFolder == null || folderApps == null || tile == null || cell == null || !tile.isAttached || !cell.isAttached) {
+        if (largeFolder == null || tile == null || cell == null || !tile.isAttached || !cell.isAttached) {
             launch()
             return@tap
         }
@@ -477,7 +477,7 @@ private fun PinnedAppCell(
                 customActions = buildList {
                     add(CustomAccessibilityAction(if (folderApps != null) REMOVE_FOLDER_LABEL else REMOVE_LABEL) { actions.onRemove(item.entity); true })
                     // T-108: each app shown by a large folder can be launched from TalkBack too.
-                    if (largeFolder != null && folderApps != null) {
+                    if (largeFolder != null) {
                         folderApps.take(largeFolder.direct).forEach { shown ->
                             add(CustomAccessibilityAction("Ouvrir ${shown.label}") { launchSafely(context, shown.launchIntent); true })
                         }
@@ -519,7 +519,7 @@ private fun PinnedAppCell(
         contentAlignment = Alignment.Center,
     ) {
         val hideLabel = LocalHideAppLabels.current
-        if (largeFolder != null && folderApps != null) {
+        if (largeFolder != null) {
             // T-108: the folder's apps in a square grid, its name under it.
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxSize()) {
                 BoxWithConstraints(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
