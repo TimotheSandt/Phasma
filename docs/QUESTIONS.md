@@ -328,3 +328,17 @@ Lecture retenue pour chaque point du message, à corriger si elle ne correspond 
 - **Par défaut** : le style Matrice, l'accent rouge `#E5302A`, la police à points et les icônes monochromes deviennent l'apparence par défaut. Les choix déjà enregistrés sont gardés ; « Verre dépoli » et « Opaque » restent proposés.
 - **Texte courant** : la police système reste celle des textes longs et des petits libellés (les points sont peu lisibles en petit).
 
+
+## Q-52 — Refonte de la direction artistique et de l'UI/UX (2026-12-03, choix de Timothe reçus, logos en deuxième tour)
+- **Demande** : une refonte de la DA et de l'UI/UX, avec plusieurs options à choisir avant tout code.
+- **Livrable** : rapport visuel `docs/design/2026-12-03-refonte-da.html` (publié aussi en artifact privé) : cinq directions (D1 Matrice 2, D2 Strates, D3 Spectre, D4 Instrument, D5 Index), logos LO1 à LO5, typographies TY1 à TY5 (toutes OFL 1.1), icônes IC1 à IC5, styles de widgets WS1 à WS5, 18 maquettes d'écrans (accueil AC, dossiers DO, tiroir TI, éditeur de Screen States EE, widgets SW, réglages RE, verrouillage et AOD VE), animations MO1 à MO5 et changements d'état TR1 à TR4. Chaque option se note Oui / Bof / Non dans la page, qui compose la réponse à copier.
+- **Conseil donné** : D2 « Strates » (la profondeur comme identité), en gardant éventuellement les chiffres à points de D1 (TY1).
+- **Agent** : `.claude/agents/designer-phasma.md`, directeur artistique et designer UI/UX du projet.
+- **Suite** : rien n'est codé avant la réponse ; le choix sera noté ici, puis découpé en jalon dans `MILESTONES.md`.
+- **Réponse de Timothe (2026-12-03 au soir)** : Oui à D1, D2, D3, D4, TY1 à TY5, IC1, IC2, WS1 à WS5, AC1 à AC3, DO1, TI1, TI2, EE1 à EE3, SW1, SW2, RE1, RE2, VE1, VE2, MO1 à MO5, TR1 à TR4. Bof (gardés quand même) : D5, LO2, LO5, IC3, IC4, IC5, DO2, TI3. Non : LO1, LO3, LO4, DO3.
+- **Lecture retenue** : « Oui » et « Bof » deviennent des choix offerts à l'utilisateur, pas une sélection. PHASMA propose donc les styles D1 à D5, chacun avec ses typographies, icônes, styles de widgets et animations par défaut, que l'utilisateur peut changer un par un. Les mises en page d'écran retenues (AC1 à AC3, DO1, DO2, TI1 à TI3, EE1 à EE3, SW1, SW2, RE1, RE2, VE1, VE2) sont des variantes au choix ; DO3 n'est pas fait.
+- **Style par Screen State** : un état peut imposer son propre style (par exemple Index le soir, Instrument pendant une course F1) ; sans choix, il garde le style global. Le passage se fait avec la transition choisie (TR1 à TR4).
+- **Parallax** : fond légèrement agrandi (marge pour bouger sans voir les bords) ; au changement de page, les couches glissent dans le sens du geste, chacune à sa vitesse.
+- **Profondeur** : remplacer MiDaS v2.1 (256 × 256) par un modèle plus précis. Proposition : Depth Anything 3 Small en LiteRT (Apache 2.0, 55 Mo en FP16, entrée portrait 504 × 896, environ 4 s sur le processeur d'un Pixel 8a d'après sa fiche), MiDaS restant en repli. Depth Anything V2 Small (Apache 2.0) en second choix ; ses versions Base et Large sont non commerciales (CC-BY-NC), donc exclues. Non vérifié : compatibilité avec TFLite 2.16.1 (entrée NCHW), à tester dans le lot dédié.
+- **Logos** : à retravailler. Deuxième tour LO6 à LO10 publié dans le même rapport ; choix attendu.
+- **Plan** : jalon « Refonte DA » dans `MILESTONES.md`, tâches T-109 à T-118 dans `FEATURES.md`.
