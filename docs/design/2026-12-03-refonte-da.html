@@ -1,0 +1,599 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Refonte DA PHASMA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Doto:wght@400..900&family=Geist+Mono:wght@400;600&family=Geist:wght@400;600;700&family=Instrument+Serif&family=Inter+Tight:wght@500;700;800&family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;700&family=Space+Mono:wght@400;700&family=Unbounded:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: a design studio's option book, shown to one person who picks
+   IDEA a specimen book of phone mock-ups: every option is a numbered plate you tick
+   PICTURE five live phone screens side by side, one per direction, the clock slid between the wallpaper's layers
+   COLOUR night ground #0E0F11 (the launcher lives at night), ink #EDEDEA, PHASMA red #E5302A as the only page accent
+   TYPE Space Grotesk 700 titles + Inter text; each mock-up carries its own fonts
+   LAYOUT laptop: title band then the five phones in one row; phone: title, then the phones in a sideways scroller */
+:root{color-scheme:dark;--bg:#0E0F11;--ink:#EDEDEA;--mut:#A6A6A0;--line:#2A2C30;--pan:#16181B;--pan2:#1D2024;--acc:#E5302A}
+:root[data-theme=light],:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:76px;scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Space Grotesk',Inter,sans-serif;font-weight:700;letter-spacing:-.02em;line-height:1.05;text-wrap:balance;margin:0}
+h1{font-size:clamp(34px,5vw,52px);max-width:17em}
+h2{font-size:clamp(26px,3.2vw,36px)}
+h3{font-size:21px}
+p{margin:.4em 0}
+a{color:var(--ink)}
+.band{padding-block:clamp(28px,4vw,56px);padding-inline:max(5vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+.lede{font-size:17px;max-width:66ch;color:#d6d6d1}
+.mut{color:var(--mut)}
+.small{font-size:13px;color:var(--mut)}
+.reco{margin-top:18px;max-width:70ch;padding:14px 18px;border-left:3px solid var(--acc);background:var(--pan);border-radius:0 12px 12px 0}
+.top{border-bottom:1px solid var(--line)}
+.toprow{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:32px;align-items:end}
+.keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px;font-size:14px;color:var(--mut)}
+.keys b{color:var(--ink);font-family:'Space Grotesk',sans-serif}
+.rail{display:grid;grid-auto-flow:column;grid-auto-columns:220px;gap:14px;overflow-x:auto;scroll-snap-type:x mandatory;padding-bottom:14px}
+.rail>*{scroll-snap-align:start}
+.dir{display:flex;flex-direction:column}
+.dir .vote{margin-top:auto}
+.dir h3 span{color:var(--acc)}
+.dir p{font-size:14.5px;line-height:1.5}
+.sw5{display:flex;gap:6px;margin:10px 0}
+.sw5 i{width:26px;height:26px;border-radius:50%;border:1px solid #ffffff2a}
+.meta{font-size:13px;color:var(--mut);margin-top:6px}
+.meta b{color:var(--ink);font-weight:600}
+nav.scroll{display:flex;gap:6px;overflow-x:auto;padding:10px max(5vw,16px);border-bottom:1px solid var(--line);background:var(--bg)}
+nav.scroll a{flex:none;text-decoration:none;font-size:14px;padding:8px 14px;border-radius:99px;background:var(--pan);border:1px solid var(--line)}
+nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--acc)}
+@media(min-width:900px){nav.scroll{position:sticky;top:0;z-index:20}}
+.sec{border-bottom:1px solid var(--line)}
+.sechead{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:end;gap:12px 32px;margin-bottom:22px}
+.sechead p{max-width:62ch;color:#cfcfca;margin:8px 0 0}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:16px}
+#wsGrid{grid-template-columns:repeat(auto-fit,minmax(320px,1fr))}
+#icGrid{grid-template-columns:minmax(0,1fr)}
+#icGrid .opt{display:grid;grid-template-columns:minmax(0,560px) minmax(0,1fr);gap:8px 24px;align-items:center}
+#icGrid .opt .icrow{grid-row:span 3}
+@media(max-width:760px){#icGrid .opt{grid-template-columns:minmax(0,1fr)}#icGrid .opt .icrow{grid-row:auto}}
+.opt{background:var(--pan);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:8px}
+.opt h3{font-size:18px}
+.opt h3 span,.code{color:var(--acc);font-family:'Space Grotesk',sans-serif}
+.opt p{font-size:14.5px;line-height:1.5;margin:0}
+.opt .vote{margin-top:auto}
+.vote{display:flex;gap:6px;padding-top:8px}
+.vote button{flex:1;min-height:40px;font:600 14px Inter,sans-serif;color:var(--ink);background:var(--pan2);border:1px solid var(--line);border-radius:10px;cursor:pointer}
+.vote button:hover{border-color:#5a5d63}
+.vote button:focus-visible,.dsw button:focus-visible,.btnp:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+.vote button[aria-pressed=true][data-v=oui]{background:#E5302A;border-color:#E5302A;color:#fff}
+.vote button[aria-pressed=true][data-v=bof]{background:#5a5d63;border-color:#5a5d63}
+.vote button[aria-pressed=true][data-v=non]{background:#0E0F11;border-color:#77797e;text-decoration:line-through}
+.logo{height:150px;border-radius:12px;display:grid;place-items:center;background:#08090a}
+.logo svg{height:110px;width:auto;color:#EDEDEA}
+.apps3{display:flex;gap:10px}
+.apps3 span{width:48px;height:48px;border-radius:14px;display:grid;place-items:center}
+.apps3 svg{width:32px;height:32px}
+.spec{border-radius:12px;background:#08090a;padding:14px 16px;overflow:hidden}
+.spec .big{font-size:58px;line-height:1;white-space:nowrap}
+.spec .bd2{font-size:16px;margin-top:6px}
+.spec .lb3{font-size:12.5px;color:var(--mut);margin-top:4px}
+.dswrap{position:relative}
+.dsw{position:sticky;top:0;z-index:15;display:flex;flex-wrap:wrap;align-items:center;gap:8px;padding:10px max(5vw,16px);background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+@media(min-width:900px){.dsw{top:57px}}
+.dsw span{font-size:14px;color:var(--mut);margin-right:4px}
+.dsw button{min-height:40px;padding:0 14px;border-radius:99px;border:1px solid var(--line);background:var(--pan);color:var(--ink);font:600 14px Inter,sans-serif;cursor:pointer}
+.dsw button[aria-pressed=true]{background:var(--ink);color:#0E0F11}
+.icrow{border-radius:14px;padding:14px 10px;display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:12px 4px;background:var(--g);color:var(--ink)}
+.icrow .ap span:last-child{color:var(--ink)}
+.icrow.tx{display:flex;flex-wrap:wrap;gap:4px 18px;padding:18px}
+@media(max-width:600px){.icrow{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.strip{position:relative;height:200px;overflow:hidden;border-radius:14px;background:var(--g);color:var(--ink);font-family:var(--fb)}
+.strip .stt{position:absolute;left:14px;right:14px;bottom:14px;display:flex;gap:12px;z-index:4}
+.emb{position:absolute;left:46%;top:18px;z-index:1;font:var(--dw) 104px/1 var(--fd);color:var(--ink);letter-spacing:-.03em}
+.scr{margin-bottom:34px}
+.scr h3{margin-bottom:12px}
+.scrow{display:flex;flex-wrap:wrap;gap:22px}
+.scard{width:274px;display:flex;flex-direction:column;gap:6px}
+.scard p{font-size:14px;line-height:1.45;margin:0}
+.scard h4{margin:6px 0 0;font:700 16px 'Space Grotesk',sans-serif}
+.mo{height:140px;border-radius:12px;background:#08090a;position:relative;overflow:hidden}
+.src{columns:2 320px;column-gap:32px}
+.src li{break-inside:avoid;margin-bottom:12px;font-size:14.5px}
+.find{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px 28px;margin:0 0 26px;padding:0;list-style:none}
+.find li{border-top:2px solid var(--acc);padding-top:10px;font-size:15px}
+.find b{display:block;font-family:'Space Grotesk',sans-serif;font-size:17px;margin-bottom:2px}
+.ans{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}
+textarea{width:100%;min-height:170px;font:15px/1.5 'Geist Mono',monospace;color:var(--ink);background:var(--pan);border:1px solid var(--line);border-radius:12px;padding:12px}
+textarea:focus{outline:2px solid var(--acc)}
+.btnp{min-height:44px;padding:0 20px;border-radius:12px;border:0;background:var(--acc);color:#fff;font:600 15px Inter,sans-serif;cursor:pointer;margin-top:10px}
+.float{position:fixed;right:16px;bottom:16px;z-index:30;background:var(--ink);color:#0E0F11;text-decoration:none;font:600 14px Inter,sans-serif;padding:10px 16px;border-radius:99px;box-shadow:0 6px 20px #0008}
+.float[hidden]{display:none}
+@media(max-width:760px){.toprow,.ans{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.scard{width:100%;align-items:center}.scard p,.scard h4,.scard .vote{align-self:stretch}}
+
+/* phone mock-ups: everything inside reads the direction's tokens */
+.pw{width:calc(300px*var(--s,1) + 16px);height:calc(620px*var(--s,1) + 16px);padding:8px;flex:none}
+.ph{position:relative;width:300px;height:620px;transform:scale(var(--s,1));transform-origin:0 0;border-radius:38px;overflow:hidden;background:var(--g);color:var(--ink);font-family:var(--fb);box-shadow:0 0 0 6px #050506,0 0 0 7px #34373c}
+.sc{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+.sc.fg{z-index:2;pointer-events:none}
+.ck{position:absolute;left:20px;z-index:1;color:var(--ink);font-family:var(--fd);font-weight:var(--dw);line-height:1;letter-spacing:-.03em;white-space:nowrap}
+.dim{position:absolute;inset:0;z-index:3;background:color-mix(in srgb,var(--g) var(--dm),transparent);backdrop-filter:blur(14px)}
+.sb{position:absolute;top:0;left:0;right:0;z-index:6;display:flex;justify-content:space-between;padding:10px 22px 0;font:600 11px var(--fb);color:var(--ink)}
+.sbi{display:flex;gap:2px;align-items:flex-end}
+.sbi i{width:3px;background:var(--ink);border-radius:1px}
+.sbi i:nth-child(1){height:5px}.sbi i:nth-child(2){height:7px}.sbi i:nth-child(3){height:9px}
+.sbi b{width:18px;height:9px;border:1.5px solid var(--ink);border-radius:3px;margin-left:5px;background:linear-gradient(90deg,var(--ink) 70%,transparent 0) content-box;padding:1px}
+.np{position:absolute;bottom:8px;left:50%;width:96px;height:4px;margin-left:-48px;border-radius:4px;background:var(--ink);opacity:.7;z-index:7}
+.bd{position:absolute;inset:0;z-index:4}
+.x{position:absolute}
+.chip{display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:99px;font:600 10.5px var(--fl);background:color-mix(in srgb,var(--g) 60%,transparent);color:var(--ink);border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);backdrop-filter:blur(6px);white-space:nowrap}
+.chip i{width:6px;height:6px;border-radius:50%;background:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.dt{font:500 12px var(--fl);color:var(--ink);text-shadow:var(--sh);margin:0}
+.row{display:flex;gap:12px}
+.row.wr{flex-wrap:wrap}
+.wg{position:relative;width:128px;height:128px;padding:12px;display:flex;flex-direction:column;justify-content:space-between;overflow:hidden;font-size:11px;line-height:1.3;color:var(--ink);border-radius:var(--r)}
+.wg .lb{font:500 10px var(--fl);color:var(--mut)}
+.wg .bg{font:var(--dw) 36px/1 var(--fd);letter-spacing:-.02em;white-space:nowrap}
+.wg .ev{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.wg .ev b{font-family:var(--fl);font-weight:600;margin-right:4px}
+.wg .rb{display:flex;gap:3px;align-items:flex-end;height:22px}
+.wg .rb i{flex:1;background:var(--acc);border-radius:2px;opacity:.85}
+.wg .mt{height:5px;border-radius:5px;background:color-mix(in srgb,currentColor 18%,transparent)}
+.wg .mt i{display:block;height:100%;border-radius:5px;background:var(--acc)}
+.wg.card{background:var(--sf)}
+.wg.card.inv{background:var(--sf2);color:var(--ink2)}
+.wg.card.inv .lb{color:color-mix(in srgb,var(--ink2) 60%,transparent)}
+.wg.glass{background:linear-gradient(160deg,#ffffff1f,#ffffff08);backdrop-filter:blur(16px)}
+.wg.glass::before{content:'';position:absolute;inset:0;border-radius:inherit;padding:1px;background:conic-gradient(from 210deg,#9fe3ff,#c9b2ff,#ffb7cf,#ffe3a3,#aef5cf,#9fe3ff);-webkit-mask:linear-gradient(#000 0 0) content-box,linear-gradient(#000 0 0);-webkit-mask-composite:xor;mask-composite:exclude;pointer-events:none}
+.wg.module{background:var(--sf);border:1px solid var(--ln);background-image:linear-gradient(var(--ln) 1px,transparent 1px);background-size:100% 16px;background-position:0 31px;background-repeat:no-repeat}
+.wg.module .lb{margin:-12px -12px 0;padding:8px 12px;border-bottom:1px solid var(--ln);color:var(--ink)}
+.wg.module.inv{background:var(--sf2);color:var(--ink2)}
+.wg.flat,.wg.embed{text-shadow:var(--sh);padding:4px}
+.wg.flat .lb,.wg.embed .lb{color:var(--ink);opacity:.8}
+.wg.big{width:auto;height:252px}
+.wg.half{height:60px;flex:1;flex-direction:row;align-items:center}
+.wg.half .bg{font-size:22px}
+.vd{position:absolute;right:12px;top:50%;display:grid;gap:5px}
+.vd i{width:5px;height:5px;border-radius:50%;background:currentColor;opacity:.35}
+.vd i.on{opacity:1}
+.ag{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:14px 2px}
+.ap{display:flex;flex-direction:column;align-items:center;gap:5px;font:500 10.5px var(--fb);color:var(--ink);text-shadow:var(--sh);text-align:center;white-space:nowrap}
+.ag .ap.tx{font-size:11.5px}
+.ap.tx{font:700 12.5px/1.2 var(--fd);white-space:normal;padding:8px 2px;letter-spacing:-.01em}
+.tl{width:50px;height:50px;border-radius:calc(var(--r)*.7);display:grid;place-items:center;color:var(--ink);flex:none}
+.tl svg{width:26px;height:26px}
+.tl.dots{border-radius:50%;background:color-mix(in srgb,var(--g) 78%,transparent)}
+.tl.line{background:color-mix(in srgb,var(--g) 45%,transparent);backdrop-filter:blur(8px);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
+.tl.tile{background:var(--sf2);color:var(--ink2)}
+.tl.tile.a{background:var(--acc);color:var(--onacc)}
+.tl.color{background:var(--h);color:#fff}
+.pd{display:flex;justify-content:center;gap:6px}
+.pd i{width:6px;height:6px;border-radius:50%;background:var(--ink);opacity:.35}
+.pd i.on{opacity:1;width:16px;border-radius:4px}
+.dk{position:absolute;left:14px;right:14px;top:508px;height:72px;border-radius:calc(var(--r) + 10px);display:flex;justify-content:space-around;align-items:center;background:color-mix(in srgb,var(--g) 50%,transparent);backdrop-filter:blur(10px)}
+.ixh{display:flex;align-items:baseline;gap:10px;font:500 12px var(--fl)}
+.ixh b{font:var(--dw) 22px var(--fd)}
+.ix{list-style:none;margin:0;padding:0}
+.ix li{font:700 30px/1.22 var(--fd);letter-spacing:-.025em;opacity:.9}
+.ix li.on{opacity:1;color:var(--acc)}
+.ix small{display:block;font:500 11px var(--fl);letter-spacing:0;color:var(--ink);opacity:.75;margin:-2px 0 4px}
+.srch{height:40px;border-radius:99px;display:flex;align-items:center;padding:0 16px;font:500 12px var(--fb);color:var(--mut);background:color-mix(in srgb,var(--ink) 10%,transparent);border:1px solid color-mix(in srgb,var(--ink) 14%,transparent)}
+.srch.on{color:var(--ink);font-size:15px}
+.srch.acc{border-color:var(--acc)}
+.caret{width:2px;height:18px;background:var(--acc);margin-left:2px}
+.card{background:var(--sf);backdrop-filter:blur(16px);border-radius:calc(var(--r) + 6px);padding:16px;border:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+.fo .ag{grid-template-columns:repeat(3,minmax(0,1fr))}
+.foh{display:flex;justify-content:space-between;align-items:baseline;margin-bottom:14px}
+.foh b{font:var(--dw) 20px var(--fd)}
+.foh span,.foa{font:500 11px var(--fl);color:var(--mut)}
+.foa{margin-top:16px;text-align:center;color:var(--acc)}
+.hint{font:500 11px var(--fl);color:var(--ink);opacity:.8;text-align:center;padding:0 30px;margin:0}
+h4.big{font:var(--dw) 34px/1 var(--fd);margin:0;letter-spacing:-.02em}
+.sub{font:500 11.5px var(--fl);color:var(--mut);margin:6px 0 0}
+.lb2{font:600 10.5px var(--fl);color:var(--mut);margin:14px 0 8px}
+.sheet{position:absolute;inset:0;background:color-mix(in srgb,var(--g) 94%,var(--ink));border-radius:26px 26px 0 0;padding:10px 18px;box-shadow:0 -8px 24px #0006}
+.hd{display:block;width:36px;height:4px;border-radius:4px;background:var(--mut);margin:0 auto 12px}
+.li{display:flex;align-items:center;gap:12px;min-height:40px;font-size:12.5px}
+.li .tl{width:32px;height:32px}
+.li .tl svg{width:18px;height:18px}
+.li .ap{flex:none}
+.li>span:not(.av):not(.tl){display:flex;flex-direction:column;flex:1}
+.li small{font-size:10.5px;color:var(--mut)}
+.li .chev{font-style:normal;color:var(--mut)}
+.av{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--acc);color:var(--onacc);font:700 11px var(--fb);flex:none}
+.ct{width:128px;font:600 12px var(--fb)}
+.ctg{height:128px;border-radius:var(--r);background:color-mix(in srgb,var(--ink) 8%,transparent);display:grid;grid-template-columns:1fr 1fr;place-items:center;padding:6px;margin-bottom:6px}
+.ctg .ap{gap:0}
+.more{font:600 12px var(--fl);color:var(--mut)}
+.al .ltr{display:block;font:var(--dw) 15px var(--fd);color:var(--acc);margin:6px 0 0}
+.al .li{min-height:36px}
+.az{display:flex;flex-direction:column;justify-content:space-between;height:100%;font:600 8.5px var(--fl);color:var(--mut);text-align:center}
+.az i{font-style:normal}
+.az i.on{color:var(--acc);font-size:12px}
+.kb{position:absolute;left:0;right:0;bottom:0;height:220px;background:color-mix(in srgb,var(--g) 80%,var(--ink));padding:12px 4px;display:grid;gap:8px;align-content:start}
+.kb div{display:flex;justify-content:center;gap:4px}
+.kb span{width:25px;height:36px;border-radius:6px;background:color-mix(in srgb,var(--ink) 14%,transparent);display:grid;place-items:center;font:500 13px var(--fb)}
+.tb{display:flex;align-items:center;justify-content:space-between;gap:10px;font:500 18px var(--fb)}
+.tb b{font:var(--dw) 22px var(--fd);flex:1;letter-spacing:-.02em}
+.tg{width:38px;height:22px;border-radius:22px;background:color-mix(in srgb,var(--ink) 22%,transparent);position:relative;flex:none}
+.tg::after{content:'';position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:var(--ink)}
+.tg.on{background:var(--acc)}
+.tg.on::after{left:19px;background:var(--onacc)}
+.cd{padding:10px 12px;border-radius:calc(var(--r)*.6);background:color-mix(in srgb,var(--ink) 8%,transparent);border:1px solid color-mix(in srgb,var(--ink) 12%,transparent);display:flex;flex-direction:column;font-size:12.5px}
+.cd small{font-size:10.5px;color:var(--mut)}
+.op{display:flex;justify-content:center;gap:4px;margin:6px 0}
+.op span{font:600 10px var(--fl);padding:3px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);color:var(--mut)}
+.op span.on{background:var(--ink);color:var(--g);border-color:var(--ink)}
+.add{font:500 11.5px var(--fl);color:var(--acc);margin-top:8px}
+.rw{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:34px;font-size:12px;border-bottom:1px solid color-mix(in srgb,var(--ink) 10%,transparent)}
+.rw span{color:var(--mut)}
+.rw b{font-weight:600;text-align:right}
+.btn{height:46px;border-radius:calc(var(--r)*.8);background:var(--acc);color:var(--onacc);display:grid;place-items:center;font:700 13px var(--fb)}
+.tln{position:relative;height:100%}
+.tln .h{position:absolute;left:0;font:500 9.5px var(--fl);color:var(--mut);transform:translateY(-50%)}
+.tln .bnd{position:absolute;left:38px;right:0;border-radius:8px;padding:5px 10px;font:600 11px var(--fb);display:flex;justify-content:space-between;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.tln .bnd small{font:500 9.5px var(--fl);opacity:.8}
+.tln .now{position:absolute;left:30px;right:-4px;height:2px;background:var(--ink)}
+.tln .now::before{content:'';position:absolute;left:-4px;top:-3px;width:8px;height:8px;border-radius:50%;background:var(--ink)}
+.pv{position:relative;height:100%;border-radius:var(--r);overflow:hidden;background:var(--g)}
+.pv .tint{position:absolute;inset:0;z-index:3;background:#0B1020;opacity:.5}
+.pvw{position:absolute;right:10px;bottom:10px;z-index:4;transform:scale(.72);transform-origin:100% 100%}
+.pvl{position:absolute;left:10px;bottom:10px;z-index:4;font:600 9.5px var(--fl);padding:3px 8px;border-radius:99px;background:color-mix(in srgb,var(--g) 70%,transparent)}
+.tabs{display:flex;gap:16px;font:600 12px var(--fb);color:var(--mut);border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent);margin-bottom:8px}
+.tabs b{color:var(--ink);border-bottom:2px solid var(--acc);padding-bottom:6px}
+.sl{height:4px;border-radius:4px;background:color-mix(in srgb,var(--ink) 18%,transparent);margin:2px 0 10px}
+.sl i{display:block;height:100%;border-radius:4px;background:var(--acc);position:relative}
+.sl i::after{content:'';position:absolute;right:-8px;top:-6px;width:16px;height:16px;border-radius:50%;background:var(--ink)}
+.sw{display:flex;gap:8px;margin:4px 0 8px}
+.sw i{width:26px;height:26px;border-radius:50%;border:2px solid transparent}
+.sw i.on{box-shadow:0 0 0 2px var(--g),0 0 0 4px var(--ink)}
+.seg{display:flex;border-radius:10px;overflow:hidden;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);margin:6px 0 8px}
+.seg span{flex:1;text-align:center;padding:7px 2px;font:600 10px var(--fb);color:var(--mut)}
+.seg span.on{background:var(--ink);color:var(--g)}
+.pill{font:600 10.5px var(--fb);padding:5px 10px;border-radius:99px;border:1px solid color-mix(in srgb,var(--ink) 18%,transparent);color:var(--mut)}
+.pill.on{background:var(--acc);color:var(--onacc);border-color:var(--acc)}
+.wp{width:128px}
+.wp b{display:block;font:600 11.5px var(--fb);margin-top:6px}
+.wp small{font:500 9.5px var(--fl);color:var(--mut)}
+.sel{border-radius:calc(var(--r) + 4px);box-shadow:0 0 0 3px var(--acc),0 0 0 6px #0005}
+.grp{border-radius:calc(var(--r)*.8);background:color-mix(in srgb,var(--ink) 7%,transparent);padding:4px 12px;margin-bottom:10px}
+.grp .li{min-height:44px;border-bottom:1px solid color-mix(in srgb,var(--ink) 8%,transparent)}
+.grp .li:last-child{border:0}
+.rnd{display:flex;justify-content:center;gap:12px}
+.rnd span{width:62px;height:62px;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;background:color-mix(in srgb,var(--g) 55%,transparent);backdrop-filter:blur(8px);border:1px solid color-mix(in srgb,var(--ink) 18%,transparent)}
+.rnd b{font:var(--dw) 14px var(--fd)}
+.rnd small{font:500 8.5px var(--fl);opacity:.8}
+.nt{display:flex;flex-direction:column;gap:2px;font-size:12px;padding:12px 14px}
+.nt .lb{font:500 10px var(--fl);color:var(--mut)}
+.lk{display:flex;justify-content:space-between}
+.lk span{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--g) 55%,transparent);backdrop-filter:blur(8px)}
+.lk svg{width:20px;height:20px}
+
+/* motion demos */
+@keyframes spr{0%,55%{transform:scale(1)}62%{transform:scale(.84)}71%{transform:scale(1.1)}78%{transform:scale(.96)}85%,100%{transform:scale(1)}}
+@keyframes px1{0%,100%{transform:translateX(-5px)}50%{transform:translateX(5px)}}
+@keyframes px2{0%,100%{transform:translateX(-14px)}50%{transform:translateX(14px)}}
+@keyframes px3{0%,100%{transform:translateX(-28px)}50%{transform:translateX(28px)}}
+@keyframes dotw{0%,100%{transform:scale(.35);opacity:.25}20%{transform:scale(1);opacity:1}40%{transform:scale(.35);opacity:.25}}
+@keyframes app{0%,12%{opacity:0;filter:blur(10px);transform:translateY(10px)}35%,80%{opacity:1;filter:blur(0);transform:none}100%{opacity:0;filter:blur(10px)}}
+@keyframes xf{0%,45%{opacity:1}50%,95%{opacity:0}100%{opacity:1}}
+@keyframes ink{0%,20%{clip-path:circle(0% at 72% 32%)}55%,85%{clip-path:circle(140% at 72% 32%)}100%{clip-path:circle(140% at 72% 32%);opacity:0}}
+@keyframes cur1{0%,20%{transform:none}40%{transform:translateY(-26px) scale(1.06)}60%,100%{transform:none}}
+@keyframes cur3{0%,20%{transform:none}40%{transform:translateY(30px) scale(1.12)}60%,100%{transform:none}}
+@keyframes hue{0%,38%{fill:#2C4A42}45%,92%{fill:#7A1F2B}100%{fill:#2C4A42}}
+@keyframes hue2{0%,38%{fill:#1A2C27}45%,92%{fill:#4A1119}100%{fill:#1A2C27}}
+@keyframes sweep{0%,10%{background:#2C4A42}30%,60%{background:#E5302A}80%,100%{background:#2C4A42}}
+.mo .t{position:absolute;left:50%;top:50%;width:64px;height:64px;margin:-32px;border-radius:18px;background:#EDEDEA;animation:spr 2.4s infinite}
+.mo svg{position:absolute;inset:0;width:100%;height:100%}
+.mo .l1{animation:px1 5s ease-in-out infinite}.mo .l2{animation:px2 5s ease-in-out infinite}.mo .l3{animation:px3 5s ease-in-out infinite}
+.dg{position:absolute;inset:16px;display:grid;grid-template-columns:repeat(12,1fr);gap:4px;align-content:center}
+.dg i{aspect-ratio:1;border-radius:50%;background:#EDEDEA;animation:dotw 2.6s ease-in-out infinite}
+.mo .ap4{position:absolute;inset:0;display:grid;place-items:center;font:400 54px 'Instrument Serif',serif;color:#EDEDEA;animation:app 3.6s ease-out infinite}
+.mo .xa,.mo .xb{position:absolute;inset:0;display:grid;place-items:center;font:700 22px 'Space Grotesk',sans-serif}
+.mo .xa{background:#1A2C27;animation:xf 3s steps(1) infinite}
+.mo .xb{background:#4A1119}
+.mo .ka{position:absolute;inset:0;background:#7A1F2B;animation:ink 3.4s cubic-bezier(.3,.7,.2,1) infinite}
+.mo .tr2 .c1{animation:cur1 3.4s cubic-bezier(.3,.7,.2,1) infinite,hue 3.4s infinite}
+.mo .tr2 .c3{animation:cur3 3.4s cubic-bezier(.3,.7,.2,1) infinite,hue2 3.4s infinite}
+.dg.sw2{grid-template-columns:repeat(14,1fr)}
+.dg.sw2 i{animation:sweep 3s ease-in-out infinite;background:#2C4A42}
+.mo .lab{position:absolute;left:10px;bottom:8px;z-index:3;font:600 11px Inter,sans-serif;color:#EDEDEA;background:#0009;padding:2px 8px;border-radius:99px}
+@media(prefers-reduced-motion:reduce){.mo *,.mo{animation:none!important}html{scroll-behavior:auto}}
+</style>
+</head>
+<body>
+<header class="band top">
+<div class="wrap">
+<div class="toprow">
+<div>
+<h1>Cinq directions pour le nouveau visage de PHASMA</h1>
+<p class="lede">Chaque option porte un numéro. Sous celles qui te parlent, appuie sur Oui, Bof ou Non : ta réponse se compose toute seule en bas de page, prête à copier. Les pistes se mélangent, par exemple les couleurs de D2 avec les chiffres de D1. Rien ne sera codé dans l’app avant ton choix.</p>
+<div class="reco"><b>Mon conseil : D2 « Strates ».</b> C’est la seule direction qui naît de ce que PHASMA fait et que les autres ne font pas : la profondeur sur l’écran d’accueil. iOS 26 et OxygenOS 16 ne glissent que l’horloge de l’écran verrouillé derrière le sujet ; PHASMA peut y glisser les widgets, les dossiers et les transitions. On peut lui garder les chiffres à points de D1 (TY1) pour ne pas perdre la 0.12.</div>
+</div>
+<div class="keys">
+<span><b>D1 à D5</b> directions complètes</span>
+<span><b>LO</b> logos</span>
+<span><b>TY</b> typographies</span>
+<span><b>IC</b> icônes</span>
+<span><b>WS</b> styles de widgets</span>
+<span><b>AC, DO, TI…</b> écrans</span>
+<span><b>MO</b> animations</span>
+<span><b>TR</b> changements d’état</span>
+</div>
+</div>
+</div>
+</header>
+
+<section class="band" id="directions" aria-label="Directions">
+<div class="wrap">
+<div class="rail" id="dirs"></div>
+<p class="small">Maquettes dessinées à la main en HTML, à 300 × 620 px (un téléphone de 360 × 780 dp réduit). Contenus d’exemple : la météo, l’agenda, le compte à rebours F1 et le numéro de contact sont inventés. Aucun rendu n’a été vu sur un appareil.</p>
+</div>
+</section>
+
+<nav class="scroll" aria-label="Sections">
+<a href="#veille">Veille</a><a href="#logos">Logos</a><a href="#typo">Typographie</a><a href="#icones">Icônes</a><a href="#widgets">Widgets</a><a href="#ecrans">Écrans</a><a href="#motion">Animations</a><a href="#sources">Sources</a><a href="#reponse">Ma réponse</a>
+</nav>
+
+<section class="band sec" id="veille">
+<div class="wrap">
+<div class="sechead"><div><h2>Ce que la veille change pour PHASMA</h2><p>Recherches faites le 3 décembre 2026 sur les OS et launchers qui comptent cette année. Les sources sont en bas de page.</p></div></div>
+<ul class="find">
+<li><b>Le sujet devant l’horloge est devenu banal</b>iOS 26 (Spatial Scenes) et OxygenOS 16 font passer l’horloge derrière le sujet, mais seulement sur l’écran verrouillé. PHASMA se distingue en le faisant sur l’accueil, avec les widgets.</li>
+<li><b>Nothing OS 4 range plus qu’il ne change</b>Visuels standardisés, gestes avec « poids et élan », widgets 1 × 1 et 2 × 1, widgets créés par IA et partagés (Playground). Rester « à la Nothing » nous laisse toujours un pas derrière.</li>
+<li><b>Le mouvement se fait au ressort</b>Material 3 Expressive (Android 16) sépare ressorts de position et ressorts d’effet (couleur, opacité) et fait se transformer les formes. Compose sait faire les deux.</li>
+<li><b>Le verre coûte cher</b>Liquid Glass empile des couches translucides ; sur Android, le flou en direct n’existe qu’à partir d’Android 12 alors que PHASMA vise Android 8. Il faudra un repli opaque.</li>
+<li><b>Les launchers les plus aimés sont sobres</b>Niagara (liste à une main), Kvaesitso (la recherche d’abord), le Light Phone (texte blanc sur noir). Une piste sans icônes a sa place.</li>
+</ul>
+</div>
+</section>
+
+<section class="band sec" id="logos">
+<div class="wrap">
+<div class="sechead"><div><h2>Logos</h2><p>φάσμα, en grec, veut dire à la fois « apparition » et « spectre ». Chaque marque est montrée en grand, puis en icône d’app sur trois fonds.</p></div></div>
+<div class="grid" id="logoGrid"></div>
+</div>
+</section>
+
+<section class="band sec" id="typo">
+<div class="wrap">
+<div class="sechead"><div><h2>Typographie</h2><p>Toutes sous licence libre (SIL OFL 1.1), donc embarquables dans l’APK. Le texte courant reste en police système ou en Inter : les points et les grandes chasses ne se lisent pas en petit.</p></div></div>
+<div class="grid" id="typoGrid"></div>
+</div>
+</section>
+
+<div class="dswrap">
+<div class="dsw" role="group" aria-label="Direction des maquettes"><span>Voir les icônes, widgets et écrans en :</span></div>
+
+<section class="band sec" id="icones">
+<div class="wrap">
+<div class="sechead"><div><h2>Icônes</h2><p>Le même jeu de huit apps, dans la direction choisie au-dessus. Les icônes monochromes passent par la couche monochrome des icônes adaptatives (Android 13+) quand l’app en fournit une, sinon par notre propre dessin.</p></div></div>
+<div class="grid" id="icGrid"></div>
+</div>
+</section>
+
+<section class="band sec" id="widgets">
+<div class="wrap">
+<div class="sechead"><div><h2>Styles de widgets</h2><p>Comment un widget se pose sur le fond. WS5 est propre à PHASMA : le widget vit entre deux couches et le sujet passe devant.</p></div></div>
+<div class="grid" id="wsGrid"></div>
+</div>
+</section>
+
+<section class="band sec" id="ecrans">
+<div class="wrap">
+<div class="sechead"><div><h2>Écrans clés</h2><p>Plusieurs mises en page par écran, toutes dessinées avec les jetons de la direction choisie. Change de direction en haut pour voir le même écran ailleurs.</p></div></div>
+<div id="screens"></div>
+</div>
+</section>
+</div>
+
+<section class="band sec" id="motion">
+<div class="wrap">
+<div class="sechead"><div><h2>Animations</h2><p>Les démos tournent en boucle ici ; dans l’app, elles ne jouent qu’à une action, et toutes respectent « Supprimer les animations » d’Android.</p></div></div>
+<h3 style="margin-bottom:12px">Le mouvement de tous les jours</h3>
+<div class="grid" id="moGrid"></div>
+<h3 style="margin:30px 0 12px">Le passage d’un Screen State à un autre</h3>
+<div class="grid" id="trGrid"></div>
+</div>
+</section>
+
+<section class="band sec" id="sources">
+<div class="wrap">
+<div class="sechead"><div><h2>Sources</h2><p>Ce que j’en ai tiré, sans reprendre de ressource, de police ni de nom d’un autre éditeur.</p></div></div>
+<ul class="src">
+<li><a href="https://nothing.community/d/47265-nothing-os-40-general-release">Nothing OS 4.0, annonce sur le forum Nothing</a> : visuels standardisés, physique des gestes, Widget Drawer, Playground.</li>
+<li><a href="https://androidauthority.com/nothing-os-4-android-16-stable-rollout-3618500">Android Authority, déploiement de Nothing OS 4</a> : icônes plus sobres, mode extra sombre, nouvelles horloges.</li>
+<li><a href="https://www.engadget.com/mobile/smartphones/nothing-phone-3-review-143006151.html">Engadget, test du Nothing Phone (3)</a> : Glyph Matrix de 489 LED, petits outils à points.</li>
+<li><a href="https://blog.google/products/android/material-3-expressive-android-wearos-launch/">Google, Material 3 Expressive</a> : ressorts, formes qui se transforment.</li>
+<li><a href="https://9to5google.com/2025/05/13/android-16-material-3-expressive-redesign/">9to5Google, refonte d’Android 16</a> : ressorts de position et ressorts d’effet.</li>
+<li><a href="https://apple.com/newsroom/2025/06/apple-introduces-a-delightful-and-elegant-new-software-design">Apple, Liquid Glass</a> et <a href="https://www.macstories.net/stories/ios-and-ipados-26-the-macstories-review/4">MacStories</a> : widgets en verre clair, intégrés au fond.</li>
+<li><a href="https://www.macrumors.com/how-to/ios-3d-lock-screen-effect-spatial-scenes/">MacRumors, Spatial Scenes d’iOS 26</a> : profondeur calculée sur l’appareil, écran verrouillé seulement.</li>
+<li><a href="https://www.androidauthority.com/oxygenos-16-features-3607625/">Android Authority, OxygenOS 16</a> : horloge derrière le sujet, widgets sur l’écran verrouillé, flou de texture.</li>
+<li><a href="https://www.androidauthority.com/best-android-launchers-3580969/">Android Authority, meilleurs launchers</a> et <a href="https://www.slashgear.com/2237061/best-android-launchers-must-try-2026/">SlashGear 2026</a> : Niagara, Kvaesitso, Smart Launcher.</li>
+<li><a href="https://www.wallpaper.com/tech/living-light-can-the-light-phone-iii-help-you-reclaim-precious-time-without-losing-out-on-life">Wallpaper*, Light Phone III</a> : une liste d’outils en texte, un écran qui se fait oublier.</li>
+</ul>
+</div>
+</section>
+
+<section class="band" id="reponse">
+<div class="wrap">
+<div class="sechead"><div><h2>Ma réponse</h2><p>Elle se remplit avec tes Oui, Bof et Non, et reste dans ce navigateur si tu reviens plus tard. Ajoute ce que tu veux en remarque, copie, puis colle-la dans le fil.</p></div></div>
+<div class="ans">
+<div><label for="note" class="small">Remarques (facultatif)</label><textarea id="note" placeholder="Par exemple : D2 mais en plus clair, le logo LO2 avec la couleur de LO4…"></textarea></div>
+<div><label for="out" class="small">Réponse à copier</label><textarea id="out" readonly></textarea><button class="btnp" id="copy" type="button">Copier ma réponse</button> <span class="small" id="copied" role="status"></span></div>
+</div>
+</div>
+</section>
+<a class="float" href="#reponse" id="float" hidden>Voir ma réponse</a>
+
+<script>
+{
+const $=(s,r=document)=>r.querySelector(s),$$=(s,r=document)=>[...r.querySelectorAll(s)];
+let uid=0;
+const DIRS={
+d1:{n:'Matrice 2',g:'#000000',ink:'#F4F4F4',mut:'#8E8E8E',acc:'#E5302A',onacc:'#FFFFFF',sf:'#161616',sf2:'#F4F4F4',ink2:'#0A0A0A',ln:'#2B2B2B',fd:"'Doto',monospace",fb:"'Inter',sans-serif",fl:"'Space Mono',monospace",r:24,dw:800,cs:84,lcs:90,ic:'dots',ws:'card',sh:'none',
+ sky:['#2C2C2C','#090909'],far:'#3A3A3A',mid:'#1E1E1E',fore:'#050505',sun:'#E5302A',dots:1,
+ pitch:'L’actuel poussé au bout. Noir pur, blanc, un seul rouge ; chiffres à points, légendes en Space Mono, widgets en cartes plates noires et blanches, icônes en pointillés.',
+ sert:'Continuité avec la 0.12, très lisible, économe sur OLED.',lim:'Reste proche de Nothing OS ; la profondeur n’y joue aucun rôle.',cout:'faible, les jetons existent',type:'Doto + Space Mono + Inter'},
+d2:{n:'Strates',g:'#0E1513',ink:'#EAF2EE',mut:'#93AAA0',acc:'#FF7A59',onacc:'#111111',sf:'rgba(12,20,17,.74)',sf2:'#EAF2EE',ink2:'#0E1513',ln:'#2A3B35',fd:"'Unbounded',sans-serif",fb:"'Inter',sans-serif",fl:"'Inter',sans-serif",r:18,dw:600,cs:64,lcs:72,ic:'line',ws:'embed',sh:'0 1px 6px rgba(0,0,0,.55)',
+ sky:['#3E6A5F','#142420'],far:'#2C4A42',mid:'#1A2C27',fore:'#08100D',sun:'#FFB59E',contour:1,
+ pitch:'La profondeur devient l’identité. Couleurs prises dans chaque couche du fond, courbes de niveau qui dessinent les couches, horloge et widgets glissés entre elles.',
+ sert:'Ce que seul PHASMA sait faire (MiDaS) ; un Screen State change la teinte des couches.',lim:'Lisibilité sur un fond chargé : il faut un voile par couche.',cout:'moyen : palette par couche, contours tirés de la carte de profondeur',type:'Unbounded + Inter'},
+d3:{n:'Spectre',g:'#090B12',ink:'#EEF0FF',mut:'#9AA1BD',acc:'#9FE3FF',onacc:'#0A0B12',sf:'rgba(255,255,255,.10)',sf2:'rgba(255,255,255,.16)',ink2:'#EEF0FF',ln:'#2A3045',fd:"'Instrument Serif',serif",fb:"'Inter',sans-serif",fl:"'Inter',sans-serif",r:26,dw:400,cs:104,lcs:120,ic:'line',ws:'glass',sh:'0 1px 8px rgba(0,0,0,.5)',
+ sky:['#1F2E52','#070912'],far:'#283860',mid:'#18223D',fore:'#04060C',sun:'#E8ECFF',mist:1,
+ pitch:'Le nom pris au mot : apparition et spectre. Nuit bleue, verre dépoli, liseré irisé sur les widgets, brume entre les couches, grands chiffres en Instrument Serif.',
+ sert:'Le nom, et des changements d’état qui apparaissent comme dans la brume.',lim:'Proche de Liquid Glass ; le flou en direct demande Android 12, repli opaque avant.',cout:'élevé : flou en temps réel, batterie',type:'Instrument Serif + Inter'},
+d4:{n:'Instrument',g:'#E6E4DF',ink:'#141414',mut:'#5C5B57',acc:'#FF5A1F',onacc:'#111111',sf:'#F4F3F0',sf2:'#141414',ink2:'#F4F3F0',ln:'#CBC8C1',fd:"'Geist',sans-serif",fb:"'Geist',sans-serif",fl:"'Geist Mono',monospace",r:10,dw:700,cs:84,lcs:96,ic:'tile',ws:'module',sh:'0 0 6px rgba(230,228,223,.9)',
+ sky:['#DAD7D0','#C4BFB5'],far:'#B3AEA4',mid:'#9C978D',fore:'#55524C',sun:'#FF5A1F',
+ pitch:'Un appareil de mesure. Gris chaud clair, encre noire, orange signal ; widgets en modules étiquetés à filets fins, Geist et Geist Mono.',
+ sert:'Les widgets de données (F1, GitHub, santé) deviennent des instruments ; un thème clair, rare chez les launchers.',lim:'Un fond clair consomme plus sur OLED ; l’AOD reste noir à part.',cout:'faible à moyen',type:'Geist + Geist Mono'},
+d5:{n:'Index',g:'#1238FF',ink:'#FFFFFF',mut:'#C7D0FF',acc:'#FFFFFF',onacc:'#1238FF',sf:'rgba(0,0,20,.22)',sf2:'#FFFFFF',ink2:'#1238FF',ln:'#5872FF',fd:"'Inter Tight',sans-serif",fb:"'Inter Tight',sans-serif",fl:"'Inter Tight',sans-serif",r:14,dw:800,cs:88,lcs:104,ic:'text',ws:'flat',sh:'none',
+ sky:['#2A4DFF','#0B22B5'],far:'#1E40EE',mid:'#1733CC',fore:'#0A1A8A',sun:'#FFFFFF',
+ pitch:'Le texte d’abord, la couleur de l’état partout. Pas d’icônes : les apps en grands mots, une couleur pleine par Screen State qui passe le fond en bichromie.',
+ sert:'On voit d’un coup d’œil dans quel état on est ; tout se fait d’une main.',lim:'Le parallax se voit moins ; déroutant si l’on cherche par icône.',cout:'faible',type:'Inter Tight'},
+};
+for(const k in DIRS)DIRS[k].id=k;
+const WSN={card:'Carte pleine',glass:'Verre',module:'Module',flat:'Plat',embed:'Entre les couches'};
+const G={
+tel:'<path d="M5 4h3.5l1.6 4-2.2 1.4a11 11 0 0 0 6.7 6.7l1.4-2.2 4 1.6V19a1.5 1.5 0 0 1-1.5 1.5A16.5 16.5 0 0 1 3.5 5.5 1.5 1.5 0 0 1 5 4z"/>',
+msg:'<path d="M4 5.5h16v10.5H10l-4.5 3.5V16H4z"/>',
+cam:'<path d="M3.5 8h4l1.7-2.5h5.6L16.5 8h4v11h-17z"/><circle cx="12" cy="13.2" r="3.4"/>',
+map:'<path d="M12 21s-6.5-6.4-6.5-11.2a6.5 6.5 0 0 1 13 0C18.5 14.6 12 21 12 21z"/><circle cx="12" cy="9.8" r="2.3"/>',
+mus:'<path d="M9 17.5V6l10-2v11.5"/><circle cx="6.5" cy="17.5" r="2.5"/><circle cx="16.5" cy="15.5" r="2.5"/>',
+set:'<path d="M4 7.5h9M17 7.5h3M4 16.5h3M11 16.5h9"/><circle cx="15" cy="7.5" r="2"/><circle cx="9" cy="16.5" r="2"/>',
+mail:'<rect x="3.5" y="5.5" width="17" height="13" rx="1.5"/><path d="M4 6.5l8 6 8-6"/>',
+cal:'<rect x="4" y="5.5" width="16" height="14.5" rx="1.5"/><path d="M4 10h16M8.5 3.5v4M15.5 3.5v4"/>',
+web:'<circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c3 3 3 14 0 17M12 3.5c-3 3-3 14 0 17"/>',
+pho:'<rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M3.5 16l5-5 4 4 2.5-2.5 5.5 5.5"/><circle cx="15.5" cy="9" r="1.4"/>',
+clk:'<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
+calc:'<rect x="5" y="3.5" width="14" height="17" rx="1.5"/><path d="M8 7.5h8M8.5 12h1M11.5 12h1M14.5 12h1M8.5 16h1M11.5 16h1M14.5 16h1"/>'};
+const APPS={tel:['Téléphone','#1FA35C'],msg:['Messages','#2F6BFF'],cam:['Caméra','#6B7079'],map:['Plans','#E8962A'],mus:['Musique','#F0436A'],set:['Réglages','#5B6270'],mail:['Mail','#2C7BE5'],cal:['Agenda','#D9412F'],web:['Navigateur','#1497BD'],pho:['Galerie','#9B4DEB'],clk:['Horloge','#2B2F36'],calc:['Calculatrice','#3D434D']};
+const vars=d=>`--g:${d.g};--ink:${d.ink};--mut:${d.mut};--acc:${d.acc};--onacc:${d.onacc};--sf:${d.sf};--sf2:${d.sf2};--ink2:${d.ink2};--ln:${d.ln};--fd:${d.fd};--fb:${d.fb};--fl:${d.fl};--r:${d.r}px;--dw:${d.dw};--sh:${d.sh}`;
+const FAR='M0 300 L36 262 L70 284 L118 226 L158 268 L196 236 L240 276 L300 244 V620 H0Z';
+const MID='M0 382 C60 344 116 366 168 334 C218 304 258 344 300 322 V620 H0Z';
+const GND='M0 522 C84 500 184 532 300 506 V620 H0Z';
+const pine=(x,b,h,w)=>{let p='';const n=6;for(let i=0;i<n;i++){const t=b-h+i*h/(n+.4),bw=w*(.3+i*.14),bh=h/(n-1.2);p+=`M${x} ${t.toFixed(1)}L${(x+bw/2).toFixed(1)} ${(t+bh).toFixed(1)}L${(x-bw/2).toFixed(1)} ${(t+bh).toFixed(1)}Z`}return p+`M${x-3} ${(b-h*.1).toFixed(1)}h6V${b}h-6Z`};
+const PINES=[[254,530,440,100],[214,534,330,72],[290,528,380,78],[176,536,210,46]].map(a=>pine(...a)).join('');
+const scene=(d,mid='')=>{const u='s'+(++uid);
+ let back=`<defs><linearGradient id="${u}k" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${d.sky[0]}"/><stop offset="1" stop-color="${d.sky[1]}"/></linearGradient>`;
+ if(d.dots)back+=`<pattern id="${u}p" width="6" height="6" patternUnits="userSpaceOnUse"><circle cx="3" cy="3" r=".9" fill="#fff"/></pattern>`;
+ if(d.mist)back+=`<linearGradient id="${u}m" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#DDE4FF" stop-opacity="0"/><stop offset=".5" stop-color="#DDE4FF" stop-opacity=".22"/><stop offset="1" stop-color="#DDE4FF" stop-opacity="0"/></linearGradient>`;
+ back+=`</defs><rect width="300" height="620" fill="url(#${u}k)"/>`;
+ if(d.dots)back+=`<rect width="300" height="330" fill="url(#${u}p)" opacity=".13"/>`;
+ back+=`<circle cx="70" cy="212" r="16" fill="${d.sun}" opacity=".9"/><path d="${FAR}" fill="${d.far}"/>`;
+ if(d.contour)for(let k=1;k<6;k++)back+=`<path d="${FAR}" transform="translate(0 ${k*16})" fill="none" stroke="${d.acc}" stroke-opacity="${(.34-k*.05).toFixed(2)}"/>`;
+ back+=`<path d="${MID}" fill="${d.mid}"/>`;
+ if(d.contour)for(let k=1;k<7;k++)back+=`<path d="${MID}" transform="translate(0 ${k*18})" fill="none" stroke="${d.ink}" stroke-opacity="${(.2-k*.025).toFixed(3)}"/>`;
+ if(d.mist)back+=`<rect y="250" width="300" height="230" fill="url(#${u}m)"/>`;
+ return `<svg class="sc" viewBox="0 0 300 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true">${back}</svg>${mid}<svg class="sc fg" viewBox="0 0 300 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path d="${PINES}${GND}" fill="${d.fore}"/></svg>`};
+const phone=(d,{mid='',top='',wall=1,dim=0,bg='',ov=''})=>`<div class="pw"><div class="ph" style="${vars(d)};${ov}">${wall?scene(d,mid):''}${bg}${dim?`<div class="dim" style="--dm:${dim}%"></div>`:''}<div class="sb"><span>10:24</span><span class="sbi"><i></i><i></i><i></i><b></b></span></div><div class="bd">${top}</div><i class="np"></i></div></div>`;
+const svg=(k,ic)=>`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="${ic==='dots'?2.3:ic==='line'?1.5:1.8}"${ic==='dots'?' stroke-dasharray="0 3.2"':''} aria-hidden="true">${G[k]}</svg>`;
+const app=(d,k,lab=1,ic=d.ic)=>{const[n,h]=APPS[k];if(ic==='text')return `<div class="ap tx">${n}</div>`;return `<div class="ap"><span class="tl ${ic}${k==='cam'&&ic==='tile'?' a':''}" style="--h:${h}">${svg(k,ic)}</span>${lab?`<span>${n}</span>`:''}</div>`};
+const W={
+ wx:()=>`<span class="lb">Lyon</span><b class="bg">6°</b><span>Pluie à 11 h</span><span class="rb">${[1,3,6,9,7,4,2,1].map(v=>`<i style="height:${3+v*2}px"></i>`).join('')}</span>`,
+ f1:()=>`<span class="lb">F1 · prochain GP</span><b class="bg">J-101</b><span>Ouverture<br>de la saison 2027</span>`,
+ ag:()=>`<span class="lb">Aujourd’hui</span><span class="ev"><b>11:00</b>Revue de code</span><span class="ev"><b>14:30</b>Appel Léa</span><span class="ev"><b>18:30</b>Course à pied</span>`,
+ st:()=>`<span class="lb">Pas</span><b class="bg">6 482</b><span class="mt"><i style="width:65%"></i></span><span>Objectif 10 000</span>`};
+const wg=(d,k,inv=0,ws=d.ws,cls='')=>`<div class="wg ${ws}${inv&&(ws==='card'||ws==='module')?' inv':''} ${cls}">${W[k]()}</div>`;
+const chip=t=>`<span class="chip"><i></i>${t}</span>`;
+const X=(st,h)=>`<div class="x" style="${st}">${h}</div>`;
+const clock=(d,sz=d.cs,top=58,t='10:24')=>`<div class="ck" style="font-size:${sz}px;top:${top}px">${t}</div>`;
+const dock=d=>`<div class="dk">${['cam','mail','web','set'].map(k=>app(d,k,0)).join('')}</div>`;
+const pdots=(n,a)=>`<div class="pd">${Array.from({length:n},(_,i)=>`<i${i===a?' class="on"':''}></i>`).join('')}</div>`;
+const lic=(d,k)=>d.ic==='text'?'':app(d,k,0);
+const row=(d,k,n,m='')=>`<div class="li">${lic(d,k)}<span><b>${n}</b>${m?`<small>${m}</small>`:''}</span></div>`;
+const S={
+AC1:d=>phone(d,{mid:clock(d),top:X('top:32px;left:18px',chip('Travail'))+X(`top:${64+d.cs}px;left:20px`,'<p class="dt">Mer. 3 déc. · 6° · pluie à 11 h</p>')+X('top:236px;left:16px;right:16px',`<div class="row">${wg(d,'f1')}${wg(d,'ag',1)}</div>`)+X('top:388px;left:8px;right:8px',`<div class="ag">${['tel','msg','map','mus'].map(k=>app(d,k)).join('')}</div>`)+X('top:486px;left:0;right:0',pdots(3,1))+dock(d)}),
+AC2:d=>{const c=Math.round(d.cs*.6);return phone(d,{mid:clock(d,c,50),top:X('top:32px;right:18px',chip('Travail'))+X(`top:${56+c}px;left:20px`,'<p class="dt">Mercredi 3 décembre</p>')+X('top:166px;left:16px;right:16px',`<div class="wg ${d.ws} big"><span class="lb">Lyon · maintenant</span><b class="bg" style="font-size:68px">6°</b><span>Pluie faible à partir de 11 h, 2 mm</span><span class="rb" style="height:40px">${[0,1,2,4,7,9,8,6,4,2,1,0].map(v=>`<i style="height:${3+v*3.6}px"></i>`).join('')}</span><span class="lb">Pile de 3 widgets, l’ordre suit l’état</span><span class="vd"><i class="on"></i><i></i><i></i></span></div>`)+X('top:432px;left:16px;right:16px',`<div class="row"><div class="wg ${d.ws} half"><span class="lb">Pas</span><b class="bg">6 482</b></div><div class="wg ${d.ws}${d.ws==='card'||d.ws==='module'?' inv':''} half"><span class="lb">F1</span><b class="bg">J-101</b></div></div>`)+dock(d)})},
+AC3:d=>phone(d,{dim:d.ic==='text'?18:50,top:X('top:40px;left:22px;right:22px','<div class="ixh"><b>10:24</b><span>mer. 3 déc. · 6° · F1 J-101</span></div>')+X('top:84px;left:22px',chip('Travail'))+X('top:128px;left:22px;right:22px',`<ul class="ix">${['Messages','Agenda','Plans','Musique','Mail','Navigateur','Téléphone'].map((n,i)=>`<li${i===1?' class="on"':''}>${n}${i===1?'<small>11:00 Revue de code</small>':''}</li>`).join('')}</ul>`)+X('top:540px;left:16px;right:16px','<div class="srch">Rechercher une app, un contact, un réglage</div>')}),
+DO1:d=>phone(d,{mid:clock(d),dim:55,top:X('top:112px;left:22px;right:22px',`<div class="card fo"><div class="foh"><b>Travail</b><span>Renommer</span></div><div class="ag">${['mail','cal','msg','web','set','pho','clk','map','tel'].map(k=>app(d,k)).join('')}</div><div class="foa">+ Ajouter des apps</div></div>`)+X('top:500px;left:0;right:0','<p class="hint">Fermé, le dossier tient 2 × 2 cases : trois grandes icônes, le reste en petit</p>')}),
+DO2:d=>phone(d,{dim:84,top:X('top:60px;left:24px;right:24px','<h4 class="big">Travail</h4><p class="sub">9 apps · glisser vers le bas pour fermer</p>')+X('top:160px;left:8px;right:8px',`<div class="ag">${['mail','cal','msg','web','set','pho','clk','map','tel'].map(k=>app(d,k)).join('')}</div>`)+X('top:418px;left:24px;right:24px',`<p class="lb2">Suggéré par l’état Travail</p><div class="ag">${['cal','mail','msg'].map(k=>app(d,k)).join('')}</div>`)}),
+DO3:d=>phone(d,{mid:clock(d),dim:30,top:X('top:236px;left:0;right:0;bottom:0',`<div class="sheet"><i class="hd"></i><div class="foh"><b>Travail</b><span>9 apps</span></div>${row(d,'mail','Mail','3 non lus')}${row(d,'cal','Agenda','11:00 Revue de code')}${row(d,'msg','Messages','Léa : on part à 19 h ?')}${row(d,'web','Navigateur')}${row(d,'set','Réglages')}${row(d,'pho','Galerie')}${row(d,'clk','Horloge','Réveil à 7:10')}</div>`)}),
+TI1:d=>phone(d,{dim:90,top:X('top:40px;left:16px;right:16px','<div class="srch">Rechercher</div>')+X('top:94px;left:16px;right:16px',`<div class="row wr">${[['Travail',['mail','cal','msg'],6],['Médias',['mus','pho','cam'],4],['Trajets',['map','web','clk'],3],['Outils',['set','calc','tel'],8]].map(([n,a,m])=>`<div class="ct"><div class="ctg">${a.map(k=>d.ic==='text'?`<span class="ap tx" style="font-size:11px">${APPS[k][0]}</span>`:app(d,k,0)).join('')}<span class="more">+${m}</span></div>${n}</div>`).join('')}</div>`)+X('top:420px;left:16px;right:16px',`<p class="lb2">Toutes les apps, A à Z</p><div class="ag">${['tel','msg','cam','map'].map(k=>app(d,k)).join('')}</div>`)}),
+TI2:d=>phone(d,{dim:92,top:X('top:36px;left:20px;right:40px',`<div class="al">${[['A',['cal']],['C',['cam','calc']],['G',['pho']],['M',['mail','msg','mus']],['N',['web']],['P',['map']]].map(([l,ks])=>`<b class="ltr">${l}</b>${ks.map(k=>row(d,k,APPS[k][0])).join('')}`).join('')}</div>`)+X('top:44px;right:8px;bottom:84px',`<div class="az">${'ABCDEFGHIJKLMNOPQRSTUVWXYZ'.split('').map(c=>`<i${c==='M'?' class="on"':''}>${c}</i>`).join('')}</div>`)+X('top:548px;left:16px;right:16px','<div class="srch acc">Rechercher, au pouce</div>')}),
+TI3:d=>phone(d,{dim:94,top:X('top:40px;left:16px;right:16px','<div class="srch on">cal<i class="caret"></i></div>')+X('top:84px;left:16px;right:16px',`<p class="lb2">Apps</p><div class="row" style="gap:18px">${['cal','calc'].map(k=>app(d,k)).join('')}</div><p class="lb2">Contacts</p><div class="li"><span class="av">PD</span><span><b>Pascal Durand</b><small>06 39 98 12 34</small></span></div><p class="lb2">Réglages et widgets</p>${row(d,'set','Agendas suivis','Screen States › condition Agenda')}${row(d,'cal','Widget Agenda','Ajouter à l’accueil')}`)+'<div class="kb">'+['azertyuiop','qsdfghjklm','wxcvbn'].map(r=>`<div>${r.split('').map(c=>`<span>${c}</span>`).join('')}</div>`).join('')+'</div>'}),
+EE1:d=>phone(d,{wall:0,top:X('top:36px;left:18px;right:18px','<div class="tb"><span>‹</span><b>Course F1</b><span class="tg on"></span></div>')+X('top:76px;left:18px;right:18px',`<p class="lb2">Quand</p><div class="cd"><b>Séance F1 en cours</b><small>Widget F1 direct · course ou qualifications</small></div><div class="op"><span class="on">ET</span><span>OU</span></div><div class="cd"><b>Entre 7 h et 23 h</b><small>Tous les jours</small></div><div class="add">+ Ajouter une condition</div><p class="lb2">Alors</p>${[['Fond','Couches teintées en rouge'],['Page','F1 direct, puis classement'],['Widgets','Toutes les 2 s'],['Notifications','Favoris seulement']].map(([a,b])=>`<div class="rw"><span>${a}</span><b>${b}</b></div>`).join('')}`)+X('top:532px;left:18px;right:18px','<div class="btn">Essayer l’état 30 s</div>')}),
+EE2:d=>{const y=h=>((h-6)*21.1).toFixed(1);const B=[[6,7,'Nuit',''],[7,9,'Matin',''],[9,18,'Travail','a'],[18,19.5,'Sport','b'],[19.5,23,'Soirée',''],[23,24,'Nuit','']];return phone(d,{wall:0,top:X('top:36px;left:18px;right:18px','<div class="tb"><span>‹</span><b>Ma journée</b><span class="pill on">Mer.</span></div>')+X('top:88px;left:18px;right:22px;height:380px',`<div class="tln">${[6,9,12,15,18,21,24].map(h=>`<span class="h" style="top:${y(h)}px">${h} h</span>`).join('')}${B.map(([a,b,n,c])=>`<span class="bnd" style="top:${y(a)}px;height:${(y(b)-y(a)-3).toFixed(1)}px;${c==='a'?'background:var(--acc);color:var(--onacc)':c==='b'?'background:color-mix(in srgb,var(--acc) 40%,transparent)':''}">${n}<small>${a}–${b} h</small></span>`).join('')}<i class="now" style="top:${y(10.4)}px"></i></div>`)+X('top:486px;left:18px;right:18px',`<p class="lb2">En direct, par-dessus le planning</p><div class="chips">${chip('Séance F1 → Course F1')}${chip('Batterie &lt; 15 % → Sobre')}</div>`)})},
+EE3:d=>phone(d,{wall:0,top:X('top:36px;left:18px;right:18px','<div class="tb"><span>‹</span><b>Nuit</b><span class="tg on"></span></div>')+X('top:78px;left:18px;right:18px;height:250px',`<div class="pv">${scene(d,clock(d,Math.round(d.cs*.7),30,'23:40'))}<div class="tint"></div><span class="pvl">Aperçu en direct</span></div>`)+X('top:342px;left:18px;right:18px',`<div class="tabs"><b>Fond</b><span>Widgets</span><span>Couleurs</span><span>Règles</span></div><div class="rw" style="border:0"><span>Teinte des couches</span><b>70 %</b></div><div class="sl"><i style="width:70%"></i></div><div class="sw">${['#0B1020','#3B2A6B','#7A1F2B','#1F4D3A','#E5302A'].map((c,i)=>`<i style="background:${c}"${i===0?' class="on"':''}></i>`).join('')}</div><div class="rw"><span>Assombrir le fond</span><span class="tg on"></span></div><div class="rw"><span>Transition</span><b>Rideau de profondeur</b></div>`)}),
+SW1:d=>phone(d,{wall:0,top:X('top:36px;left:16px;right:16px',`<div class="tb"><span>‹</span><b>Widgets</b><span></span></div><div class="srch" style="margin:10px 0">Rechercher un widget</div><div class="chips">${['Tous','Temps','Santé','F1','Dev','Météo'].map((c,i)=>`<span class="pill${i===3?' on':''}">${c}</span>`).join('')}</div>`)+X('top:176px;left:16px;right:16px',`<div class="row wr">${[['f1','F1 · prochain GP'],['wx','Météo'],['st','Pas'],['ag','Agenda']].map(([k,n])=>`<div class="wp">${wg(d,k,k==='st')}<b>${n}</b><small>2 × 2 · glisser pour poser</small></div>`).join('')}</div>`)}),
+SW2:d=>phone(d,{mid:clock(d),dim:18,top:X('top:236px;left:16px;right:16px',`<div class="row"><div class="sel">${wg(d,'f1')}</div><div style="opacity:.35">${wg(d,'ag',1)}</div></div>`)+X('top:386px;left:0;right:0;bottom:0',`<div class="sheet"><i class="hd"></i><div class="foh"><b>F1 · prochain GP</b><span>Jolpica · 30 min</span></div><div class="seg">${['1 × 1','2 × 1','2 × 2','4 × 2'].map((s,i)=>`<span${i===2?' class="on"':''}>${s}</span>`).join('')}</div><div class="rw"><span>Derrière le sujet</span><span class="tg on"></span></div><div class="rw"><span>Style</span><b>${WSN[d.ws]}</b></div><div class="rw" style="border:0"><span>Couleur</span><b>Suit l’état</b></div></div>`)}),
+RE1:d=>{const gi=([k,n,m])=>`<div class="li">${lic(d,k)}<span><b>${n}</b><small>${m}</small></span><i class="chev">›</i></div>`;return phone(d,{wall:0,top:X('top:40px;left:18px;right:18px',`<h4 class="big">Réglages</h4><div class="srch" style="margin:12px 0 14px">Rechercher un réglage</div><div class="grp">${[['set','Apparence','Style, accent, police'],['pho','Fond et profondeur','Couches, parallax, MiDaS']].map(gi).join('')}</div><div class="grp">${[['clk','Screen States','4 états, 2 actifs aujourd’hui'],['cal','Widgets et comptes','F1 TV, GitHub, Health Connect']].map(gi).join('')}</div><div class="grp">${[['tel','Écran verrouillé et AOD','Horloge derrière le sujet'],['mail','Sauvegarde','Hier à 22:10'],['web','À propos','PHASMA 0.12.0']].map(gi).join('')}</div>`)})},
+RE2:d=>phone(d,{wall:0,top:X('top:36px;left:18px;right:18px','<div class="tb"><span>‹</span><b>Apparence</b><span></span></div>')+X('top:78px;left:18px;right:18px;height:214px',`<div class="pv">${scene(d,clock(d,Math.round(d.cs*.6),26))}<div class="pvw">${wg(d,'f1')}</div><span class="pvl">Aperçu en direct</span></div>`)+X('top:302px;left:18px;right:18px',`<p class="lb2" style="margin-top:4px">Style</p><div class="seg">${Object.values(DIRS).map(x=>`<span${x===d?' class="on"':''}>${x.n}</span>`).join('')}</div><p class="lb2">Accent</p><div class="sw">${['#E5302A','#FF7A59','#9FE3FF','#FF5A1F','#1238FF','#2FBF71'].map(c=>`<i style="background:${c}"${c===d.acc?' class="on"':''}></i>`).join('')}</div><div class="rw" style="border:0"><span>Arrondi</span><b>${d.r} dp</b></div><div class="sl"><i style="width:${(d.r/32*100).toFixed(0)}%"></i></div><div class="rw"><span>Chiffres à points</span><span class="tg${d.id==='d1'?' on':''}"></span></div>`)}),
+VE1:d=>phone(d,{mid:`<div class="ck" style="font-size:${d.lcs}px;top:92px;left:0;right:0;text-align:center">10:24</div>`,top:X('top:66px;left:0;right:0','<p class="dt" style="text-align:center">Mercredi 3 décembre</p>')+X(`top:${104+d.lcs}px;left:0;right:0`,`<div class="rnd">${[['82 %','Batterie'],['6 482','Pas'],['J-101','F1']].map(([a,b])=>`<span><b>${a}</b><small>${b}</small></span>`).join('')}</div>`)+X('top:404px;left:14px;right:14px','<div class="card nt"><span class="lb">Messages · maintenant</span><b>Léa</b><span>On part à 19 h ?</span></div>')+X('top:530px;left:34px;right:34px',`<div class="lk"><span>${svg('clk','line')}</span><span>${svg('cam','line')}</span></div>`)}),
+VE2:d=>phone(d,{wall:0,ov:'--g:#000;--ink:#EDEDED;--mut:#8A8A8A',bg:`<svg class="sc" viewBox="0 0 300 620" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><g fill="none" stroke="${d.id==='d4'||d.id==='d5'?'#EDEDED':d.acc}" stroke-opacity=".3"><path d="${FAR}"/><path d="${MID}"/><path d="${GND}"/><path d="${FAR}" transform="translate(0 18)" stroke-opacity=".5"/><path d="${MID}" transform="translate(0 20)" stroke-opacity=".5"/></g></svg>`,top:X('top:186px;left:0;right:0',`<div class="ck" style="position:static;text-align:center;font-size:${d.lcs}px;opacity:.85">10:24</div><p class="dt" style="text-align:center;opacity:.7;margin-top:10px">Mer. 3 déc. · pluie à 11 h · 82 %</p>`)}),
+};
+const SCREENS=[
+['Accueil',[['AC1','Horloge dans le paysage','L’horloge et les widgets glissés entre les couches ; deux widgets 2 × 2, une rangée d’apps, le dock.'],['AC2','Pile de widgets','Une grande pile qui fait défiler météo, F1 et agenda ; son ordre change avec l’état actif.'],['AC3','Index typographique','Les apps de l’état en grands mots, une ligne d’infos, la recherche en bas, au pouce.']]],
+['Dossiers',[['DO1','Grand dossier, ouvert en carte','L’actuel (T-108) soigné : 2 × 2 sur l’accueil, carte centrée à l’ouverture, nom modifiable.'],['DO2','Plein écran','Le fond s’efface, le dossier prend tout l’écran et propose les apps de l’état en cours.'],['DO3','Feuille en liste','Le dossier monte du bas en liste, avec ce que chaque app a de neuf.']]],
+['Tiroir',[['TI1','Catégories en tuiles','L’actuel (T-85) éclairci : tuiles 2 × 2, trois grandes apps et le compte du reste.'],['TI2','Liste A à Z','Une liste à une main, index des lettres à droite, recherche en bas de l’écran.'],['TI3','La recherche d’abord','Le clavier s’ouvre seul ; apps, contacts, réglages et widgets dans un seul résultat.']]],
+['Éditeur de Screen States',[['EE1','Recette « Quand… Alors… »','Les conditions en cartes reliées par ET / OU, puis ce que l’état change, et un essai de 30 s.'],['EE2','Frise de la journée','Le planning des états sur une journée ; les déclencheurs en direct passent par-dessus.'],['EE3','Aperçu vivant','L’état se règle en voyant le résultat : fond, widgets, couleurs, règles en onglets.']]],
+['Widgets',[['SW1','Catalogue par catégorie','Des aperçus vivants, filtrés par catégorie, qu’on glisse sur l’accueil.'],['SW2','Réglage sur place','Le widget reste sur l’accueil, une feuille règle taille, style et place dans la profondeur.']]],
+['Réglages',[['RE1','Sections arrondies','Six groupes avec icône et résumé de l’état actuel (point P2-12 de l’audit).'],['RE2','Miroir','Un aperçu de l’accueil en haut qui change en direct pendant qu’on règle.']]],
+['Écran verrouillé et AOD',[['VE1','Horloge derrière le sujet','Date au-dessus, trois pastilles d’infos, notifications en cartes.'],['VE2','AOD en courbes de niveau','Fond noir, seul le contour des couches reste, en traits fins.']]]];
+const LOGOS=[
+['LO1','Φ à points','Le phi de φάσμα tracé en points, dans la lignée de la 0.12. Se lit à 24 px, s’anime point par point.',()=>{let s='';for(let i=0;i<18;i++){const a=i/18*Math.PI*2;s+=`<circle cx="${(50+28*Math.cos(a)).toFixed(1)}" cy="${(50+28*Math.sin(a)).toFixed(1)}" r="3.6"/>`}for(let y=10;y<=90;y+=8)if(Math.abs(y-22)>5&&Math.abs(y-78)>5)s+=`<circle cx="50" cy="${y}" r="3.6"/>`;return `<g fill="currentColor">${s}</g>`}],
+['LO2','Strates','Trois lignes de crête décalées comme des couches en parallax, un soleil en accent. Le logo bouge comme l’app.',()=>{const p='M14 70 C30 52 40 60 50 50 S70 40 86 52';return `<g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"><path d="${p}" opacity=".3"/><path d="${p}" transform="translate(-5 -13)" opacity=".62"/><path d="${p}" transform="translate(-10 -26)"/></g><circle cx="76" cy="20" r="6.5" fill="#FF7A59"/>`}],
+['LO3','Fantôme en couches','Un petit fantôme et ses deux échos décalés : l’apparition et la profondeur. Plus joueur, mémorable.',()=>{const g='M30 82V46a20 20 0 0 1 40 0v36l-6.7-6-6.6 6-6.7-6-6.7 6-6.6-6z';return `<g fill="currentColor"><path d="${g}" transform="translate(14 0)" opacity=".2"/><path d="${g}" transform="translate(7 0)" opacity=".45"/><path d="${g}"/></g><g fill="#08090a"><ellipse cx="43" cy="48" rx="3.4" ry="4.6"/><ellipse cx="57" cy="48" rx="3.4" ry="4.6"/></g>`}],
+['LO4','Prisme','Le phi en anneau irisé : le spectre. Va avec D3 ; plus difficile à rendre en une couleur (icône monochrome).',()=>{const u='lg'+(++uid);return `<defs><linearGradient id="${u}" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#9FE3FF"/><stop offset=".35" stop-color="#C9B2FF"/><stop offset=".65" stop-color="#FFB7CF"/><stop offset="1" stop-color="#FFE3A3"/></linearGradient></defs><circle cx="50" cy="50" r="27" fill="none" stroke="url(#${u})" stroke-width="8"/><rect x="46" y="8" width="8" height="84" rx="4" fill="currentColor"/>`}],
+['LO5','Mot seul','« phasma » en Unbounded, sans symbole. Sobre et propre ; l’icône d’app devient un « p ».',()=>`<text x="50" y="58" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="600" font-size="19" fill="currentColor">phasma</text>`]];
+const TYPO=[
+['TY1','Doto + Space Mono','Chiffres à points, légendes à chasse fixe : l’actuel (Q-51). Doto par Oliver Lalan.',"'Doto'",800,"'Space Mono'"],
+['TY2','Unbounded + Inter','Large et arrondie, pensée pour l’écran ; chiffres très présents sans être froids.',"'Unbounded'",600,"'Inter'"],
+['TY3','Instrument Serif + Inter','Une serif fine et haute pour l’heure et les titres, contraste élégant avec Inter.',"'Instrument Serif'",400,"'Inter'"],
+['TY4','Geist + Geist Mono','Grotesque nette et sa version à chasse fixe, pour l’esprit instrument de mesure.',"'Geist'",700,"'Geist Mono'"],
+['TY5','Inter Tight seule','Une seule famille, en graisses fortes : l’option « texte d’abord ».',"'Inter Tight'",800,"'Inter Tight'"]];
+const ICS=[['IC1','Pointillés','Le trait se fait en points sur une pastille ronde. Proche de la 0.12.','dots'],['IC2','Trait fin','Contour de 1,5 dp sur un verre léger ; discret sur un fond chargé.','line'],['IC3','Pastilles pleines','Tuile pleine à l’encre, glyphe en négatif, une app en accent.','tile'],['IC4','Couleurs d’origine adoucies','La couleur de chaque app, glyphe blanc uniforme : on retrouve ses repères.','color'],['IC5','Sans icône','Le nom seul. Le plus calme, le moins rapide à scanner.','text']];
+const WSS=[['WS1','Carte pleine','Rectangle opaque au rayon du thème, noir ou blanc. Toujours lisible.','card'],['WS2','Verre','Flou et liseré irisé. Android 12+ ; voile opaque en dessous.','glass'],['WS3','Module','Étiquette en tête, filet fin, comme un instrument. Bon pour les données.','module'],['WS4','Plat sur le fond','Texte et chiffres posés sans fond, ombre légère. Demande un fond calme.','flat'],['WS5','Entre les couches','Le widget est rangé dans une couche de profondeur : le sujet passe devant.','embed']];
+const MOS=[['MO1','Ressort','Un appui enfonce, le relâché rebondit un peu. Ressorts de position et d’effet séparés, comme Material 3 Expressive. Ne joue qu’au toucher.','<i class="t"></i>'],
+['MO2','Parallax de profondeur','Chaque couche suit l’inclinaison à sa vitesse. Capteur actif seulement écran allumé, coupé en économie.',`<svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid slice"><rect width="300" height="140" fill="#142420"/><path class="l1" d="M-40 80 L20 50 L70 70 L130 30 L180 62 L230 40 L340 60 V140 H-40Z" fill="#2C4A42"/><path class="l2" d="M-40 100 C40 80 110 96 170 78 C230 62 280 90 340 80 V140 H-40Z" fill="#1A2C27"/><path class="l3" d="M-40 140 L-40 120 C60 110 160 128 340 112 V140Z M200 140 L222 60 L244 140Z M240 140 L258 80 L276 140Z" fill="#08100D"/></svg>`],
+['MO3','Matrice','Les éléments arrivent en vague de points. Signature de D1 ; court (300 ms) pour ne pas lasser.','<div class="dg" data-n="48"></div>'],
+['MO4','Apparition','Flou vers net, en montant de quelques dp. Va avec D3 ; flou coûteux avant Android 12.','<div class="ap4">10:24</div>'],
+['MO5','Sobre','Un fondu de 150 ms, rien d’autre. Pour qui coupe les animations, ou en économie d’énergie.','<div class="xa">Avant</div><div class="xb" style="z-index:-0">Après</div>']];
+const TRS=[['TR1','Balayage de points','Une vague de points traverse l’écran et laisse la nouvelle couleur derrière elle.','<div class="dg sw2" data-n="56" data-sweep="1"></div>'],
+['TR2','Rideau de profondeur','Les couches s’écartent, changent de teinte, puis se recollent. Montre que l’état touche le fond lui-même.',`<svg viewBox="0 0 300 140" preserveAspectRatio="xMidYMid slice" class="tr2"><rect width="300" height="140" fill="#0E1513"/><path class="c1" d="M0 70 L40 44 L80 60 L130 26 L180 56 L230 36 L300 54 V140 H0Z" fill="#2C4A42"/><path class="c3" d="M0 104 C70 86 130 100 190 84 C240 72 270 92 300 86 V140 H0Z" fill="#1A2C27"/></svg>`],
+['TR3','Encre','La couleur du nouvel état coule depuis le widget qui l’a déclenché (ici, la F1).','<div class="ka"></div>'],
+['TR4','Fondu enchaîné','L’ancien état s’efface sous le nouveau en 300 ms. Le plus discret.','<div class="xa" style="animation-timing-function:ease">Travail</div><div class="xb">Course F1</div>']];
+
+const vote=id=>`<div class="vote" data-id="${id}"><button type="button" data-v="oui">Oui</button><button type="button" data-v="bof">Bof</button><button type="button" data-v="non">Non</button></div>`;
+let cur='d2';
+let V={};try{V=JSON.parse(localStorage.getItem('phasma-da-votes')||'{}')||{}}catch(e){V={}}
+const save=()=>{try{localStorage.setItem('phasma-da-votes',JSON.stringify(V))}catch(e){}};
+
+$('#dirs').innerHTML=Object.values(DIRS).map((d,i)=>`<article class="dir"><div style="--s:.66">${(d.id==='d5'?S.AC3:S.AC1)(d)}</div><h3><span>D${i+1}</span> ${d.n}</h3><p>${d.pitch}</p><div class="sw5">${[d.g,d.ink,d.acc,d.far,d.sun].map(c=>`<i style="background:${c}" title="${c}"></i>`).join('')}</div><p class="meta"><b>Typo :</b> ${d.type}<br><b>Sert PHASMA :</b> ${d.sert}<br><b>Limite :</b> ${d.lim}<br><b>Coût :</b> ${d.cout}</p>${vote('D'+(i+1))}</article>`).join('');
+
+const icoBg=[['#000','#F4F4F4'],['#0E1513','#EAF2EE'],['#E6E4DF','#141414']];
+$('#logoGrid').innerHTML=LOGOS.map(([id,n,p,f])=>`<article class="opt"><div class="logo"><svg viewBox="${id==='LO5'?'0 20 100 60':'0 0 100 100'}">${f()}</svg></div><div class="apps3">${icoBg.map(([b,c])=>`<span style="background:${b};color:${c}"><svg viewBox="0 0 100 100">${id==='LO5'?`<text x="50" y="66" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="600" font-size="52" fill="currentColor">p</text>`:f().replace(/#08090a/g,b)}</svg></span>`).join('')}</div><h3><span>${id}</span> ${n}</h3><p>${p}</p>${vote(id)}</article>`).join('');
+
+$('#typoGrid').innerHTML=TYPO.map(([id,n,p,fd,w,fl])=>`<article class="opt"><div class="spec"><div class="big" style="font-family:${fd};font-weight:${w}">10:24</div><div class="bd2" style="font-family:${fd};font-weight:${Math.min(w,600)}">Mercredi 3 décembre</div><div class="lb3" style="font-family:${fl}">Pluie à 11 h · F1 J-101 · 6 482 pas</div></div><h3><span>${id}</span> ${n}</h3><p>${p}</p><p class="small">Licence SIL OFL 1.1</p>${vote(id)}</article>`).join('');
+
+$('#moGrid').innerHTML=MOS.map(([id,n,p,h])=>`<article class="opt"><div class="mo">${h}</div><h3><span>${id}</span> ${n}</h3><p>${p}</p>${vote(id)}</article>`).join('');
+$('#trGrid').innerHTML=TRS.map(([id,n,p,h])=>`<article class="opt"><div class="mo" style="background:#1A2C27">${h}</div><h3><span>${id}</span> ${n}</h3><p>${p}</p>${vote(id)}</article>`).join('');
+for(const g of $$('.dg')){const n=+g.dataset.n,cols=g.classList.contains('sw2')?14:12;g.innerHTML=Array.from({length:n},(_,i)=>`<i style="animation-delay:${((i%cols)*(g.dataset.sweep?.08:.06)+Math.floor(i/cols)*.03).toFixed(2)}s"></i>`).join('')}
+
+$('.dsw').insertAdjacentHTML('beforeend',Object.values(DIRS).map((d,i)=>`<button type="button" data-d="${d.id}">D${i+1} ${d.n}</button>`).join(''));
+
+const render=()=>{const d=DIRS[cur];
+ $$('.dsw button').forEach(b=>b.setAttribute('aria-pressed',b.dataset.d===cur));
+ $('#icGrid').innerHTML=ICS.map(([id,n,p,s])=>`<article class="opt"><div class="icrow${s==='text'?' tx':''}" style="${vars(d)}">${['tel','msg','cam','map','mus','mail','cal','set'].map(k=>app(d,k,1,s)).join('')}</div><h3><span>${id}</span> ${n}</h3><p>${p}</p>${vote(id)}</article>`).join('');
+ $('#wsGrid').innerHTML=WSS.map(([id,n,p,s])=>`<article class="opt"><div class="strip" style="${vars(d)}">${scene(d,s==='embed'?'<div class="emb">6°</div>':'')}<div class="stt">${s==='embed'?wg(d,'f1',0,'flat'):wg(d,'wx',0,s)+wg(d,'f1',1,s)}</div></div><h3><span>${id}</span> ${n}</h3><p>${p}</p>${vote(id)}</article>`).join('');
+ $('#screens').innerHTML=SCREENS.map(([t,list])=>`<div class="scr"><h3>${t}</h3><div class="scrow">${list.map(([id,n,p])=>`<div class="scard"><div style="--s:.86">${S[id](d)}</div><h4><span class="code">${id}</span> ${n}</h4><p>${p}</p>${vote(id)}</div>`).join('')}</div></div>`).join('');
+ paint()};
+
+const paint=()=>{const order=[];$$('.vote').forEach(v=>{const id=v.dataset.id;order.push(id);$$('button',v).forEach(b=>b.setAttribute('aria-pressed',String(V[id]===b.dataset.v)))});
+ const all=[...new Set([...order,...Object.keys(V)])];const by={oui:[],bof:[],non:[]};all.forEach(id=>{if(by[V[id]])by[V[id]].push(id)});
+ const note=$('#note').value.trim();
+ $('#out').value=`Refonte DA de PHASMA, mes choix\nOui : ${by.oui.join(', ')||'aucun'}\nBof : ${by.bof.join(', ')||'aucun'}\nNon : ${by.non.join(', ')||'aucun'}${note?`\nRemarques : ${note}`:''}`;
+ const n=by.oui.length+by.bof.length+by.non.length;const f=$('#float');f.hidden=!n;f.textContent=`${n} choix · voir ma réponse`};
+
+document.addEventListener('click',e=>{const b=e.target.closest('.vote button');if(b){const id=b.parentElement.dataset.id;V[id]=V[id]===b.dataset.v?undefined:b.dataset.v;if(!V[id])delete V[id];save();paint();return}
+ const s=e.target.closest('.dsw button');if(s){cur=s.dataset.d;render()}});
+$('#note').addEventListener('input',paint);
+$('#copy').addEventListener('click',async()=>{const t=$('#out');try{await navigator.clipboard.writeText(t.value);$('#copied').textContent='Copiée.'}catch(e){t.select();$('#copied').textContent='Texte sélectionné : Ctrl+C pour copier.'}});
+render();
+}
+</script>
+</body>
+</html>

@@ -328,3 +328,10 @@ Lecture retenue pour chaque point du message, à corriger si elle ne correspond 
 - **Par défaut** : le style Matrice, l'accent rouge `#E5302A`, la police à points et les icônes monochromes deviennent l'apparence par défaut. Les choix déjà enregistrés sont gardés ; « Verre dépoli » et « Opaque » restent proposés.
 - **Texte courant** : la police système reste celle des textes longs et des petits libellés (les points sont peu lisibles en petit).
 
+
+## Q-52 — Refonte de la direction artistique et de l'UI/UX (2026-12-03, en attente du choix de Timothe)
+- **Demande** : une refonte de la DA et de l'UI/UX, avec plusieurs options à choisir avant tout code.
+- **Livrable** : rapport visuel `docs/design/2026-12-03-refonte-da.html` (publié aussi en artifact privé) : cinq directions (D1 Matrice 2, D2 Strates, D3 Spectre, D4 Instrument, D5 Index), logos LO1 à LO5, typographies TY1 à TY5 (toutes OFL 1.1), icônes IC1 à IC5, styles de widgets WS1 à WS5, 18 maquettes d'écrans (accueil AC, dossiers DO, tiroir TI, éditeur de Screen States EE, widgets SW, réglages RE, verrouillage et AOD VE), animations MO1 à MO5 et changements d'état TR1 à TR4. Chaque option se note Oui / Bof / Non dans la page, qui compose la réponse à copier.
+- **Conseil donné** : D2 « Strates » (la profondeur comme identité), en gardant éventuellement les chiffres à points de D1 (TY1).
+- **Agent** : `.claude/agents/designer-phasma.md`, directeur artistique et designer UI/UX du projet.
+- **Suite** : rien n'est codé avant la réponse ; le choix sera noté ici, puis découpé en jalon dans `MILESTONES.md`.
