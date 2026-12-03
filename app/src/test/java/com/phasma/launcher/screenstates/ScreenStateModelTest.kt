@@ -3,7 +3,9 @@ package com.phasma.launcher.screenstates
 import com.phasma.launcher.core.data.entity.DisplayMode
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import com.phasma.launcher.core.data.entity.ScreenStateEntity
+import com.phasma.launcher.core.theme.LauncherStyle
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ScreenStateModelTest {
@@ -16,6 +18,7 @@ class ScreenStateModelTest {
             priority = 3, displayMode = DisplayMode.OVERLAY_LEFT, wallpaperId = 7, accentColor = 0xFF00FF00,
             lockScreenOnSuspend = LockScreenSuspendBehavior.KEEP_SCREEN_STATE,
             widgetIds = listOf("w1", "w2"), pagesJson = """[{"p":1}]""",
+            launcherStyle = LauncherStyle.SPECTRE,
         )
         assertEquals(state, ScreenState.fromEntity(state.toEntity()))
     }
@@ -27,6 +30,13 @@ class ScreenStateModelTest {
         assertEquals(DisplayMode.FULL_REPLACE, state.displayMode)
         assertEquals(0, state.priority)
         assertEquals(emptyList<String>(), state.widgetIds)
+    }
+
+    @Test
+    fun `a state without style or with an unknown one follows the global style`() {
+        assertNull(ScreenState.fromEntity(ScreenStateEntity(id = "x", name = "X")).launcherStyle)
+        assertNull(ScreenState.fromEntity(ScreenStateEntity(id = "x", name = "X", launcherStyle = "NEON")).launcherStyle)
+        assertEquals("INDEX", ScreenState(id = "x", name = "X", launcherStyle = LauncherStyle.INDEX).toEntity().launcherStyle)
     }
 
     @Test
