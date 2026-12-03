@@ -94,6 +94,8 @@ fun PhasmaTheme(
     monochrome: Boolean = false,
     /** Dotted display and headline styles (T-106). */
     dotFont: Boolean = false,
+    /** Face of the headings (T-111); null: Doto with [dotFont], else the system's. */
+    typeface: PhasmaTypeface? = null,
     content: @Composable () -> Unit
 ) {
     val baseScheme = when {
@@ -116,7 +118,7 @@ fun PhasmaTheme(
         colorScheme = colorScheme,
         // One family of rounded corners for menus, cards, dialogs and sheets (UI audit P1-1).
         shapes = PhasmaShapes,
-        typography = PhasmaFonts.typography(dotFont),
+        typography = typeface?.let { PhasmaFonts.typography(it) } ?: PhasmaFonts.typography(dotFont),
         content = content
     )
 }

@@ -82,7 +82,7 @@ internal fun ClockWidget(settings: Map<String, String>, onSettings: () -> Unit, 
                 Text(timeText, color = WidgetText, fontSize = big.sp, style = LocalLauncherTheme.current.displayStyle, maxLines = 1)
                 // "Matrice" (T-106): the date in small monospace capitals under the dotted time.
                 if (dateText != null) Text(
-                    if (LocalLauncherTheme.current.dotFont) dateText.uppercase(FRENCH) else dateText,
+                    if (LocalLauncherTheme.current.capsCaptions) dateText.uppercase(FRENCH) else dateText,
                     color = WidgetMuted,
                     fontSize = (big / 4).coerceIn(10f, 20f).sp,
                     fontFamily = LocalLauncherTheme.current.captionFamily,

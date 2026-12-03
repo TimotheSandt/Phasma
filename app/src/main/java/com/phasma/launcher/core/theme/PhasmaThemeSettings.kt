@@ -1,6 +1,10 @@
 package com.phasma.launcher.core.theme
 
-/** Look of the launcher's own surfaces (dock, edit bar and buttons, widget picker tiles), T-71. */
+/**
+ * Look of the launcher's own surfaces (dock, edit bar and buttons, widget picker tiles, widget
+ * cards), T-71. Since T-109 (redesign, Q-52) each style also brings its own accent, rounding and
+ * typeface ([defaults]), applied when the style is chosen and then changeable one by one.
+ */
 enum class LauncherStyle(val label: String) {
     /**
      * "Matrice" (T-106): monochrome, solid near-black surfaces with a faint grid of dots, no
@@ -8,17 +12,74 @@ enum class LauncherStyle(val label: String) {
      */
     MATRIX("Matrice"),
 
+    /** D2 "Strates" (T-109): dark green-grey translucent cards, rounded face, coral accent. */
+    STRATA("Strates"),
+
+    /** D3 "Spectre" (T-109): frosted glass, thin serif for the clock and titles, icy accent. */
+    SPECTRE("Spectre"),
+
+    /** D4 "Instrument" (T-109): light paper-like cards with dark text, technical face, orange. */
+    INSTRUMENT("Instrument"),
+
+    /** D5 "Index" (T-109): flat cobalt surfaces, white accent, one tight sans-serif face in heavy weights. */
+    INDEX("Index"),
+
     /** Frosted glass: the wallpaper blurred behind (API 31+), a translucent veil on top. */
     GLASSY("Verre dépoli"),
 
     /** Solid dark surfaces, nothing shows through. */
     OPAQUE("Opaque");
 
+    /** Accent, rounding and typeface that come with the style (T-109). */
+    val defaults: StyleDefaults
+        get() = when (this) {
+            MATRIX, GLASSY, OPAQUE -> StyleDefaults(PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT_RADIUS_DP, PhasmaTypeface.DOTS)
+            STRATA -> StyleDefaults(0xFFFF7A59.toInt(), 18, PhasmaTypeface.ROUNDED)
+            SPECTRE -> StyleDefaults(0xFF9FE3FF.toInt(), 26, PhasmaTypeface.SERIF)
+            INSTRUMENT -> StyleDefaults(0xFFFF5A1F.toInt(), 10, PhasmaTypeface.TECHNICAL)
+            INDEX -> StyleDefaults(0xFFFFFFFF.toInt(), 14, PhasmaTypeface.TIGHT)
+        }
+
+    /** The wallpaper is blurred behind the surfaces (API 31+): frosted glass and "Spectre". */
+    val blurs: Boolean get() = this == GLASSY || this == SPECTRE
+
     companion object {
         val DEFAULT = MATRIX
 
         /** Stored name to value; unknown or missing → [DEFAULT]. */
         fun fromStored(name: String?): LauncherStyle = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
+/** What a [LauncherStyle] brings when chosen (T-109): accent (ARGB), rounding (dp) and typeface. */
+data class StyleDefaults(val accentArgb: Int, val radiusDp: Int, val typeface: PhasmaTypeface)
+
+/**
+ * Typeface of the clocks, big numbers and titles, with its caption face (T-111, choices TY1 to
+ * TY5 of Q-52). All under the SIL Open Font License 1.1 (see `PhasmaFonts`).
+ */
+enum class PhasmaTypeface(val label: String) {
+    /** TY1: Doto (dots) and Space Mono captions in capitals, the "Matrice" pair (T-106). */
+    DOTS("Points (Doto)"),
+
+    /** TY2: Unbounded, wide and rounded, Inter Tight captions. */
+    ROUNDED("Arrondie (Unbounded)"),
+
+    /** TY3: Instrument Serif, thin and tall, Inter Tight captions. */
+    SERIF("Serif fine (Instrument Serif)"),
+
+    /** TY4: Geist and Geist Mono captions in capitals. */
+    TECHNICAL("Technique (Geist)"),
+
+    /** TY5: Inter Tight alone, in heavy weights. */
+    TIGHT("Compacte (Inter Tight)"),
+
+    /** The system face, light (the look before T-106). */
+    SYSTEM("Police du système");
+
+    companion object {
+        /** Stored name to value; unknown or missing → null (the style's own typeface). */
+        fun fromStored(name: String?): PhasmaTypeface? = entries.firstOrNull { it.name == name }
     }
 }
 
@@ -29,6 +90,9 @@ enum class LauncherStyle(val label: String) {
  * T-106: [dotFont] draws the clocks, big numbers and titles in a dot-matrix typeface (Doto, OFL),
  * [monochromeIcons] draws the app icons in one colour (T-107). Nothing stored: the "Matrice" look
  * ([DEFAULT]), red accent included.
+ * T-109/T-111: [typeface] is the face chosen by hand, null meaning the style's own one (its
+ * [StyleDefaults]); [dotFont] off still means the system face (the "Police à points" switch of
+ * T-106). Radius and accent never stored are the style's own.
  */
 data class PhasmaThemeSettings(
     val style: LauncherStyle = LauncherStyle.DEFAULT,
@@ -36,7 +100,12 @@ data class PhasmaThemeSettings(
     val accentArgb: Int? = DEFAULT_ACCENT,
     val dotFont: Boolean = true,
     val monochromeIcons: Boolean = true,
+    val typeface: PhasmaTypeface? = null,
 ) {
+    /** The face actually drawn: the chosen one, else the style's, else the system's with [dotFont] off. */
+    val effectiveTypeface: PhasmaTypeface
+        get() = typeface ?: if (dotFont) style.defaults.typeface else PhasmaTypeface.SYSTEM
+
     companion object {
         const val MIN_RADIUS_DP = 0
         const val MAX_RADIUS_DP = 32
@@ -70,20 +139,29 @@ data class PhasmaThemeSettings(
             return hex.toLong(16).toInt()
         }
 
-        /** Builds the settings from stored values, each one repaired on its own (bounds, unknown names). */
+        /**
+         * Builds the settings from stored values, each one repaired on its own (bounds, unknown
+         * names). A radius or an accent never stored is the style's own (T-109).
+         */
         fun fromStored(
             style: String?,
             radiusDp: Int?,
             accent: String?,
             dotFont: Boolean? = null,
             monochromeIcons: Boolean? = null,
-        ): PhasmaThemeSettings = PhasmaThemeSettings(
-            style = LauncherStyle.fromStored(style),
-            cornerRadiusDp = clampRadius(radiusDp ?: DEFAULT_RADIUS_DP),
-            accentArgb = decodeAccent(accent),
-            dotFont = dotFont ?: true,
-            monochromeIcons = monochromeIcons ?: true,
-        )
+            typeface: String? = null,
+        ): PhasmaThemeSettings {
+            val launcherStyle = LauncherStyle.fromStored(style)
+            val defaults = launcherStyle.defaults
+            return PhasmaThemeSettings(
+                style = launcherStyle,
+                cornerRadiusDp = clampRadius(radiusDp ?: defaults.radiusDp),
+                accentArgb = if (accent == null) defaults.accentArgb else decodeAccent(accent),
+                dotFont = dotFont ?: true,
+                monochromeIcons = monochromeIcons ?: true,
+                typeface = PhasmaTypeface.fromStored(typeface),
+            )
+        }
     }
 }
 
@@ -99,5 +177,10 @@ object ThemeAccents {
         "Corail" to 0xFFFF8A65.toInt(),
         "Rose" to 0xFFF48FB1.toInt(),
         "Blanc" to 0xFFFFFFFF.toInt(),
+        // T-109: the accents of the "Strates", "Spectre", "Instrument" and "Index" styles.
+        "Corail vif" to 0xFFFF7A59.toInt(),
+        "Glacier" to 0xFF9FE3FF.toInt(),
+        "Orange signal" to 0xFFFF5A1F.toInt(),
+        "Cobalt" to 0xFF1238FF.toInt(),
     )
 }

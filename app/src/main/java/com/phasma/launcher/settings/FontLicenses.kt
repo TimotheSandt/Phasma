@@ -21,7 +21,7 @@ import kotlinx.coroutines.withContext
 import java.io.IOException
 
 /**
- * Licences of the typefaces shipped with PHASMA (T-106): the SIL Open Font License asks that
+ * Licences of the typefaces shipped with PHASMA (T-106, T-111): the SIL Open Font License asks that
  * its text goes with the fonts; it is in `assets/licenses/` and shown here.
  */
 object FontLicenses {
@@ -30,6 +30,12 @@ object FontLicenses {
     val entries: List<Pair<String, String>> = listOf(
         "Doto" to "licenses/Doto-OFL.txt",
         "Space Mono" to "licenses/SpaceMono-OFL.txt",
+        // T-111 (Q-52): the faces of the "Strates", "Spectre", "Instrument" and "Index" styles.
+        "Unbounded" to "licenses/Unbounded-OFL.txt",
+        "Instrument Serif" to "licenses/InstrumentSerif-OFL.txt",
+        "Geist" to "licenses/Geist-OFL.txt",
+        "Geist Mono" to "licenses/GeistMono-OFL.txt",
+        "Inter Tight" to "licenses/InterTight-OFL.txt",
     )
 }
 

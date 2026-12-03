@@ -235,7 +235,7 @@ private fun CategoryTile(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.s)) {
             Text(
                 category.name,
-                color = theme.contentColor,
+                color = theme.surfaceContent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -244,7 +244,7 @@ private fun CategoryTile(
             )
             Text(
                 "${apps.size}",
-                color = theme.contentColor.copy(alpha = OnWallpaper.TERTIARY),
+                color = theme.surfaceContent.copy(alpha = OnWallpaper.TERTIARY),
                 fontSize = 12.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(start = Spacing.xs),
@@ -332,7 +332,7 @@ private fun RestCell(rest: List<AppInfo>, tile: CategoryTileLayout.Tile, onOpen:
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(Radius.s))
-            .background(theme.contentColor.copy(alpha = 0.10f))
+            .background(theme.surfaceContent.copy(alpha = 0.10f))
             .clickable(role = Role.Button, onClickLabel = "Ouvrir la catégorie", onClick = onOpen)
             .padding(Spacing.xs),
     ) {
@@ -363,9 +363,9 @@ private fun PlusSlot(count: Int, sizeDp: Float) {
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .background(theme.contentColor.copy(alpha = 0.2f)),
+            .background(theme.surfaceContent.copy(alpha = 0.2f)),
     ) {
-        Text("+$count", color = theme.contentColor, fontSize = (sizeDp * 0.38f).coerceAtLeast(7f).sp, maxLines = 1)
+        Text("+$count", color = theme.surfaceContent, fontSize = (sizeDp * 0.38f).coerceAtLeast(7f).sp, maxLines = 1)
     }
 }
 
@@ -410,7 +410,7 @@ private fun AddCategoryTile(onClick: () -> Unit) {
             .clickable(role = Role.Button, onClickLabel = "Nouvelle catégorie", onClick = onClick)
             .semantics { contentDescription = "Nouvelle catégorie" },
     ) {
-        Icon(Icons.Filled.Add, contentDescription = null, tint = theme.contentColor, modifier = Modifier.size(32.dp))
+        Icon(Icons.Filled.Add, contentDescription = null, tint = theme.surfaceContent, modifier = Modifier.size(32.dp))
     }
 }
 
