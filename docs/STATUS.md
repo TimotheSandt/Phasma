@@ -2,6 +2,14 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-03 — jalon Refonte DA (`milestone/refonte-da`, Q-52)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-117 parallax des pages : avancement sur l'axe, vitesse par couche, sens (RTL compris), zoom qui couvre inclinaison et glissement sans découvrir de bord, réglage (`feat/t117-parallax-pages`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL (3 min 45 s) : `PageParallaxTest` (4 tests), `ParallaxSettingsTest` (4) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : le rendu sur appareil (R-79), aucun appareil ni émulateur disponible.
+
 ## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
 
 | Vérification | Commande | Résultat |

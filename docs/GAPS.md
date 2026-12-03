@@ -348,3 +348,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - T-108 : l'appui dans un grand dossier est lu par la case de l'accueil (position convertie dans la grille) ; ni ce chemin ni le dessin n'ont de test Compose (R-76). Une app d'un grand dossier ne se glisse pas directement depuis la grille : appui long = actions du dossier, comme avant ; il faut ouvrir le dossier (case du reste ou dossier de moins de 2 × 2) pour sortir une app. « Agrandir » ne pousse pas les voisins (refusé s'il n'y a pas la place, comme l'action TalkBack).
 - Revue de #105 : un grand dossier de 4 × 4 ajoute jusqu'à 15 actions TalkBack « Ouvrir … » (liste longue, à juger en R-76) ; les dossiers de 2 × 2 ou plus déjà posés prennent la nouvelle apparence dans tous les styles, pas seulement Matrice ; `FontLicensesTest` lit les fichiers par chemin relatif (`src/main` ou `app/src/main`), ce qui suppose le répertoire de travail de Gradle.
 
+## Refonte DA, parallax des pages (T-117, `feat/t117-parallax-pages`)
+- Le glissement des couches avec les pages n'a été vu sur aucun écran (recette R-79) : fluidité pendant un balayage, rendu du zoom (≈ 1,24, l'image perd un peu de netteté), accord des couches redessinées sur un widget placé entre elles.
+- L'avancement se compte sur tout l'axe du pager (états suspendus, page du nom d'un état, page « + » du mode édition) : entrer en mode édition ajoute une page, et le fond se décale un peu.
+- « Supprimer les animations » est lu au lancement de l'accueil, pas à chaque changement du réglage système.
