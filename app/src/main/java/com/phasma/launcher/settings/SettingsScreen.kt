@@ -341,6 +341,10 @@ private fun AboutSection(context: Context, viewModel: SettingsViewModel) {
     ActionRow("Infos de l'app et autorisations", "Réglages Android de PHASMA") {
         openSystemScreen(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
     }
+    // T-106: the OFL text of the fonts, shipped with them.
+    var licenses by remember { mutableStateOf(false) }
+    ActionRow("Licences des polices", "Doto et Space Mono, SIL Open Font License 1.1") { licenses = true }
+    if (licenses) FontLicensesDialog(onDismiss = { licenses = false })
 }
 
 /** Opens a system settings screen; some devices lack one (a message says so). */
