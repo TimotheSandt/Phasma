@@ -79,4 +79,52 @@ class PhasmaThemeSettingsTest {
         val origin = BackdropGeometry.origin(Rect(0f, 0f, 1000f, 2000f), IntOffset(-1500, 0), Offset(40f, 1800f))
         assertEquals(Offset(-1540f, -1800f), origin)
     }
+
+    @Test
+    fun `radius and accent never stored are the style's own`() {
+        val strata = PhasmaThemeSettings.fromStored("STRATA", null, null)
+        assertEquals(18, strata.cornerRadiusDp)
+        assertEquals(0xFFFF7A59.toInt(), strata.accentArgb)
+        assertEquals(PhasmaTypeface.ROUNDED, strata.effectiveTypeface)
+        // Stored values win, "system" included.
+        val chosen = PhasmaThemeSettings.fromStored("STRATA", 6, "system", typeface = "SERIF")
+        assertEquals(6, chosen.cornerRadiusDp)
+        assertNull(chosen.accentArgb)
+        assertEquals(PhasmaTypeface.SERIF, chosen.effectiveTypeface)
+    }
+
+    @Test
+    fun `the old styles keep the matrice look`() {
+        listOf(LauncherStyle.MATRIX, LauncherStyle.GLASSY, LauncherStyle.OPAQUE).forEach {
+            val settings = PhasmaThemeSettings.fromStored(it.name, null, null)
+            assertEquals(PhasmaThemeSettings.DEFAULT_RADIUS_DP, settings.cornerRadiusDp)
+            assertEquals(PhasmaThemeSettings.DEFAULT_ACCENT, settings.accentArgb)
+            assertEquals(PhasmaTypeface.DOTS, settings.effectiveTypeface)
+        }
+    }
+
+    @Test
+    fun `dot font off means the system face unless a typeface is chosen`() {
+        assertEquals(PhasmaTypeface.SYSTEM, PhasmaThemeSettings.fromStored("SPECTRE", null, null, dotFont = false).effectiveTypeface)
+        assertEquals(
+            PhasmaTypeface.TIGHT,
+            PhasmaThemeSettings.fromStored("SPECTRE", null, null, dotFont = false, typeface = "TIGHT").effectiveTypeface,
+        )
+        assertNull(PhasmaTypeface.fromStored("serif"))
+        PhasmaTypeface.entries.forEach { assertEquals(it, PhasmaTypeface.fromStored(it.name)) }
+    }
+
+    @Test
+    fun `a screen state style brings its whole look, none keeps the settings`() {
+        val mine = PhasmaThemeSettings(LauncherStyle.MATRIX, 6, null, dotFont = false, monochromeIcons = false, typeface = PhasmaTypeface.TIGHT)
+        assertEquals(mine, mine.forState(null))
+        assertEquals(mine, mine.forState(LauncherStyle.MATRIX))
+        val spectre = mine.forState(LauncherStyle.SPECTRE)
+        assertEquals(LauncherStyle.SPECTRE, spectre.style)
+        assertEquals(26, spectre.cornerRadiusDp)
+        assertEquals(0xFF9FE3FF.toInt(), spectre.accentArgb)
+        assertEquals(PhasmaTypeface.SERIF, spectre.effectiveTypeface)
+        // The icon choice is not part of a style.
+        assertEquals(false, spectre.monochromeIcons)
+    }
 }

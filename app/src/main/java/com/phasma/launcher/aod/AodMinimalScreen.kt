@@ -87,7 +87,7 @@ private fun AodClock() {
         text = AodTimeFormat.time(now, zone, locale, DateFormat.is24HourFormat(context)),
         fontSize = 96.sp,
         // Dot font (T-106): medium dots, few pixels lit; otherwise thin strokes, as before.
-        style = LocalLauncherTheme.current.let { if (it.dotFont) it.displayStyle.copy(fontWeight = FontWeight.Medium) else TextStyle(fontWeight = FontWeight.Thin) },
+        style = LocalLauncherTheme.current.let { if (it.dotFont) it.displayStyle.copy(fontWeight = FontWeight.Medium) else if (it.hasDisplayFace) it.displayStyle else TextStyle(fontWeight = FontWeight.Thin) },
         color = ClockColor,
     )
     Text(

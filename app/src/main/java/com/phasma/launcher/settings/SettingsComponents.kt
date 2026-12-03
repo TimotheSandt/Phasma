@@ -36,7 +36,7 @@ import kotlin.math.roundToInt
 internal fun SectionHeader(title: String) {
     // T-105 (UI audit P2-12): more air between sections, no rule; the title carries the grouping.
     // "Matrice" (T-106): small monospace capitals, as a caption over the section.
-    val dot = LocalLauncherTheme.current.dotFont
+    val dot = LocalLauncherTheme.current.capsCaptions
     Text(
         if (dot) title.uppercase() else title,
         style = MaterialTheme.typography.titleSmall.let { if (dot) it.copy(fontFamily = LocalLauncherTheme.current.captionFamily, letterSpacing = 1.5.sp) else it },

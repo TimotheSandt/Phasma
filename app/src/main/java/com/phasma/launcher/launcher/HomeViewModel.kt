@@ -11,7 +11,6 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.phasma.launcher.core.theme.supportsRealBlur
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
-import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.screenstates.NavigationEngine
@@ -94,7 +93,8 @@ class HomeViewModel @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val backdrop: StateFlow<Bitmap?> = themeSettings.settings
-        .map { it.style == LauncherStyle.GLASSY && supportsRealBlur }
+        .combine(screenStateManager.activeState) { settings, state -> settings.forState(state?.launcherStyle) } // T-110
+        .map { it.style.blurs && supportsRealBlur }
         .distinctUntilChanged()
         .flatMapLatest { blurred -> if (blurred) wallpaperRepository.activeBackdrop else flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)

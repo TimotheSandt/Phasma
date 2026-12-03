@@ -60,6 +60,7 @@ import com.phasma.launcher.core.theme.LauncherThemeValues
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.PhasmaTypeface
 import com.phasma.launcher.core.theme.ThemeAccents
 import com.phasma.launcher.core.theme.supportsRealBlur
 
@@ -86,6 +87,12 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         summary = {
             when (it) {
                 LauncherStyle.MATRIX -> "Monochrome : surfaces noires pleines à trame de points, sans bordure"
+                LauncherStyle.STRATA -> "Cartes vert-de-gris translucides, police arrondie, accent corail"
+                LauncherStyle.SPECTRE ->
+                    if (supportsRealBlur) "Verre flouté, heure en serif fine, accent glacier"
+                    else "Voile sombre (le flou demande Android 12), heure en serif fine, accent glacier"
+                LauncherStyle.INSTRUMENT -> "Cartes claires à encre sombre, police technique, accent orange"
+                LauncherStyle.INDEX -> "Aplats bleu cobalt, une seule police compacte et grasse"
                 LauncherStyle.GLASSY ->
                     if (supportsRealBlur) "Le fond d'écran flouté derrière, un voile clair"
                     else "Un voile sombre translucide (le flou demande Android 12)"
@@ -93,6 +100,12 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
             }
         },
         onSelect = viewModel::setStyle,
+    )
+    Text(
+        "Choisir un style reprend son accent, son arrondi et sa police ; chacun se change ensuite ci-dessous.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
     IntSliderRow(
         title = "Arrondi des coins",
@@ -108,11 +121,27 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
     )
     AccentPicker(selected = theme.accentArgb, onSelect = viewModel::setAccent)
-    SwitchRow(
-        title = "Police à points",
-        summary = "Horloges, grands chiffres et titres en caractères à points",
-        checked = theme.dotFont,
-        onChange = viewModel::setDotFont,
+    val styleAccent = theme.style.defaults.accentArgb
+    if (theme.accentArgb != styleAccent) {
+        ActionRow("Reprendre la couleur du style", "L'accent de « ${theme.style.label} »", onClick = viewModel::useStyleAccent)
+    }
+    Text(
+        "Police des horloges et des titres",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    // T-111: "Celle du style" (nothing chosen) then each face; "Police du système" replaces the
+    // "Police à points" switch of T-106 turned off.
+    val chosenTypeface: PhasmaTypeface? = when {
+        theme.typeface != null -> theme.typeface
+        !theme.dotFont -> PhasmaTypeface.SYSTEM
+        else -> null
+    }
+    RadioGroup(
+        choices = listOf<PhasmaTypeface?>(null) + PhasmaTypeface.entries,
+        selected = chosenTypeface,
+        label = { it?.label ?: "Celle du style (${theme.style.defaults.typeface.label})" },
+        onSelect = viewModel::setTypeface,
     )
     SwitchRow(
         title = "Icônes monochromes",
@@ -195,7 +224,7 @@ private fun ThemePreview(theme: PhasmaThemeSettings, backdrop: Bitmap?, modifier
                     LauncherSurface {
                         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
                             Icon(Icons.Filled.Add, contentDescription = null)
-                            Text("Ajouter une page", color = values.contentColor, modifier = Modifier.padding(start = 8.dp))
+                            Text("Ajouter une page", color = values.surfaceContent, modifier = Modifier.padding(start = 8.dp))
                         }
                     }
                 }

@@ -8,6 +8,7 @@ import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.StateTrigger
 import com.phasma.launcher.screenstates.StateTriggerCodec
 import com.phasma.launcher.screenstates.TimeSlot
+import com.phasma.launcher.core.theme.LauncherStyle
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -143,6 +144,18 @@ class ScreenStateFormTest {
         assertEquals(emptyList<String>(), valid(form.copy(widgetIds = setOf("gone"))).widgetIds)
         // The colour chosen is saved.
         assertEquals(0xFF2196F3, valid(form.copy(accentColor = 0xFF2196F3)).accentColor)
+    }
+
+    @Test
+    fun `the style of a state is edited, null meaning the global style`() {
+        val stored = ScreenState(id = "s", name = "S", launcherStyle = LauncherStyle.STRATA)
+        val form = ScreenStateForms.fromState(stored, emptySet())
+        assertEquals(LauncherStyle.STRATA, form.launcherStyle)
+        assertEquals(LauncherStyle.STRATA, valid(form).launcherStyle)
+        assertEquals(LauncherStyle.INSTRUMENT, valid(form.copy(launcherStyle = LauncherStyle.INSTRUMENT)).launcherStyle)
+        assertNull(valid(form.copy(launcherStyle = null)).launcherStyle)
+        // A new state follows the global style.
+        assertNull(valid(ScreenStateForm(name = "Neuf")).launcherStyle)
     }
 
     @Test

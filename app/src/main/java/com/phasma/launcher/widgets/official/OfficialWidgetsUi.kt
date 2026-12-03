@@ -36,6 +36,7 @@ import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -89,9 +90,12 @@ class OfficialWidgetsViewModel @Inject constructor(private val store: OfficialSe
     }
 }
 
-// Colours on the wallpaper (UI audit, `PhasmaTokens.OnWallpaper`): one scale for every official widget.
-internal val WidgetText = Color.White
-internal val WidgetMuted = Color.White.copy(alpha = OnWallpaper.SECONDARY)
+// Colours on the widget card (UI audit, `PhasmaTokens.OnWallpaper`): one scale for every official
+// widget, light on the dark cards, dark on the light cards of "Instrument" (T-109).
+internal val WidgetText: Color
+    @Composable @ReadOnlyComposable get() = LocalLauncherTheme.current.cardContent
+internal val WidgetMuted: Color
+    @Composable @ReadOnlyComposable get() = LocalLauncherTheme.current.cardMuted
 internal val WidgetAccent = Color(0xFF80CBC4)
 
 /**

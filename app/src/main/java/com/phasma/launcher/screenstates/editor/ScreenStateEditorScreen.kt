@@ -63,6 +63,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
@@ -369,6 +370,15 @@ private fun StateForm(
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
                 STATE_COLORS.forEach { (value, label) ->
                     ColorSwatch(value, label, selected = value == color) { onChange(form.copy(accentColor = value)) }
+                }
+            }
+        }
+
+        FormCard("Style de l'interface", "Le style du launcher pendant que l'état s'affiche ; « Style global » garde celui des réglages.") {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+                FilterChip(selected = form.launcherStyle == null, onClick = { onChange(form.copy(launcherStyle = null)) }, label = { Text("Style global") })
+                LauncherStyle.entries.forEach { style ->
+                    FilterChip(selected = form.launcherStyle == style, onClick = { onChange(form.copy(launcherStyle = style)) }, label = { Text(style.label) })
                 }
             }
         }
