@@ -5,9 +5,22 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
 import com.phasma.launcher.core.data.entity.WidgetType
 import java.util.UUID
 
+/** Section of the picker's « PHASMA » tab that lists an official widget (T-90). */
+enum class OfficialCategory(val label: String) {
+    CLOCKS("Horloges et temps"),
+    WEATHER("Météo"),
+    HEALTH("Santé et activité"),
+    AGENDA("Agenda"),
+    PROJECTS("Projets : GitHub et Claude"),
+    TOOLS("Outils"),
+    F1("Formule 1"),
+}
+
 /**
- * Official PHASMA widgets (T-74), drawn natively in Compose. The kind is kept in the row's
- * `widgetId` (`official-<id>-<random>`), so no Room column is added (Q-29).
+ * Official PHASMA widgets (T-74, T-90), drawn natively in Compose. The kind is kept in the row's
+ * `widgetId` (`official-<id>-<random>`), so no Room column is added (Q-29). An [id] never changes
+ * once released (rows on the phone hold it). [configurable]: the widget has settings
+ * (`widgets/official/OfficialSettingsSpec`), opened by its gear.
  */
 enum class OfficialWidgetKind(
     val id: String,
@@ -15,12 +28,228 @@ enum class OfficialWidgetKind(
     val description: String,
     /** Sizes tried in order when the widget is added (columns × rows), largest first. */
     val sizes: List<Pair<Int, Int>>,
+    val category: OfficialCategory,
+    val configurable: Boolean = false,
 ) {
     F1_LIVE(
         id = "f1",
         label = "F1 en direct",
         description = "Tracé du circuit et position des voitures (OpenF1, relecture de la dernière course)",
         sizes = listOf(4 to 3, 4 to 2, 3 to 2, 2 to 2),
+        category = OfficialCategory.F1,
+    ),
+    CLOCK(
+        id = "clock",
+        label = "Horloge",
+        description = "Heure et date en grand ; un appui ouvre l'horloge du téléphone",
+        sizes = listOf(4 to 2, 3 to 1, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    ANALOG_CLOCK(
+        id = "clock-analog",
+        label = "Horloge à aiguilles",
+        description = "Cadran avec aiguilles des heures, minutes et secondes",
+        sizes = listOf(2 to 2, 1 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    WORLD_CLOCK(
+        id = "world-clock",
+        label = "Horloges du monde",
+        description = "L'heure de plusieurs villes, avec l'écart avec la vôtre",
+        sizes = listOf(4 to 2, 2 to 2, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    STOPWATCH(
+        id = "stopwatch",
+        label = "Chronomètre",
+        description = "Départ, pause, tours ; continue de tourner launcher fermé",
+        sizes = listOf(2 to 2, 4 to 2, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+    ),
+    TIMER(
+        id = "timer",
+        label = "Minuteur",
+        description = "Durées en un appui ; la sonnerie est confiée à l'horloge du téléphone",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    COUNTDOWN(
+        id = "countdown",
+        label = "Compte à rebours",
+        description = "Jours, heures et minutes jusqu'à une date (vacances, anniversaire…)",
+        sizes = listOf(2 to 2, 4 to 1, 2 to 1),
+        category = OfficialCategory.CLOCKS,
+        configurable = true,
+    ),
+    NEXT_ALARM(
+        id = "alarm",
+        label = "Prochain réveil",
+        description = "Heure du prochain réveil du téléphone et temps restant",
+        sizes = listOf(2 to 1, 2 to 2),
+        category = OfficialCategory.CLOCKS,
+    ),
+    WEATHER(
+        id = "weather",
+        label = "Météo",
+        description = "Temps actuel, min et max, prochaines heures, pluie dans l'heure (Open-Meteo)",
+        sizes = listOf(4 to 2, 2 to 2, 2 to 1),
+        category = OfficialCategory.WEATHER,
+        configurable = true,
+    ),
+    WEATHER_WEEK(
+        id = "weather-week",
+        label = "Prévisions 7 jours",
+        description = "Ciel, min, max et risque de pluie des sept prochains jours (Open-Meteo)",
+        sizes = listOf(4 to 2, 4 to 3, 2 to 3),
+        category = OfficialCategory.WEATHER,
+        configurable = true,
+    ),
+    STEPS(
+        id = "steps",
+        label = "Pas du jour",
+        description = "Pas, distance et calories, avec l'objectif ; Health Connect (OHealth, Samsung Health…) ou le podomètre du téléphone",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.HEALTH,
+        configurable = true,
+    ),
+    STEPS_WEEK(
+        id = "steps-week",
+        label = "Pas de la semaine",
+        description = "Une barre par jour sur 7 jours et la ligne de l'objectif (Health Connect)",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.HEALTH,
+        configurable = true,
+    ),
+    HEART(
+        id = "heart",
+        label = "Fréquence cardiaque",
+        description = "Dernière mesure et min / max du jour (Health Connect, montre connectée)",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.HEALTH,
+    ),
+    SLEEP(
+        id = "sleep",
+        label = "Sommeil",
+        description = "Durée de sommeil de la dernière nuit, coucher et lever (Health Connect)",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.HEALTH,
+    ),
+    AGENDA(
+        id = "agenda",
+        label = "Agenda",
+        description = "Événements des prochains jours de l'agenda du téléphone, groupés par jour",
+        sizes = listOf(4 to 3, 4 to 2, 2 to 2),
+        category = OfficialCategory.AGENDA,
+        configurable = true,
+    ),
+    NEXT_EVENT(
+        id = "next-event",
+        label = "Prochain événement",
+        description = "Le prochain rendez-vous (ou celui en cours) et le temps restant",
+        sizes = listOf(4 to 1, 2 to 2, 2 to 1),
+        category = OfficialCategory.AGENDA,
+    ),
+    F1_DRIVERS(
+        id = "f1-drivers",
+        label = "F1 · Classement pilotes",
+        description = "Points, écart au leader et équipe de chaque pilote (Jolpica, sans compte)",
+        sizes = listOf(4 to 3, 2 to 3, 4 to 2, 2 to 2),
+        category = OfficialCategory.F1,
+    ),
+    F1_TEAMS(
+        id = "f1-teams",
+        label = "F1 · Classement constructeurs",
+        description = "Points et écart au leader de chaque écurie (Jolpica, sans compte)",
+        sizes = listOf(4 to 3, 4 to 2, 2 to 2),
+        category = OfficialCategory.F1,
+    ),
+    F1_NEXT(
+        id = "f1-next",
+        label = "F1 · Prochain Grand Prix",
+        description = "Compte à rebours et horaires des séances du week-end à l'heure locale",
+        sizes = listOf(2 to 2, 4 to 2, 4 to 1),
+        category = OfficialCategory.F1,
+    ),
+    F1_LAST(
+        id = "f1-last",
+        label = "F1 · Dernier Grand Prix",
+        description = "Classement, temps et points de la dernière course, meilleur tour marqué",
+        sizes = listOf(4 to 3, 2 to 3, 4 to 2),
+        category = OfficialCategory.F1,
+    ),
+    F1_LIVE_TIMING(
+        id = "f1tv-timing",
+        label = "F1 TV · Classement en direct",
+        description = "Pendant une séance : positions, écarts, meilleurs tours, pneus (compte F1 TV)",
+        sizes = listOf(4 to 4, 2 to 4, 4 to 3, 2 to 3),
+        category = OfficialCategory.F1,
+        configurable = true,
+    ),
+    F1_LIVE_POINTS(
+        id = "f1tv-points",
+        label = "F1 TV · Points provisoires",
+        description = "Pendant la course : championnat pilotes ou constructeurs si l'arrivée était maintenant (compte F1 TV)",
+        sizes = listOf(4 to 3, 2 to 3, 4 to 2),
+        category = OfficialCategory.F1,
+        configurable = true,
+    ),
+    F1_LIVE_DRIVER(
+        id = "f1tv-driver",
+        label = "F1 TV · Pilote en direct",
+        description = "Le tour en cours d'un pilote, ses secteurs et mini-secteurs, écarts devant et derrière (compte F1 TV)",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.F1,
+        configurable = true,
+    ),
+    GITHUB_INBOX(
+        id = "github-inbox",
+        label = "GitHub · Pull requests",
+        description = "Vos PR ouvertes (ou issues assignées) avec l'état de la CI et de la revue",
+        sizes = listOf(4 to 3, 4 to 2, 2 to 2),
+        category = OfficialCategory.PROJECTS,
+        configurable = true,
+    ),
+    GITHUB_REPO(
+        id = "github-repo",
+        label = "GitHub · Dépôt",
+        description = "Dernières exécutions de la CI, PR et issues ouvertes d'un dépôt",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.PROJECTS,
+        configurable = true,
+    ),
+    CLAUDE(
+        id = "claude",
+        label = "Claude",
+        description = "Poser une question à Claude (app ou claude.ai), raccourcis vers Claude Code et les projets",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.PROJECTS,
+        configurable = true,
+    ),
+    BATTERY(
+        id = "battery",
+        label = "Batterie",
+        description = "Niveau, charge en cours, temps avant la charge complète, température",
+        sizes = listOf(2 to 1, 2 to 2),
+        category = OfficialCategory.TOOLS,
+    ),
+    MOON(
+        id = "moon",
+        label = "Phase de la lune",
+        description = "Lune du jour dessinée, illumination et prochaine pleine lune",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.TOOLS,
+    ),
+    NOTE(
+        id = "note",
+        label = "Note rapide",
+        description = "Un texte libre sur l'accueil ; un appui pour le modifier",
+        sizes = listOf(2 to 2, 4 to 2, 4 to 1),
+        category = OfficialCategory.TOOLS,
+        configurable = true,
     ),
 }
 

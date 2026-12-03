@@ -1,5 +1,11 @@
 package com.phasma.launcher.launcher
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.CircleShape
+import com.phasma.launcher.core.theme.dotGrid
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.ui.draw.drawBehind
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -64,7 +70,7 @@ import com.phasma.launcher.launcher.categories.AppIconImage
 fun folderAppInfo(entity: HomeAppEntity, folder: HomeFolders.Folder): AppInfo =
     AppInfo(packageName = HomeFolders.PACKAGE, label = folder.name, icon = null, launchIntent = null, className = entity.className)
 
-/** Icon of a folder: up to four of its apps, small, on a rounded translucent square of [size]. */
+/** Icon of a folder: up to four of its apps, small, on a rounded square of [size] (theme's folder colour). */
 @Composable
 fun FolderIcon(apps: List<AppInfo>, size: Dp, modifier: Modifier = Modifier) {
     val gap = size / 12
@@ -72,13 +78,81 @@ fun FolderIcon(apps: List<AppInfo>, size: Dp, modifier: Modifier = Modifier) {
     Box(
         modifier = modifier
             .size(size)
-            .background(Color.White.copy(alpha = 0.28f), RoundedCornerShape(size / 4))
+            .background(LocalLauncherTheme.current.folderColor, RoundedCornerShape(size / 4))
             .padding(gap),
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(gap)) {
             apps.take(4).chunked(2).forEach { row ->
                 Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
                     row.forEach { AppIconImage(it, mini) }
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Large folder (T-108): a [size] square of [grid] cells, the first apps as large icons, the rest
+ * (if any) as small icons in the last cell with "+N". Taps are read by the home cell
+ * ([LargeFolders.tapAt]); this only draws.
+ */
+@Composable
+fun LargeFolderTile(apps: List<AppInfo>, grid: LargeFolders.Grid, size: Dp, modifier: Modifier = Modifier) {
+    val gap = size / (grid.side * 10)
+    val cell = (size - gap * (grid.side + 1)) / grid.side
+    val icon = cell * 0.86f
+    Box(
+        modifier = modifier
+            .size(size)
+            .clip(RoundedCornerShape(size / (grid.side * 3)))
+            .background(LocalLauncherTheme.current.folderColor)
+            .then(LocalLauncherTheme.current.dotGridColor?.let { Modifier.dotGrid(it) } ?: Modifier)
+            .padding(gap),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(gap)) {
+            for (row in 0 until grid.side) {
+                Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                    for (col in 0 until grid.side) {
+                        val index = row * grid.side + col
+                        Box(Modifier.size(cell), contentAlignment = Alignment.Center) {
+                            when {
+                                index < grid.direct -> AppIconImage(apps[index], icon)
+                                index == grid.direct && grid.hasRest -> FolderRest(apps.drop(grid.direct), grid, cell)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Last cell of a full large folder: [LargeFolders.Grid.restIcons] small icons, then "+N". */
+@Composable
+private fun FolderRest(rest: List<AppInfo>, grid: LargeFolders.Grid, cell: Dp) {
+    val gap = cell / 14
+    val mini = (cell - gap * 3) / 2
+    Column(
+        verticalArrangement = Arrangement.spacedBy(gap),
+        modifier = Modifier.size(cell).clip(CircleShape).background(Color.White.copy(alpha = 0.08f)).padding(gap),
+    ) {
+        for (row in 0..1) {
+            Row(horizontalArrangement = Arrangement.spacedBy(gap)) {
+                for (col in 0..1) {
+                    val index = row * 2 + col
+                    when {
+                        index < grid.restIcons -> AppIconImage(rest[index], mini)
+                        index == grid.restIcons && grid.restMore > 0 -> Box(Modifier.size(mini), contentAlignment = Alignment.Center) {
+                            Text(
+                                "+${grid.restMore}",
+                                color = Color.White,
+                                fontSize = (mini.value * 0.42f).coerceAtLeast(7f).sp,
+                                fontFamily = LocalLauncherTheme.current.captionFamily,
+                                maxLines = 1,
+                            )
+                        }
+                        else -> Box(Modifier.size(mini))
+                    }
                 }
             }
         }
@@ -114,16 +188,29 @@ fun FolderOverlay(
 ) {
     var renaming by remember { mutableStateOf(false) }
     BackHandler(onBack = onDismiss)
+    // Opening animation (T-105, UI audit P2-2): the veil fades in, the card grows from 88 %.
+    val appear = remember(folderId) { androidx.compose.animation.core.Animatable(0f) }
+    LaunchedEffect(folderId) { appear.animateTo(1f, androidx.compose.animation.core.tween(com.phasma.launcher.core.theme.Motion.MEDIUM)) }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = 0.55f))
+            .drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * appear.value)) }
             .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) }
             .semantics { onClick(label = "Fermer le dossier") { onDismiss(); true } },
         contentAlignment = Alignment.Center,
     ) {
         // A tap on the card itself does not close the folder.
-        LauncherSurface(modifier = Modifier.fillMaxWidth(0.86f).pointerInput(Unit) { detectTapGestures { } }) {
+        LauncherSurface(
+            modifier = Modifier
+                .fillMaxWidth(0.86f)
+                .graphicsLayer {
+                    val v = appear.value
+                    alpha = v
+                    scaleX = 0.88f + 0.12f * v
+                    scaleY = 0.88f + 0.12f * v
+                }
+                .pointerInput(Unit) { detectTapGestures { } },
+        ) {
             Column(modifier = Modifier.padding(16.dp)) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -134,8 +221,10 @@ fun FolderOverlay(
                     Text(
                         name,
                         color = Color.White,
-                        fontSize = 20.sp,
+                        fontSize = 22.sp,
                         fontWeight = FontWeight.SemiBold,
+                        // Dot font (T-106): the folder's name as a dotted heading.
+                        style = LocalLauncherTheme.current.displayStyle,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f).semantics { heading() },

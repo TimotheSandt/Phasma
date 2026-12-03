@@ -1,9 +1,13 @@
 package com.phasma.launcher.aod
 
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
+import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.PhasmaLauncherTheme
 import android.service.dreams.DreamService
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.phasma.launcher.core.theme.PhasmaTheme
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -20,6 +24,9 @@ class CustomDreamService : DreamService() {
     @Inject
     lateinit var widgetSource: AodWidgetSource
 
+    @Inject
+    lateinit var themeSettings: ThemeSettingsRepository
+
     private var host: DreamHostOwner? = null
 
     override fun onAttachedToWindow() {
@@ -34,7 +41,9 @@ class CustomDreamService : DreamService() {
             owner.attachTo(this)
             setContent {
                 val viewModel: AodViewModel = viewModel(factory = AodViewModel.factory(widgetSource))
-                PhasmaTheme(darkTheme = true, dynamicColor = false) {
+                // The launcher's theme (T-106): the clock follows its dot font.
+                val theme by themeSettings.settings.collectAsState(initial = PhasmaThemeSettings.DEFAULT)
+                PhasmaLauncherTheme(theme, darkTheme = true) {
                     AodContent(viewModel)
                 }
             }

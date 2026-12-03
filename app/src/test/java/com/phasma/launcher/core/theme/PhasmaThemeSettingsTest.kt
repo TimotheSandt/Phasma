@@ -22,8 +22,15 @@ class PhasmaThemeSettingsTest {
     }
 
     @Test
+    fun `an accent never stored is the red of the Matrice look`() {
+        assertEquals(PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.decodeAccent(null))
+        assertEquals(PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT.accentArgb)
+        assertEquals(PhasmaThemeSettings.DEFAULT_ACCENT, ThemeAccents.presets.first().second)
+    }
+
+    @Test
     fun `unreadable accents mean the system colours`() {
-        listOf(null, "", "#", "#FFF", "#GG112233", "FFBB86FC", "#FFBB86FC00").forEach {
+        listOf("", "#", "#FFF", "#GG112233", "FFBB86FC", "#FFBB86FC00").forEach {
             assertNull(it, PhasmaThemeSettings.decodeAccent(it))
         }
     }
@@ -31,8 +38,18 @@ class PhasmaThemeSettingsTest {
     @Test
     fun `style names round trip, unknown ones fall back`() {
         LauncherStyle.entries.forEach { assertEquals(it, LauncherStyle.fromStored(it.name)) }
-        assertEquals(LauncherStyle.GLASSY, LauncherStyle.fromStored(null))
-        assertEquals(LauncherStyle.GLASSY, LauncherStyle.fromStored("glassy"))
+        assertEquals(LauncherStyle.MATRIX, LauncherStyle.fromStored(null))
+        assertEquals(LauncherStyle.MATRIX, LauncherStyle.fromStored("glassy"))
+    }
+
+    @Test
+    fun `dot font and monochrome icons are on unless stored off`() {
+        val none = PhasmaThemeSettings.fromStored(null, null, null)
+        assertEquals(true, none.dotFont)
+        assertEquals(true, none.monochromeIcons)
+        val off = PhasmaThemeSettings.fromStored(null, null, null, dotFont = false, monochromeIcons = false)
+        assertEquals(false, off.dotFont)
+        assertEquals(false, off.monochromeIcons)
     }
 
     @Test

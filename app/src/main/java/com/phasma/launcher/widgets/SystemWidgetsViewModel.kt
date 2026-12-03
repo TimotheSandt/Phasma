@@ -46,6 +46,16 @@ class SystemWidgetsViewModel @Inject constructor(
 
     fun widgetInfo(appWidgetId: Int): AppWidgetProviderInfo? = hostManager.getWidgetInfo(appWidgetId)
 
+    /** "Configurer" (T-84): offered when the provider has a settings screen. */
+    fun canReconfigure(appWidgetId: Int): Boolean = hostManager.canReconfigure(appWidgetId)
+
+    /** Opens the settings screen of [appWidgetId] again; a message when it cannot be opened. */
+    fun reconfigure(activity: android.app.Activity, appWidgetId: Int) {
+        if (!hostManager.startReconfigure(activity, appWidgetId, RECONFIGURE_REQUEST)) {
+            _errors.trySend("Impossible d'ouvrir les réglages de ce widget")
+        }
+    }
+
     fun createHostView(context: Context, appWidgetId: Int): AppWidgetHostView =
         hostManager.createHostView(context, appWidgetId)
 
@@ -163,5 +173,8 @@ class SystemWidgetsViewModel @Inject constructor(
 
     private companion object {
         const val TAG = "SystemWidgetsViewModel"
+
+        /** The result is not read: the widget updates itself once its settings are saved. */
+        const val RECONFIGURE_REQUEST = 0x5743
     }
 }

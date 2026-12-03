@@ -72,4 +72,20 @@ class StatePageStoreTest {
         saving.join()
         assertEquals("F1 renommé", repository.get("f1")!!.name)
     }
+
+    @Test
+    fun `T-86 a state gets more pages up to the maximum, and keeps its buttons`() = runBlocking {
+        repository.save(ScreenState("f1", "F1"))
+        assertNull(store.addPage("f1")) // no first page yet
+        val first = store.ensurePage("f1")!!
+        assertEquals(1, store.addPage("f1"))
+        assertEquals(2, store.addPage("f1"))
+        val layout = StatePages.decode(dao.getScreenStateById("f1")!!.pagesJson)
+        assertEquals(listOf(first, StatePages.pageIndex(first, 1), StatePages.pageIndex(first, 2)), layout.pages)
+        assertTrue(store.setPageCount("f1", StatePages.MAX_PAGES))
+        assertNull(store.addPage("f1"))
+        assertTrue(store.setButtons("f1", StateButtons(0.25f, 0.5f, StateButtonStyle.ICONS)))
+        assertEquals(StateButtons(0.25f, 0.5f, StateButtonStyle.ICONS), StatePages.decode(dao.getScreenStateById("f1")!!.pagesJson).buttons)
+        assertFalse(store.setButtons("gone", StateButtons()))
+    }
 }

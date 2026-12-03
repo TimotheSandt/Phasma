@@ -12,6 +12,9 @@ import android.widget.RemoteViews
 import android.widget.Toast
 import androidx.compose.foundation.layout.Row
 import androidx.compose.material.icons.Icons
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -74,6 +77,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -82,6 +86,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.theme.LauncherThemeValues
 import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.dotGrid
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.asExecutor
 import kotlinx.coroutines.launch
@@ -231,11 +236,132 @@ private fun chooseFavorite(
 }
 
 /**
- * « PHASMA » tab (T-72): the official widgets (T-74), then the JSON widgets: import a file,
- * create one (T-75), or a copy of an imported one ([jsonWidgets], null while read).
+ * « PHASMA » tab (T-72): like the « Apps » tab, square tiles two per row, one per category of
+ * official widgets (T-74, T-90 to T-97) and one for the JSON widgets; a tile opens its list
+ * (« Retour » or the back gesture goes back to the tiles). JSON widgets: import a file, create one
+ * (T-75), or a copy of an imported one ([jsonWidgets], null while read).
  */
 @Composable
 private fun PhasmaWidgetsTab(
+    jsonWidgets: List<JsonWidgetChoice>?,
+    actions: WidgetPickerActions,
+    onFavorite: (FavoriteTemplate) -> Unit,
+) {
+    var selectedSection by rememberSaveable { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    val chooseOfficial = actions.onChooseOfficial
+    val sections = PhasmaPickerSections.sections(officialAvailable = chooseOfficial != null, jsonCount = jsonWidgets?.size)
+    val selected = sections.firstOrNull { it.key == selectedSection }
+    BackHandler(enabled = selected != null) { selectedSection = null }
+
+    Column(Modifier.fillMaxSize()) {
+        if (selected != null) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                TextButton(onClick = { selectedSection = null }) { Text("Retour") }
+                Text(
+                    text = selected.label,
+                    style = MaterialTheme.typography.titleMedium,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+            }
+        }
+        if (selected == null && chooseOfficial != null) {
+            // T-105: search across every official widget, from the tiles.
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Rechercher un widget (météo, F1, pas…)") },
+                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                singleLine = true,
+                shape = RoundedCornerShape(50),
+                modifier = Modifier.fillMaxWidth().padding(start = 12.dp, end = 12.dp, top = 12.dp),
+            )
+        }
+        when {
+            selected == null && query.isNotBlank() && chooseOfficial != null -> {
+                val found = PhasmaPickerSections.search(query)
+                LazyColumn(contentPadding = PaddingValues(12.dp), verticalArrangement = Arrangement.spacedBy(12.dp), modifier = Modifier.fillMaxSize()) {
+                    if (found.isEmpty()) item(key = "none") { Text("Aucun widget pour « $query »", style = MaterialTheme.typography.bodyMedium) }
+                    items(found, key = { "found-${it.id}" }) { kind ->
+                        PickerRow(
+                            title = kind.label,
+                            lines = listOf(kind.category.label + " · " + kind.description),
+                            onClick = { chooseOfficial(kind, null) },
+                            onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
+                        )
+                    }
+                }
+            }
+            selected == null -> SectionTiles(sections) { selectedSection = it.key }
+            selected.category != null && chooseOfficial != null -> LazyColumn(
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                items(OfficialWidgetKind.entries.filter { it.category == selected.category }, key = { "official-${it.id}" }) { kind ->
+                    PickerRow(
+                        title = kind.label,
+                        lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
+                        onClick = { chooseOfficial(kind, null) },
+                        onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
+                    )
+                }
+            }
+            else -> JsonWidgetsList(jsonWidgets, actions, onFavorite)
+        }
+    }
+}
+
+/** Category tiles of the « PHASMA » tab, two per row, as the app tiles of the « Apps » tab. */
+@Composable
+private fun SectionTiles(sections: List<PhasmaPickerSection>, onOpen: (PhasmaPickerSection) -> Unit) {
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
+        contentPadding = PaddingValues(12.dp),
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+        modifier = Modifier.fillMaxSize(),
+    ) {
+        items(sections, key = { it.key }) { section ->
+            Column(
+                modifier = Modifier
+                    .aspectRatio(1f)
+                    .pickerTile(LocalLauncherTheme.current, MaterialTheme.colorScheme)
+                    .clickable(role = Role.Button, onClickLabel = "Voir les widgets") { onOpen(section) }
+                    .padding(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Center,
+            ) {
+                Text(section.symbol, fontSize = 40.sp, textAlign = TextAlign.Center)
+                Text(
+                    section.label,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+                section.count?.let { count ->
+                    Text(
+                        if (count == 1) "1 widget" else "$count widgets",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The JSON widgets: import, create, and the imported ones (null while read). */
+@Composable
+private fun JsonWidgetsList(
     jsonWidgets: List<JsonWidgetChoice>?,
     actions: WidgetPickerActions,
     onFavorite: (FavoriteTemplate) -> Unit,
@@ -245,19 +371,6 @@ private fun PhasmaWidgetsTab(
         verticalArrangement = Arrangement.spacedBy(12.dp),
         modifier = Modifier.fillMaxSize(),
     ) {
-        val chooseOfficial = actions.onChooseOfficial
-        if (chooseOfficial != null) {
-            item(key = "title-official") { SectionTitle("Widgets officiels") }
-            items(OfficialWidgetKind.entries, key = { "official-${it.id}" }) { kind ->
-                PickerRow(
-                    title = kind.label,
-                    lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
-                    onClick = { chooseOfficial(kind, null) },
-                    onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
-                )
-            }
-        }
-        item(key = "title-json") { SectionTitle("Widgets JSON") }
         item(key = "json-actions") {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 actions.onImportJson?.let { TextButton(onClick = it) { Text("Importer un fichier .json") } }
@@ -512,6 +625,7 @@ private fun AppIcon(icon: ImageBitmap?, modifier: Modifier) {
  */
 internal fun Modifier.pickerTile(theme: LauncherThemeValues, colors: ColorScheme): Modifier =
     when (theme.style) {
+        LauncherStyle.MATRIX -> clip(theme.tileShape).background(colors.surfaceVariant).dotGrid(LauncherThemeValues.MATRIX_DOTS)
         LauncherStyle.OPAQUE -> clip(theme.tileShape).background(colors.surfaceVariant)
         LauncherStyle.GLASSY -> clip(theme.tileShape)
             .background(colors.surfaceVariant.copy(alpha = 0.55f))

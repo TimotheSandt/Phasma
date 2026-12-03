@@ -98,7 +98,7 @@ object TriggerDecider {
             }
             if (!state.trigger.isAutomatic) continue
             val signal = signals[entry.stateId] ?: continue
-            val ended = if (state.trigger.scheduleOrNull != null) {
+            val ended = if (state.trigger.hasWindow) {
                 signal.windowOpen == false
             } else {
                 signal.met == false && now - signal.since >= suspendedEndGraceMillis

@@ -42,6 +42,11 @@ import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.OnWallpaper
+import com.phasma.launcher.core.theme.Elevation
+import com.phasma.launcher.core.theme.MinTouchTarget
+import androidx.compose.ui.draw.shadow
 import kotlin.math.roundToInt
 
 /** TalkBack labels of the resize actions (Q-22). */
@@ -101,7 +106,8 @@ fun Modifier.homeCellGuides(columns: Int, rows: Int): Modifier = drawBehind {
     }
 }
 
-private val HANDLE_SIZE = 32.dp
+private val HANDLE_SIZE = 30.dp
+private val HANDLE_TOUCH = MinTouchTarget
 
 /**
  * Corner handle of a selected item at [rect] (Q-22): dragging it shows the size it would take
@@ -121,27 +127,38 @@ fun BoxScope.ResizeHandle(
     onResize: (GridRect) -> Unit,
     grow: GridRect?,
     shrink: GridRect?,
+    canArrange: (GridRect) -> Boolean = { false },
+    onArrange: (GridRect) -> Unit = {},
 ) {
     // Unkeyed: the gesture coroutine below writes this same state for the handle's lifetime.
     var drag by remember { mutableStateOf<Offset?>(null) }
-    val current by rememberUpdatedState(ResizeContext(rect, others, grid, resize, onResize))
+    val current by rememberUpdatedState(ResizeContext(rect, others, grid, resize, onResize, canArrange, onArrange))
     // offset {} below is mirrored in RTL, the finger is not: grid-direction x (GridResize.alongLayout).
     val rtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val currentRtl by rememberUpdatedState(rtl)
     val dragOffset = drag?.let { Offset(GridResize.alongLayout(it.x, rtl), it.y) }
     val preview = dragOffset?.let { resize(it.x, it.y) }
     if (preview != null) {
+        // White: it fits; amber: the items under it will make room (T-84); red: refused.
         val fits = WidgetGrid.canPlace(preview, others, grid)
+        val pushes = !fits && preview != rect && canArrange(preview)
+        val color = when {
+            fits -> Color.White
+            pushes -> OnWallpaper.warning
+            else -> OnWallpaper.error
+        }
         Box(
             modifier = Modifier
                 .offset(x = cellWidth * preview.x, y = cellHeight * preview.y)
                 .size(width = cellWidth * preview.width, height = cellHeight * preview.height)
                 .zIndex(2f)
-                .border(2.dp, if (fits) Color.White else Color(0xFFFFB4AB), RoundedCornerShape(12.dp)),
+                .background(color.copy(alpha = 0.12f), LocalLauncherTheme.current.shape)
+                .border(2.dp, color, LocalLauncherTheme.current.shape),
         )
     }
     val density = LocalDensity.current
-    val half = with(density) { (HANDLE_SIZE / 2).roundToPx() }
+    // A 48 dp touch area around a smaller visible disc (UI audit P2-8).
+    val half = with(density) { (HANDLE_TOUCH / 2).roundToPx() }
     Box(
         contentAlignment = Alignment.Center,
         modifier = Modifier
@@ -152,8 +169,7 @@ fun BoxScope.ResizeHandle(
                 )
             }
             .zIndex(3f)
-            .size(HANDLE_SIZE)
-            .background(Color.White, CircleShape)
+            .size(HANDLE_TOUCH)
             .semantics {
                 contentDescription = "Poignée de redimensionnement"
                 customActions = buildList {
@@ -170,8 +186,13 @@ fun BoxScope.ResizeHandle(
                         drag = null
                         if (end != null) {
                             val dx = GridResize.alongLayout(end.x, currentRtl)
-                            val target = GridResize.drop(ctx.rect, ctx.resize(dx, end.y), ctx.others, ctx.grid)
-                            if (target != ctx.rect) ctx.onResize(target)
+                            val wanted = ctx.resize(dx, end.y)
+                            val target = GridResize.drop(ctx.rect, wanted, ctx.others, ctx.grid)
+                            when {
+                                target != ctx.rect -> ctx.onResize(target)
+                                // Over other items: they make room if they can (T-84).
+                                wanted != ctx.rect && ctx.canArrange(wanted) -> ctx.onArrange(wanted)
+                            }
                         }
                     },
                     onDragCancel = { drag = null },
@@ -182,7 +203,12 @@ fun BoxScope.ResizeHandle(
                 )
             },
     ) {
-        Icon(GridIcons.Resize, contentDescription = null, tint = Color.Black, modifier = Modifier.size(20.dp))
+        Box(
+            contentAlignment = Alignment.Center,
+            modifier = Modifier.size(HANDLE_SIZE).shadow(Elevation.handle, CircleShape).background(Color.White, CircleShape),
+        ) {
+            Icon(GridIcons.Resize, contentDescription = null, tint = Color.Black.copy(alpha = 0.87f), modifier = Modifier.size(18.dp))
+        }
     }
 }
 
@@ -192,6 +218,8 @@ private class ResizeContext(
     val grid: GridSize,
     val resize: (Float, Float) -> GridRect,
     val onResize: (GridRect) -> Unit,
+    val canArrange: (GridRect) -> Boolean,
+    val onArrange: (GridRect) -> Unit,
 )
 
 /** Icons missing from material-icons-core, drawn on the usual 24 × 24 grid. */

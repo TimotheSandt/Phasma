@@ -1,5 +1,7 @@
 package com.phasma.launcher.settings
 
+import androidx.compose.ui.unit.sp
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,13 +34,15 @@ import kotlin.math.roundToInt
 /** Title of a settings section (a TalkBack heading). */
 @Composable
 internal fun SectionHeader(title: String) {
-    HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
+    // T-105 (UI audit P2-12): more air between sections, no rule; the title carries the grouping.
+    // "Matrice" (T-106): small monospace capitals, as a caption over the section.
+    val dot = LocalLauncherTheme.current.dotFont
     Text(
-        title,
-        style = MaterialTheme.typography.titleSmall,
+        if (dot) title.uppercase() else title,
+        style = MaterialTheme.typography.titleSmall.let { if (dot) it.copy(fontFamily = LocalLauncherTheme.current.captionFamily, letterSpacing = 1.5.sp) else it },
         color = MaterialTheme.colorScheme.primary,
         modifier = Modifier
-            .padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp)
+            .padding(start = 16.dp, end = 16.dp, top = 28.dp, bottom = 6.dp)
             .semantics { heading() },
     )
 }

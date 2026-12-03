@@ -1,5 +1,7 @@
 package com.phasma.launcher.lockscreen
 
+import androidx.compose.ui.text.TextStyle
+import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
@@ -116,7 +118,8 @@ fun LockScreenUI(
             Text(
                 text = timeFormat.format(Date(currentTime)),
                 fontSize = 72.sp,
-                fontWeight = FontWeight.Thin,
+                // Dot font (T-106), else thin strokes as before.
+                style = LocalLauncherTheme.current.let { if (it.dotFont) it.displayStyle else TextStyle(fontWeight = FontWeight.Thin) },
                 color = Color.White,
             )
 

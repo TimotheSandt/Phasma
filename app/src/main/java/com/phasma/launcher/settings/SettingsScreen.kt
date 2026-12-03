@@ -69,7 +69,8 @@ fun SettingsScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(stringResource(R.string.settings_title)) },
+                // Dotted heading in "Matrice" (T-106): headlineSmall follows the theme's typography.
+                title = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
@@ -90,6 +91,7 @@ fun SettingsScreen(
             HomeSection(viewModel)
             WallpaperSection(viewModel)
             WidgetsSection(viewModel)
+            AccountsSection()
             ScreenStatesSection(viewModel)
             LockAndAodSection(context, viewModel)
             AboutSection(context, viewModel)
@@ -238,6 +240,27 @@ private fun WidgetsSection(viewModel: SettingsViewModel) {
     }
 }
 
+/**
+ * Accounts of the official widgets (T-105): F1 TV for the live F1 widgets, Health Connect for the
+ * health widgets. Each opens its own screen; nothing is shown about the tokens themselves.
+ */
+@Composable
+private fun AccountsSection() {
+    val context = LocalContext.current
+    SectionHeader("Comptes des widgets")
+    ActionRow("Compte F1 TV", "Connexion, test du direct et déconnexion pour les widgets F1 TV") {
+        context.startActivity(Intent(context, com.phasma.launcher.widgets.official.f1live.F1AccountActivity::class.java))
+    }
+    ActionRow("Health Connect", "Données de santé partagées par OHealth, Samsung Health, Google…") {
+        val intent = Intent("androidx.health.ACTION_HEALTH_CONNECT_SETTINGS")
+        try {
+            context.startActivity(intent)
+        } catch (e: android.content.ActivityNotFoundException) {
+            android.widget.Toast.makeText(context, "Health Connect n'est pas installé", android.widget.Toast.LENGTH_SHORT).show()
+        }
+    }
+}
+
 @Composable
 private fun ScreenStatesSection(viewModel: SettingsViewModel) {
     val count by viewModel.screenStateCount.collectAsStateWithLifecycle()
@@ -318,6 +341,10 @@ private fun AboutSection(context: Context, viewModel: SettingsViewModel) {
     ActionRow("Infos de l'app et autorisations", "Réglages Android de PHASMA") {
         openSystemScreen(context, Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}")))
     }
+    // T-106: the OFL text of the fonts, shipped with them.
+    var licenses by remember { mutableStateOf(false) }
+    ActionRow("Licences des polices", "Doto et Space Mono, SIL Open Font License 1.1") { licenses = true }
+    if (licenses) FontLicensesDialog(onDismiss = { licenses = false })
 }
 
 /** Opens a system settings screen; some devices lack one (a message says so). */

@@ -75,6 +75,40 @@ interface HomeAppDao {
         widgetPages.forEach { (widgetId, pageId) -> setWidgetPage(widgetId, pageId) }
     }
 
+    /** Area of widget [widgetId] (`widgets` table, used by [arrange]). */
+    @Query("UPDATE widgets SET x = :x, y = :y, width = :width, height = :height WHERE widgetId = :widgetId")
+    suspend fun setWidgetArea(widgetId: String, x: Float, y: Float, width: Int, height: Int)
+
+    /**
+     * One item moved or resized over others, which make room (T-84): the apps of the page are
+     * written again ([rewrite]: no pass through a taken cell) and the widgets moved
+     * ([widgetAreas]: id to x, y, width, height), all in one transaction.
+     */
+    @Transaction
+    suspend fun arrange(rewritten: List<HomeAppEntity>, widgetAreas: Map<String, List<Int>>) {
+        if (rewritten.isNotEmpty()) rewrite(emptyList(), rewritten)
+        widgetAreas.forEach { (widgetId, area) -> setWidgetArea(widgetId, area[0].toFloat(), area[1].toFloat(), area[2], area[3]) }
+    }
+
+    /** Every app of page [from] (all Default States) goes to page [to] (T-86). */
+    @Query("UPDATE home_apps SET page = :to WHERE page = :from")
+    suspend fun movePage(from: Int, to: Int)
+
+    /** Every widget of page [from] goes to page [to] (T-86). */
+    @Query("UPDATE widgets SET pageId = :to WHERE pageId = :from")
+    suspend fun moveWidgetPage(from: String, to: String)
+
+    /**
+     * An empty page of a Screen State deleted (T-86): the pages after it move back by one, in
+     * order ([pageMoves]: from to to, apps; [widgetPageMoves]: the same for the widgets), in
+     * one transaction.
+     */
+    @Transaction
+    suspend fun shiftPages(pageMoves: List<List<Int>>, widgetPageMoves: List<List<String>>) {
+        pageMoves.forEach { (from, to) -> movePage(from, to) }
+        widgetPageMoves.forEach { (from, to) -> moveWidgetPage(from, to) }
+    }
+
     @Query("DELETE FROM home_apps WHERE id = :id")
     suspend fun deleteById(id: Long)
 

@@ -1,0 +1,183 @@
+package com.phasma.launcher.widgets.official
+
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.util.Log
+import com.phasma.launcher.core.calendar.CalendarRepository
+import com.phasma.launcher.core.data.dao.WidgetDao
+import com.phasma.launcher.core.data.dao.WidgetDataDao
+import com.phasma.launcher.core.data.entity.WidgetDataEntity
+import com.phasma.launcher.widgets.OfficialWidgetKind
+import com.phasma.launcher.widgets.OfficialWidgets
+import com.phasma.launcher.widgets.WidgetValuesCodec
+import com.phasma.launcher.widgets.official.dev.GitHubClient
+import com.phasma.launcher.widgets.official.dev.GitHubParser
+import com.phasma.launcher.widgets.official.f1.JolpicaClient
+import com.phasma.launcher.widgets.official.health.HealthFormat
+import com.phasma.launcher.widgets.official.health.HealthRepository
+import com.phasma.launcher.widgets.official.weather.DeviceLocation
+import com.phasma.launcher.widgets.official.weather.OpenMeteoClient
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import javax.inject.Inject
+import javax.inject.Singleton
+
+/** How often each official widget's fields are refreshed (T-99). Pure. */
+object OfficialRefreshCadence {
+    fun minutes(kind: OfficialWidgetKind): Long = when (kind) {
+        OfficialWidgetKind.BATTERY, OfficialWidgetKind.AGENDA, OfficialWidgetKind.NEXT_EVENT,
+        OfficialWidgetKind.F1_LIVE, OfficialWidgetKind.F1_NEXT, OfficialWidgetKind.F1_LIVE_TIMING,
+        OfficialWidgetKind.F1_LIVE_POINTS, OfficialWidgetKind.F1_LIVE_DRIVER, OfficialWidgetKind.COUNTDOWN -> 1
+        OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK -> 5
+        OfficialWidgetKind.HEART, OfficialWidgetKind.GITHUB_INBOX, OfficialWidgetKind.GITHUB_REPO -> 10
+        else -> 30 // weather, sleep, standings: cached by their clients anyway
+    }
+
+    /**
+     * True when fields read at [fetchedAt] are too old to drive a condition at [now] (six refresh
+     * periods, at least 10 min): after failed reads they are cleared, so a missing value makes the
+     * condition false (Q-16) instead of keeping an old « oui » (revue #97).
+     */
+    fun expired(kind: OfficialWidgetKind, fetchedAt: Long?, now: Long): Boolean =
+        fetchedAt == null || now - fetchedAt >= maxOf(10L, 6 * minutes(kind)) * 60_000
+
+    /** True when [kind]'s fields are due at [now] after a refresh at [last] (null: never). */
+    fun due(kind: OfficialWidgetKind, last: Long?, now: Long): Boolean = last == null || now - last >= minutes(kind) * 60_000
+}
+
+/**
+ * Publishes the fields of the official widgets in `widget_data` (T-99), for the Screen State
+ * conditions (the evaluator reads that table, as for JSON widgets). Runs in the app process, one
+ * round a minute; each widget at its own cadence ([OfficialRefreshCadence]); local reads (battery,
+ * calendar, schedule) are cheap, network reads reuse the widgets' clients and their caches. Rows
+ * of official widgets that no longer exist are removed.
+ */
+@Singleton
+class OfficialDataRefresher @Inject constructor(
+    @ApplicationContext private val context: Context,
+    private val widgetDao: WidgetDao,
+    private val widgetDataDao: WidgetDataDao,
+    private val settings: OfficialSettingsStore,
+    private val weather: OpenMeteoClient,
+    private val location: DeviceLocation,
+    private val health: HealthRepository,
+    private val calendar: CalendarRepository,
+    private val f1: JolpicaClient,
+    private val github: GitHubClient,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var job: Job? = null
+    private val lastRun = HashMap<String, Long>()
+
+    @Synchronized
+    fun start() {
+        if (job?.isActive == true) return
+        job = scope.launch {
+            while (true) {
+                try {
+                    round()
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "Official widget fields round failed", e)
+                }
+                delay(60_000)
+            }
+        }
+    }
+
+    private suspend fun round() {
+        val widgets = widgetDao.getOfficialWidgets()
+        val ids = widgets.mapTo(HashSet()) { it.widgetId }
+        // Rows of removed official widgets (ids keep the « official- » prefix).
+        for (row in widgetDataDao.observeAll().first()) {
+            if (row.widgetId.startsWith("official-") && row.widgetId !in ids) widgetDataDao.delete(row.widgetId)
+        }
+        lastRun.keys.retainAll(ids)
+        val now = System.currentTimeMillis()
+        for (widget in widgets) {
+            val kind = OfficialWidgets.kindOf(widget) ?: continue
+            if (OfficialFields.fieldsFor(kind).isEmpty() || !OfficialRefreshCadence.due(kind, lastRun[widget.widgetId], now)) continue
+            lastRun[widget.widgetId] = now
+            val previous = widgetDataDao.get(widget.widgetId) ?: WidgetDataEntity(widget.widgetId)
+            // On a failed or empty read the last values stay while they are recent, then are cleared.
+            val stale = OfficialRefreshCadence.expired(kind, previous.fetchedAt, now)
+            val failedValues = if (stale) EMPTY else previous.valuesJson
+            val next = try {
+                val values = values(kind, settings.observe(widget.widgetId).first())
+                if (values == null) previous.copy(valuesJson = failedValues, lastAttemptAt = now)
+                else previous.copy(valuesJson = WidgetValuesCodec.encode(values), fetchedAt = now, lastAttemptAt = now, lastError = null)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Network, permission or Health Connect refusal.
+                previous.copy(valuesJson = failedValues, lastAttemptAt = now, lastError = e.message ?: e.javaClass.simpleName)
+            }
+            if (next != previous) widgetDataDao.upsert(next)
+        }
+    }
+
+    /** Fields of one widget, or null when there is nothing to read yet (no place, no token…). */
+    private suspend fun values(kind: OfficialWidgetKind, s: Map<String, String>): Map<String, String>? {
+        val zone = ZoneId.systemDefault()
+        return when (kind) {
+            OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> {
+                val place = when (val c = WeatherPlaceSetting.read(s)) {
+                    null -> return null
+                    WeatherPlaceSetting.Choice.Here -> location.current() ?: return null
+                    is WeatherPlaceSetting.Choice.Fixed -> c.place
+                }
+                OfficialFields.weather(weather.forecast(place), LocalDateTime.now())
+            }
+            OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK -> {
+                val goal = HealthFormat.goal(s[OfficialSettingsSpec.GOAL])
+                val activity = (if (s[OfficialSettingsSpec.SOURCE] == "sensor") null else health.activityToday())
+                    ?: health.sensorStepsNow()
+                    ?: return null
+                OfficialFields.steps(activity, goal)
+            }
+            OfficialWidgetKind.HEART -> health.heart()?.let(OfficialFields::heart)
+            OfficialWidgetKind.SLEEP -> if (health.sleepPermissions.first() in health.granted()) OfficialFields.sleep(health.lastNight()) else null
+            OfficialWidgetKind.BATTERY -> {
+                val intent = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return null
+                val info = BatteryInfo.from(
+                    intent.getIntExtra(BatteryManager.EXTRA_LEVEL, -1), intent.getIntExtra(BatteryManager.EXTRA_SCALE, -1),
+                    intent.getIntExtra(BatteryManager.EXTRA_STATUS, -1), intent.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0), 0,
+                ) ?: return null
+                OfficialFields.battery(info.percent, info.charging)
+            }
+            OfficialWidgetKind.AGENDA, OfficialWidgetKind.NEXT_EVENT -> {
+                if (!calendar.permitted()) return null
+                val now = System.currentTimeMillis()
+                val until = LocalDate.now().plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
+                OfficialFields.agenda(calendar.events(now - 60_000, until), now)
+            }
+            OfficialWidgetKind.F1_LIVE, OfficialWidgetKind.F1_NEXT, OfficialWidgetKind.F1_LIVE_TIMING,
+            OfficialWidgetKind.F1_LIVE_POINTS, OfficialWidgetKind.F1_LIVE_DRIVER -> OfficialFields.f1(f1.next(), Instant.now())
+            OfficialWidgetKind.F1_DRIVERS -> OfficialFields.drivers(f1.drivers())
+            OfficialWidgetKind.F1_TEAMS -> OfficialFields.teams(f1.teams())
+            OfficialWidgetKind.GITHUB_INBOX -> OfficialFields.inbox(github.inbox(issues = s[OfficialSettingsSpec.COLUMN] == "issues"))
+            OfficialWidgetKind.GITHUB_REPO -> OfficialFields.repo(github.repo(GitHubParser.repo(s[OfficialSettingsSpec.REPO]) ?: return null))
+            OfficialWidgetKind.COUNTDOWN -> OfficialFields.countdown(s, Instant.now(), zone)
+            else -> null
+        }
+    }
+
+    private companion object {
+        const val TAG = "OfficialFields"
+        const val EMPTY = "{}"
+    }
+}
