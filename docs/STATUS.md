@@ -2,6 +2,14 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-03 — jalon Refonte DA (`milestone/refonte-da`, Q-52)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-109 (lot 1) styles Strates, Spectre, Instrument, Index : valeurs par défaut de chaque style, choix d'un style avec son apparence, couleurs et contraste AA du texte sur chaque surface, flou ; T-111 polices TY1 à TY5 : faces d'affichage et de légende, typographie Material, licences (`feat/t109-styles`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL (4 min 20 s) : `LauncherLookTest` (11 tests), `PhasmaThemeSettingsTest` (11), `ThemeSettingsRepositoryTest` (11), `FontLicensesTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` ; APK debug 40,9 Mo |
+
+Non vérifié : le rendu sur appareil (R-77), aucun appareil ni émulateur disponible.
+
 ## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
 
 | Vérification | Commande | Résultat |
