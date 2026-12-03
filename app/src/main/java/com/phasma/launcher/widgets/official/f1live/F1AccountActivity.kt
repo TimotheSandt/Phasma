@@ -82,17 +82,17 @@ class F1AccountViewModel @Inject constructor(
     fun paste(text: String): Boolean {
         val token = F1TvTokens.find(text) ?: return false
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { store.save(token) }
-            reload("Jeton enregistré")
+            val saved = withContext(Dispatchers.IO) { F1LoginResult.trySave { store.save(token) } }
+            reload(if (saved) "Jeton enregistré" else "Le jeton n'a pas pu être enregistré (espace disque ?) : réessayez")
         }
         return true
     }
 
     fun signOut() {
         viewModelScope.launch {
-            withContext(Dispatchers.IO) { store.clear() }
+            val cleared = withContext(Dispatchers.IO) { F1LoginResult.trySave { store.clear() } }
             CookieManager.getInstance().removeAllCookies(null)
-            reload("Déconnecté : le jeton et les cookies formula1.com sont effacés")
+            reload(if (cleared) "Déconnecté : le jeton et les cookies formula1.com sont effacés" else "Le jeton n'a pas pu être effacé : réessayez")
         }
     }
 
@@ -131,7 +131,7 @@ private fun AccountScreen(viewModel: F1AccountViewModel) {
     val ui by viewModel.ui.collectAsStateWithLifecycle()
     var pasting by remember { mutableStateOf(false) }
     val login = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        viewModel.reload(if (result.resultCode == Activity.RESULT_OK) "Connecté à F1 TV" else "Connexion annulée")
+        viewModel.reload(F1LoginResult.message(result.resultCode))
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(
@@ -251,9 +251,10 @@ class F1LoginActivity : ComponentActivity() {
         val token = F1TvTokens.find(text) ?: return false
         done = true
         Thread {
-            runCatching { store.save(token) }
+            // A failed write (disk full, Keystore) must not look like a success (revue #101).
+            val saved = F1LoginResult.trySave { store.save(token) }
             runOnUiThread {
-                setResult(Activity.RESULT_OK)
+                setResult(if (saved) Activity.RESULT_OK else RESULT_SAVE_FAILED)
                 finish()
             }
         }.start()
@@ -267,10 +268,32 @@ class F1LoginActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val LOGIN_URL = "https://account.formula1.com/#/fr/login"
-        val COOKIE_ORIGINS = listOf("https://account.formula1.com", "https://www.formula1.com", "https://f1tv.formula1.com", "https://id.formula1.com", "https://formula1.com")
-        const val STORAGE_DUMP = "(function(){var o=[];try{for(var i=0;i<localStorage.length;i++){o.push(localStorage.getItem(localStorage.key(i)));}}catch(e){}" +
+    companion object {
+        /** Result of the sign-in when the token was found but could not be saved. */
+        const val RESULT_SAVE_FAILED = Activity.RESULT_FIRST_USER
+        private const val LOGIN_URL = "https://account.formula1.com/#/fr/login"
+        private val COOKIE_ORIGINS = listOf("https://account.formula1.com", "https://www.formula1.com", "https://f1tv.formula1.com", "https://id.formula1.com", "https://formula1.com")
+        private const val STORAGE_DUMP = "(function(){var o=[];try{for(var i=0;i<localStorage.length;i++){o.push(localStorage.getItem(localStorage.key(i)));}}catch(e){}" +
             "try{for(var j=0;j<sessionStorage.length;j++){o.push(sessionStorage.getItem(sessionStorage.key(j)));}}catch(e){}return o.join(' ');})()"
+    }
+}
+
+/** Message of the account screen after the sign-in screen closed with [resultCode] (T-95). Pure. */
+object F1LoginResult {
+    /**
+     * Runs a write of the token store; false when it failed (disk full, Keystore…), so that a
+     * failure is never reported as a success (revue #101, #102).
+     */
+    fun trySave(write: () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (e: Exception) {
+        false
+    }
+
+    fun message(resultCode: Int): String = when (resultCode) {
+        Activity.RESULT_OK -> "Connecté à F1 TV"
+        F1LoginActivity.RESULT_SAVE_FAILED -> "Connexion réussie, mais le jeton n'a pas pu être enregistré (espace disque ?) : réessayez"
+        else -> "Connexion annulée"
     }
 }
