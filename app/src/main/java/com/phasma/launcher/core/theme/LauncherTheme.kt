@@ -179,10 +179,14 @@ data class LauncherThemeValues(
         val STRATA_CARD = Color(0xBD0C1411)
         val STRATA_LINE = Color(0xFF2A3B35)
 
-        /** "Spectre" (T-109, D3): frosted glass, whiter than the plain glass; a dark veil without blur. */
+        /**
+         * "Spectre" (T-109, D3): frosted glass, whiter than the plain glass; a dark veil without
+         * blur. The widget cards, never blurred, are a dark blue-black veil so that their white
+         * text stays readable on a light wallpaper (revue #111).
+         */
         val SPECTRE_VEIL = Color.White.copy(alpha = 0.12f)
         val SPECTRE_VEIL_NO_BLUR = Color(0xCC0E1120)
-        val SPECTRE_CARD = Color.White.copy(alpha = 0.10f)
+        val SPECTRE_CARD = Color(0x990E1120)
         val SPECTRE_BORDER = Color.White.copy(alpha = 0.26f)
 
         /** "Instrument" (T-109, D4): light paper surfaces, dark ink (contrast 16:1). */
@@ -192,9 +196,9 @@ data class LauncherThemeValues(
         val INSTRUMENT_INK = Color(0xFF141414)
         val INSTRUMENT_MUTED = Color(0xFF5C5B57)
 
-        /** "Index" (T-109, D5): flat cobalt bars, cards as a dark veil. */
+        /** "Index" (T-109, D5): flat cobalt bars, cards in a deeper cobalt (readable on any wallpaper). */
         val INDEX_CONTAINER = Color(0xEB1238FF)
-        val INDEX_CARD = Color(0xFF000014).copy(alpha = 0.22f)
+        val INDEX_CARD = Color(0xE00B22A8)
         val INDEX_MUTED = Color(0xFFC7D0FF)
 
         /** Blur of the wallpaper behind a glass surface (API 31+). */

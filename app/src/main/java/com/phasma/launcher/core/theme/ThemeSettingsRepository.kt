@@ -29,11 +29,13 @@ class ThemeSettingsRepository @Inject constructor(
 
     /**
      * With [applyLook] (T-109), the style's own accent, rounding and typeface replace the ones
-     * chosen by hand (their stored values are removed, see [PhasmaThemeSettings.fromStored]).
+     * chosen by hand (their stored values are removed, see [PhasmaThemeSettings.fromStored]), but
+     * only when the style really changes: choosing the current style again keeps them (revue #111).
      */
     suspend fun setStyle(style: LauncherStyle, applyLook: Boolean = false): Boolean = write {
+        val changed = LauncherStyle.fromStored(it[STYLE]) != style
         it[STYLE] = style.name
-        if (applyLook) {
+        if (applyLook && changed) {
             it.remove(RADIUS)
             it.remove(ACCENT)
             it.remove(TYPEFACE)
@@ -60,7 +62,10 @@ class ThemeSettingsRepository @Inject constructor(
         }
     }
 
-    /** Dot-matrix typeface for clocks, big numbers and titles (T-106). */
+    /**
+     * Dot-matrix typeface for clocks, big numbers and titles (T-106). The settings now write
+     * [setTypeface] (T-111); this key is still read (a stored "off" means the system face).
+     */
     suspend fun setDotFont(enabled: Boolean): Boolean = write { it[DOT_FONT] = enabled }
 
     /** App icons in one colour (T-107). */

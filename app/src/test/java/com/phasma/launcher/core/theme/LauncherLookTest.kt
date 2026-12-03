@@ -140,6 +140,17 @@ class LauncherLookTest {
         }
     }
 
+    @Test
+    fun `widget card text keeps a readable contrast even over a white wallpaper`() {
+        // The cards are never blurred: their veil alone must carry the text on a light wallpaper.
+        // "Verre dépoli" and "Opaque" keep their T-71 veil (GAPS).
+        LauncherStyle.entries.filter { it != LauncherStyle.GLASSY && it != LauncherStyle.OPAQUE }.forEach { style ->
+            val v = values(style, false)
+            val card = v.cardColor.compositeOver(Color.White)
+            assertTrue("$style", contrast(v.cardContent, card) >= 4.5f)
+        }
+    }
+
     private fun contrast(a: Color, b: Color): Float {
         val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
         return (hi + 0.05f) / (lo + 0.05f)

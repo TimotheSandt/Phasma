@@ -117,6 +117,22 @@ class ThemeSettingsRepositoryTest {
     }
 
     @Test
+    fun `choosing the current style again keeps the hand-made choices`() = runBlocking {
+        repository.setStyle(LauncherStyle.STRATA, applyLook = true)
+        repository.setCornerRadius(4)
+        repository.setTypeface(PhasmaTypeface.SERIF)
+        assertTrue(repository.setStyle(LauncherStyle.STRATA, applyLook = true))
+        val settings = repository.settings.first()
+        assertEquals(4, settings.cornerRadiusDp)
+        assertEquals(PhasmaTypeface.SERIF, settings.effectiveTypeface)
+        // Nothing stored is the Matrice style: choosing it keeps the choices too.
+        repository.reset()
+        repository.setCornerRadius(6)
+        repository.setStyle(LauncherStyle.MATRIX, applyLook = true)
+        assertEquals(6, repository.settings.first().cornerRadiusDp)
+    }
+
+    @Test
     fun `choosing a style alone keeps the hand-made choices`() = runBlocking {
         repository.setCornerRadius(4)
         repository.setTypeface(PhasmaTypeface.TIGHT)
