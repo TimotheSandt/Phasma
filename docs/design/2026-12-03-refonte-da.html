@@ -317,7 +317,7 @@ h4.big{font:var(--dw) 34px/1 var(--fd);margin:0;letter-spacing:-.02em}
 <div class="toprow">
 <div>
 <h1>Cinq directions pour le nouveau visage de PHASMA</h1>
-<p class="reco" style="margin:0 0 18px;border-color:#FF7A59"><b>Mis à jour le 3 décembre au soir :</b> tes choix sont notés (Q-52). Seuls les logos reviennent. Le plus récent est en haut : ton mélange de LO10 et L8A (M4, M5), avec M2 en icône.</p>
+<p class="reco" style="margin:0 0 18px;border-color:#FF7A59"><b>Mis à jour le 3 décembre au soir :</b> tes choix sont notés (Q-52). Logo choisi : M4, avec M2 en icône d’app ; le P de M4 passe maintenant en partie derrière la crête, comme tu l’as demandé.</p>
 <p class="lede">Chaque option porte un numéro. Sous celles qui te parlent, appuie sur Oui, Bof ou Non : ta réponse se compose toute seule en bas de page, prête à copier. Les pistes se mélangent, par exemple les couleurs de D2 avec les chiffres de D1. Rien ne sera codé dans l’app avant ton choix.</p>
 <div class="reco"><b>Mon conseil : D2 « Strates ».</b> C’est la seule direction qui naît de ce que PHASMA fait et que les autres ne font pas : la profondeur sur l’écran d’accueil. iOS 26 et OxygenOS 16 ne glissent que l’horloge de l’écran verrouillé derrière le sujet ; PHASMA peut y glisser les widgets, les dossiers et les transitions. On peut lui garder les chiffres à points de D1 (TY1) pour ne pas perdre la 0.12.</div>
 </div>
@@ -634,7 +634,7 @@ const LOGOS4=[
 $('#logo4Grid').innerHTML=LOGOS4.map(([id,n,p,m,f,kind])=>{const big=kind==='word'?`<svg viewBox="0 30 120 40">${WORD('#08090a','#FF7A59')}</svg>`:kind==='lockup'?`<svg viewBox="4 4 236 92"><g color="#F4F4F4">${f('#08090a','#FF7A59',0)}</g><g transform="translate(92 -26) scale(1.25)" color="#F4F4F4">${WORD('#08090a','#FF7A59')}</g></svg>`:`<svg viewBox="0 0 100 100">${f('#08090a','#FF7A59',0)}</svg>`;return `<article class="opt"><div class="logo">${big}</div><div class="apps4">${icoBg4.map(([b,c,a])=>`<span style="background:${b};color:${c}"><svg viewBox="0 0 100 100">${f(b,a,0)}</svg></span>`).join('')}<span class="sm" title="Monochrome, 24 et 16 px"><svg viewBox="0 0 100 100">${f('#16181B','#fff',1)}</svg><svg viewBox="0 0 100 100">${f('#16181B','#fff',1)}</svg></span></div><h3><span>${id}</span> ${n}</h3><p>${p}</p><p class="mv">Animation : ${m}</p>${vote(id==='L8A'||id==='LO10'?id+'b':id)}</article>`}).join('');
 const L8AP=(k,ox,oy)=>`<g transform="translate(${ox-23*k} ${oy-9*k}) scale(${k})" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M26 90 V12 H50 a22 22 0 0 1 0 44 H26"/><path d="M36 80 V22 H50 a12 12 0 0 1 0 24 H36" opacity=".72"/><path d="M46 70 V32 H50 a2 2 0 0 1 0 4 H46" opacity=".45"/></g>`;
 // Unbounded 700 at 100 px: x-height 58, ascender 78; "hasma" ink runs from x+5 to x+434.6.
-const MIXWORD=(v,bg,ac)=>{const k=v==='M4'?1.2:1.56,top=v==='M4'?-60:-78,tx=52*k+(v==='M4'?9:11)-5,w=tx+434.6,h=v==='M4'?30:40;
+const MIXWORD=(v,bg,ac)=>{const k=v==='M4'?1.2:1.56,top=v==='M4'?-60:-78,tx=52*k+(v==='M4'?9:11)-5,w=tx+434.6,h=v==='M4'?16:40;
  return `<svg viewBox="-30 ${top-14} ${w+60} ${-top+84}" role="img" aria-label="phasma">${L8AP(k,0,top)}<text x="${tx}" y="0" font-family="Unbounded,sans-serif" font-weight="700" font-size="100" fill="currentColor">hasma</text><path d="M-30 ${h} L${w*.12} ${h-4} L${w*.27} 6 L${w*.45} -6 L${w*.63} 9 L${w*.8} 0 L${w+30} 10 V140 H-30Z" fill="${ac}" stroke="${bg}" stroke-width="8" stroke-linejoin="round"/></svg>`};
 const M2ICON=LOGOS4.find(l=>l[0]==='M2')[4];
 const LOGOS5=[
