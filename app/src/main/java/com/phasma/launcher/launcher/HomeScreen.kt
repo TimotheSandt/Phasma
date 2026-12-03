@@ -52,6 +52,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.phasma.launcher.launcher.categories.AppCategoriesViewModel
 import com.phasma.launcher.launcher.categories.DrawerCategories
+import com.phasma.launcher.wallpaper.PageParallax
 import com.phasma.launcher.wallpaper.DownloadState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -100,6 +101,7 @@ import com.phasma.launcher.screenstates.ui.StateNamePage
 import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
 import java.io.File
 import android.content.Intent
+import android.provider.Settings
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
 import com.phasma.launcher.core.theme.Scrim
@@ -176,14 +178,22 @@ fun HomeScreen(
         initialPage = axis.homePagerIndex,
         pageCount = { currentAxis.pagerPageCount }
     )
+    // T-117: the layers glide with the pages, each at its speed, unless the parallax, this glide
+    // or the system animations ("Supprimer les animations") are off.
+    val resolver = LocalContext.current.contentResolver
+    val animationsOn = remember(resolver) { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+    val pageGlide by rememberUpdatedState(parallax.enabled && parallax.pageGlide && animationsOn)
+    val pageProgress: () -> Float = remember(pagerState) {
+        {
+            if (!pageGlide) 0f
+            else PageParallax.progress(pagerState.currentPage + pagerState.currentPageOffsetFraction, currentAxis.pagerPageCount)
+        }
+    }
     // T-30: widgets behind a layer redraw that layer while the pages move (the pager's position is
     // read while drawing), with the very offset state the wallpaper uses: no frame of lag between them.
-    val depthScene = remember(wallpaperImages, parallaxOffset, pagerState) {
+    val depthScene = remember(wallpaperImages, parallaxOffset, pagerState, isRtl) {
         wallpaperImages.takeIf { it.size > 1 }?.let { images ->
-            WallpaperDepthScene(images, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA) {
-                pagerState.currentPage
-                pagerState.currentPageOffsetFraction
-            }
+            WallpaperDepthScene(images, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA, pageProgress, isRtl)
         }
     }
     // Leaving edit mode on the "+" page, or deleting the last page: back to the last page that exists.
@@ -355,6 +365,8 @@ fun HomeScreen(
                 images = wallpaperImages,
                 offset = parallaxOffset,
                 modifier = Modifier.fillMaxSize(),
+                pageProgress = pageProgress,
+                rtl = isRtl,
             )
         } else if (activeWallpaper != null) {
             AsyncImage(

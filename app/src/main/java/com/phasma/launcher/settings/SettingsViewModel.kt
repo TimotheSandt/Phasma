@@ -117,6 +117,8 @@ class SettingsViewModel @Inject constructor(
 
     fun setParallaxAmplitude(dp: Int) = save { parallaxSettings.setAmplitude(dp) }
 
+    fun setParallaxPageGlide(enabled: Boolean) = save { parallaxSettings.setPageGlide(enabled) }
+
     /** Saves [mode] and turns the PHASMA lock screen on (the overlay service follows the mode). */
     fun setLockScreenMode(mode: LockScreenMode) {
         viewModelScope.launch {
