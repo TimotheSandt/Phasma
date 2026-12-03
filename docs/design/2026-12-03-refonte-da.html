@@ -72,6 +72,7 @@ nav.scroll a:hover,nav.scroll a:focus-visible{border-color:var(--acc)}
 .vote button[aria-pressed=true][data-v=non]{background:#0E0F11;border-color:#77797e;text-decoration:line-through}
 .logo{height:150px;border-radius:12px;display:grid;place-items:center;background:#08090a}
 .logo svg{height:110px;width:auto;max-width:88%;color:#EDEDEA}
+.wm{display:flex;gap:8px;margin:10px 0}.wm span{flex:1;height:44px;border-radius:10px;display:grid;place-items:center}.wm svg{height:26px;width:auto;max-width:90%}
 .apps4{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .apps4 span{width:46px;height:46px;border-radius:14px;display:grid;place-items:center}
 .apps4 svg{width:34px;height:34px}
@@ -316,7 +317,7 @@ h4.big{font:var(--dw) 34px/1 var(--fd);margin:0;letter-spacing:-.02em}
 <div class="toprow">
 <div>
 <h1>Cinq directions pour le nouveau visage de PHASMA</h1>
-<p class="reco" style="margin:0 0 18px;border-color:#FF7A59"><b>Mis à jour le 3 décembre au soir :</b> tes choix sont notés (Q-52). Seuls les logos reviennent, avec cinq nouvelles pistes juste en dessous (LO6 à LO10).</p>
+<p class="reco" style="margin:0 0 18px;border-color:#FF7A59"><b>Mis à jour le 3 décembre au soir :</b> tes choix sont notés (Q-52). Seuls les logos reviennent. Le plus récent est en haut : ton mélange de LO10 et L8A (M4, M5), avec M2 en icône.</p>
 <p class="lede">Chaque option porte un numéro. Sous celles qui te parlent, appuie sur Oui, Bof ou Non : ta réponse se compose toute seule en bas de page, prête à copier. Les pistes se mélangent, par exemple les couleurs de D2 avec les chiffres de D1. Rien ne sera codé dans l’app avant ton choix.</p>
 <div class="reco"><b>Mon conseil : D2 « Strates ».</b> C’est la seule direction qui naît de ce que PHASMA fait et que les autres ne font pas : la profondeur sur l’écran d’accueil. iOS 26 et OxygenOS 16 ne glissent que l’horloge de l’écran verrouillé derrière le sujet ; PHASMA peut y glisser les widgets, les dossiers et les transitions. On peut lui garder les chiffres à points de D1 (TY1) pour ne pas perdre la 0.12.</div>
 </div>
@@ -333,6 +334,13 @@ h4.big{font:var(--dw) 34px/1 var(--fd);margin:0;letter-spacing:-.02em}
 </div>
 </div>
 </header>
+
+<section class="band sec" id="logos5" style="background:#0c0e10">
+<div class="wrap">
+<div class="sechead"><div><h2>Logos, ton mélange : le P de L8A dans le mot</h2><p>Comme tu l’as demandé : le mot de LO10, dont le premier « p » est remplacé par le P de L8A, à sa place. Ses jambages descendent derrière la crête comme le bas des autres lettres, et on voit les terrasses avant qu’ils disparaissent. M4 garde le P à la hauteur des minuscules, comme un vrai « p » ; M5 le fait monter à la hauteur du « h », comme une initiale. Dans les deux cas, l’icône d’app est M2, le logo réduit (les terrasses derrière la crête). Dessous chaque nom en grand : le même nom en petit, sur un fond clair et un fond vert sombre, puis M2 en icône sur les fonds de D1 à D4 et en monochrome.</p></div></div>
+<div class="grid" id="logo5Grid"></div>
+</div>
+</section>
 
 <section class="band sec" id="logos4" style="background:#101214">
 <div class="wrap">
@@ -363,7 +371,7 @@ h4.big{font:var(--dw) 34px/1 var(--fd);margin:0;letter-spacing:-.02em}
 </section>
 
 <nav class="scroll" aria-label="Sections">
-<a href="#logos2">Logos, 2e tour</a><a href="#veille">Veille</a><a href="#logos">Logos, 1er tour</a><a href="#typo">Typographie</a><a href="#icones">Icônes</a><a href="#widgets">Widgets</a><a href="#ecrans">Écrans</a><a href="#motion">Animations</a><a href="#sources">Sources</a><a href="#reponse">Ma réponse</a>
+<a href="#logos5">Ton mélange</a><a href="#logos4">Logos, 4e tour</a><a href="#logos2">Logos, 2e tour</a><a href="#veille">Veille</a><a href="#logos">Logos, 1er tour</a><a href="#typo">Typographie</a><a href="#icones">Icônes</a><a href="#widgets">Widgets</a><a href="#ecrans">Écrans</a><a href="#motion">Animations</a><a href="#sources">Sources</a><a href="#reponse">Ma réponse</a>
 </nav>
 
 <section class="band sec" id="veille">
@@ -624,6 +632,16 @@ const LOGOS4=[
 ['M3','« p » d’un trait derrière la crête','Le « p » de LO10 dessiné d’un seul trait, avec une courbe de niveau à l’intérieur, puis la crête devant. Plus proche du mot, plus sobre que L8A.','Le trait du « p » se dessine, puis la crête glisse devant.',(bg,ac,mono)=>`<g fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"><path d="M32 92 V24 M32 30 a22 22 0 1 1 0 34"/><circle cx="50" cy="46" r="9" opacity=".55"/></g>${RIDGE(bg,mono?'currentColor':ac)}`,null],
 ];
 $('#logo4Grid').innerHTML=LOGOS4.map(([id,n,p,m,f,kind])=>{const big=kind==='word'?`<svg viewBox="0 30 120 40">${WORD('#08090a','#FF7A59')}</svg>`:kind==='lockup'?`<svg viewBox="4 4 236 92"><g color="#F4F4F4">${f('#08090a','#FF7A59',0)}</g><g transform="translate(92 -26) scale(1.25)" color="#F4F4F4">${WORD('#08090a','#FF7A59')}</g></svg>`:`<svg viewBox="0 0 100 100">${f('#08090a','#FF7A59',0)}</svg>`;return `<article class="opt"><div class="logo">${big}</div><div class="apps4">${icoBg4.map(([b,c,a])=>`<span style="background:${b};color:${c}"><svg viewBox="0 0 100 100">${f(b,a,0)}</svg></span>`).join('')}<span class="sm" title="Monochrome, 24 et 16 px"><svg viewBox="0 0 100 100">${f('#16181B','#fff',1)}</svg><svg viewBox="0 0 100 100">${f('#16181B','#fff',1)}</svg></span></div><h3><span>${id}</span> ${n}</h3><p>${p}</p><p class="mv">Animation : ${m}</p>${vote(id==='L8A'||id==='LO10'?id+'b':id)}</article>`}).join('');
+const L8AP=(k,ox,oy)=>`<g transform="translate(${ox-23*k} ${oy-9*k}) scale(${k})" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"><path d="M26 90 V12 H50 a22 22 0 0 1 0 44 H26"/><path d="M36 80 V22 H50 a12 12 0 0 1 0 24 H36" opacity=".72"/><path d="M46 70 V32 H50 a2 2 0 0 1 0 4 H46" opacity=".45"/></g>`;
+// Unbounded 700 at 100 px: x-height 58, ascender 78; "hasma" ink runs from x+5 to x+434.6.
+const MIXWORD=(v,bg,ac)=>{const k=v==='M4'?1.2:1.56,top=v==='M4'?-60:-78,tx=52*k+(v==='M4'?9:11)-5,w=tx+434.6,h=v==='M4'?30:40;
+ return `<svg viewBox="-30 ${top-14} ${w+60} ${-top+84}" role="img" aria-label="phasma">${L8AP(k,0,top)}<text x="${tx}" y="0" font-family="Unbounded,sans-serif" font-weight="700" font-size="100" fill="currentColor">hasma</text><path d="M-30 ${h} L${w*.12} ${h-4} L${w*.27} 6 L${w*.45} -6 L${w*.63} 9 L${w*.8} 0 L${w+30} 10 V140 H-30Z" fill="${ac}" stroke="${bg}" stroke-width="8" stroke-linejoin="round"/></svg>`};
+const M2ICON=LOGOS4.find(l=>l[0]==='M2')[4];
+const LOGOS5=[
+['M4','« p » de L8A à la hauteur des minuscules','Le P de L8A remplace le « p » de phasma et garde sa taille : sa boucle s’arrête à la ligne de base, ses trois jambages descendent en terrasses, le plus long passe derrière la crête. Le mot se lit d’un bloc.'],
+['M5','P de L8A en initiale','Le même P, agrandi jusqu’à la hauteur du « h » : il ouvre le mot comme une majuscule et se voit mieux en petit, au prix d’un mot moins régulier.'],
+];
+$('#logo5Grid').innerHTML=LOGOS5.map(([id,n,p])=>`<article class="opt"><div class="logo" style="color:#F4F4F4">${MIXWORD(id,'#08090a','#FF7A59')}</div><div class="wm"><span style="background:#E6E4DF;color:#141414">${MIXWORD(id,'#E6E4DF','#FF5A1F')}</span><span style="background:#0E1513;color:#EAF2EE">${MIXWORD(id,'#0E1513','#FF7A59')}</span></div><div class="apps4">${icoBg4.map(([b,c,a])=>`<span style="background:${b};color:${c}"><svg viewBox="0 0 100 100">${M2ICON(b,a,0)}</svg></span>`).join('')}<span class="sm" title="Monochrome, 24 et 16 px"><svg viewBox="0 0 100 100">${M2ICON('#16181B','#fff',1)}</svg><svg viewBox="0 0 100 100">${M2ICON('#16181B','#fff',1)}</svg></span></div><h3><span>${id}</span> ${n}</h3><p>${p} Icône d’app : M2.</p><p class="mv">Animation : au démarrage, les trois courbes du P montent l’une après l’autre, puis la crête glisse et découvre le reste du mot.</p>${vote(id)}</article>`).join('');
 $('#logoGrid').innerHTML=LOGOS.map(([id,n,p,f])=>`<article class="opt"><div class="logo"><svg viewBox="${id==='LO5'?'0 20 100 60':'0 0 100 100'}">${f()}</svg></div><div class="apps3">${icoBg.map(([b,c])=>`<span style="background:${b};color:${c}"><svg viewBox="0 0 100 100">${id==='LO5'?`<text x="50" y="66" text-anchor="middle" font-family="Unbounded,sans-serif" font-weight="600" font-size="52" fill="currentColor">p</text>`:f().replace(/#08090a/g,b)}</svg></span>`).join('')}</div><h3><span>${id}</span> ${n}</h3><p>${p}</p>${vote(id)}</article>`).join('');
 
 $('#typoGrid').innerHTML=TYPO.map(([id,n,p,fd,w,fl])=>`<article class="opt"><div class="spec"><div class="big" style="font-family:${fd};font-weight:${w}">10:24</div><div class="bd2" style="font-family:${fd};font-weight:${Math.min(w,600)}">Mercredi 3 décembre</div><div class="lb3" style="font-family:${fl}">Pluie à 11 h · F1 J-101 · 6 482 pas</div></div><h3><span>${id}</span> ${n}</h3><p>${p}</p><p class="small">Licence SIL OFL 1.1</p>${vote(id)}</article>`).join('');
