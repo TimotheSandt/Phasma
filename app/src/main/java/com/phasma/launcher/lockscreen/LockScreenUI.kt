@@ -119,7 +119,7 @@ fun LockScreenUI(
                 text = timeFormat.format(Date(currentTime)),
                 fontSize = 72.sp,
                 // Dot font (T-106), else thin strokes as before.
-                style = LocalLauncherTheme.current.let { if (it.dotFont) it.displayStyle else TextStyle(fontWeight = FontWeight.Thin) },
+                style = LocalLauncherTheme.current.let { if (it.hasDisplayFace) it.displayStyle else TextStyle(fontWeight = FontWeight.Thin) },
                 color = Color.White,
             )
 

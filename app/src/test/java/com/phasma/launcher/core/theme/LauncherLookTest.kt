@@ -5,17 +5,20 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.graphics.compositeOver
+import androidx.compose.ui.graphics.luminance
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
-/** T-106: the "Matrice" look (surfaces, cards, typefaces) and the dot grid of its surfaces. */
+/** T-106: the "Matrice" look (surfaces, cards, typefaces) and the dot grid of its surfaces; T-109/T-111: the new styles and faces. */
 class LauncherLookTest {
 
     private fun values(style: LauncherStyle, dotFont: Boolean) =
-        LauncherThemeValues(style, 20.dp, Color.Red, dotFont = dotFont, monochromeIcons = false)
+        LauncherThemeValues(style, 20.dp, Color.Red, typeface = if (dotFont) PhasmaTypeface.DOTS else PhasmaTypeface.SYSTEM, monochromeIcons = false)
 
     @Test
     fun `matrix surfaces are flat, dotted and near black`() {
@@ -75,5 +78,70 @@ class LauncherLookTest {
         assertTrue(DotGrid.points(0f, 100f, 7f).isEmpty())
         assertTrue(DotGrid.points(100f, 100f, 0f).isEmpty())
         assertTrue(DotGrid.points(5f, 100f, 7f).isEmpty())
+    }
+
+    @Test
+    fun `each typeface has its own display and caption faces`() {
+        val faces = PhasmaTypeface.entries.map { PhasmaFonts.display(it) }
+        assertEquals(faces.size, faces.toSet().size)
+        assertEquals(PhasmaFonts.rounded, PhasmaFonts.display(PhasmaTypeface.ROUNDED))
+        assertEquals(PhasmaFonts.serif, PhasmaFonts.display(PhasmaTypeface.SERIF))
+        assertEquals(PhasmaFonts.technicalMono, PhasmaFonts.caption(PhasmaTypeface.TECHNICAL))
+        assertEquals(PhasmaFonts.tight, PhasmaFonts.caption(PhasmaTypeface.SERIF))
+        assertEquals(FontFamily.Default, PhasmaFonts.caption(PhasmaTypeface.SYSTEM))
+        assertTrue(PhasmaFonts.capsCaptions(PhasmaTypeface.DOTS))
+        assertTrue(PhasmaFonts.capsCaptions(PhasmaTypeface.TECHNICAL))
+        assertFalse(PhasmaFonts.capsCaptions(PhasmaTypeface.SERIF))
+    }
+
+    @Test
+    fun `typography follows the typeface, body text untouched`() {
+        val base = Typography()
+        val serif = PhasmaFonts.typography(PhasmaTypeface.SERIF)
+        assertEquals(PhasmaFonts.serif, serif.displayLarge.fontFamily)
+        assertEquals(FontWeight.Normal, serif.headlineSmall.fontWeight)
+        assertEquals(base.bodyMedium, serif.bodyMedium)
+        assertEquals(base, PhasmaFonts.typography(PhasmaTypeface.SYSTEM))
+        assertEquals(PhasmaFonts.typography(dotFont = true), PhasmaFonts.typography(PhasmaTypeface.DOTS))
+    }
+
+    @Test
+    fun `instrument draws dark ink on light surfaces, the others light`() {
+        val instrument = values(LauncherStyle.INSTRUMENT, dotFont = false)
+        assertTrue(instrument.containerColor(false).luminance() > 0.8f)
+        assertTrue(instrument.cardColor.luminance() > 0.8f)
+        assertTrue(instrument.surfaceContent.luminance() < 0.05f)
+        assertTrue(instrument.cardContent.luminance() < 0.05f)
+        // On the wallpaper itself, text stays light whatever the style.
+        assertEquals(Color.White, instrument.contentColor)
+        LauncherStyle.entries.filter { it != LauncherStyle.INSTRUMENT }.forEach {
+            assertEquals(it.name, Color.White, values(it, false).surfaceContent)
+            assertEquals(it.name, Color.White, values(it, false).cardContent)
+        }
+    }
+
+    @Test
+    fun `only glass and spectre blur the wallpaper`() {
+        assertEquals(setOf(LauncherStyle.GLASSY, LauncherStyle.SPECTRE), LauncherStyle.entries.filter { it.blurs }.toSet())
+        val spectre = values(LauncherStyle.SPECTRE, false)
+        assertTrue(spectre.containerColor(blurred = true) != spectre.containerColor(blurred = false))
+        assertNotNull(spectre.borderColor)
+        assertNull(values(LauncherStyle.INDEX, false).cardBorder)
+    }
+
+    @Test
+    fun `surface text keeps a readable contrast on every style`() {
+        LauncherStyle.entries.forEach { style ->
+            val v = values(style, false)
+            // Opaque enough surfaces: WCAG AA (4.5:1) between the text and the surface over black.
+            val surface = v.containerColor(blurred = false).compositeOver(Color.Black)
+            val ratio = contrast(v.surfaceContent, surface)
+            assertTrue("$style: $ratio", ratio >= 4.5f)
+        }
+    }
+
+    private fun contrast(a: Color, b: Color): Float {
+        val (hi, lo) = listOf(a.luminance(), b.luminance()).sortedDescending()
+        return (hi + 0.05f) / (lo + 0.05f)
     }
 }

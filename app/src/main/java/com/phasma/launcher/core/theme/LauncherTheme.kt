@@ -48,7 +48,8 @@ import kotlin.math.roundToInt
 
 /**
  * Theme values read by the launcher's own surfaces (T-71): [LauncherSurface] (dock, edit bar,
- * edit buttons) and the widget picker tiles ([tileShape]).
+ * edit buttons), the widget picker tiles ([tileShape]) and the official widget cards. T-109: one
+ * set of colours per [LauncherStyle]; T-111: the faces follow [typeface].
  */
 @Immutable
 data class LauncherThemeValues(
@@ -56,49 +57,104 @@ data class LauncherThemeValues(
     val cornerRadius: Dp,
     /** The chosen accent, or the colour scheme's primary for "Couleurs du système". */
     val accent: Color,
-    /** Clocks, big numbers and titles in the dot-matrix face (T-106). */
-    val dotFont: Boolean = false,
+    /** Face of the clocks, big numbers and titles (T-111); [PhasmaTypeface.SYSTEM]: the system's. */
+    val typeface: PhasmaTypeface = PhasmaTypeface.SYSTEM,
     /** App icons in one colour (T-107). */
     val monochromeIcons: Boolean = false,
 ) {
-    /** Face of the clocks, big numbers and titles: Doto with [dotFont], else the system's. */
-    val displayFamily: FontFamily get() = if (dotFont) PhasmaFonts.dot else FontFamily.Default
+    /** Clocks, big numbers and titles in the dot-matrix face (T-106). */
+    val dotFont: Boolean get() = typeface == PhasmaTypeface.DOTS
 
-    /**
-     * Style of a big number or title drawn on the wallpaper (clock, temperature, timer…): the dots
-     * of Doto need weight to read, the system face stays light.
-     */
+    /** A face of its own for the clocks and titles (anything but the system's). */
+    val hasDisplayFace: Boolean get() = typeface != PhasmaTypeface.SYSTEM
+
+    /** Captions in spaced capitals (the monospace caption faces). */
+    val capsCaptions: Boolean get() = PhasmaFonts.capsCaptions(typeface)
+
+    /** Face of the clocks, big numbers and titles. */
+    val displayFamily: FontFamily get() = PhasmaFonts.display(typeface)
+
+    /** Style of a big number or title drawn on the wallpaper (clock, temperature, timer…). */
     val displayStyle: TextStyle
-        get() = TextStyle(fontFamily = displayFamily, fontWeight = if (dotFont) FontWeight.Bold else FontWeight.Light)
+        get() = TextStyle(fontFamily = displayFamily, fontWeight = PhasmaFonts.displayWeight(typeface))
 
-    /** Small captions (date under a clock, folder names): Space Mono with [dotFont], else the system's. */
-    val captionFamily: FontFamily get() = if (dotFont) PhasmaFonts.mono else FontFamily.Default
+    /** Small captions (date under a clock, folder names). */
+    val captionFamily: FontFamily get() = PhasmaFonts.caption(typeface)
 
-    /** Card of an official widget: solid dark grey in "Matrice", a black veil otherwise. */
-    val cardColor: Color get() = if (style == LauncherStyle.MATRIX) MATRIX_CARD else Color.Black.copy(alpha = Scrim.CARD)
+    /** Card of an official widget. */
+    val cardColor: Color
+        get() = when (style) {
+            LauncherStyle.MATRIX -> MATRIX_CARD
+            LauncherStyle.STRATA -> STRATA_CARD
+            LauncherStyle.SPECTRE -> SPECTRE_CARD
+            LauncherStyle.INSTRUMENT -> INSTRUMENT_CARD
+            LauncherStyle.INDEX -> INDEX_CARD
+            LauncherStyle.GLASSY, LauncherStyle.OPAQUE -> Color.Black.copy(alpha = Scrim.CARD)
+        }
 
-    /** Background of a folder on the home screen: dark grey in "Matrice", a light veil otherwise (T-108). */
-    val folderColor: Color get() = if (style == LauncherStyle.MATRIX) MATRIX_CARD else Color.White.copy(alpha = 0.28f)
+    /** Text and icons on a widget card: dark on the light cards of "Instrument", light elsewhere. */
+    val cardContent: Color get() = if (style == LauncherStyle.INSTRUMENT) INSTRUMENT_INK else Color.White
 
-    /** Hairline around a widget card; none in "Matrice" (flat cards). */
-    val cardBorder: Color? get() = if (style == LauncherStyle.MATRIX) null else Color.White.copy(alpha = 0.08f)
+    /** Secondary text on a widget card. */
+    val cardMuted: Color
+        get() = when (style) {
+            LauncherStyle.INSTRUMENT -> INSTRUMENT_MUTED
+            LauncherStyle.INDEX -> INDEX_MUTED
+            else -> Color.White.copy(alpha = 0.7f)
+        }
+
+    /** Background of a folder on the home screen (T-108). */
+    val folderColor: Color
+        get() = when (style) {
+            LauncherStyle.MATRIX -> MATRIX_CARD
+            LauncherStyle.STRATA -> STRATA_CARD
+            LauncherStyle.INDEX -> INDEX_CARD
+            else -> Color.White.copy(alpha = 0.28f)
+        }
+
+    /** Hairline around a widget card; none on the flat styles. */
+    val cardBorder: Color?
+        get() = when (style) {
+            LauncherStyle.MATRIX, LauncherStyle.INDEX -> null
+            LauncherStyle.STRATA -> STRATA_LINE
+            LauncherStyle.SPECTRE -> SPECTRE_BORDER
+            LauncherStyle.INSTRUMENT -> INSTRUMENT_LINE
+            LauncherStyle.GLASSY, LauncherStyle.OPAQUE -> Color.White.copy(alpha = 0.08f)
+        }
 
     /** Tiles (widget picker), buttons and bars share one rounding. */
     val shape: Shape get() = RoundedCornerShape(cornerRadius)
     val tileShape: Shape get() = shape
 
-    /** Text and icons drawn on a launcher surface: always light (they sit on the wallpaper). */
+    /** Text and icons drawn right on the wallpaper (or the drawer's veil): always light. */
     val contentColor: Color get() = Color.White
+
+    /**
+     * Text and icons on a launcher surface ([LauncherSurface], drawer tiles): dark on the light
+     * surfaces of "Instrument" (T-109), light elsewhere.
+     */
+    val surfaceContent: Color get() = if (style == LauncherStyle.INSTRUMENT) INSTRUMENT_INK else Color.White
 
     /** Veil of the surface; [blurred] is true when the wallpaper is really blurred behind it. */
     fun containerColor(blurred: Boolean): Color = when (style) {
         LauncherStyle.MATRIX -> MATRIX_CONTAINER
         LauncherStyle.OPAQUE -> OPAQUE_CONTAINER
         LauncherStyle.GLASSY -> if (blurred) GLASS_VEIL else GLASS_VEIL_NO_BLUR
+        LauncherStyle.STRATA -> STRATA_CONTAINER
+        LauncherStyle.SPECTRE -> if (blurred) SPECTRE_VEIL else SPECTRE_VEIL_NO_BLUR
+        LauncherStyle.INSTRUMENT -> INSTRUMENT_CONTAINER
+        LauncherStyle.INDEX -> INDEX_CONTAINER
     }
 
-    /** Thin light border of the glass; none when opaque. */
-    val borderColor: Color? get() = if (style == LauncherStyle.GLASSY) GLASS_BORDER else null
+    /** Thin border of the surface, or null. */
+    val borderColor: Color?
+        get() = when (style) {
+            LauncherStyle.GLASSY -> GLASS_BORDER
+            LauncherStyle.SPECTRE -> SPECTRE_BORDER
+            LauncherStyle.STRATA -> STRATA_LINE
+            LauncherStyle.INSTRUMENT -> INSTRUMENT_LINE
+            else -> null
+        }
 
     /** Faint grid of dots drawn on a surface ("Matrice" only), or null. */
     val dotGridColor: Color? get() = if (style == LauncherStyle.MATRIX) MATRIX_DOTS else null
@@ -118,6 +174,29 @@ data class LauncherThemeValues(
         val GLASS_VEIL_NO_BLUR = Color(0xFF202028).copy(alpha = 0.55f)
         val GLASS_BORDER = Color.White.copy(alpha = 0.30f)
 
+        /** "Strates" (T-109, D2): dark green-grey, translucent, a green hairline. */
+        val STRATA_CONTAINER = Color(0xE00E1513)
+        val STRATA_CARD = Color(0xBD0C1411)
+        val STRATA_LINE = Color(0xFF2A3B35)
+
+        /** "Spectre" (T-109, D3): frosted glass, whiter than the plain glass; a dark veil without blur. */
+        val SPECTRE_VEIL = Color.White.copy(alpha = 0.12f)
+        val SPECTRE_VEIL_NO_BLUR = Color(0xCC0E1120)
+        val SPECTRE_CARD = Color.White.copy(alpha = 0.10f)
+        val SPECTRE_BORDER = Color.White.copy(alpha = 0.26f)
+
+        /** "Instrument" (T-109, D4): light paper surfaces, dark ink (contrast 16:1). */
+        val INSTRUMENT_CONTAINER = Color(0xF2F4F3F0)
+        val INSTRUMENT_CARD = Color(0xF5F4F3F0)
+        val INSTRUMENT_LINE = Color(0xFFCBC8C1)
+        val INSTRUMENT_INK = Color(0xFF141414)
+        val INSTRUMENT_MUTED = Color(0xFF5C5B57)
+
+        /** "Index" (T-109, D5): flat cobalt bars, cards as a dark veil. */
+        val INDEX_CONTAINER = Color(0xEB1238FF)
+        val INDEX_CARD = Color(0xFF000014).copy(alpha = 0.22f)
+        val INDEX_MUTED = Color(0xFFC7D0FF)
+
         /** Blur of the wallpaper behind a glass surface (API 31+). */
         val BLUR_RADIUS = 24.dp
 
@@ -125,7 +204,7 @@ data class LauncherThemeValues(
             style = settings.style,
             cornerRadius = settings.cornerRadiusDp.dp,
             accent = settings.accentArgb?.let { Color(it) } ?: systemAccent,
-            dotFont = settings.dotFont,
+            typeface = settings.effectiveTypeface,
             monochromeIcons = settings.monochromeIcons,
         )
     }
@@ -181,7 +260,7 @@ fun LauncherSurface(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val theme = LocalLauncherTheme.current
-    val backdrop = LocalGlassBackdrop.current.takeIf { theme.style == LauncherStyle.GLASSY && supportsRealBlur }
+    val backdrop = LocalGlassBackdrop.current.takeIf { theme.style.blurs && supportsRealBlur }
     val position = remember { mutableStateOf(Offset.Zero) }
     Box(
         modifier = modifier
@@ -223,7 +302,7 @@ fun LauncherSurface(
                 .then(if (dots != null) Modifier.dotGrid(dots) else Modifier)
                 .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier),
         )
-        CompositionLocalProvider(LocalContentColor provides theme.contentColor) {
+        CompositionLocalProvider(LocalContentColor provides theme.surfaceContent) {
             Box(propagateMinConstraints = true, content = content)
         }
     }
@@ -232,7 +311,7 @@ fun LauncherSurface(
 /**
  * [PhasmaTheme] with the launcher [settings] (T-71): the accent becomes the colour scheme's
  * primary (none chosen: the system colours), and [LocalLauncherTheme] is provided. "Matrice"
- * (T-106) uses the monochrome colour scheme and, with its dot font, the dotted headings. [darkTheme]:
+ * (T-106) uses the monochrome colour scheme; the headings take the typeface (T-111). [darkTheme]:
  * the home screen passes true (its menus and dialogs sit on dark glass, UI audit P1-13, Q-38
  * point 8); the settings follow the system.
  */
@@ -242,7 +321,7 @@ fun PhasmaLauncherTheme(settings: PhasmaThemeSettings, darkTheme: Boolean = isSy
         darkTheme = darkTheme,
         accent = settings.accentArgb?.let { Color(it) },
         monochrome = settings.style == LauncherStyle.MATRIX,
-        dotFont = settings.dotFont,
+        typeface = settings.effectiveTypeface,
     ) {
         val values = LauncherThemeValues.from(settings, MaterialTheme.colorScheme.primary)
         CompositionLocalProvider(LocalLauncherTheme provides values, content = content)

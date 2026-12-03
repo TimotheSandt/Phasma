@@ -24,16 +24,41 @@ class ThemeSettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
     val settings: Flow<PhasmaThemeSettings> = dataStore.data
-        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS]) }
+        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS], it[TYPEFACE]) }
         .distinctUntilChanged()
 
-    suspend fun setStyle(style: LauncherStyle): Boolean = write { it[STYLE] = style.name }
+    /**
+     * With [applyLook] (T-109), the style's own accent, rounding and typeface replace the ones
+     * chosen by hand (their stored values are removed, see [PhasmaThemeSettings.fromStored]).
+     */
+    suspend fun setStyle(style: LauncherStyle, applyLook: Boolean = false): Boolean = write {
+        it[STYLE] = style.name
+        if (applyLook) {
+            it.remove(RADIUS)
+            it.remove(ACCENT)
+            it.remove(TYPEFACE)
+            it.remove(DOT_FONT)
+        }
+    }
 
     /** Saved within [PhasmaThemeSettings.MIN_RADIUS_DP]..[PhasmaThemeSettings.MAX_RADIUS_DP]. */
     suspend fun setCornerRadius(dp: Int): Boolean = write { it[RADIUS] = PhasmaThemeSettings.clampRadius(dp) }
 
     /** Null: the system colours. */
     suspend fun setAccent(argb: Int?): Boolean = write { it[ACCENT] = PhasmaThemeSettings.encodeAccent(argb) }
+
+    /** The style's own accent again (T-109). */
+    suspend fun useStyleAccent(): Boolean = write { it.remove(ACCENT) }
+
+    /** Typeface of the clocks and titles (T-111); null: the style's own (and the "Police à points" switch on). */
+    suspend fun setTypeface(typeface: PhasmaTypeface?): Boolean = write {
+        if (typeface == null) {
+            it.remove(TYPEFACE)
+            it.remove(DOT_FONT)
+        } else {
+            it[TYPEFACE] = typeface.name
+        }
+    }
 
     /** Dot-matrix typeface for clocks, big numbers and titles (T-106). */
     suspend fun setDotFont(enabled: Boolean): Boolean = write { it[DOT_FONT] = enabled }
@@ -48,6 +73,7 @@ class ThemeSettingsRepository @Inject constructor(
         it.remove(ACCENT)
         it.remove(DOT_FONT)
         it.remove(MONO_ICONS)
+        it.remove(TYPEFACE)
     }
 
     private suspend fun write(change: (MutablePreferences) -> Unit): Boolean = try {
@@ -65,5 +91,6 @@ class ThemeSettingsRepository @Inject constructor(
         val ACCENT = stringPreferencesKey("theme_accent")
         val DOT_FONT = booleanPreferencesKey("theme_dot_font")
         val MONO_ICONS = booleanPreferencesKey("theme_monochrome_icons")
+        val TYPEFACE = stringPreferencesKey("theme_typeface")
     }
 }

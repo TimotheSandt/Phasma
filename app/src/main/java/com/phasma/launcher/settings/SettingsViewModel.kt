@@ -6,6 +6,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.PhasmaTypeface
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.lockscreen.LockScreenMode
@@ -95,13 +96,17 @@ class SettingsViewModel @Inject constructor(
         reloadTokens()
     }
 
-    fun setStyle(style: LauncherStyle) = save { themeSettings.setStyle(style) }
+    /** T-109: the style comes with its own accent, rounding and typeface. */
+    fun setStyle(style: LauncherStyle) = save { themeSettings.setStyle(style, applyLook = true) }
 
     fun setCornerRadius(dp: Int) = save { themeSettings.setCornerRadius(dp) }
 
     fun setAccent(argb: Int?) = save { themeSettings.setAccent(argb) }
 
-    fun setDotFont(enabled: Boolean) = save { themeSettings.setDotFont(enabled) }
+    fun useStyleAccent() = save { themeSettings.useStyleAccent() }
+
+    /** T-111: null, the style's own face; [PhasmaTypeface.SYSTEM], the system's. */
+    fun setTypeface(typeface: PhasmaTypeface?) = save { themeSettings.setTypeface(typeface) }
 
     fun setMonochromeIcons(enabled: Boolean) = save { themeSettings.setMonochromeIcons(enabled) }
 
