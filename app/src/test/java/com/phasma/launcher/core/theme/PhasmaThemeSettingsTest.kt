@@ -113,4 +113,19 @@ class PhasmaThemeSettingsTest {
         assertNull(PhasmaTypeface.fromStored("serif"))
         PhasmaTypeface.entries.forEach { assertEquals(it, PhasmaTypeface.fromStored(it.name)) }
     }
+
+    @Test
+    fun `a screen state style brings its whole look, none keeps the settings`() {
+        val mine = PhasmaThemeSettings(LauncherStyle.MATRIX, 6, null, dotFont = false, monochromeIcons = false, typeface = PhasmaTypeface.TIGHT, widgetStyle = WidgetCardStyle.FLAT)
+        assertEquals(mine, mine.forState(null))
+        assertEquals(mine, mine.forState(LauncherStyle.MATRIX))
+        val spectre = mine.forState(LauncherStyle.SPECTRE)
+        assertEquals(LauncherStyle.SPECTRE, spectre.style)
+        assertEquals(26, spectre.cornerRadiusDp)
+        assertEquals(0xFF9FE3FF.toInt(), spectre.accentArgb)
+        assertEquals(PhasmaTypeface.SERIF, spectre.effectiveTypeface)
+        assertEquals(WidgetCardStyle.GLASS, spectre.effectiveWidgetStyle)
+        // The icon choice is not part of a style.
+        assertEquals(false, spectre.monochromeIcons)
+    }
 }

@@ -43,4 +43,6 @@ data class ScreenStateEntity(
     @ColumnInfo(defaultValue = "FULL_REPLACE") val displayMode: DisplayMode = DisplayMode.FULL_REPLACE,
     /** Higher wins when several automatic triggers are met at once (schema v4, T-45). */
     @ColumnInfo(defaultValue = "0") val priority: Int = 0,
+    /** Look of the launcher while the state is shown (`LauncherStyle` name), null: the global one (schema v9, T-110). */
+    val launcherStyle: String? = null,
 )

@@ -9,7 +9,9 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | T-109 (lot 1) styles Strates, Spectre, Instrument, Index : valeurs par défaut de chaque style, choix d'un style avec son apparence, couleurs et contraste AA du texte sur chaque surface, flou ; T-111 polices TY1 à TY5 : faces d'affichage et de légende, typographie Material, licences (`feat/t109-styles`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL (4 min 20 s) : `LauncherLookTest` (11 tests), `PhasmaThemeSettingsTest` (11), `ThemeSettingsRepositoryTest` (11), `FontLicensesTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` ; APK debug 40,9 Mo |
 | Revue de #111 : cartes de Spectre et d'Index lisibles sur un fond blanc (test rouge puis vert), le style déjà actif recoché garde les choix faits à la main | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LauncherLookTest` (`widget card text keeps a readable contrast even over a white wallpaper`), `ThemeSettingsRepositoryTest` (`choosing the current style again…`) ; aucun avertissement `w:` |
 
-Non vérifié : le rendu sur appareil (R-77), aucun appareil ni émulateur disponible.
+| T-110 style par Screen State : migration 8 → 9 (lignes gardées, style global par défaut, chaîne 1 → 9 sur le schéma exporté), modèle, formulaire, style imposé par l'état (`feat/t110-style-par-etat`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin --rerun-tasks` | BUILD SUCCESSFUL (2 min 25 s) : `MigrationsTest` (19 tests), `ScreenStateFormTest` (12), `ScreenStateModelTest` (4), `PhasmaThemeSettingsTest` (12) et toute la suite ; tests instrumentés compilés ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : le rendu sur appareil (R-77, R-78) et `MigrationInstrumentedTest` (appareil requis), aucun appareil ni émulateur disponible.
 
 ## 2026-12-03 — jalon Refonte DA, styles des widgets (T-112, `feat/t112-styles-widgets`)
 
