@@ -1,7 +1,6 @@
 package com.phasma.launcher.launcher
 
-import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
+import com.phasma.launcher.launcher.categories.AppIconImage
 import androidx.compose.foundation.border
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import com.phasma.launcher.core.theme.LauncherSurface
@@ -35,7 +33,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -182,17 +179,7 @@ fun Dock(
                                 ),
                             contentAlignment = Alignment.Center,
                         ) {
-                            val iconBitmap = app.icon
-                            if (iconBitmap != null) {
-                                Image(
-                                    bitmap = iconBitmap,
-                                    contentDescription = null,
-                                    modifier = Modifier.size(ICON_SIZE),
-                                    contentScale = ContentScale.Fit,
-                                )
-                            } else {
-                                Box(Modifier.size(ICON_SIZE).background(Color.Gray, RoundedCornerShape(8.dp)))
-                            }
+                            AppIconImage(app, ICON_SIZE) // monochrome in "Matrice" (T-107)
                             if (actions != null) {
                                 DropdownMenu(expanded = menuFor == app.key, onDismissRequest = { menuFor = null }) {
                                     DropdownMenuItem(text = { Text(REMOVE_LABEL) }, onClick = { menuFor = null; actions.onRemove(app) })

@@ -1,5 +1,6 @@
 package com.phasma.launcher.launcher
 
+import com.phasma.launcher.launcher.categories.AppIconImage
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -8,7 +9,6 @@ import android.provider.Settings
 import android.widget.Toast
 import androidx.compose.animation.core.VectorConverter
 import androidx.compose.animation.core.animate
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -67,7 +66,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
@@ -417,7 +415,6 @@ private fun PinnedAppCell(
     val rtl by rememberUpdatedState(LocalLayoutDirection.current == LayoutDirection.Rtl)
     val cellWidthPx by rememberUpdatedState(with(density) { cellWidth.toPx() })
     val cellHeightPx by rememberUpdatedState(with(density) { cellHeight.toPx() })
-    val iconBitmap = app.icon
     // Other apps and the widgets, as drawn.
     val obstacles: (Int) -> Collection<GridRect> = { others }
     val noApps = emptyList<HomeAppEntity>()
@@ -504,15 +501,9 @@ private fun PinnedAppCell(
             ) {
                 if (folderApps != null) {
                     FolderIcon(folderApps, 48.dp)
-                } else if (iconBitmap != null) {
-                    Image(
-                        bitmap = iconBitmap,
-                        contentDescription = null,
-                        modifier = Modifier.size(48.dp),
-                        contentScale = ContentScale.Fit,
-                    )
                 } else {
-                    Box(modifier = Modifier.size(48.dp).background(Color.Gray, RoundedCornerShape(8.dp)))
+                    // Same drawing as everywhere (monochrome in "Matrice", T-107).
+                    AppIconImage(app, 48.dp)
                 }
                 if (!hideLabel) Text(
                     text = app.label,

@@ -7,6 +7,7 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | Vérification | Commande | Résultat |
 |---|---|---|
 | T-106 style Matrice : réglages (valeurs par défaut, accent rouge, police à points, icônes monochromes), surfaces, cartes, polices, trame de points (`feat/t106-style-matrice`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LauncherLookTest` (6 tests), `PhasmaThemeSettingsTest` (8), `ThemeSettingsRepositoryTest` (7) et toute la suite ; rendu non vu (pas d'appareil, R-74) |
+| T-107 icônes monochromes : choix du dessin, place de la couche monochrome (`feat/t107-icones-monochromes`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `MonochromeIconsTest` (3 tests) et toute la suite ; rendu non vu (R-75) |
 
 ## 2026-12-02 — jalon Widgets de base (`milestone/widgets-base`)
 

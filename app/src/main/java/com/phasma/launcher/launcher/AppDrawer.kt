@@ -1,6 +1,6 @@
 package com.phasma.launcher.launcher
 
-import androidx.compose.foundation.Image
+import com.phasma.launcher.launcher.categories.AppIconImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -61,7 +61,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
@@ -389,7 +388,6 @@ fun AppGridItem(
     onAddToDock: (() -> Unit)? = null,
     onChangeCategory: (() -> Unit)? = null,
 ) {
-    val iconBitmap = app.icon
     val dragController = LocalAppDrag.current
     val canHold = dragController != null || onChangeCategory != null
     var showMenu by remember { mutableStateOf(false) }
@@ -441,20 +439,8 @@ fun AppGridItem(
                 .graphicsLayer { alpha = if (dragged) 0.3f else 1f },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (iconBitmap != null) {
-                Image(
-                    bitmap = iconBitmap,
-                    contentDescription = null, // the name below is read (UI audit P1-12)
-                    modifier = Modifier.size(48.dp),
-                    contentScale = ContentScale.Fit,
-                )
-            } else {
-                Box(
-                    modifier = Modifier
-                        .size(48.dp)
-                        .background(Color.Gray, shape = RoundedCornerShape(8.dp))
-                )
-            }
+            // No description: the name below is read (UI audit P1-12). Monochrome in "Matrice" (T-107).
+            AppIconImage(app, 48.dp)
 
             Text(
                 text = app.label,
