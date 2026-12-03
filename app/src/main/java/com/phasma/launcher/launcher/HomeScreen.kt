@@ -180,8 +180,13 @@ fun HomeScreen(
     )
     // T-117: the layers glide with the pages, each at its speed, unless the parallax, this glide
     // or the system animations ("Supprimer les animations") are off.
+    // Read again each time the launcher comes back to the front: the setting changes outside the app.
     val resolver = LocalContext.current.contentResolver
-    val animationsOn = remember(resolver) { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
+    var animationsOn by remember { mutableStateOf(true) }
+    LifecycleStartEffect(resolver) {
+        animationsOn = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        onStopOrDispose { }
+    }
     val pageGlide by rememberUpdatedState(parallax.enabled && parallax.pageGlide && animationsOn)
     val pageProgress: () -> Float = remember(pagerState) {
         {
