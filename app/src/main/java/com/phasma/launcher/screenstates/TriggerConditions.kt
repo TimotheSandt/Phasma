@@ -1,5 +1,9 @@
 package com.phasma.launcher.screenstates
 
+import com.phasma.launcher.core.calendar.CalendarEvent
+import com.phasma.launcher.core.calendar.CalendarRules
+import java.time.ZoneId
+
 import java.time.LocalDateTime
 
 /**
@@ -49,7 +53,13 @@ object TriggerConditions {
      * Raw (not debounced) state of [trigger] at [at]: null for a trigger the evaluator ignores
      * (manual, invalid).
      */
-    fun signal(trigger: StateTrigger, values: Map<String, Map<String, String?>>, at: LocalDateTime): RawSignal? =
+    fun signal(
+        trigger: StateTrigger,
+        values: Map<String, Map<String, String?>>,
+        at: LocalDateTime,
+        events: List<CalendarEvent> = emptyList(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): RawSignal? =
         when (trigger) {
             is StateTrigger.Api -> RawSignal(met = evaluate(trigger.condition, values), windowOpen = null)
             is StateTrigger.Scheduled -> isOpen(trigger.schedule, at).let { RawSignal(met = it, windowOpen = it) }
@@ -57,8 +67,39 @@ object TriggerConditions {
                 val open = isOpen(trigger.schedule, at)
                 RawSignal(met = open && evaluate(trigger.condition, values), windowOpen = open)
             }
+            is StateTrigger.Calendar -> calendarOpen(trigger.condition, events, at.atZone(zone).toInstant().toEpochMilli())
+                .let { RawSignal(met = it, windowOpen = it) }
+            is StateTrigger.Conditions -> combine(trigger.all, trigger.parts.mapNotNull { signal(it, values, at, events, zone) })
             StateTrigger.Manual, is StateTrigger.Invalid -> null
         }
+
+    /**
+     * Signal of several conditions (T-102). ET: met when every part is, window = every part with a
+     * window open; OU: met when one is, window = met (the event of a suspended state ends when no
+     * condition holds any more).
+     */
+    fun combine(all: Boolean, parts: List<RawSignal>): RawSignal? {
+        if (parts.isEmpty()) return null
+        val met = if (all) parts.all { it.met } else parts.any { it.met }
+        val windows = parts.mapNotNull { it.windowOpen }
+        val window = when {
+            windows.isEmpty() -> null
+            all -> windows.all { it }
+            else -> met
+        }
+        return RawSignal(met, window)
+    }
+
+    /** True when an event of [events] matching [condition] is in progress at [now] (or starts within its lead time). */
+    fun calendarOpen(condition: CalendarCondition, events: List<CalendarEvent>, now: Long): Boolean = events.any { e ->
+        (condition.includeAllDay || !e.allDay) &&
+            (condition.calendarIds.isEmpty() || e.calendarId in condition.calendarIds) &&
+            e.begin - condition.leadMinutes * 60_000L <= now && now < e.end &&
+            CalendarRules.matches(e, condition.keyword)
+    }
+
+    /** How far around now the evaluator reads the calendar (leads and the longest timed events). */
+    const val CALENDAR_LOOKAHEAD_MS = (CalendarCondition.MAX_LEAD_MINUTES + 1) * 60_000L
 
     private inline fun compareNumbers(actual: String, expected: String, op: (Double, Double) -> Boolean): Boolean {
         val a = actual.trim().toDoubleOrNull()?.takeIf(Double::isFinite) ?: return false

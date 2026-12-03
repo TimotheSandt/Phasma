@@ -1,0 +1,92 @@
+package com.phasma.launcher.widgets.official
+
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import com.phasma.launcher.widgets.OfficialWidgetKind
+import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.dev.ClaudeWidget
+import com.phasma.launcher.widgets.official.dev.GitHubInboxWidget
+import com.phasma.launcher.widgets.official.dev.GitHubRepoWidget
+import com.phasma.launcher.widgets.official.f1live.F1LiveDriverWidget
+import com.phasma.launcher.widgets.official.f1live.F1LivePointsWidget
+import com.phasma.launcher.widgets.official.f1live.F1LiveTimingWidget
+import com.phasma.launcher.widgets.official.f1.F1DriversWidget
+import com.phasma.launcher.widgets.official.f1.F1LastRaceWidget
+import com.phasma.launcher.widgets.official.f1.F1NextRaceWidget
+import com.phasma.launcher.widgets.official.f1.F1TeamsWidget
+import com.phasma.launcher.widgets.official.calendar.AgendaWidget
+import com.phasma.launcher.widgets.official.calendar.NextEventWidget
+import com.phasma.launcher.widgets.official.health.HeartWidget
+import com.phasma.launcher.widgets.official.health.SleepWidget
+import com.phasma.launcher.widgets.official.health.StepsWeekWidget
+import com.phasma.launcher.widgets.official.health.StepsWidget
+import com.phasma.launcher.widgets.official.weather.WeatherWeekWidget
+import com.phasma.launcher.widgets.official.weather.WeatherWidget
+
+/**
+ * Draws the official widget [widgetId] of [kind] (T-74, T-90) with its settings, and its settings
+ * dialog when asked. [fast]: an active Screen State shows it (F1: continuous replay).
+ */
+@Composable
+fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Boolean, modifier: Modifier = Modifier) {
+    if (kind == OfficialWidgetKind.F1_LIVE) {
+        F1Widget(fast = fast, modifier = modifier)
+        return
+    }
+    val handle = rememberOfficialSettings(widgetId)
+    val settings = handle.values
+    var editing by rememberSaveable(widgetId) { mutableStateOf(false) }
+    val openSettings = { editing = true }
+    if (settings == null) {
+        OfficialCard(modifier) { WidgetMessage(kind.label) }
+        return
+    }
+    when (kind) {
+        OfficialWidgetKind.CLOCK -> ClockWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.ANALOG_CLOCK -> AnalogClockWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WORLD_CLOCK -> WorldClockWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STOPWATCH -> StopwatchWidget(handle, modifier)
+        OfficialWidgetKind.TIMER -> TimerWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.COUNTDOWN -> CountdownWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.NEXT_ALARM -> NextAlarmWidget(modifier)
+        OfficialWidgetKind.BATTERY -> BatteryWidget(modifier)
+        OfficialWidgetKind.MOON -> MoonWidget(modifier)
+        OfficialWidgetKind.NOTE -> NoteWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WEATHER -> WeatherWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WEATHER_WEEK -> WeatherWeekWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STEPS -> StepsWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STEPS_WEEK -> StepsWeekWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.HEART -> HeartWidget(modifier)
+        OfficialWidgetKind.SLEEP -> SleepWidget(modifier)
+        OfficialWidgetKind.AGENDA -> AgendaWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.NEXT_EVENT -> NextEventWidget(modifier)
+        OfficialWidgetKind.F1_DRIVERS -> F1DriversWidget(modifier)
+        OfficialWidgetKind.F1_TEAMS -> F1TeamsWidget(modifier)
+        OfficialWidgetKind.F1_NEXT -> F1NextRaceWidget(modifier)
+        OfficialWidgetKind.F1_LAST -> F1LastRaceWidget(modifier)
+        OfficialWidgetKind.F1_LIVE_TIMING -> F1LiveTimingWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.F1_LIVE_POINTS -> F1LivePointsWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.F1_LIVE_DRIVER -> F1LiveDriverWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.GITHUB_INBOX -> GitHubInboxWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.GITHUB_REPO -> GitHubRepoWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.CLAUDE -> ClaudeWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.F1_LIVE -> Unit // drawn above
+    }
+    if (editing && kind.configurable) {
+        OfficialSettingsDialog(
+            kind = kind,
+            initial = settings,
+            onSave = { saved ->
+                // Keys of the dialog's fields that are no longer in `saved` were cleared (place, toggle).
+                val cleared = OfficialSettingsSpec.keysOf(kind) - saved.filterValues { it.isNotEmpty() }.keys
+                handle.update { old -> old - cleared + saved.filterValues { it.isNotEmpty() } }
+                editing = false
+            },
+            onDismiss = { editing = false },
+        )
+    }
+}

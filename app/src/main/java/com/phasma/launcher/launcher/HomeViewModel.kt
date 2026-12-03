@@ -154,6 +154,12 @@ class HomeViewModel @Inject constructor(
 
     // ── Screen States on the navigation axis (T-43 / T-47 / T-48) ─────────────
 
+    /** Grid of each state's name page (T-104), for the states that have their first page. */
+    val stateNamePages: StateFlow<Map<String, Int>> = screenStateManager.allStates
+        .map { states -> states.mapNotNull { s -> StatePages.decode(s.pagesJson).namePage?.let { s.id to it } }.toMap() }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     /** Active Screen State, null = the Default State is shown. */
     val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
 

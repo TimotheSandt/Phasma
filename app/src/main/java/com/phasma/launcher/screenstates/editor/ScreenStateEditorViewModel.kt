@@ -1,5 +1,7 @@
 package com.phasma.launcher.screenstates.editor
 
+import com.phasma.launcher.core.calendar.CalendarEventSource
+import com.phasma.launcher.core.calendar.CalendarInfo
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.screenstates.ScreenStateManager
@@ -35,6 +37,10 @@ class ScreenStateEditorViewModel @Inject constructor(
     repository: ScreenStateRepository,
     manager: ScreenStateManager,
     catalog: JsonWidgetCatalogSource,
+    private val calendar: CalendarEventSource,
 ) : ViewModel() {
     val editor = ScreenStateEditor(viewModelScope, repository, manager, catalog)
+
+    /** Calendars of the phone for the agenda condition (T-103); empty without permission. */
+    suspend fun calendars(): List<CalendarInfo> = calendar.calendars()
 }

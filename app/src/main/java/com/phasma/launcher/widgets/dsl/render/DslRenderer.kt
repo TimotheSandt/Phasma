@@ -309,15 +309,15 @@ private fun DslIcon(node: DslNode.Image, modifier: Modifier) {
     val vector = MATERIAL_ICONS[node.name]
     when {
         vector != null -> Icon(vector, contentDescription = node.name, tint = tint, modifier = sized)
-        node.name in WEATHER_ICONS -> Canvas(sized) { weather(node.name, tint) }
+        node.name in WEATHER_ICONS -> Canvas(sized) { drawWeatherIcon(node.name, tint) }
         else -> Box(sized, contentAlignment = Alignment.Center) { Text("?", color = tint) }
     }
 }
 
 private val WEATHER_ICONS = DslIcons.WEATHER.toSet()
 
-/** Weather icons drawn in a unit square scaled to the icon (no image file). */
-private fun DrawScope.weather(name: String, tint: Color) {
+/** Weather icons drawn in a unit square scaled to the icon (no image file); also used by the official weather widgets (T-91). */
+internal fun DrawScope.drawWeatherIcon(name: String, tint: Color) {
     val s = size.minDimension
     fun p(x: Float, y: Float) = Offset(x * s, y * s)
     fun cloud(dy: Float) {

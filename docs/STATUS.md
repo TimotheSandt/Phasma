@@ -2,6 +2,32 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-02 — jalon Widgets de base (`milestone/widgets-base`)
+
+Build local possible dans ce worktree (Linux, JDK 21, Gradle 8.11.1 du wrapper).
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-90 widgets de base : logique des horloges, chronomètre, minuteur, compte à rebours, horloges du monde, lune, réveil, batterie, réglages par widget (`feat/t90-widgets-base`) | `./gradlew :app:testDebugUnitTest` puis `./gradlew :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (13 tests), `OfficialSettingsTest` (8), `OfficialWidgetsTest` et toute la suite passent ; lint sans erreur ; `compileDebugKotlin --rerun` sans avertissement `w:` |
+| T-91 météo : parseur Open-Meteo, codes WMO, pluie des deux heures, réglage du lieu, client (cache 15 min, erreurs HTTP, recherche en français) (`feat/t91-meteo`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `WeatherTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-92 santé : base du podomètre (jour, redémarrage), formats, objectif, barres de la semaine ; compilation avec Health Connect 1.1.0-beta01 (`feat/t92-sante`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `HealthLogicTest` (7 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-93 agenda : règles (mots-clés sans accents, journées entières, prochains événements), condition « Agenda » (codec, fenêtre, formulaire), évaluateur de bout en bout avec un agenda factice (`feat/t93-calendrier`) | `./gradlew :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin` | Vert : `CalendarTriggerTest` (7 tests) et toute la suite (dont `ScreenStateTriggerEvaluatorTest`, `TriggerDecisionsTest`) ; lint sans erreur ; aucun avertissement `w:` |
+| T-94 F1 sans compte : parseur Jolpica (pilotes, prochain GP, dernier GP), formats, noms en français, client (cache 30 min, erreur 429) (`feat/t94-f1-classements`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `JolpicaTest` (6 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-95 F1 TV : extraction du jeton (cookie, jeton OAuth, jeton seul), trames SignalR et topics compressés, fusion des mises à jour, modèle (ordre, écarts, secteurs, pneus, points provisoires, début du tour), fenêtre de connexion, négociation + WebSocket contre un serveur factice (`feat/t95-f1-direct`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `F1LiveTest` (10 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-96 GitHub et T-97 Claude : parseur GraphQL et REST, requête, client (jeton, cache, 401, sans jeton), statut d'un dépôt, réglage du dépôt, liens Claude (`feat/t96-github-claude`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `GitHubTest` (8 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-98 onglet « PHASMA » en tuiles par catégorie (`feat/t98-selecteur-categories`) ; CI de la pile complète T-90 à T-97 | `./gradlew :app:testDebugUnitTest :app:lintDebug` ; CI « Build, tests, lint » lancée à la main (panne des déclencheurs GitHub), run 46936505178 sur `feat/t96-github-claude` | Vert : `WidgetPickerCatalogTest` ; CI verte, 0 avertissement `w:`, APK `phasma-debug-apk` produit |
+| Revue Claude de #90 : compte à rebours passé en jours calendaires, durée du plus ancien tour au-delà de 99 tours, minuteur lancé seulement si l'horloge a pris le minuteur (tests rouges puis verts) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `TimeWidgetsLogicTest` (`a past countdown counts calendar days…`, `beyond the lap limit…`) |
+| T-99 champs des widgets officiels pour les conditions : valeurs déclarées, comparaison par les opérateurs, F1 (séance en cours, week-end), agenda, GitHub, compte à rebours, cadence (`feat/t99-conditions-widgets`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `OfficialFieldsTest` (5 tests) et toute la suite ; graphe Hilt compilé ; lint sans erreur |
+| Revue de #97 : champs périmés vidés (test rouge puis vert), verrou GitHub limité au cache, WebView F1 en https formula1.com seulement et sans cookies tiers, retrait de la permission Agenda journalisé | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `OfficialFieldsTest` (`stale fields are dropped…`), `GitHubTest` |
+| Suivi de la revue de #97 : dépôt GitHub `.` / `..` refusé, jeton F1 TV refusé (401 / 403) = « jeton refusé » sans nouvel essai jusqu'à un nouveau jeton ou un « Tester le direct » réussi (revue de #98), connexion F1 par Google / Apple notée dans R-65 (`fix/revue-97`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `GitHubTest`, `F1LiveTest` (`a refused token is reported`, `a refused token is not tried again…`) |
+| T-100 à T-103 : plus d'indication sous la barre d'édition ; conditions typées (oui/non, nombre, liste), plusieurs conditions en ET / OU (codec, signal, formulaire, erreurs par carte), agendas choisis (`feat/t100-conditions`) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `MultiConditionsTest` (7 tests) et toute la suite (1057 tests) ; lint sans erreur |
+| T-104 page de gauche d'un état en grille : index de la page du nom distinct de toutes les pages d'état (`feat/t104-page-gauche`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `StatePagesTest` et toute la suite ; lint sans erreur |
+| T-105 passe UI/UX : compilation, recherche du sélecteur testée (`feat/t105-ui-ux`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `WidgetPickerCatalogTest` (`PHASMA tab search…`) et toute la suite ; lint sans erreur ; rendu non vu (R-73) |
+| Fin du jalon : CI de la tête du jalon après #99 (`feat/t105-ui-ux`, run 46984324630), version 0.11.0 (versionCode 11) | CI « Build, tests, lint » : `./gradlew :app:assembleDebug`, `:app:test`, `:app:lintDebug`, tests instrumentés compilés, release | Vert, 0 avertissement `w:` ; revue Claude « prêt à fusionner » sur #90, #97, #98, #99 |
+| Revue de #101 : un jeton F1 TV trouvé mais non enregistré n'affiche plus « Connecté » (`fix/revue-101`, test rouge puis vert) | `./gradlew :app:testDebugUnitTest :app:lintDebug` | Vert : `F1LiveTest` (`a sign-in whose token could not be saved…`) |
+
+Non vérifié : l'affichage et les gestes des widgets sur appareil (recettes R-60 à R-68, R-70 à R-73), la sonnerie du minuteur par l'horloge du téléphone, la demande de position, toute lecture Health Connect, la connexion F1 TV réelle.
+
 ## 2026-12-02 — jalon Retours v0.10 (`milestone/retours-v0.10`, Q-38)
 
 Build local disponible (Linux, JDK 21, Gradle 8.11.1, `sdk.dir` corrigé dans `local.properties`) ; la CI fait foi pour la fusion.
@@ -269,6 +295,7 @@ Non vérifié : tout sur appareil (recettes R-36 et R-37), flou réel `BlurEffec
 | Stabilité Compose (une exécution, bloc `composeCompiler` retiré ensuite) | `./gradlew :app:compileDebugKotlin --rerun-tasks` avec `reportsDestination` / `metricsDestination` | *strong skipping* actif ; 425 fonctions redémarrables, aucune composable nommée non « skippable » ; 167 classes inférées instables (GAPS) |
 
 Non vérifié : les 15 tests instrumentés n'ont jamais tourné (aucun appareil ni émulateur ; recette R-40, CI en Q-33) ; aucun gain mesuré sur appareil ; compatibilité OEM seulement documentée (`docs/OEM.md`).
+
 ## 2026-12-01 — widget « F1 en direct » (T-74, `feat/t74-widget-f1`, Q-29)
 
 | Vérification | Commande | Résultat |
