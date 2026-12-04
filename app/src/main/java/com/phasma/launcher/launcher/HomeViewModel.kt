@@ -143,6 +143,12 @@ class HomeViewModel @Inject constructor(
     val drawerLayout: StateFlow<DrawerLayout> = homeAppsRepository.drawerLayout
         .stateIn(viewModelScope, SharingStarted.Eagerly, DrawerLayout.DEFAULT)
 
+    /** Layout of the home pages and of an open folder (T-113, AC1 / AC3, DO1 / DO2). */
+    val homeLayout: StateFlow<HomeLayout> = homeAppsRepository.homeLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeLayout.DEFAULT)
+    val folderLayout: StateFlow<FolderLayout> = homeAppsRepository.folderLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FolderLayout.DEFAULT)
+
     private val _pageDeletePrompt = MutableStateFlow<PageDeletePrompt?>(null)
 
     /** Confirmation shown before deleting a page that holds apps (R-26); null when none. */

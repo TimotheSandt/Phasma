@@ -42,4 +42,11 @@ class AlphabetIndexTest {
         assertEquals(4, AlphabetIndex.sectionAt(7f, 5))
         assertEquals(-1, AlphabetIndex.sectionAt(0.5f, 0))
     }
+
+    @Test
+    fun `an index page reads the grid row by row`() {
+        // T-113 (AC3): (x, y) cells.
+        val cells = listOf(2 to 1, 0 to 0, 3 to 0, 0 to 1, 1 to 3)
+        assertEquals(listOf(0 to 0, 3 to 0, 0 to 1, 2 to 1, 1 to 3), HomeIndexOrder.of(cells, { it.second }, { it.first }))
+    }
 }

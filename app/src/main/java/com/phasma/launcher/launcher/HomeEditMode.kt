@@ -72,6 +72,12 @@ import com.phasma.launcher.settings.BottomZoneIndicator
 val LocalHideAppLabels = compositionLocalOf { false }
 
 /**
+ * Layout of the home pages (T-113): [HomeLayout.INDEX] draws the apps as big words. Edit mode
+ * always gets the grid, where apps and widgets are moved.
+ */
+val LocalHomeLayout = compositionLocalOf { HomeLayout.DEFAULT }
+
+/**
  * One action of the edit bar: icon, label (shown under the icon and read by TalkBack), action.
  * With [menu], a tap opens these entries instead (label to action), e.g. the wallpaper and the
  * 3D depth download.

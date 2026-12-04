@@ -32,4 +32,18 @@ interface HomePreferences {
 
     /** False if the write failed or [id] is unknown. */
     suspend fun setDrawerLayout(id: String): Boolean
+
+    /** Layouts of the home pages (T-113, AC1 and AC3). */
+    val homeLayoutChoices: List<SettingChoice>
+
+    val homeLayout: Flow<String>
+
+    suspend fun setHomeLayout(id: String): Boolean
+
+    /** How a folder opens (T-113, DO1 and DO2). */
+    val folderLayoutChoices: List<SettingChoice>
+
+    val folderLayout: Flow<String>
+
+    suspend fun setFolderLayout(id: String): Boolean
 }

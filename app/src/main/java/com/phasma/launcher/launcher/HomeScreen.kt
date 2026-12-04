@@ -138,6 +138,10 @@ fun HomeScreen(
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
     val hideAppLabels by viewModel.hideAppLabels.collectAsStateWithLifecycle()
     val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
+    val homeLayout by viewModel.homeLayout.collectAsStateWithLifecycle()
+    val folderLayout by viewModel.folderLayout.collectAsStateWithLifecycle()
+    // T-113 (AC3): the drawer opened by the search of an index page puts the keyboard up.
+    var drawerSearch by remember { mutableStateOf(false) }
     val pageDeletePrompt by viewModel.pageDeletePrompt.collectAsStateWithLifecycle()
     val pageTransition by viewModel.pageTransition.collectAsStateWithLifecycle()
     val activeScreenState by viewModel.activeScreenState.collectAsStateWithLifecycle()
@@ -154,6 +158,7 @@ fun HomeScreen(
     val wallpaperImages = remember(activeWallpaperLayers) { activeWallpaperLayers.map { it.asImageBitmap() } }
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showDrawer) { if (!showDrawer) drawerSearch = false }
     var editing by rememberSaveable { mutableStateOf(false) }
     // T-78: one drag of an app across the drawer, the pages and the dock; the drawer's view is
     // hoisted so that an edge can take the drag out of a category.
@@ -317,6 +322,10 @@ fun HomeScreen(
             onEditWidget = widgetEditor::edit,
             onOpenFolder = { openFolderId = it.id }, // T-79
             onArrange = viewModel::arrange, // T-84
+            onSearch = {
+                drawerSearch = true
+                showDrawer = true
+            },
         )
     }
     // T-79: an app dragged out of the open folder closes it, so the pages and the dock show.
@@ -360,6 +369,7 @@ fun HomeScreen(
 
     CompositionLocalProvider(
         LocalHideAppLabels provides hideAppLabels,
+        LocalHomeLayout provides if (editing) HomeLayout.GRID else homeLayout,
         LocalGlassBackdrop provides glassBackdrop,
         LocalAppDrag provides dragController,
     ) {
@@ -643,7 +653,7 @@ fun HomeScreen(
                     onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
                     navigation = drawerNavigation,
-                    layout = drawerLayout,
+                    layout = if (drawerSearch) DrawerLayout.SEARCH else drawerLayout,
                 )
             }
         }
@@ -676,6 +686,7 @@ fun HomeScreen(
                 onRename = { viewModel.renameFolder(entity.id, it) },
                 onRemoveApp = { app -> viewModel.removeFromFolder(entity.id, app) },
                 onDismiss = { openFolderId = null },
+                fullScreen = folderLayout == FolderLayout.FULL_SCREEN,
             )
         }
 
