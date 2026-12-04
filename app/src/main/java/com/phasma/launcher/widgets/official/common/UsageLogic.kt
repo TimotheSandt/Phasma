@@ -31,6 +31,8 @@ data class UsageDay(
          */
         fun of(events: List<UsageEvent>, from: Long, now: Long, exclude: Set<String> = emptySet()): UsageDay {
             val shownSince = HashMap<String, Long>()
+            // Screens of each app open now: an app stays shown until its last one is hidden.
+            val openScreens = HashMap<String, Int>()
             val perApp = HashMap<String, Long>()
             var screenOnSince: Long? = null
             var screenOffSince: Long? = from
@@ -46,8 +48,19 @@ data class UsageDay(
             for (ev in events) {
                 if (ev.time > now) break
                 when (ev.kind) {
-                    UsageEvent.Kind.APP_SHOWN -> if (ev.packageName !in shownSince) shownSince[ev.packageName] = ev.time
-                    UsageEvent.Kind.APP_HIDDEN -> shownSince.remove(ev.packageName)?.let { add(ev.packageName, it, ev.time) }
+                    UsageEvent.Kind.APP_SHOWN -> {
+                        openScreens[ev.packageName] = (openScreens[ev.packageName] ?: 0) + 1
+                        if (ev.packageName !in shownSince) shownSince[ev.packageName] = ev.time
+                    }
+                    UsageEvent.Kind.APP_HIDDEN -> {
+                        val open = (openScreens[ev.packageName] ?: 0) - 1
+                        if (open > 0) {
+                            openScreens[ev.packageName] = open
+                        } else {
+                            openScreens.remove(ev.packageName)
+                            shownSince.remove(ev.packageName)?.let { add(ev.packageName, it, ev.time) }
+                        }
+                    }
                     UsageEvent.Kind.SCREEN_ON -> {
                         sawScreenEvent = true
                         if (screenOnSince == null) {
@@ -64,13 +77,14 @@ data class UsageDay(
                         // Apps are hidden with the screen; a missing « hidden » event must not run on.
                         shownSince.toList().forEach { (pkg, since) -> add(pkg, since, ev.time) }
                         shownSince.clear()
+                        openScreens.clear()
                     }
                     UsageEvent.Kind.UNLOCKED -> if (ev.time >= from) unlocks++
                 }
             }
             shownSince.forEach { (pkg, since) -> add(pkg, since, now) }
             // A break still going on at [now] counts too.
-            screenOffSince?.let { off -> longestBreak = maxOf(longestBreak, now - maxOf(off, from)) }
+            if (sawScreenEvent) screenOffSince?.let { off -> longestBreak = maxOf(longestBreak, now - maxOf(off, from)) }
             screenOnSince?.let { on -> screenMillis += (now - maxOf(on, from)).coerceAtLeast(0) }
             if (!sawScreenEvent) screenMillis = perApp.values.sum()
             val apps = perApp.filterKeys { it !in exclude }.toList().sortedByDescending { it.second }
