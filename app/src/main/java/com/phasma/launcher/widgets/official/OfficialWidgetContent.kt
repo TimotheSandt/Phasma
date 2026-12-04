@@ -8,7 +8,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.common.AirWidget
 import com.phasma.launcher.widgets.official.common.BreathWidget
+import com.phasma.launcher.widgets.official.common.CryptoWidget
+import com.phasma.launcher.widgets.official.common.ExchangeWidget
+import com.phasma.launcher.widgets.official.common.RssWidget
+import com.phasma.launcher.widgets.official.common.WikiWidget
 import com.phasma.launcher.widgets.official.common.CompassWidget
 import com.phasma.launcher.widgets.official.common.ContactsWidget
 import com.phasma.launcher.widgets.official.common.CounterWidget
@@ -121,6 +126,11 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.COUNTER -> CounterWidget(handle, openSettings, modifier)
         OfficialWidgetKind.DAYS_SINCE -> DaysSinceWidget(handle, openSettings, modifier)
         OfficialWidgetKind.DAY_DIAL -> DayDialWidget(modifier)
+        OfficialWidgetKind.AIR -> AirWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.EXCHANGE -> ExchangeWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.CRYPTO -> CryptoWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.RSS -> RssWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WIKI -> WikiWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {
