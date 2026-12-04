@@ -44,9 +44,12 @@ object HabitLog {
     const val MAX_HABITS = 4
     const val KEEP_DAYS = 60L
 
-    /** Habit names of the setting (commas or lines), at most four of 24 characters. */
+    /**
+     * Habit names of the setting (commas or lines), at most four of 24 characters. A `|` becomes
+     * `/`: it separates the name from its days in the log.
+     */
     fun names(text: String?): List<String> =
-        text.orEmpty().split(',', '\n', ';').map { it.trim().take(24) }.filter { it.isNotEmpty() }.distinct().take(MAX_HABITS)
+        text.orEmpty().split(',', '\n', ';').map { it.replace('|', '/').trim().take(24) }.filter { it.isNotEmpty() }.distinct().take(MAX_HABITS)
 
     /** `Sport|2026-12-03,2026-12-04` per line. */
     fun parse(text: String?): Map<String, Set<LocalDate>> = text.orEmpty().lines().mapNotNull { line ->
