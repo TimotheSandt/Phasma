@@ -108,7 +108,7 @@ data class LauncherThemeValues(
         get() = when {
             lightCards -> INSTRUMENT_MUTED
             style == LauncherStyle.INDEX && (widgetStyle == WidgetCardStyle.CARD || widgetStyle == WidgetCardStyle.MODULE) -> INDEX_MUTED
-            else -> Color.White.copy(alpha = 0.7f)
+            else -> CARD_MUTED
         }
 
     /**
@@ -213,7 +213,7 @@ data class LauncherThemeValues(
          */
         val SPECTRE_VEIL = Color.White.copy(alpha = 0.12f)
         val SPECTRE_VEIL_NO_BLUR = Color(0xCC0E1120)
-        val SPECTRE_CARD = Color(0x990E1120)
+        val SPECTRE_CARD = Color(0xAA0E1120)
 
         /** A glass widget card without a real blur (before Android 12): a denser veil. */
         val SPECTRE_CARD_NO_BLUR = Color(0xCC0E1120)
@@ -237,7 +237,10 @@ data class LauncherThemeValues(
          * Timothe asked for a background behind flat widgets for readability (Linux remark WD4).
          */
         val WIDGET_GLASS_VEIL = SPECTRE_CARD
-        val WIDGET_FLAT_VEIL = Color.Black.copy(alpha = 0.58f)
+        val WIDGET_FLAT_VEIL = Color.Black.copy(alpha = 0.64f)
+
+        /** Secondary text on a dark card: blended into the card it keeps 4.5:1 even over a white wallpaper (revue #115). */
+        val CARD_MUTED = Color.White.copy(alpha = 0.8f)
 
         /** Blur of the wallpaper behind a glass surface (API 31+). */
         val BLUR_RADIUS = 24.dp
