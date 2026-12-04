@@ -93,15 +93,25 @@ class ModelDownloadManager @Inject constructor(
 
     /** Models given up on this phone by this version of the app ([DepthFailures]), kept across launches. */
     fun broken(): Set<DepthModel> = DepthModel.entries.filterTo(HashSet()) {
-        DepthFailures.stillBroken(readNumber(brokenMark(it)), BuildConfig.VERSION_CODE)
+        DepthFailures.isBroken(it, readNumber(brokenMark(it)), BuildConfig.VERSION_CODE, readNumber(failureCount(it)) ?: 0)
     }
 
     /**
-     * [model] failed to load or run. Returns true when it is given up ([DepthFailures.giveUp]):
-     * then [markBroken] has run. Otherwise the next wallpaper tries it again.
+     * An inference of [model] starts: it counts as a failure until [recordSuccess], so that an
+     * out-of-memory crash or a kill of the process counts too.
      */
-    fun recordFailure(model: DepthModel): Boolean {
-        val failures = (readNumber(failureCount(model)) ?: 0) + 1
+    fun recordAttempt(model: DepthModel) {
+        if (model == DepthModel.MIDAS_SMALL) return
+        failureCount(model).writeText(((readNumber(failureCount(model)) ?: 0) + 1).toString())
+    }
+
+    /**
+     * [model] failed to load or run; [counted] when [recordAttempt] already counted it. Returns true
+     * when it is given up ([DepthFailures.giveUp]): then [markBroken] has run. Otherwise the next
+     * wallpaper tries it again.
+     */
+    fun recordFailure(model: DepthModel, counted: Boolean = false): Boolean {
+        val failures = (readNumber(failureCount(model)) ?: 0) + if (counted) 0 else 1
         if (!DepthFailures.giveUp(model, failures)) {
             failureCount(model).writeText(failures.toString())
             return false

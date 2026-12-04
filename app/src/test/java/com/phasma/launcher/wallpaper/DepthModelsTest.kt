@@ -86,4 +86,12 @@ class DepthModelsTest {
         assertEquals(false, DepthFailures.stillBroken(41, 42))
         assertEquals(false, DepthFailures.stillBroken(null, 42))
     }
+
+    @Test
+    fun `attempts never followed by a success count, a crash or a kill included`() {
+        assertEquals(false, DepthFailures.isBroken(DepthModel.DEPTH_ANYTHING_3, null, 42, failuresInARow = 1))
+        assertEquals(true, DepthFailures.isBroken(DepthModel.DEPTH_ANYTHING_3, null, 42, failuresInARow = 2))
+        assertEquals(true, DepthFailures.isBroken(DepthModel.DEPTH_ANYTHING_3, 42, 42, failuresInARow = 0))
+        assertEquals(false, DepthFailures.isBroken(DepthModel.MIDAS_SMALL, null, 42, failuresInARow = 5))
+    }
 }

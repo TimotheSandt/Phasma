@@ -75,7 +75,7 @@ class DepthEstimator @Inject constructor(
             val file = File(path)
             try {
                 interpreter = createGpuInterpreter(file) ?: createCpuInterpreter(file)
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // OutOfMemoryError included
                 giveUp(wanted, e)
             }
             model = wanted
@@ -87,10 +87,10 @@ class DepthEstimator @Inject constructor(
      * [model] failed: the manager counts it and falls back to another model after repeated
      * failures ([DepthFailures]); the caller sees [e]. A cancellation is not a failure.
      */
-    private fun giveUp(model: DepthModel, e: Exception): Nothing {
+    private fun giveUp(model: DepthModel, e: Throwable, counted: Boolean = false): Nothing {
         if (e is CancellationException) throw e
         if (model != DepthModel.MIDAS_SMALL) {
-            val dropped = modelDownloadManager.recordFailure(model)
+            val dropped = modelDownloadManager.recordFailure(model, counted)
             Log.w(TAG, if (dropped) "${model.label} cannot run on this device, falling back" else "${model.label} failed, tried again next time", e)
         }
         throw e
@@ -147,15 +147,16 @@ class DepthEstimator @Inject constructor(
             input.asFloatBuffer().put(MidasTensors.toInput(pixels, current.input))
             val output = ByteBuffer.allocateDirect(outputSize * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
 
+            modelDownloadManager.recordAttempt(current)
             val start = SystemClock.elapsedRealtime()
             try {
                 tflite.run(input, output)
-            } catch (e: Exception) {
+            } catch (e: Throwable) { // OutOfMemoryError included
                 // A GPU interpreter that initialised fine can still fail at run time (driver):
                 // switch to CPU for good and retry once. A CPU failure is not retried.
                 if (gpuDelegate == null) {
                     release()
-                    giveUp(current, e)
+                    giveUp(current, e, counted = true)
                 }
                 Log.w(TAG, "GPU inference failed, falling back to CPU", e)
                 interpreter = null // if the CPU interpreter cannot be built, initialize() rebuilds later
@@ -164,17 +165,17 @@ class DepthEstimator @Inject constructor(
                 gpuDelegate = null
                 tflite = try {
                     createCpuInterpreter(checkNotNull(modelFile))
-                } catch (cpu: Exception) {
-                    giveUp(current, cpu)
+                } catch (cpu: Throwable) {
+                    giveUp(current, cpu, counted = true)
                 }
                 interpreter = tflite
                 input.rewind()
                 output.clear()
                 try {
                     tflite.run(input, output)
-                } catch (cpu: Exception) {
+                } catch (cpu: Throwable) {
                     release()
-                    giveUp(current, cpu)
+                    giveUp(current, cpu, counted = true)
                 }
             }
             lastInferenceDurationMs = SystemClock.elapsedRealtime() - start

@@ -121,4 +121,12 @@ object DepthFailures {
      * holds in [currentVersion].
      */
     fun stillBroken(markVersion: Int?, currentVersion: Int): Boolean = markVersion == currentVersion
+
+    /**
+     * True when [model] is not used: given up by this version ([markVersion]), or with
+     * [failuresInARow] attempts never followed by a success (a crash or a kill of the process
+     * counts, the attempt being written before the inference).
+     */
+    fun isBroken(model: DepthModel, markVersion: Int?, currentVersion: Int, failuresInARow: Int): Boolean =
+        stillBroken(markVersion, currentVersion) || giveUp(model, failuresInARow)
 }
