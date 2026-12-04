@@ -128,4 +128,22 @@ class PhasmaThemeSettingsTest {
         // The icon choice is not part of a style.
         assertEquals(false, spectre.monochromeIcons)
     }
+
+    @Test
+    fun `each style brings its icon look, the choice and a state keep theirs`() {
+        // T-112: IC1 for Matrice and the T-71 styles, IC2 for Strates and Spectre, IC3 Instrument, IC5 Index.
+        assertEquals(AppIconStyle.DOTS, PhasmaThemeSettings().effectiveIconStyle)
+        assertEquals(AppIconStyle.LINE, PhasmaThemeSettings(LauncherStyle.STRATA).effectiveIconStyle)
+        assertEquals(AppIconStyle.LINE, PhasmaThemeSettings(LauncherStyle.SPECTRE).effectiveIconStyle)
+        assertEquals(AppIconStyle.TILE, PhasmaThemeSettings(LauncherStyle.INSTRUMENT).effectiveIconStyle)
+        assertEquals(AppIconStyle.TEXT, PhasmaThemeSettings(LauncherStyle.INDEX).effectiveIconStyle)
+        assertEquals(AppIconStyle.DOTS, PhasmaThemeSettings(LauncherStyle.OPAQUE).effectiveIconStyle)
+        assertEquals(AppIconStyle.ORIGINAL, PhasmaThemeSettings(LauncherStyle.INDEX, monochromeIcons = false).effectiveIconStyle)
+        assertEquals(AppIconStyle.SOFT, PhasmaThemeSettings(LauncherStyle.INDEX, monochromeIcons = false, iconStyle = AppIconStyle.SOFT).effectiveIconStyle)
+        assertEquals(AppIconStyle.TILE, PhasmaThemeSettings.fromStored(null, null, null, iconStyle = "TILE").iconStyle)
+        assertEquals(null, PhasmaThemeSettings.fromStored(null, null, null, iconStyle = "NEON").iconStyle)
+        // A Screen State's style brings its icons unless some were chosen by hand.
+        assertEquals(AppIconStyle.TILE, PhasmaThemeSettings().forState(LauncherStyle.INSTRUMENT).effectiveIconStyle)
+        assertEquals(AppIconStyle.SOFT, PhasmaThemeSettings(iconStyle = AppIconStyle.SOFT).forState(LauncherStyle.INSTRUMENT).effectiveIconStyle)
+    }
 }

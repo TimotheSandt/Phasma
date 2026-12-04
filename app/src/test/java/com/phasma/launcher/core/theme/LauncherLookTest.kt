@@ -153,6 +153,8 @@ class LauncherLookTest {
 
     @Test
     fun `every widget look keeps its text readable over a white wallpaper`() {
+        // "Verre dépoli" and "Opaque" are left out: their cards keep the black T-71 veil with white
+        // text whatever the look (see the test above and GAPS).
         LauncherStyle.entries.filter { it != LauncherStyle.GLASSY && it != LauncherStyle.OPAQUE }.forEach { style ->
             WidgetCardStyle.entries.forEach { look ->
                 val v = LauncherThemeValues(style, 20.dp, Color.Red, widgetStyle = look)

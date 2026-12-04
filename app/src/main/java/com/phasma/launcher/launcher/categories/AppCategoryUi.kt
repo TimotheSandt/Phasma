@@ -1,8 +1,5 @@
 package com.phasma.launcher.launcher.categories
 
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.ColorFilter
-import com.phasma.launcher.launcher.MonochromeIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -366,34 +363,6 @@ private fun PlusSlot(count: Int, sizeDp: Float) {
             .background(theme.surfaceContent.copy(alpha = 0.2f)),
     ) {
         Text("+$count", color = theme.surfaceContent, fontSize = (sizeDp * 0.38f).coerceAtLeast(7f).sp, maxLines = 1)
-    }
-}
-
-/** Icon of [app] at [size]; a grey square when it has none. */
-@Composable
-fun AppIconImage(app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
-    val bitmap = app.icon
-    val glyph = app.monoIcon
-    // T-107: monochrome icons when the theme asks for them (MonochromeIcons).
-    when (MonochromeIcons.look(LocalLauncherTheme.current.monochromeIcons, glyph != null, bitmap != null)) {
-        MonochromeIcons.Look.GLYPH -> Box(modifier.size(size).clip(CircleShape).background(MonochromeIcons.DISC)) {
-            Image(
-                bitmap = glyph!!,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.tint(MonochromeIcons.GLYPH_COLOR, BlendMode.SrcIn),
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-        MonochromeIcons.Look.GRAYSCALE -> Image(
-            bitmap = bitmap!!,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            colorFilter = MonochromeIcons.GRAYSCALE_FILTER,
-            modifier = modifier.size(size),
-        )
-        MonochromeIcons.Look.ORIGINAL -> Image(bitmap = bitmap!!, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(size))
-        MonochromeIcons.Look.NONE -> Box(modifier.size(size).background(Color.Gray, RoundedCornerShape(size / 6)))
     }
 }
 

@@ -34,10 +34,10 @@ enum class LauncherStyle(val label: String) {
     val defaults: StyleDefaults
         get() = when (this) {
             MATRIX, GLASSY, OPAQUE -> StyleDefaults(PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT_RADIUS_DP, PhasmaTypeface.DOTS)
-            STRATA -> StyleDefaults(0xFFFF7A59.toInt(), 18, PhasmaTypeface.ROUNDED)
-            SPECTRE -> StyleDefaults(0xFF9FE3FF.toInt(), 26, PhasmaTypeface.SERIF, WidgetCardStyle.GLASS)
-            INSTRUMENT -> StyleDefaults(0xFFFF5A1F.toInt(), 10, PhasmaTypeface.TECHNICAL, WidgetCardStyle.MODULE)
-            INDEX -> StyleDefaults(0xFFFFFFFF.toInt(), 14, PhasmaTypeface.TIGHT)
+            STRATA -> StyleDefaults(0xFFFF7A59.toInt(), 18, PhasmaTypeface.ROUNDED, iconStyle = AppIconStyle.LINE)
+            SPECTRE -> StyleDefaults(0xFF9FE3FF.toInt(), 26, PhasmaTypeface.SERIF, WidgetCardStyle.GLASS, AppIconStyle.LINE)
+            INSTRUMENT -> StyleDefaults(0xFFFF5A1F.toInt(), 10, PhasmaTypeface.TECHNICAL, WidgetCardStyle.MODULE, AppIconStyle.TILE)
+            INDEX -> StyleDefaults(0xFFFFFFFF.toInt(), 14, PhasmaTypeface.TIGHT, iconStyle = AppIconStyle.TEXT)
         }
 
     /** The wallpaper is blurred behind the surfaces (API 31+): frosted glass and "Spectre". */
@@ -51,13 +51,43 @@ enum class LauncherStyle(val label: String) {
     }
 }
 
-/** What a [LauncherStyle] brings when chosen (T-109): accent (ARGB), rounding (dp), typeface and widget look (T-112). */
+/**
+ * What a [LauncherStyle] brings when chosen (T-109): accent (ARGB), rounding (dp), typeface, widget
+ * look and app icon look (T-112).
+ */
 data class StyleDefaults(
     val accentArgb: Int,
     val radiusDp: Int,
     val typeface: PhasmaTypeface,
     val widgetStyle: WidgetCardStyle = WidgetCardStyle.CARD,
+    val iconStyle: AppIconStyle = AppIconStyle.DOTS,
 )
+
+/** How the app icons are drawn (T-112, choices IC1 to IC5 of Q-52, plus the apps' own colours). */
+enum class AppIconStyle(val label: String, val summary: String) {
+    /** The apps' own icons, in colour (the look before T-106). */
+    ORIGINAL("Couleurs d'origine", "L'icône de chaque app, telle quelle"),
+
+    /** IC1: the glyph made of dots on a dark disc, the "Matrice" look of 0.12 (T-107). */
+    DOTS("Pointillés", "Le dessin de l'app en points sur une pastille sombre"),
+
+    /** IC2: the glyph alone in a fine ring over a light veil. */
+    LINE("Trait fin", "Le dessin de l'app dans un cercle fin, discret sur un fond chargé"),
+
+    /** IC3: a solid tile in the ink colour, the glyph cut out of it. */
+    TILE("Pastilles pleines", "Une tuile pleine, le dessin de l'app en creux"),
+
+    /** IC4: the app's own colour, softened, behind a white glyph. */
+    SOFT("Couleurs adoucies", "La couleur de chaque app, adoucie, et un dessin blanc"),
+
+    /** IC5: no icon, the first letters of the name. */
+    TEXT("Sans icône", "Les initiales de l'app à la place de l'icône");
+
+    companion object {
+        /** Stored name to value; unknown or missing → null (the style's own). */
+        fun fromStored(name: String?): AppIconStyle? = entries.firstOrNull { it.name == name }
+    }
+}
 
 /** Look of the official widgets' cards (T-112, choices WS1 to WS4 of Q-52; WS5 is the depth of each widget, T-30). */
 enum class WidgetCardStyle(val label: String, val summary: String) {
@@ -128,6 +158,8 @@ data class PhasmaThemeSettings(
     val typeface: PhasmaTypeface? = null,
     /** Look of the widget cards chosen by hand (T-112); null: the style's own. */
     val widgetStyle: WidgetCardStyle? = null,
+    /** Look of the app icons chosen by hand (T-112); null: the style's own, or [AppIconStyle.ORIGINAL] with [monochromeIcons] off. */
+    val iconStyle: AppIconStyle? = null,
 ) {
     /** The widget look actually drawn: the chosen one, else the style's. */
     val effectiveWidgetStyle: WidgetCardStyle get() = widgetStyle ?: style.defaults.widgetStyle
@@ -135,8 +167,7 @@ data class PhasmaThemeSettings(
     /**
      * Settings with the look of a Screen State (T-110): [stateStyle] null or equal to [style]
      * keeps these settings; another style brings its whole look (accent, rounding, typeface,
-     * widget look),
-     * the icon choice being kept.
+     * widget look), the icon choice being kept (a style chosen by hand, or the new style's own).
      */
     fun forState(stateStyle: LauncherStyle?): PhasmaThemeSettings {
         if (stateStyle == null || stateStyle == style) return this
@@ -150,6 +181,13 @@ data class PhasmaThemeSettings(
             widgetStyle = null,
         )
     }
+
+    /**
+     * The icon look actually drawn: the chosen one, else the apps' own colours when the
+     * "Icônes monochromes" switch of T-107 was turned off, else the style's.
+     */
+    val effectiveIconStyle: AppIconStyle
+        get() = iconStyle ?: if (monochromeIcons) style.defaults.iconStyle else AppIconStyle.ORIGINAL
 
     /** The face actually drawn: the chosen one, else the style's, else the system's with [dotFont] off. */
     val effectiveTypeface: PhasmaTypeface
@@ -200,6 +238,7 @@ data class PhasmaThemeSettings(
             monochromeIcons: Boolean? = null,
             typeface: String? = null,
             widgetStyle: String? = null,
+            iconStyle: String? = null,
         ): PhasmaThemeSettings {
             val launcherStyle = LauncherStyle.fromStored(style)
             val defaults = launcherStyle.defaults
@@ -211,6 +250,7 @@ data class PhasmaThemeSettings(
                 monochromeIcons = monochromeIcons ?: true,
                 typeface = PhasmaTypeface.fromStored(typeface),
                 widgetStyle = WidgetCardStyle.fromStored(widgetStyle),
+                iconStyle = AppIconStyle.fromStored(iconStyle),
             )
         }
     }

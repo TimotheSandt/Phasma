@@ -63,6 +63,8 @@ data class LauncherThemeValues(
     val monochromeIcons: Boolean = false,
     /** Look of the official widget cards (T-112). */
     val widgetStyle: WidgetCardStyle = WidgetCardStyle.CARD,
+    /** Look of the app icons (T-112); by default the T-107 switch: dots or the apps' colours. */
+    val iconStyle: AppIconStyle = if (monochromeIcons) AppIconStyle.DOTS else AppIconStyle.ORIGINAL,
 ) {
     /** Clocks, big numbers and titles in the dot-matrix face (T-106). */
     val dotFont: Boolean get() = typeface == PhasmaTypeface.DOTS
@@ -248,8 +250,9 @@ data class LauncherThemeValues(
             cornerRadius = settings.cornerRadiusDp.dp,
             accent = settings.accentArgb?.let { Color(it) } ?: systemAccent,
             typeface = settings.effectiveTypeface,
-            monochromeIcons = settings.monochromeIcons,
+            monochromeIcons = settings.effectiveIconStyle != AppIconStyle.ORIGINAL,
             widgetStyle = settings.effectiveWidgetStyle,
+            iconStyle = settings.effectiveIconStyle,
         )
     }
 }
