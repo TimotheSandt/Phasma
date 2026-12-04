@@ -54,6 +54,25 @@ class UsageLogicTest {
     }
 
     @Test
+    fun `an app stays shown while one of its screens is (revue de #129)`() {
+        // Two screens of the same app open at once (split screen): closing the first keeps the app.
+        val events = listOf(
+            ev(Kind.SCREEN_ON, 0), ev(Kind.APP_SHOWN, 0, "a"), ev(Kind.APP_SHOWN, 5, "a"),
+            ev(Kind.APP_HIDDEN, 10, "a"), ev(Kind.APP_HIDDEN, 30, "a"), ev(Kind.APP_SHOWN, 30, "b"),
+        )
+        assertEquals(listOf("a" to 30 * m, "b" to 10 * m), UsageDay.of(events, 0, 40 * m).apps)
+        // Screen off closes every screen: the next « shown » starts afresh.
+        val again = listOf(ev(Kind.SCREEN_ON, 0), ev(Kind.APP_SHOWN, 0, "a"), ev(Kind.APP_SHOWN, 5, "a"), ev(Kind.SCREEN_OFF, 10), ev(Kind.SCREEN_ON, 20), ev(Kind.APP_SHOWN, 20, "a"), ev(Kind.APP_HIDDEN, 25, "a"))
+        assertEquals(listOf("a" to 15 * m), UsageDay.of(again, 0, 40 * m).apps)
+    }
+
+    @Test
+    fun `without screen events there is no break`() {
+        val events = listOf(ev(Kind.APP_SHOWN, 10, "a"), ev(Kind.APP_HIDDEN, 20, "a"))
+        assertEquals(0L, UsageDay.of(events, 0, 60 * m).longestBreakMillis)
+    }
+
+    @Test
     fun `the renewal day is read between 1 and 28 (revue de #129)`() {
         assertEquals(1, MobileData.cycleDay(null))
         assertEquals(1, MobileData.cycleDay("abc"))
