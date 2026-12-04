@@ -67,6 +67,21 @@ class UsageLogicTest {
     }
 
     @Test
+    fun `only « paused » hides a screen, « stopped » comes after the next one is shown (revue de #129)`() {
+        assertEquals(Kind.APP_SHOWN, UsageEvent.kindOf(1))
+        assertEquals(Kind.APP_HIDDEN, UsageEvent.kindOf(2))
+        assertNull(UsageEvent.kindOf(23)) // ACTIVITY_STOPPED
+        assertEquals(Kind.SCREEN_ON, UsageEvent.kindOf(15))
+        assertEquals(Kind.SCREEN_OFF, UsageEvent.kindOf(16))
+        assertEquals(Kind.UNLOCKED, UsageEvent.kindOf(18))
+        assertNull(UsageEvent.kindOf(7))
+        // Android 10+: PAUSED(A1), RESUMED(A2), STOPPED(A1) within the same app.
+        val raw = listOf(1 to 0L, 2 to 10L, 1 to 10L, 23 to 11L, 2 to 30L)
+        val events = listOf(ev(Kind.SCREEN_ON, 0)) + raw.mapNotNull { (type, min) -> UsageEvent.kindOf(type)?.let { ev(it, min, "a") } }
+        assertEquals(listOf("a" to 30 * m), UsageDay.of(events, 0, 40 * m).apps)
+    }
+
+    @Test
     fun `without screen events there is no break`() {
         val events = listOf(ev(Kind.APP_SHOWN, 10, "a"), ev(Kind.APP_HIDDEN, 20, "a"))
         assertEquals(0L, UsageDay.of(events, 0, 60 * m).longestBreakMillis)
