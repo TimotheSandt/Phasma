@@ -1,6 +1,8 @@
 package com.phasma.launcher.settings
 
+import com.phasma.launcher.core.theme.AodLayout
 import com.phasma.launcher.core.theme.LauncherStyle
+import com.phasma.launcher.core.theme.LockLayout
 import com.phasma.launcher.core.theme.MotionStyle
 import com.phasma.launcher.core.theme.PhasmaThemeSettings
 import com.phasma.launcher.lockscreen.LockScreenMode
@@ -38,6 +40,10 @@ class SettingsSummariesTest {
         assertEquals("Aucun token · F1 TV, Health Connect", SettingsSummaries.widgets(0))
         assertEquals("1 état", SettingsSummaries.states(1))
         assertEquals("Aucun état", SettingsSummaries.states(0))
-        assertEquals("Écran plein · AOD dans les réglages Android", SettingsSummaries.lock(LockScreenMode.ACTIVITY))
+        assertEquals("Écran plein", SettingsSummaries.lock(LockScreenMode.ACTIVITY))
+        assertEquals(
+            "Superposition · horloge derrière le sujet · AOD : courbes de niveau",
+            SettingsSummaries.lock(LockScreenMode.OVERLAY, LockLayout.BEHIND_SUBJECT, AodLayout.CONTOURS),
+        )
     }
 }
