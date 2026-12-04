@@ -86,9 +86,10 @@ object AlphabetIndex {
     /** Sections of [labels], already in the order of [sorted] ([OTHER] first). */
     fun sections(labels: List<String>): List<Section> {
         val out = mutableListOf<Section>()
+        val seen = HashSet<String>() // linear, whatever the order of the labels (review #118)
         labels.forEachIndexed { i, label ->
             val letter = letterOf(label)
-            if (out.none { it.letter == letter }) out += Section(letter, i)
+            if (seen.add(letter)) out += Section(letter, i)
         }
         return out
     }

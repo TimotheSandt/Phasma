@@ -43,7 +43,10 @@ fun rememberScreenStateTransition(stateId: String?): Modifier {
             first[0] = false
             return@LaunchedEffect
         }
-        if (!animationsOn) return@LaunchedEffect
+        if (!animationsOn) {
+            progress.snapTo(1f) // a transition cut short must not leave the page half hidden (review #121)
+            return@LaunchedEffect
+        }
         progress.snapTo(0f)
         progress.animateTo(1f, tween(MotionSpec.transitionMillis(style), easing = FastOutSlowInEasing))
     }
