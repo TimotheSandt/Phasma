@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets
 
+import androidx.compose.material.icons.filled.Edit
 import android.widget.Toast
 import android.view.ViewGroup
 import androidx.compose.animation.core.VectorConverter
@@ -24,6 +25,7 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Settings
 import com.phasma.launcher.core.theme.ItemActionBar
 import com.phasma.launcher.core.theme.ItemActionButton
+import com.phasma.launcher.widgets.official.rememberOfficialSettings
 import com.phasma.launcher.core.theme.ItemActionDivider
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.core.theme.PhasmaIcons
@@ -129,6 +131,7 @@ private const val DEPTH_LABEL = "Changer la profondeur du widget"
 private const val SETTINGS_LABEL = "Paramètres du widget"
 private const val CONFIGURE_LABEL = "Configurer le widget"
 private const val FAVORITE_LABEL = "Ajouter aux favoris"
+private const val TUNE_LABEL = "Régler le widget sur place"
 
 /**
  * Icons of a selected widget (T-84, Timothe's feedback of 2026-12-02), right under it, or right
@@ -145,9 +148,12 @@ private fun WidgetActionBar(
     settings: List<Pair<String, () -> Unit>>,
     onRemove: () -> Unit,
     onDismiss: () -> Unit,
+    onTune: () -> Unit,
 ) {
     var settingsOpen by remember { mutableStateOf(false) }
     ItemActionBar(itemHeight = cellHeight * rect.height, above = WidgetActionBarPlacement.above(rect, grid), onDismiss = onDismiss) {
+        // T-115 (SW2): size, look and depth in one sheet, the widget staying in place.
+        ItemActionButton(Icons.Filled.Edit, TUNE_LABEL, onClick = onTune)
         if (canChangeDepth) ItemActionButton(PhasmaIcons.Layers, DEPTH_LABEL, onClick = onDepth)
         Box {
             ItemActionButton(Icons.Filled.Settings, SETTINGS_LABEL) { settingsOpen = true }
@@ -226,6 +232,7 @@ fun BoxScope.HomeWidgetLayer(
     val currentOnSelect by rememberUpdatedState(onSelect)
     var depthMenuFor by remember { mutableStateOf<String?>(null) }
     var favoriteFor by remember { mutableStateOf<WidgetEntity?>(null) }
+    var tuneFor by remember { mutableStateOf<String?>(null) }
     val depthChoices = WidgetDepth.choices(depthScene?.layerCount ?: 0)
     val canChangeDepth = depthChoices.size > 1
     LaunchedEffect(widgets) {
@@ -299,6 +306,7 @@ fun BoxScope.HomeWidgetLayer(
                         },
                         onRemove = { remove(widget) },
                         onDismiss = { depthMenuFor = null },
+                        onTune = { depthMenuFor = null; tuneFor = id },
                     )
                 },
                 depth = DepthSetting(
@@ -323,6 +331,34 @@ fun BoxScope.HomeWidgetLayer(
                         viewModel = viewModel,
                     )
                 }
+            }
+            if (tuneFor == id) {
+                val kind = if (widget.type == WidgetType.OFFICIAL) OfficialWidgets.kindOf(widget) else null
+                val official = if (kind != null) rememberOfficialSettings(id) else null
+                val sizes = WidgetTune.sizes(kind?.sizes, limits, grid)
+                WidgetTuneSheet(
+                    title = kind?.label ?: "Widget",
+                    rect = rect,
+                    sizes = sizes,
+                    canTake = { size ->
+                        val target = WidgetTune.target(rect, size, grid)
+                        WidgetTune.isFree(target, others, grid) || canArrange(target)
+                    },
+                    onSize = { size ->
+                        val target = WidgetTune.target(rect, size, grid)
+                        if (WidgetTune.isFree(target, others, grid)) place(target) else if (canArrange(target)) arrange?.invoke(target)
+                    },
+                    look = WidgetTune.lookOf(official?.values),
+                    onLook = official?.let { handle ->
+                        { look: com.phasma.launcher.core.theme.WidgetCardStyle? ->
+                            handle.update { old -> if (look == null) old - WidgetTune.LOOK_KEY else old + (WidgetTune.LOOK_KEY to look.name) }
+                        }
+                    },
+                    depthChoices = if (canChangeDepth) depthChoices else emptyList(),
+                    depth = WidgetDepth.effectiveDepth(widget.depthLayerIndex, depthScene?.layerCount ?: 0),
+                    onDepth = { depth -> if (depth != widget.depthLayerIndex) viewModel.updateDepth(widget, depth) },
+                    onDismiss = { tuneFor = null },
+                )
             }
             if (selectedId == id) {
                 val density = LocalDensity.current
