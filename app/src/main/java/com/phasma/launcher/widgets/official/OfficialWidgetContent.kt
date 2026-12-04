@@ -9,6 +9,10 @@ import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
 import com.phasma.launcher.widgets.official.common.BreathWidget
+import com.phasma.launcher.widgets.official.common.CompassWidget
+import com.phasma.launcher.widgets.official.common.ConnectionWidget
+import com.phasma.launcher.widgets.official.common.DeviceInfoWidget
+import com.phasma.launcher.widgets.official.common.QuickSettingsWidget
 import com.phasma.launcher.widgets.official.common.DateWidget
 import com.phasma.launcher.widgets.official.common.FocusWidget
 import com.phasma.launcher.widgets.official.common.MonthWidget
@@ -89,6 +93,10 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.SUN -> SunWidget(settings, openSettings, modifier)
         OfficialWidgetKind.FOCUS -> FocusWidget(handle, openSettings, modifier)
         OfficialWidgetKind.BREATH -> BreathWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.DEVICE_INFO -> DeviceInfoWidget(modifier)
+        OfficialWidgetKind.CONNECTION -> ConnectionWidget(modifier)
+        OfficialWidgetKind.QUICK_SETTINGS -> QuickSettingsWidget(modifier)
+        OfficialWidgetKind.COMPASS -> CompassWidget(modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {

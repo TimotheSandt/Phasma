@@ -43,6 +43,29 @@ object CommonFields {
             OfficialField("minutes_left", "Temps restant", FieldValueType.Number("min")),
             OfficialField("sessions_today", "Séances du jour", FieldValueType.Number("")),
         )
+        OfficialWidgetKind.DEVICE_INFO -> listOf(
+            OfficialField("free_storage_gb", "Stockage libre", FieldValueType.Number("Go")),
+            OfficialField("storage_percent", "Stockage utilisé", FieldValueType.Number("%")),
+            OfficialField("ram_percent", "Mémoire utilisée", FieldValueType.Number("%")),
+            OfficialField("uptime_hours", "Allumé depuis", FieldValueType.Number("h")),
+        )
+        OfficialWidgetKind.CONNECTION -> listOf(
+            OfficialField("connected", "Connecté", BOOL),
+            OfficialField("network_type", "Type de réseau", FieldValueType.Choice(ConnectionInfo.NetType.entries.map { it.label })),
+            OfficialField("metered", "Réseau limité", BOOL),
+            OfficialField("vpn", "VPN actif", BOOL),
+            OfficialField("airplane", "Mode avion", BOOL),
+        )
+        OfficialWidgetKind.QUICK_SETTINGS -> listOf(
+            OfficialField("torch_on", "Lampe allumée", BOOL),
+            OfficialField("dnd_on", "Ne pas déranger", BOOL),
+            OfficialField("ringer", "Sonnerie", FieldValueType.Choice(Ringer.entries.map { it.label })),
+            OfficialField("rotation", "Rotation auto", BOOL),
+        )
+        OfficialWidgetKind.COMPASS -> listOf(
+            OfficialField("direction", "Direction", FieldValueType.Choice(Compass.DIRECTIONS)),
+            OfficialField("heading", "Cap", FieldValueType.Number("°")),
+        )
         else -> emptyList()
     }
 
@@ -88,6 +111,33 @@ object CommonFields {
             "sessions_today" to v.sessionsToday.toString(),
         )
     }
+
+    fun device(s: DeviceStats): Map<String, String> = mapOf(
+        "free_storage_gb" to DeviceStats.gbPlain(s.storageFree),
+        "storage_percent" to s.storageUsedPercent.toString(),
+        "ram_percent" to s.ramUsedPercent.toString(),
+        "uptime_hours" to s.uptimeHours.toString(),
+    )
+
+    fun connection(c: ConnectionInfo): Map<String, String> = mapOf(
+        "connected" to yn(c.connected),
+        "network_type" to c.type.label,
+        "metered" to yn(c.metered),
+        "vpn" to yn(c.vpn),
+        "airplane" to yn(c.airplane),
+    )
+
+    fun quick(q: QuickState): Map<String, String> = mapOf(
+        "torch_on" to yn(q.torch),
+        "dnd_on" to yn(q.dnd),
+        "ringer" to q.ringer.label,
+        "rotation" to yn(q.rotation),
+    )
+
+    fun compass(heading: Float): Map<String, String> = mapOf(
+        "direction" to Compass.direction(heading),
+        "heading" to Compass.normalize(heading).toInt().toString(),
+    )
 
     private fun minutes(from: ZonedDateTime, to: ZonedDateTime): String =
         java.time.Duration.between(from, to).toMinutes().coerceAtLeast(0).toString()

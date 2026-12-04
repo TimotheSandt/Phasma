@@ -14,6 +14,7 @@ enum class OfficialCategory(val label: String) {
     PROJECTS("Projets : GitHub et Claude"),
     TOOLS("Outils"),
     F1("Formule 1"),
+    DEVICE("Appareil"),
 }
 
 /**
@@ -304,6 +305,34 @@ enum class OfficialWidgetKind(
         sizes = listOf(2 to 2, 4 to 2),
         category = OfficialCategory.HEALTH,
         configurable = true,
+    ),
+    DEVICE_INFO(
+        id = "device",
+        label = "Appareil",
+        description = "Stockage libre, mémoire utilisée et temps depuis le dernier démarrage",
+        sizes = listOf(2 to 2, 4 to 2, 2 to 1),
+        category = OfficialCategory.DEVICE,
+    ),
+    CONNECTION(
+        id = "connection",
+        label = "Connexion",
+        description = "Réseau en cours (Wi-Fi, mobile), réseau limité, VPN et mode avion",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.DEVICE,
+    ),
+    QUICK_SETTINGS(
+        id = "quick-settings",
+        label = "Réglages rapides",
+        description = "Lampe, Ne pas déranger, sonnerie et rotation en un geste ; Wi-Fi, Bluetooth et mode avion ouvrent leur panneau",
+        sizes = listOf(4 to 2, 4 to 1),
+        category = OfficialCategory.DEVICE,
+    ),
+    COMPASS(
+        id = "compass",
+        label = "Boussole",
+        description = "Le cap du téléphone et sa direction, avec un cadran qui tourne",
+        sizes = listOf(2 to 2),
+        category = OfficialCategory.DEVICE,
     ),
     STACK(
         id = "stack",
