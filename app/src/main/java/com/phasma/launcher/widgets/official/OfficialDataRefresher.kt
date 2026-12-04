@@ -13,6 +13,7 @@ import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import com.phasma.launcher.widgets.official.common.CommonFields
+import com.phasma.launcher.widgets.official.common.DeviceReader
 import com.phasma.launcher.widgets.official.common.FocusState
 import com.phasma.launcher.widgets.official.common.SunDay
 import com.phasma.launcher.widgets.official.dev.GitHubClient
@@ -45,7 +46,9 @@ object OfficialRefreshCadence {
         OfficialWidgetKind.F1_LIVE, OfficialWidgetKind.F1_NEXT, OfficialWidgetKind.F1_LIVE_TIMING,
         OfficialWidgetKind.F1_LIVE_POINTS, OfficialWidgetKind.F1_LIVE_DRIVER, OfficialWidgetKind.COUNTDOWN -> 1
         OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK, OfficialWidgetKind.DATE, OfficialWidgetKind.PROGRESS -> 5
-        OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS -> 1
+        OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS, OfficialWidgetKind.CONNECTION,
+        OfficialWidgetKind.QUICK_SETTINGS, OfficialWidgetKind.COMPASS -> 1
+        OfficialWidgetKind.DEVICE_INFO -> 5
         OfficialWidgetKind.HEART, OfficialWidgetKind.GITHUB_INBOX, OfficialWidgetKind.GITHUB_REPO -> 10
         else -> 30 // weather, sleep, standings: cached by their clients anyway
     }
@@ -81,6 +84,7 @@ class OfficialDataRefresher @Inject constructor(
     private val calendar: CalendarRepository,
     private val f1: JolpicaClient,
     private val github: GitHubClient,
+    private val device: DeviceReader,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -192,6 +196,10 @@ class OfficialDataRefresher @Inject constructor(
                 )
             }
             OfficialWidgetKind.FOCUS -> CommonFields.focus(FocusState.fromSettings(s), System.currentTimeMillis(), LocalDate.now(zone))
+            OfficialWidgetKind.DEVICE_INFO -> CommonFields.device(device.stats())
+            OfficialWidgetKind.CONNECTION -> CommonFields.connection(device.connection())
+            OfficialWidgetKind.QUICK_SETTINGS -> CommonFields.quick(device.quick())
+            OfficialWidgetKind.COMPASS -> CommonFields.compass(device.headingOnce() ?: return null)
             else -> null
         }
     }
