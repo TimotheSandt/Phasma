@@ -9,6 +9,29 @@ import kotlin.math.roundToLong
  */
 data class UsageEvent(val kind: Kind, val packageName: String, val time: Long) {
     enum class Kind { APP_SHOWN, APP_HIDDEN, SCREEN_ON, SCREEN_OFF, UNLOCKED }
+
+    companion object {
+        // UsageEvents.Event types, by value: some names are newer than minSdk 26.
+        private const val RESUMED = 1 // ACTIVITY_RESUMED (MOVE_TO_FOREGROUND)
+        private const val PAUSED = 2 // ACTIVITY_PAUSED (MOVE_TO_BACKGROUND)
+        private const val SCREEN_ON = 15 // SCREEN_INTERACTIVE (Android 9)
+        private const val SCREEN_OFF = 16 // SCREEN_NON_INTERACTIVE (Android 9)
+        private const val UNLOCKED = 18 // KEYGUARD_HIDDEN (Android 9)
+
+        /**
+         * Kind of an Android usage event type, or null when it does not count. ACTIVITY_STOPPED
+         * (23) is left out: it comes after the next screen of the same app is shown, and would
+         * end that one too.
+         */
+        fun kindOf(type: Int): Kind? = when (type) {
+            RESUMED -> Kind.APP_SHOWN
+            PAUSED -> Kind.APP_HIDDEN
+            SCREEN_ON -> Kind.SCREEN_ON
+            SCREEN_OFF -> Kind.SCREEN_OFF
+            UNLOCKED -> Kind.UNLOCKED
+            else -> null
+        }
+    }
 }
 
 /** Screen time of a day, from its usage events (T-132). Pure. */
@@ -31,6 +54,8 @@ data class UsageDay(
          */
         fun of(events: List<UsageEvent>, from: Long, now: Long, exclude: Set<String> = emptySet()): UsageDay {
             val shownSince = HashMap<String, Long>()
+            // Screens of each app open now: an app stays shown until its last one is hidden.
+            val openScreens = HashMap<String, Int>()
             val perApp = HashMap<String, Long>()
             var screenOnSince: Long? = null
             var screenOffSince: Long? = from
@@ -46,8 +71,19 @@ data class UsageDay(
             for (ev in events) {
                 if (ev.time > now) break
                 when (ev.kind) {
-                    UsageEvent.Kind.APP_SHOWN -> if (ev.packageName !in shownSince) shownSince[ev.packageName] = ev.time
-                    UsageEvent.Kind.APP_HIDDEN -> shownSince.remove(ev.packageName)?.let { add(ev.packageName, it, ev.time) }
+                    UsageEvent.Kind.APP_SHOWN -> {
+                        openScreens[ev.packageName] = (openScreens[ev.packageName] ?: 0) + 1
+                        if (ev.packageName !in shownSince) shownSince[ev.packageName] = ev.time
+                    }
+                    UsageEvent.Kind.APP_HIDDEN -> {
+                        val open = (openScreens[ev.packageName] ?: 0) - 1
+                        if (open > 0) {
+                            openScreens[ev.packageName] = open
+                        } else {
+                            openScreens.remove(ev.packageName)
+                            shownSince.remove(ev.packageName)?.let { add(ev.packageName, it, ev.time) }
+                        }
+                    }
                     UsageEvent.Kind.SCREEN_ON -> {
                         sawScreenEvent = true
                         if (screenOnSince == null) {
@@ -64,11 +100,14 @@ data class UsageDay(
                         // Apps are hidden with the screen; a missing « hidden » event must not run on.
                         shownSince.toList().forEach { (pkg, since) -> add(pkg, since, ev.time) }
                         shownSince.clear()
+                        openScreens.clear()
                     }
                     UsageEvent.Kind.UNLOCKED -> if (ev.time >= from) unlocks++
                 }
             }
             shownSince.forEach { (pkg, since) -> add(pkg, since, now) }
+            // A break still going on at [now] counts too.
+            if (sawScreenEvent) screenOffSince?.let { off -> longestBreak = maxOf(longestBreak, now - maxOf(off, from)) }
             screenOnSince?.let { on -> screenMillis += (now - maxOf(on, from)).coerceAtLeast(0) }
             if (!sawScreenEvent) screenMillis = perApp.values.sum()
             val apps = perApp.filterKeys { it !in exclude }.toList().sortedByDescending { it.second }
@@ -91,6 +130,9 @@ object MobileData {
         val thisMonth = today.withDayOfMonth(day)
         return if (today.dayOfMonth >= day) thisMonth else thisMonth.minusMonths(1)
     }
+
+    /** Renewal day of the « Jour de renouvellement » setting, between 1 and 28 (1 when unreadable). */
+    fun cycleDay(text: String?): Int = text?.trim()?.toIntOrNull()?.coerceIn(1, 28) ?: 1
 
     /** Decimal units, as phone settings count them: `840 Mo`, `1,2 Go`, `12 Go`. */
     fun text(bytes: Long): String = when {
