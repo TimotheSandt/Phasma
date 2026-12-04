@@ -81,10 +81,14 @@ object SettingsSummaries {
         else -> "$count états"
     }
 
-    fun lock(mode: LockScreenMode?): String = when (mode) {
-        LockScreenMode.ACTIVITY -> "Écran plein · AOD dans les réglages Android"
-        LockScreenMode.OVERLAY -> "Superposition · AOD dans les réglages Android"
-        null -> "Écran de verrouillage PHASMA, AOD"
+    fun lock(mode: LockScreenMode?, layout: com.phasma.launcher.core.theme.LockLayout? = null, aod: com.phasma.launcher.core.theme.AodLayout? = null): String {
+        val drawing = when (mode) {
+            LockScreenMode.ACTIVITY -> "Écran plein"
+            LockScreenMode.OVERLAY -> "Superposition"
+            null -> return "Écran de verrouillage PHASMA, AOD"
+        }
+        return listOfNotNull(drawing, layout?.label?.replaceFirstChar(Char::lowercase), aod?.let { "AOD : ${it.label.replaceFirstChar(Char::lowercase)}" })
+            .joinToString(" · ")
     }
 }
 

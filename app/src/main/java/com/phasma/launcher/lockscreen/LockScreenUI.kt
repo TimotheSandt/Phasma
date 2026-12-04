@@ -3,6 +3,11 @@ package com.phasma.launcher.lockscreen
 import androidx.compose.ui.text.TextStyle
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.foundation.background
+import com.phasma.launcher.core.theme.LockLayout
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -54,6 +59,10 @@ fun LockScreenUI(
     modifier: Modifier = Modifier,
     wallpaperPath: String? = null,
     screenState: LockScreenStateDisplay? = null,
+    /** T-115 (VE1): the clock behind the subject, with info pills. */
+    layout: LockLayout = LockLayout.DEFAULT,
+    /** The nearest layer of the wallpaper, drawn over the clock in [LockLayout.BEHIND_SUBJECT]. */
+    subject: ImageBitmap? = null,
 ) {
     // Live clock — ticks every second
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -107,6 +116,11 @@ fun LockScreenUI(
             Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         }
 
+        if (layout == LockLayout.BEHIND_SUBJECT) {
+            BehindSubjectLayout(currentTime, timeFormat, dateFormat, subject, screenState)
+            return@Box
+        }
+
         // ── Clock and date ──────────────────────────────────────────────────
         Column(
             modifier = Modifier
@@ -139,6 +153,63 @@ fun LockScreenUI(
                 color = Color.White.copy(alpha = 0.5f),
                 modifier = Modifier.padding(top = 48.dp),
             )
+        }
+    }
+}
+
+/**
+ * VE1 (T-115): the date above a big clock high on the screen, the subject of the wallpaper (its
+ * nearest layer, [subject]) drawn over the clock, then three info pills and the Screen State low
+ * on the screen. Without layers the clock simply stays in front.
+ */
+@Composable
+private fun BehindSubjectLayout(
+    now: Long,
+    timeFormat: SimpleDateFormat,
+    dateFormat: SimpleDateFormat,
+    subject: ImageBitmap?,
+    screenState: LockScreenStateDisplay?,
+) {
+    val theme = LocalLauncherTheme.current
+    Box(Modifier.fillMaxSize()) {
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
+        ) {
+            Text(dateFormat.format(Date(now)), fontSize = 18.sp, color = Color.White.copy(alpha = 0.9f))
+            Text(
+                text = timeFormat.format(Date(now)),
+                fontSize = 120.sp,
+                lineHeight = 120.sp,
+                style = if (theme.hasDisplayFace) theme.displayStyle else TextStyle(fontWeight = FontWeight.Bold),
+                color = Color.White,
+            )
+        }
+        // Same crop as the wallpaper under it: the subject lands exactly on itself.
+        subject?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+        ) {
+            val pills = rememberLockPills(screenState?.name)
+            if (pills.isNotEmpty()) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    pills.forEach { pill ->
+                        Text(
+                            pill,
+                            fontSize = 13.sp,
+                            color = Color.White,
+                            maxLines = 1,
+                            modifier = Modifier
+                                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
+            }
+            screenState?.takeIf { it.widgets.isNotEmpty() }?.let { LockScreenStateBlock(it) }
+            Text(stringResource(R.string.swipe_to_unlock), fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
         }
     }
 }

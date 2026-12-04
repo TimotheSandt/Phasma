@@ -233,13 +233,25 @@ class WallpaperRepository @Inject constructor(
         return depthMapFile to layerPaths
     }
 
-    suspend fun loadLayerBitmaps(wallpaper: WallpaperEntity?): List<Bitmap> {
+    suspend fun loadLayerBitmaps(wallpaper: WallpaperEntity?, maxDimension: Int = MAX_DECODE_DIMENSION): List<Bitmap> {
         if (wallpaper == null) return emptyList()
         return withContext(Dispatchers.IO) {
             val paths = decodeLayerPaths(wallpaper.layerPathsJson)
-            val bitmaps = paths.mapNotNull { decodeBounded(it) }
+            val bitmaps = paths.mapNotNull { decodeBounded(it, maxDimension = maxDimension) }
             // All layers or none: a partial stack would hide the original image behind a hole.
             if (bitmaps.size == paths.size && bitmaps.size == wallpaper.layerCount) bitmaps else emptyList()
+        }
+    }
+
+    /**
+     * The nearest layer of [wallpaper] alone (T-115, VE1: the subject drawn over the lock screen's
+     * clock), transparent around the subject; null without complete layers.
+     */
+    suspend fun loadNearestLayer(wallpaper: WallpaperEntity?): Bitmap? {
+        if (wallpaper == null || wallpaper.layerCount < 2) return null
+        return withContext(Dispatchers.IO) {
+            val paths = decodeLayerPaths(wallpaper.layerPathsJson)
+            if (paths.size != wallpaper.layerCount) null else decodeBounded(paths.first())
         }
     }
 

@@ -1,5 +1,8 @@
 package com.phasma.launcher.settings
 
+import com.phasma.launcher.core.theme.LockLookSettings
+import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.AodLayout
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
@@ -52,6 +55,7 @@ class SettingsViewModel @Inject constructor(
     private val storedTokens: StoredTokensReader,
     private val lockScreenManager: LockScreenManager,
     private val onboardingRestarter: OnboardingRestarter,
+    private val lockLook: LockLookSettings,
     screenStateRepository: ScreenStateRepository,
     wallpaperRepository: WallpaperRepository,
 ) : ViewModel() {
@@ -100,6 +104,15 @@ class SettingsViewModel @Inject constructor(
     /** Drawing mode of the PHASMA lock screen (T-62, Q-32); Device Admin is not offered. */
     val lockScreenMode: StateFlow<LockScreenMode?> = lockScreenManager.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Layout of the lock screen and look of the AOD (T-115, VE1 and VE2). */
+    val lockLayout: StateFlow<LockLayout> = lockLook.lockLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LockLayout.DEFAULT)
+    val aodLayout: StateFlow<AodLayout> = lockLook.aodLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AodLayout.DEFAULT)
+
+    fun setLockLayout(layout: LockLayout) = save { lockLook.setLockLayout(layout) }
+    fun setAodLayout(layout: AodLayout) = save { lockLook.setAodLayout(layout) }
 
     private val _tokens = MutableStateFlow<List<StoredToken>?>(null)
 

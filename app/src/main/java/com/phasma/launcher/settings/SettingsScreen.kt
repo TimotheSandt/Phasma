@@ -1,5 +1,7 @@
 package com.phasma.launcher.settings
 
+import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.AodLayout
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -150,6 +152,8 @@ private fun rememberGroupSummaries(theme: com.phasma.launcher.core.theme.PhasmaT
     val tokens by viewModel.tokens.collectAsStateWithLifecycle()
     val count by viewModel.screenStateCount.collectAsStateWithLifecycle()
     val mode by viewModel.lockScreenMode.collectAsStateWithLifecycle()
+    val lockLayout by viewModel.lockLayout.collectAsStateWithLifecycle()
+    val aodLayout by viewModel.aodLayout.collectAsStateWithLifecycle()
     return mapOf(
         SettingsGroup.APPEARANCE to SettingsSummaries.appearance(theme),
         SettingsGroup.HOME to SettingsSummaries.home(
@@ -163,7 +167,7 @@ private fun rememberGroupSummaries(theme: com.phasma.launcher.core.theme.PhasmaT
         ),
         SettingsGroup.WIDGETS to SettingsSummaries.widgets(tokens?.size),
         SettingsGroup.STATES to SettingsSummaries.states(count),
-        SettingsGroup.LOCK to SettingsSummaries.lock(mode),
+        SettingsGroup.LOCK to SettingsSummaries.lock(mode, lockLayout, aodLayout),
         SettingsGroup.ABOUT to "Version ${BuildConfig.VERSION_NAME}, licences, relancer l'accueil",
     )
 }
@@ -451,12 +455,40 @@ private fun LockAndAodSection(context: Context, viewModel: SettingsViewModel) {
     ) {
         openSystemScreen(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
     }
+    // T-115 (VE1): where the clock sits.
+    val lockLayout by viewModel.lockLayout.collectAsStateWithLifecycle()
+    Text(
+        "Disposition",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = LockLayout.entries,
+        selected = lockLayout,
+        label = { it.label },
+        summary = { it.summary },
+        onSelect = viewModel::setLockLayout,
+    )
     ActionRow(
         title = "Économiseur d'écran (AOD)",
         summary = "Réglages Android : choisir « PHASMA AOD » et quand il démarre",
     ) {
         openSystemScreen(context, Intent(Settings.ACTION_DREAM_SETTINGS))
     }
+    // T-115 (VE2).
+    val aodLayout by viewModel.aodLayout.collectAsStateWithLifecycle()
+    Text(
+        "Style de l'AOD",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = AodLayout.entries,
+        selected = aodLayout,
+        label = { it.label },
+        summary = { it.summary },
+        onSelect = viewModel::setAodLayout,
+    )
 }
 
 @Composable
