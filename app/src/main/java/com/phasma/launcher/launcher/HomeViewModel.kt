@@ -173,8 +173,7 @@ class HomeViewModel @Inject constructor(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
 
-    /** Active Screen State, null = the Default State is shown. */
-/** Id of the Screen State on a 30 s trial (T-114, EE1), null when none. */
+    /** Id of the Screen State on a 30 s trial (T-114, EE1), null when none. */
     val trialStateId: StateFlow<String?> = stateTrial.trying
 
     /** Ends the trial now: what was shown before comes back. */
@@ -182,7 +181,8 @@ class HomeViewModel @Inject constructor(
         viewModelScope.launch { stateTrial.stop() }
     }
 
-        val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
+    /** Active Screen State, null = the Default State is shown. */
+    val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
 
     /**
      * Pages of the active Screen State (T-81, T-86): each one its own grid, shown instead of the
