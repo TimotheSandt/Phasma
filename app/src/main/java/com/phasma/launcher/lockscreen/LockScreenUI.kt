@@ -25,7 +25,9 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -110,7 +112,7 @@ fun LockScreenUI(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.4f))
+                    .background(Color.Black.copy(alpha = WALLPAPER_VEIL))
             )
         } else {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black))
@@ -185,8 +187,17 @@ private fun BehindSubjectLayout(
                 color = Color.White,
             )
         }
-        // Same crop as the wallpaper under it: the subject lands exactly on itself.
-        subject?.let { Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize()) }
+        // Same crop as the wallpaper under it: the subject lands exactly on itself, under the same
+        // 40 % veil as the wallpaper (tinted only where the subject is opaque).
+        subject?.let {
+            Image(
+                it,
+                contentDescription = null,
+                contentScale = ContentScale.Crop,
+                colorFilter = ColorFilter.tint(Color.Black.copy(alpha = WALLPAPER_VEIL), BlendMode.SrcAtop),
+                modifier = Modifier.fillMaxSize(),
+            )
+        }
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
@@ -238,3 +249,6 @@ private fun LockScreenStateBlock(state: LockScreenStateDisplay, modifier: Modifi
         }
     }
 }
+
+/** Black veil over the wallpaper (and the subject drawn on top of it) for a readable clock. */
+private const val WALLPAPER_VEIL = 0.4f
