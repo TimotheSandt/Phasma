@@ -119,4 +119,14 @@ class OnlineLogicTest {
         assertNull(Wiki.summary("""{"title":"Lyon"}""").url)
         assertEquals(Wiki.Mode.ON_THIS_DAY, Wiki.modeOf(null))
     }
+
+    @Test
+    fun `a feed address is https and callable by OkHttp (revue de #132)`() {
+        assertTrue(FeedParser.validUrl(" https://www.lemonde.fr/rss/une.xml "))
+        assertFalse(FeedParser.validUrl("http://www.lemonde.fr/rss/une.xml"))
+        assertFalse(FeedParser.validUrl("https://example.com:99999/rss")) // java.net.URI took it, OkHttp refuses it
+        assertFalse(FeedParser.validUrl("ftp://example.com/rss"))
+        assertFalse(FeedParser.validUrl(""))
+        assertFalse(FeedParser.validUrl(null))
+    }
 }
