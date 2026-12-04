@@ -376,5 +376,6 @@ Non vérifié : tout l'affichage et le classement sur appareil (recette R-44, au
 | Ce qui est prouvé | Commande | Résultat |
 |---|---|---|
 | T-130 temps et date : jours fériés (Pâques), faits du jour, heure en mots, grille du mois, progression, soleil (Paris été / hiver à 4 min près, nuit et jour polaires), Focus (pause, reprise, fin comptée une fois, jour suivant), respiration ; champs publiés = champs déclarés (`feat/t130-temps-date`) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.widgets.*'` | Vert : `TimeDateLogicTest` (10 tests) ; `WidgetPickerCatalogTest` mis à jour (« météo » trouve aussi « Soleil », rangé dans la section Météo) |
+| T-131 appareil : pourcentages de stockage et de mémoire, Go libres, durée allumée, type de réseau d'après ses transports, cycle de la sonnerie (silencieux seulement avec l'accès Ne pas déranger), directions et lissage de la boussole ; champs publiés = champs déclarés (`feat/t131-appareil`) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.widgets.*'` | Vert : `DeviceLogicTest` (5 tests) |
 
-Non vérifié : l'affichage des widgets sur appareil (recette R-100).
+Non vérifié : l'affichage des widgets sur appareil (recettes R-100, R-101).
