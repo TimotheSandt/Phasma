@@ -56,6 +56,7 @@ import com.phasma.launcher.widgets.official.launchOrToast
 import com.phasma.launcher.widgets.official.rememberNow
 import com.phasma.launcher.widgets.official.WeatherPlaceSetting
 import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.CancellationException
 import java.time.LocalDate
 import java.util.Locale
 import javax.inject.Inject
@@ -78,8 +79,13 @@ private fun <T> rememberOnline(key: Any?, periodMillis: Long, load: suspend () -
     LaunchedEffect(key, now) {
         state = try {
             Net.Ready(load())
+        } catch (e: CancellationException) {
+            throw e
         } catch (e: OnlineException) {
             state as? Net.Ready ?: Net.Error(e.message ?: "Service indisponible")
+        } catch (e: Exception) {
+            // An odd answer a parser did not expect (revue de #132): an error, not a crash.
+            state as? Net.Ready ?: Net.Error("Réponse illisible")
         }
     }
     return state
