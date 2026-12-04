@@ -11,6 +11,11 @@ import com.phasma.launcher.widgets.custom.F1Widget
 import com.phasma.launcher.widgets.official.common.BreathWidget
 import com.phasma.launcher.widgets.official.common.CompassWidget
 import com.phasma.launcher.widgets.official.common.ContactsWidget
+import com.phasma.launcher.widgets.official.common.CounterWidget
+import com.phasma.launcher.widgets.official.common.DayDialWidget
+import com.phasma.launcher.widgets.official.common.DaysSinceWidget
+import com.phasma.launcher.widgets.official.common.HabitsWidget
+import com.phasma.launcher.widgets.official.common.TodoWidget
 import com.phasma.launcher.widgets.official.common.NowPlayingWidget
 import com.phasma.launcher.widgets.official.common.PhotoWidget
 import com.phasma.launcher.widgets.official.common.SearchWidget
@@ -111,6 +116,11 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.PHOTO -> PhotoWidget(handle, openSettings, modifier)
         OfficialWidgetKind.CONTACTS -> ContactsWidget(settings, openSettings, modifier)
         OfficialWidgetKind.SEARCH -> SearchWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.TODO -> TodoWidget(handle, modifier)
+        OfficialWidgetKind.HABITS -> HabitsWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.COUNTER -> CounterWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.DAYS_SINCE -> DaysSinceWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.DAY_DIAL -> DayDialWidget(modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {
