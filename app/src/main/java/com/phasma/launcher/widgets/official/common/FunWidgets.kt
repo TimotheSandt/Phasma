@@ -282,7 +282,11 @@ internal fun SnakeWidget(handle: OfficialSettingsHandle, modifier: Modifier = Mo
                         .clickable(role = Role.Button, onClickLabel = if (running) "Mettre en pause" else "Jouer") {
                             val g = game
                             when {
-                                running -> running = false
+                                running -> {
+                                    running = false
+                                    // A record reached before a pause counts even if the game is left there.
+                                    g?.let { paused -> handle.update { old -> if (paused.score > SnakeGame.best(old)) old + (SnakeGame.K_BEST to paused.score.toString()) else old } }
+                                }
                                 g != null && g.alive -> running = true
                                 else -> {
                                     game = SnakeGame.start(columns, rows, Random.Default)
