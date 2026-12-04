@@ -135,7 +135,7 @@ class TimeDateLogicTest {
     }
 
     @Test
-    fun `focus runs, pauses, ends and counts once`() {
+    fun `focus runs, ends, counts once and stops`() {
         val day = LocalDate.of(2026, 12, 4)
         val t0 = 1_000_000L
         val work = FocusState().start(FocusState.Phase.WORK, 25, t0, day)
@@ -143,16 +143,17 @@ class TimeDateLogicTest {
         assertTrue(running.running)
         assertEquals(24 * 60_000L, running.leftMillis)
         assertEquals("oui", CommonFields.focus(work, t0 + 60_000, day)["focus_running"])
-        val paused = work.pause(t0 + 10 * 60_000, day)
-        assertFalse(paused.at(t0 + 20 * 60_000, day).running)
-        assertEquals(15 * 60_000L, paused.at(t0 + 20 * 60_000, day).leftMillis)
-        val resumed = paused.resume(t0 + 20 * 60_000, day)
-        val ended = resumed.at(t0 + 36 * 60_000, day)
+        val ended = work.at(t0 + 26 * 60_000, day)
         assertEquals(FocusState.Phase.IDLE, ended.phase)
         assertEquals(FocusState.Phase.WORK, ended.justFinished)
         assertEquals(1, ended.sessionsToday)
+        // Stopped before its end: not counted, idle.
+        val stopped = work.stop(t0 + 10 * 60_000, day)
+        assertFalse(stopped.at(t0 + 30 * 60_000, day).running)
+        assertEquals(0, stopped.at(t0 + 30 * 60_000, day).sessionsToday)
+        assertEquals("non", CommonFields.focus(stopped, t0 + 30 * 60_000, day)["focus_running"])
         // The break after it keeps the count, and the next day starts again from 0.
-        val brk = resumed.start(FocusState.Phase.BREAK, 5, t0 + 36 * 60_000, day)
+        val brk = work.start(FocusState.Phase.BREAK, 5, t0 + 26 * 60_000, day)
         assertEquals(1, brk.sessions)
         assertEquals(0, brk.at(t0, day.plusDays(1)).sessionsToday)
         assertEquals(brk, FocusState.fromSettings(brk.toSettings()))

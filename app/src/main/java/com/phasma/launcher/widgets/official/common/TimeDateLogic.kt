@@ -220,14 +220,13 @@ data class SunDay(
 /**
  * Pomodoro of the « Focus » widget (T-130): a work run then a break, each started by a tap. The
  * state lives in the widget's settings ([toSettings]); [at] gives the view at a moment without
- * writing (a run that ended counts once in [sessionsToday]). Pure.
+ * writing (a run that ended counts once in [sessionsToday]). No pause: the phone's clock rings the
+ * end and an app cannot pause its timer (revue #125), and a broken pomodoro starts again. Pure.
  */
 data class FocusState(
     val phase: Phase = Phase.IDLE,
-    /** End of the running phase; null while idle or paused. */
+    /** End of the running phase; null while idle. */
     val endsAt: Long? = null,
-    /** Time left of a paused phase. */
-    val pausedLeft: Long? = null,
     val sessions: Int = 0,
     /** Day ([LocalDate] text) of [sessions]: they start again from 0 each day. */
     val day: String = "",
@@ -242,7 +241,7 @@ data class FocusState(
         val end = endsAt
         return when {
             phase == Phase.IDLE -> View(Phase.IDLE, 0, false, base, null)
-            end == null -> View(phase, pausedLeft ?: 0, false, base, null)
+            end == null -> View(Phase.IDLE, 0, false, base, null)
             now >= end -> View(Phase.IDLE, 0, false, base + if (phase == Phase.WORK) 1 else 0, phase)
             else -> View(phase, end - now, true, base, null)
         }
@@ -253,31 +252,18 @@ data class FocusState(
         val v = at(now, today)
         return if (v.justFinished != null || day != today.toString()) {
             FocusState(phase = if (v.justFinished != null) Phase.IDLE else phase, endsAt = if (v.justFinished != null) null else endsAt,
-                pausedLeft = if (v.justFinished != null) null else pausedLeft, sessions = v.sessionsToday, day = today.toString())
+                sessions = v.sessionsToday, day = today.toString())
         } else this
     }
 
     fun start(next: Phase, minutes: Int, now: Long, today: LocalDate): FocusState =
-        settled(now, today).copy(phase = next, endsAt = now + minutes * 60_000L, pausedLeft = null, day = today.toString())
+        settled(now, today).copy(phase = next, endsAt = now + minutes * 60_000L, day = today.toString())
 
-    fun pause(now: Long, today: LocalDate): FocusState {
-        val s = settled(now, today)
-        val end = s.endsAt ?: return s
-        return s.copy(endsAt = null, pausedLeft = end - now)
-    }
-
-    fun resume(now: Long, today: LocalDate): FocusState {
-        val s = settled(now, today)
-        val left = s.pausedLeft ?: return s
-        return s.copy(endsAt = now + left, pausedLeft = null)
-    }
-
-    fun stop(now: Long, today: LocalDate): FocusState = settled(now, today).copy(phase = Phase.IDLE, endsAt = null, pausedLeft = null)
+    fun stop(now: Long, today: LocalDate): FocusState = settled(now, today).copy(phase = Phase.IDLE, endsAt = null)
 
     fun toSettings(): Map<String, String> = buildMap {
         put(K_PHASE, phase.name)
         endsAt?.let { put(K_END, it.toString()) }
-        pausedLeft?.let { put(K_LEFT, it.toString()) }
         put(K_SESSIONS, sessions.toString())
         put(K_DAY, day)
     }
@@ -285,17 +271,15 @@ data class FocusState(
     companion object {
         private const val K_PHASE = "focus.phase"
         private const val K_END = "focus.end"
-        private const val K_LEFT = "focus.left"
         private const val K_SESSIONS = "focus.sessions"
         private const val K_DAY = "focus.day"
-        val KEYS = setOf(K_PHASE, K_END, K_LEFT, K_SESSIONS, K_DAY)
+        val KEYS = setOf(K_PHASE, K_END, K_SESSIONS, K_DAY)
         const val DEFAULT_WORK = 25
         const val DEFAULT_BREAK = 5
 
         fun fromSettings(s: Map<String, String>) = FocusState(
             phase = s[K_PHASE]?.let { p -> Phase.entries.firstOrNull { it.name == p } } ?: Phase.IDLE,
             endsAt = s[K_END]?.toLongOrNull(),
-            pausedLeft = s[K_LEFT]?.toLongOrNull(),
             sessions = s[K_SESSIONS]?.toIntOrNull() ?: 0,
             day = s[K_DAY].orEmpty(),
         )
