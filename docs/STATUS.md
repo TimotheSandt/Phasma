@@ -19,7 +19,9 @@ Non vérifié : le rendu sur appareil (R-77, R-78) et `MigrationInstrumentedTest
 |---|---|---|
 | T-112 styles de widgets WS1 à WS4 : réglage (stocké, celui du style, repris au changement de style), contraste AA (4,5:1, texte principal et secondaire) de chaque style × chaque look sur un fond blanc, encre d'Instrument seulement sur carte ou module | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL (2 min 42 s) : `LauncherLookTest` (14 tests), `ThemeSettingsRepositoryTest` (13) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 
-Non vérifié : le rendu sur appareil (R-80).
+| T-112 icônes IC1 à IC5 : look de chaque style, choix stocké, interrupteur de T-107 repris, dessin choisi selon le dessin monochrome de l'app, initiales, couleur adoucie lisible sous un dessin blanc (3:1) (`feat/t112-icones`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `AppIconLookTest` (5 tests), `MonochromeIconsTest`, `PhasmaThemeSettingsTest`, `ThemeSettingsRepositoryTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : le rendu sur appareil (R-80, R-82).
 
 ## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
 

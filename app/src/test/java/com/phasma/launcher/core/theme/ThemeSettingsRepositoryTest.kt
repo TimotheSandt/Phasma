@@ -179,4 +179,34 @@ class ThemeSettingsRepositoryTest {
         assertEquals(null, repository.settings.first().widgetStyle)
         assertEquals(WidgetCardStyle.MODULE, repository.settings.first().effectiveWidgetStyle)
     }
+
+    @Test
+    fun `the icon look is saved, follows the style when none is chosen, and goes with a new style`() = runBlocking {
+        // T-112: nothing chosen, the style's own (Matrice: dots).
+        assertEquals(AppIconStyle.DOTS, repository.settings.first().effectiveIconStyle)
+        assertTrue(repository.setIconStyle(AppIconStyle.TILE))
+        assertEquals(AppIconStyle.TILE, repository.settings.first().effectiveIconStyle)
+        assertTrue(repository.settings.first().monochromeIcons)
+        // The apps' own colours turn the T-107 switch off.
+        assertTrue(repository.setIconStyle(AppIconStyle.ORIGINAL))
+        assertEquals(false, repository.settings.first().monochromeIcons)
+        assertEquals(AppIconStyle.ORIGINAL, repository.settings.first().effectiveIconStyle)
+        // "Celui du style".
+        assertTrue(repository.setIconStyle(null))
+        assertEquals(null, repository.settings.first().iconStyle)
+        assertEquals(AppIconStyle.DOTS, repository.settings.first().effectiveIconStyle)
+        // A new style with its look brings its icons, even after "Couleurs d'origine".
+        repository.setIconStyle(AppIconStyle.ORIGINAL)
+        repository.setStyle(LauncherStyle.STRATA, applyLook = true)
+        assertEquals(AppIconStyle.LINE, repository.settings.first().effectiveIconStyle)
+        repository.setIconStyle(AppIconStyle.SOFT)
+        assertTrue(repository.reset())
+        assertEquals(PhasmaThemeSettings.DEFAULT, repository.settings.first())
+    }
+
+    @Test
+    fun `the T-107 switch turned off still means the apps' colours`() = runBlocking {
+        repository.setMonochromeIcons(false)
+        assertEquals(AppIconStyle.ORIGINAL, repository.settings.first().effectiveIconStyle)
+    }
 }

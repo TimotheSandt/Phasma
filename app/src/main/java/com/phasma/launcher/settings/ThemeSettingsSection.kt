@@ -63,6 +63,7 @@ import com.phasma.launcher.core.theme.PhasmaThemeSettings
 import com.phasma.launcher.core.theme.PhasmaTypeface
 import com.phasma.launcher.core.theme.ThemeAccents
 import com.phasma.launcher.core.theme.WidgetCardStyle
+import com.phasma.launcher.core.theme.AppIconStyle
 import com.phasma.launcher.core.theme.supportsRealBlur
 
 /** "Apparence" (T-71): live preview, style, corner radius, accent colour. */
@@ -158,15 +159,23 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         summary = { it?.summary ?: "Change avec le style" },
         onSelect = viewModel::setWidgetStyle,
     )
-    SwitchRow(
-        title = "Icônes monochromes",
-        summary = "Les icônes des apps d'une seule couleur (Android 13+ pour les apps qui le prévoient, gris sinon)",
-        checked = theme.monochromeIcons,
-        onChange = viewModel::setMonochromeIcons,
+    Text(
+        "Style des icônes",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    // T-112 (IC1 to IC5): replaces the "Icônes monochromes" switch of T-107 ("off" = the apps'
+    // colours). The glyph comes from the apps that ship one (Android 13+), the others stay grey.
+    RadioGroup(
+        choices = listOf<AppIconStyle?>(null) + AppIconStyle.entries,
+        selected = theme.iconStyle ?: AppIconStyle.ORIGINAL.takeIf { !theme.monochromeIcons },
+        label = { it?.label ?: "Celui du style (${theme.style.defaults.iconStyle.label})" },
+        summary = { it?.summary ?: "Change avec le style ; les apps sans dessin à une couleur restent en gris" },
+        onSelect = viewModel::setIconStyle,
     )
     ActionRow(
         "Réinitialiser l'apparence",
-        "Style Matrice, coins de 20 dp, accent rouge, police à points, icônes monochromes",
+        "Style Matrice, coins de 20 dp, accent rouge, police à points, icônes en pointillés",
         onClick = viewModel::resetTheme,
     )
 }

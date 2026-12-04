@@ -9,6 +9,7 @@ import com.phasma.launcher.core.theme.PhasmaThemeSettings
 import com.phasma.launcher.core.theme.PhasmaTypeface
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
 import com.phasma.launcher.core.theme.WidgetCardStyle
+import com.phasma.launcher.core.theme.AppIconStyle
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.ScreenStateRepository
@@ -112,7 +113,7 @@ class SettingsViewModel @Inject constructor(
     /** T-112: null, the style's own widget look. */
     fun setWidgetStyle(style: WidgetCardStyle?) = save { themeSettings.setWidgetStyle(style) }
 
-    fun setMonochromeIcons(enabled: Boolean) = save { themeSettings.setMonochromeIcons(enabled) }
+    fun setIconStyle(style: AppIconStyle?) = save { themeSettings.setIconStyle(style) }
 
     fun resetTheme() = save { themeSettings.reset() }
 

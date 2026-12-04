@@ -24,11 +24,11 @@ class ThemeSettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
     val settings: Flow<PhasmaThemeSettings> = dataStore.data
-        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS], it[TYPEFACE], it[WIDGET_STYLE]) }
+        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS], it[TYPEFACE], it[WIDGET_STYLE], it[ICON_STYLE]) }
         .distinctUntilChanged()
 
     /**
-     * With [applyLook] (T-109), the style's own accent, rounding, typeface and widget look replace the ones
+     * With [applyLook] (T-109), the style's own accent, rounding, typeface, widget and icon looks replace the ones
      * chosen by hand (their stored values are removed, see [PhasmaThemeSettings.fromStored]), but
      * only when the style really changes: choosing the current style again keeps them (revue #111).
      */
@@ -41,7 +41,18 @@ class ThemeSettingsRepository @Inject constructor(
             it.remove(TYPEFACE)
             it.remove(DOT_FONT)
             it.remove(WIDGET_STYLE)
+            it.remove(ICON_STYLE)
+            it.remove(MONO_ICONS)
         }
+    }
+
+    /**
+     * Look of the app icons (T-112); null: the style's own. Keeps the "Icônes monochromes" key of
+     * T-107 in step: off only for [AppIconStyle.ORIGINAL].
+     */
+    suspend fun setIconStyle(style: AppIconStyle?): Boolean = write {
+        if (style == null) it.remove(ICON_STYLE) else it[ICON_STYLE] = style.name
+        it[MONO_ICONS] = style != AppIconStyle.ORIGINAL
     }
 
     /** Look of the widget cards (T-112); null: the style's own. */
@@ -86,6 +97,7 @@ class ThemeSettingsRepository @Inject constructor(
         it.remove(MONO_ICONS)
         it.remove(TYPEFACE)
         it.remove(WIDGET_STYLE)
+        it.remove(ICON_STYLE)
     }
 
     private suspend fun write(change: (MutablePreferences) -> Unit): Boolean = try {
@@ -105,5 +117,6 @@ class ThemeSettingsRepository @Inject constructor(
         val MONO_ICONS = booleanPreferencesKey("theme_monochrome_icons")
         val TYPEFACE = stringPreferencesKey("theme_typeface")
         val WIDGET_STYLE = stringPreferencesKey("theme_widget_style")
+        val ICON_STYLE = stringPreferencesKey("theme_icon_style")
     }
 }

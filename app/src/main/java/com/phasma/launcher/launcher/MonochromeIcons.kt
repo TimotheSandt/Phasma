@@ -5,33 +5,11 @@ import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.ColorMatrix
 
 /**
- * Monochrome app icons (T-107, "Matrice" look): an app that ships a monochrome layer in its
- * adaptive icon (Android 13 themed icons) is drawn as a light glyph on a dark disc; any other
- * app keeps its icon, in shades of grey. Pure rules, unit tested; drawn by `AppIconImage`.
+ * Monochrome app icons (T-107, "Matrice" look): the monochrome layer of an adaptive icon
+ * (Android 13 themed icons) and the colours of the disc behind it. Which look an icon takes is
+ * [AppIconLook] since T-112.
  */
 object MonochromeIcons {
-
-    /** How an icon is drawn. */
-    enum class Look {
-        /** The app's own icon, in colour. */
-        ORIGINAL,
-
-        /** The monochrome glyph on a disc. */
-        GLYPH,
-
-        /** The app's icon without colour (no monochrome layer). */
-        GRAYSCALE,
-
-        /** No bitmap at all: a grey placeholder. */
-        NONE,
-    }
-
-    fun look(monochrome: Boolean, hasGlyph: Boolean, hasIcon: Boolean): Look = when {
-        monochrome && hasGlyph -> Look.GLYPH
-        !hasIcon -> Look.NONE
-        monochrome -> Look.GRAYSCALE
-        else -> Look.ORIGINAL
-    }
 
     /**
      * Bounds of an adaptive icon layer for an icon of [width] × [height]: as the system lays
