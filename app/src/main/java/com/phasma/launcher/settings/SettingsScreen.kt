@@ -105,6 +105,8 @@ private fun HomeSection(viewModel: SettingsViewModel) {
     val transition by viewModel.pageTransition.collectAsStateWithLifecycle()
     val indicator by viewModel.bottomZoneIndicator.collectAsStateWithLifecycle()
     var showTransitions by remember { mutableStateOf(false) }
+    val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
+    var showDrawerLayouts by remember { mutableStateOf(false) }
 
     SectionHeader("Accueil")
     SwitchRow(
@@ -117,6 +119,11 @@ private fun HomeSection(viewModel: SettingsViewModel) {
         title = "Transition des pages",
         summary = viewModel.pageTransitionChoices.firstOrNull { it.id == transition }?.label,
     ) { showTransitions = true }
+    // T-113 (TI1 to TI3).
+    ActionRow(
+        title = "Tiroir d'apps",
+        summary = viewModel.drawerLayoutChoices.firstOrNull { it.id == drawerLayout }?.label,
+    ) { showDrawerLayouts = true }
     InfoRow("Grille", "4 colonnes, lignes selon la hauteur de l'écran (pas encore réglable)")
     Text(
         "Indicateur de la zone basse",
@@ -147,6 +154,18 @@ private fun HomeSection(viewModel: SettingsViewModel) {
                 viewModel.setPageTransition(it)
             },
             onDismiss = { showTransitions = false },
+        )
+    }
+    if (showDrawerLayouts) {
+        ChoiceDialog(
+            title = "Tiroir d'apps",
+            choices = viewModel.drawerLayoutChoices,
+            selectedId = drawerLayout,
+            onChoose = {
+                showDrawerLayouts = false
+                viewModel.setDrawerLayout(it)
+            },
+            onDismiss = { showDrawerLayouts = false },
         )
     }
 }

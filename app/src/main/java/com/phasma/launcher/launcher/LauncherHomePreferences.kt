@@ -35,4 +35,21 @@ class LauncherHomePreferences @Inject constructor(
         val transition = PageTransition.entries.firstOrNull { it.name == id } ?: return false
         return pageTransitionSettings.setTransition(transition)
     }
+
+    override val drawerLayoutChoices: List<SettingChoice> =
+        DrawerLayout.entries.map { SettingChoice(it.name, it.label) }
+
+    override val drawerLayout: Flow<String> = homePageSettings.drawerLayout.map { it.name }
+
+    override suspend fun setDrawerLayout(id: String): Boolean {
+        val layout = DrawerLayout.entries.firstOrNull { it.name == id } ?: return false
+        return try {
+            homePageSettings.setDrawerLayout(layout)
+            true
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            false
+        }
+    }
 }

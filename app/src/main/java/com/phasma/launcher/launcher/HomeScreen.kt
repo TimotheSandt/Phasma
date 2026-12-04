@@ -137,6 +137,7 @@ fun HomeScreen(
     val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
     val hideAppLabels by viewModel.hideAppLabels.collectAsStateWithLifecycle()
+    val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
     val pageDeletePrompt by viewModel.pageDeletePrompt.collectAsStateWithLifecycle()
     val pageTransition by viewModel.pageTransition.collectAsStateWithLifecycle()
     val activeScreenState by viewModel.activeScreenState.collectAsStateWithLifecycle()
@@ -642,6 +643,7 @@ fun HomeScreen(
                     onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
                     navigation = drawerNavigation,
+                    layout = drawerLayout,
                 )
             }
         }
@@ -737,6 +739,7 @@ fun AppDrawerOverlay(
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categoriesViewModel: AppCategoriesViewModel = hiltViewModel(),
     navigation: DrawerNavigation = rememberDrawerNavigation(),
+    layout: DrawerLayout = DrawerLayout.DEFAULT,
 ) {
     // Categories of the drawer (T-70): classified while the drawer is open, off the main thread.
     val context = LocalContext.current
@@ -777,6 +780,7 @@ fun AppDrawerOverlay(
             categories = categories,
             navigation = navigation,
             onClose = onDismiss,
+            layout = layout,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {

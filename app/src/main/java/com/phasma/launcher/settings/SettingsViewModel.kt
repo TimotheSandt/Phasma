@@ -71,6 +71,11 @@ class SettingsViewModel @Inject constructor(
     val pageTransition: StateFlow<String?> = homePreferences.pageTransition
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val drawerLayoutChoices: List<SettingChoice> = homePreferences.drawerLayoutChoices
+
+    val drawerLayout: StateFlow<String?> = homePreferences.drawerLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
@@ -120,6 +125,8 @@ class SettingsViewModel @Inject constructor(
     fun setHideAppLabels(hide: Boolean) = save { homePreferences.setHideAppLabels(hide) }
 
     fun setPageTransition(id: String) = save { homePreferences.setPageTransition(id) }
+
+    fun setDrawerLayout(id: String) = save { homePreferences.setDrawerLayout(id) }
 
     fun setBottomZoneIndicator(mode: BottomZoneIndicator) = save { bottomZoneIndicatorSettings.setMode(mode) }
 

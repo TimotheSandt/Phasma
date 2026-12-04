@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.screenstates.StatePages
 import com.phasma.launcher.widgets.WidgetPageBounds
@@ -58,7 +59,17 @@ class HomePageSettings @Inject constructor(
         dataStore.edit { it[HIDE_LABELS_KEY] = hide }
     }
 
+    /** Layout of the app drawer (T-113): the tiles until changed. */
+    val drawerLayout: Flow<DrawerLayout> = dataStore.data
+        .map { DrawerLayout.fromStored(it[DRAWER_LAYOUT_KEY]) }
+        .distinctUntilChanged()
+
+    suspend fun setDrawerLayout(layout: DrawerLayout) {
+        dataStore.edit { it[DRAWER_LAYOUT_KEY] = layout.name }
+    }
+
     private companion object {
+        val DRAWER_LAYOUT_KEY = stringPreferencesKey("drawer_layout")
         val KEY = intPreferencesKey("home_page_count")
         val HIDE_LABELS_KEY = booleanPreferencesKey("home_hide_app_labels")
     }
