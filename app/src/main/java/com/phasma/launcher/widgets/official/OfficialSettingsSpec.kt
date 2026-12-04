@@ -63,6 +63,34 @@ object OfficialSettingsSpec {
     const val REPO = "repo"
     const val PROMPTS = "prompts"
     const val ROTATE = "rotate"
+    const val SHOW_YEAR = "show.year"
+    const val SHOW_MONTH = "show.month"
+    const val SHOW_WEEK = "show.week"
+    const val SHOW_DAY = "show.day"
+    const val FOCUS_WORK = "focus.work"
+    const val FOCUS_BREAK = "focus.break"
+    const val PATTERN = "pattern"
+    const val DATA_LIMIT = "data.limit"
+    const val DATA_DAY = "data.day"
+    const val PHOTO_URIS = "photo.uris"
+    const val PHOTO_PERIOD = "photo.period"
+    const val CONTACT_ACTION = "contact.action"
+    const val SEARCH_ENGINE = "search.engine"
+    const val TODO_ITEMS = "todo.items"
+    const val HABITS = "habits.names"
+    const val HABITS_LOG = "habits.log"
+    const val COUNTER_STEP = "counter.step"
+    const val COUNTER_GOAL = "counter.goal"
+    const val COUNTER_DAILY = "counter.daily"
+    const val FX_FROM = "fx.from"
+    const val FX_TO = "fx.to"
+    const val CRYPTO_COINS = "crypto.coins"
+    const val CRYPTO_CURRENCY = "crypto.currency"
+    const val RSS_URL = "rss.url"
+    const val WIKI_MODE = "wiki.mode"
+    const val LED_TEXT = "led.text"
+    const val LED_SPEED = "led.speed"
+    const val DICE_MODE = "dice.mode"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -101,6 +129,69 @@ object OfficialSettingsSpec {
             SettingField.Toggle(WidgetStack.keyOf(kind), kind.label, default = on)
         } + SettingField.Choice(ROTATE, "Défilement", listOf("8" to "Toutes les 8 s", "15" to "Toutes les 15 s", "0" to "Au doigt seulement"))
         OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
+        // T-130.
+        OfficialWidgetKind.SUN, OfficialWidgetKind.AIR -> listOf(SettingField.Place("Lieu"))
+        OfficialWidgetKind.PROGRESS -> listOf(
+            SettingField.Toggle(SHOW_YEAR, "Année", default = true),
+            SettingField.Toggle(SHOW_MONTH, "Mois", default = true),
+            SettingField.Toggle(SHOW_WEEK, "Semaine", default = true),
+            SettingField.Toggle(SHOW_DAY, "Jour", default = true),
+        )
+        OfficialWidgetKind.FOCUS -> listOf(
+            SettingField.Text(FOCUS_WORK, "Travail, en minutes", hint = "1 à 180 (25 par défaut)"),
+            SettingField.Text(FOCUS_BREAK, "Pause, en minutes", hint = "1 à 180 (5 par défaut)"),
+        )
+        OfficialWidgetKind.BREATH -> listOf(
+            SettingField.Choice(PATTERN, "Respiration", com.phasma.launcher.widgets.official.common.BreathPattern.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.MOBILE_DATA -> listOf(
+            SettingField.Text(DATA_LIMIT, "Forfait, en Go", hint = "Vide : sans limite (ex. 20 ou 2,5)"),
+            SettingField.Text(DATA_DAY, "Jour de renouvellement", hint = "1 à 28 (1 par défaut)"),
+        )
+        OfficialWidgetKind.PHOTO -> listOf(
+            SettingField.Choice(PHOTO_PERIOD, "Changer de photo", com.phasma.launcher.widgets.official.common.PhotoRotation.Period.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.CONTACTS -> listOf(
+            SettingField.Choice(CONTACT_ACTION, "Au toucher", com.phasma.launcher.widgets.official.common.ContactFace.Action.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.SEARCH -> listOf(
+            SettingField.Choice(SEARCH_ENGINE, "Moteur de recherche", com.phasma.launcher.widgets.official.common.SearchEngine.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.HABITS -> listOf(
+            SettingField.Text(HABITS, "Habitudes", hint = "Quatre au plus, séparées par des virgules : Sport, Lecture, Eau"),
+        )
+        OfficialWidgetKind.COUNTER -> listOf(
+            SettingField.Text(TITLE, "Nom", hint = "Ex. Verres d'eau"),
+            SettingField.Text(COUNTER_GOAL, "Objectif", hint = "Facultatif, ex. 8"),
+            SettingField.Text(COUNTER_STEP, "Pas", hint = "1 par défaut"),
+            SettingField.Toggle(COUNTER_DAILY, "Remettre à zéro chaque jour", default = true),
+        )
+        OfficialWidgetKind.DAYS_SINCE -> listOf(
+            SettingField.Text(TITLE, "Depuis quoi", hint = "Ex. Sans cigarette"),
+            SettingField.Text(TARGET, "Date de départ", hint = "AAAA-MM-JJ ou JJ/MM/AAAA"),
+        )
+        OfficialWidgetKind.EXCHANGE -> listOf(
+            SettingField.Text(FX_FROM, "Monnaie de départ", hint = "Code à trois lettres, EUR par défaut"),
+            SettingField.Text(FX_TO, "Monnaies à afficher", hint = "Quatre au plus : USD, GBP, CHF, JPY"),
+        )
+        OfficialWidgetKind.CRYPTO -> listOf(
+            SettingField.Text(CRYPTO_COINS, "Cryptomonnaies", hint = "Noms CoinGecko, cinq au plus : bitcoin, ethereum, solana"),
+            SettingField.Choice(CRYPTO_CURRENCY, "Prix en", listOf("eur" to "Euros", "usd" to "Dollars")),
+        )
+        OfficialWidgetKind.RSS -> listOf(
+            SettingField.Text(RSS_URL, "Adresse du fil", hint = "https://… (RSS ou Atom)"),
+        )
+        OfficialWidgetKind.WIKI -> listOf(
+            SettingField.Choice(WIKI_MODE, "Afficher", com.phasma.launcher.widgets.official.common.Wiki.Mode.entries.map { it.name to it.label }),
+        )
+        // T-136.
+        OfficialWidgetKind.LED_BOARD -> listOf(
+            SettingField.Text(LED_TEXT, "Texte", hint = "Vide : l'heure. {heure}, {date} et {jour} restent à jour"),
+            SettingField.Choice(LED_SPEED, "Défilement", com.phasma.launcher.widgets.official.common.LedText.Speed.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.DICE -> listOf(
+            SettingField.Choice(DICE_MODE, "Lancer", com.phasma.launcher.widgets.official.common.Dice.Mode.entries.map { it.name to it.label }),
+        )
         else -> emptyList()
     }
 
@@ -131,7 +222,53 @@ object OfficialSettingsSpec {
         if (kind == OfficialWidgetKind.GITHUB_REPO && com.phasma.launcher.widgets.official.dev.GitHubParser.repo(values[REPO]) == null) {
             return "Dépôt : écrivez propriétaire/nom (ex. TimotheSandt/Phasma)"
         }
-        if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK) {
+        if (kind == OfficialWidgetKind.FOCUS) {
+            for (key in listOf(FOCUS_WORK, FOCUS_BREAK)) {
+                val text = values[key]?.trim().orEmpty()
+                if (text.isNotEmpty() && text.toIntOrNull()?.takeIf { it in 1..180 } == null) return "Durées : un nombre de minutes entre 1 et 180"
+            }
+        }
+        if (kind == OfficialWidgetKind.MOBILE_DATA) {
+            val limit = values[DATA_LIMIT]?.trim().orEmpty()
+            if (limit.isNotEmpty() && com.phasma.launcher.widgets.official.common.MobileData.limitBytes(limit) == null) return "Forfait : un nombre de Go (ex. 20 ou 2,5)"
+            val day = values[DATA_DAY]?.trim().orEmpty()
+            if (day.isNotEmpty() && day.toIntOrNull()?.takeIf { it in 1..28 } == null) return "Renouvellement : un jour entre 1 et 28"
+        }
+        if (kind == OfficialWidgetKind.HABITS && com.phasma.launcher.widgets.official.common.HabitLog.names(values[HABITS]).isEmpty()) {
+            return "Nommez au moins une habitude"
+        }
+        if (kind == OfficialWidgetKind.COUNTER) {
+            for (key in listOf(COUNTER_GOAL, COUNTER_STEP)) {
+                val text = values[key]?.trim().orEmpty()
+                if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CounterState.number(text, null) == null) return "Objectif et pas : un nombre entre 1 et 100 000"
+            }
+        }
+        if (kind == OfficialWidgetKind.DAYS_SINCE) {
+            val target = values[TARGET].orEmpty()
+            if (target.isBlank()) return "Indiquez une date"
+            val date = Countdown.parse(target, ZoneId.of("UTC"))?.at?.toLocalDate() ?: return "Date illisible : écrivez 2026-01-01 ou 01/01/2026"
+            if (date.isAfter(java.time.LocalDate.now().plusDays(1))) return "La date de départ est dans le futur"
+        }
+        if (kind == OfficialWidgetKind.EXCHANGE) {
+            for (key in listOf(FX_FROM, FX_TO)) {
+                val text = values[key]?.trim().orEmpty()
+                if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.Rates.codes(text).isEmpty()) return "Monnaies : des codes à trois lettres (EUR, USD…)"
+            }
+        }
+        if (kind == OfficialWidgetKind.CRYPTO) {
+            val text = values[CRYPTO_COINS]?.trim().orEmpty()
+            if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CryptoPrices.ids(text).isEmpty()) return "Cryptomonnaies : leurs noms CoinGecko (bitcoin, ethereum…)"
+        }
+        if (kind == OfficialWidgetKind.LED_BOARD && values[LED_TEXT].orEmpty().trim().length > com.phasma.launcher.widgets.official.common.LedText.MAX_LENGTH) {
+            return "Texte : ${com.phasma.launcher.widgets.official.common.LedText.MAX_LENGTH} caractères au plus"
+        }
+        if (kind == OfficialWidgetKind.RSS && !com.phasma.launcher.widgets.official.common.FeedParser.validUrl(values[RSS_URL])) {
+            return "Adresse : un lien https:// vers le fil"
+        }
+        if (kind == OfficialWidgetKind.PROGRESS && listOf(SHOW_YEAR, SHOW_MONTH, SHOW_WEEK, SHOW_DAY).all { values[it] == "false" }) {
+            return "Gardez au moins une ligne"
+        }
+        if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK || kind == OfficialWidgetKind.SUN || kind == OfficialWidgetKind.AIR) {
             if (WeatherPlaceSetting.read(values) == null) return "Choisissez une ville ou « Ma position »"
         }
         if (kind == OfficialWidgetKind.STACK && WidgetStack.children(values).isEmpty()) return "Gardez au moins un widget dans la pile"
@@ -140,8 +277,10 @@ object OfficialSettingsSpec {
 
     /** Settings a new widget of [kind] needs before showing anything useful (opened at once). */
     fun needsSetupFirst(kind: OfficialWidgetKind, values: Map<String, String>): Boolean = when (kind) {
-        OfficialWidgetKind.COUNTDOWN -> values[TARGET].isNullOrBlank()
-        OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> WeatherPlaceSetting.read(values) == null
+        OfficialWidgetKind.COUNTDOWN, OfficialWidgetKind.DAYS_SINCE -> values[TARGET].isNullOrBlank()
+        OfficialWidgetKind.HABITS -> values[HABITS].isNullOrBlank()
+        OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK, OfficialWidgetKind.SUN, OfficialWidgetKind.AIR -> WeatherPlaceSetting.read(values) == null
+        OfficialWidgetKind.RSS -> values[RSS_URL].isNullOrBlank()
         else -> false
     }
 

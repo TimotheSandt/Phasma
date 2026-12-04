@@ -12,6 +12,24 @@ import com.phasma.launcher.core.data.entity.WidgetDataEntity
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
+import com.phasma.launcher.widgets.official.common.CommonFields
+import com.phasma.launcher.widgets.official.common.CryptoPrices
+import com.phasma.launcher.widgets.official.common.Dice
+import com.phasma.launcher.widgets.official.common.LedText
+import com.phasma.launcher.widgets.official.common.SnakeGame
+import com.phasma.launcher.widgets.official.common.OnlineClient
+import com.phasma.launcher.widgets.official.common.Rates
+import com.phasma.launcher.widgets.official.common.CounterState
+import com.phasma.launcher.widgets.official.common.DaysSince
+import com.phasma.launcher.widgets.official.common.HabitLog
+import com.phasma.launcher.widgets.official.common.TodoList
+import com.phasma.launcher.widgets.official.common.DeviceReader
+import com.phasma.launcher.widgets.official.common.MediaReader
+import com.phasma.launcher.widgets.official.common.MobileData
+import com.phasma.launcher.widgets.official.common.UsageReader
+import com.phasma.launcher.widgets.official.common.mobileUsage
+import com.phasma.launcher.widgets.official.common.FocusState
+import com.phasma.launcher.widgets.official.common.SunDay
 import com.phasma.launcher.widgets.official.dev.GitHubClient
 import com.phasma.launcher.widgets.official.dev.GitHubParser
 import com.phasma.launcher.widgets.official.f1.JolpicaClient
@@ -41,7 +59,15 @@ object OfficialRefreshCadence {
         OfficialWidgetKind.BATTERY, OfficialWidgetKind.AGENDA, OfficialWidgetKind.NEXT_EVENT,
         OfficialWidgetKind.F1_LIVE, OfficialWidgetKind.F1_NEXT, OfficialWidgetKind.F1_LIVE_TIMING,
         OfficialWidgetKind.F1_LIVE_POINTS, OfficialWidgetKind.F1_LIVE_DRIVER, OfficialWidgetKind.COUNTDOWN -> 1
-        OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK -> 5
+        OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK, OfficialWidgetKind.DATE, OfficialWidgetKind.PROGRESS -> 5
+        OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS, OfficialWidgetKind.CONNECTION,
+        OfficialWidgetKind.QUICK_SETTINGS, OfficialWidgetKind.COMPASS, OfficialWidgetKind.NOW_PLAYING,
+        OfficialWidgetKind.TODO, OfficialWidgetKind.HABITS, OfficialWidgetKind.COUNTER,
+        OfficialWidgetKind.LED_BOARD, OfficialWidgetKind.DICE, OfficialWidgetKind.SNAKE -> 1
+        OfficialWidgetKind.DAYS_SINCE, OfficialWidgetKind.CRYPTO -> 5
+        OfficialWidgetKind.AIR, OfficialWidgetKind.RSS -> 15
+        OfficialWidgetKind.EXCHANGE -> 60
+        OfficialWidgetKind.DEVICE_INFO, OfficialWidgetKind.SCREEN_TIME, OfficialWidgetKind.MOBILE_DATA, OfficialWidgetKind.TOP_APPS -> 5
         OfficialWidgetKind.HEART, OfficialWidgetKind.GITHUB_INBOX, OfficialWidgetKind.GITHUB_REPO -> 10
         else -> 30 // weather, sleep, standings: cached by their clients anyway
     }
@@ -77,6 +103,10 @@ class OfficialDataRefresher @Inject constructor(
     private val calendar: CalendarRepository,
     private val f1: JolpicaClient,
     private val github: GitHubClient,
+    private val device: DeviceReader,
+    private val usage: UsageReader,
+    private val media: MediaReader,
+    private val online: OnlineClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -172,6 +202,81 @@ class OfficialDataRefresher @Inject constructor(
             OfficialWidgetKind.GITHUB_INBOX -> OfficialFields.inbox(github.inbox(issues = s[OfficialSettingsSpec.COLUMN] == "issues"))
             OfficialWidgetKind.GITHUB_REPO -> OfficialFields.repo(github.repo(GitHubParser.repo(s[OfficialSettingsSpec.REPO]) ?: return null))
             OfficialWidgetKind.COUNTDOWN -> OfficialFields.countdown(s, Instant.now(), zone)
+            OfficialWidgetKind.DATE -> CommonFields.date(LocalDate.now(zone))
+            OfficialWidgetKind.PROGRESS -> CommonFields.progress(LocalDateTime.now(zone))
+            OfficialWidgetKind.SUN -> {
+                val place = when (val c = WeatherPlaceSetting.read(s)) {
+                    null -> return null
+                    WeatherPlaceSetting.Choice.Here -> location.current() ?: return null
+                    is WeatherPlaceSetting.Choice.Fixed -> c.place
+                }
+                val today = LocalDate.now(zone)
+                CommonFields.sun(
+                    SunDay.of(today, place.latitude, place.longitude, zone),
+                    SunDay.of(today.plusDays(1), place.latitude, place.longitude, zone),
+                    java.time.ZonedDateTime.now(zone),
+                )
+            }
+            OfficialWidgetKind.FOCUS -> CommonFields.focus(FocusState.fromSettings(s), System.currentTimeMillis(), LocalDate.now(zone))
+            OfficialWidgetKind.DEVICE_INFO -> CommonFields.device(device.stats())
+            OfficialWidgetKind.CONNECTION -> CommonFields.connection(device.connection())
+            OfficialWidgetKind.QUICK_SETTINGS -> CommonFields.quick(device.quick())
+            OfficialWidgetKind.COMPASS -> CommonFields.compass(device.headingOnce() ?: return null)
+            OfficialWidgetKind.SCREEN_TIME -> CommonFields.screenTime(usage.today(zone) ?: return null)
+            OfficialWidgetKind.MOBILE_DATA -> {
+                val (today, period) = mobileUsage(usage, com.phasma.launcher.widgets.official.common.MobileData.cycleDay(s[OfficialSettingsSpec.DATA_DAY]), zone) ?: return null
+                CommonFields.mobileData(today, period, MobileData.limitBytes(s[OfficialSettingsSpec.DATA_LIMIT]))
+            }
+            OfficialWidgetKind.TOP_APPS -> {
+                val top = usage.today(zone)?.apps?.firstOrNull { (pkg, _) -> usage.launchIntent(pkg) != null } ?: return null
+                CommonFields.topApp(usage.label(top.first), top.second)
+            }
+            OfficialWidgetKind.NOW_PLAYING -> {
+                if (!media.hasAccess()) return null
+                val now = media.current()
+                CommonFields.nowPlaying(now, now?.let { media.appLabel(it.packageName) })
+            }
+            OfficialWidgetKind.TODO -> CommonFields.todo(TodoList.parse(s[OfficialSettingsSpec.TODO_ITEMS]))
+            OfficialWidgetKind.HABITS -> CommonFields.habits(
+                HabitLog.names(s[OfficialSettingsSpec.HABITS]), HabitLog.parse(s[OfficialSettingsSpec.HABITS_LOG]), LocalDate.now(zone),
+            )
+            OfficialWidgetKind.COUNTER -> CommonFields.counter(
+                CounterState.fromSettings(s).at(LocalDate.now(zone), s[OfficialSettingsSpec.COUNTER_DAILY] != "false"),
+                CounterState.number(s[OfficialSettingsSpec.COUNTER_GOAL], null),
+            )
+            OfficialWidgetKind.DAYS_SINCE -> {
+                val from = Countdown.parse(s[OfficialSettingsSpec.TARGET], zone)?.at?.toLocalDate() ?: return null
+                CommonFields.daysSince(DaysSince.days(from, LocalDate.now(zone)))
+            }
+            OfficialWidgetKind.AIR -> {
+                val place = when (val c = WeatherPlaceSetting.read(s)) {
+                    null -> return null
+                    WeatherPlaceSetting.Choice.Here -> location.current() ?: return null
+                    is WeatherPlaceSetting.Choice.Fixed -> c.place
+                }
+                CommonFields.air(online.air(place))
+            }
+            OfficialWidgetKind.EXCHANGE -> {
+                val base = Rates.codes(s[OfficialSettingsSpec.FX_FROM]).firstOrNull() ?: "EUR"
+                val first = Rates.codes(s[OfficialSettingsSpec.FX_TO]).firstOrNull { it != base } ?: if (base == "USD") "EUR" else "USD"
+                val history = try {
+                    online.history(base, first, LocalDate.now(zone))
+                } catch (e: com.phasma.launcher.widgets.official.common.OnlineException) {
+                    emptyList() // the rate alone still drives the conditions
+                }
+                CommonFields.exchange(online.rates(base, listOf(first)).rates[first], history.map { it.second })
+            }
+            OfficialWidgetKind.CRYPTO -> {
+                val ids = CryptoPrices.ids(s[OfficialSettingsSpec.CRYPTO_COINS]).ifEmpty { listOf("bitcoin", "ethereum") }
+                CommonFields.crypto(online.crypto(ids, if (s[OfficialSettingsSpec.CRYPTO_CURRENCY] == "usd") "usd" else "eur").firstOrNull())
+            }
+            OfficialWidgetKind.RSS -> CommonFields.rss(online.feed(s[OfficialSettingsSpec.RSS_URL] ?: return null))
+            OfficialWidgetKind.LED_BOARD -> CommonFields.led(LedText.render(s[OfficialSettingsSpec.LED_TEXT], java.time.LocalDateTime.now(zone)))
+            OfficialWidgetKind.DICE -> {
+                val mode = Dice.modeOf(s[OfficialSettingsSpec.DICE_MODE])
+                CommonFields.dice(mode, Dice.last(s, mode) ?: return null)
+            }
+            OfficialWidgetKind.SNAKE -> CommonFields.snake(SnakeGame.best(s))
             else -> null
         }
     }
