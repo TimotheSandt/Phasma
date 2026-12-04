@@ -64,6 +64,14 @@ object WallpaperLayerGeometry {
         if (width <= 0f || height <= 0f) 1f else 1f + marginPx / minOf(width, height)
 
     /**
+     * T-117: zoom so that a layer shifted by up to half of [marginXPx] sideways and half of
+     * [marginYPx] up or down never uncovers the edge of its [width] × [height] box. Same zoom on
+     * both axes, the larger need wins.
+     */
+    fun overscanZoom(width: Float, height: Float, marginXPx: Float, marginYPx: Float): Float =
+        if (width <= 0f || height <= 0f) 1f else maxOf(1f + marginXPx / width, 1f + marginYPx / height)
+
+    /**
      * Where a [bitmapWidth] × [bitmapHeight] layer lands in its [boxWidth] × [boxHeight] box:
      * `ContentScale.Crop` centred, then zoomed by [zoom] about the box centre and translated by
      * ([translationX], [translationY]) — the order of `Image` inside `graphicsLayer {}`.

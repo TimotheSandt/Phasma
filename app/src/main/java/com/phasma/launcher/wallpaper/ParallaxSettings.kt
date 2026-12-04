@@ -20,6 +20,8 @@ import javax.inject.Singleton
 data class ParallaxPreferences(
     val enabled: Boolean = true,
     val amplitudeDp: Int = DEFAULT_AMPLITUDE_DP,
+    /** The layers glide when the pages scroll ([PageParallax], T-117); only with [enabled]. */
+    val pageGlide: Boolean = true,
 ) {
     companion object {
         const val MIN_AMPLITUDE_DP = 5
@@ -45,11 +47,14 @@ class ParallaxSettings @Inject constructor(
             ParallaxPreferences(
                 enabled = it[ENABLED] ?: true,
                 amplitudeDp = ParallaxPreferences.clampAmplitude(it[AMPLITUDE] ?: ParallaxPreferences.DEFAULT_AMPLITUDE_DP),
+                pageGlide = it[PAGE_GLIDE] ?: true,
             )
         }
         .distinctUntilChanged()
 
     suspend fun setEnabled(enabled: Boolean): Boolean = write { it[ENABLED] = enabled }
+
+    suspend fun setPageGlide(enabled: Boolean): Boolean = write { it[PAGE_GLIDE] = enabled }
 
     suspend fun setAmplitude(dp: Int): Boolean = write { it[AMPLITUDE] = ParallaxPreferences.clampAmplitude(dp) }
 
@@ -65,5 +70,6 @@ class ParallaxSettings @Inject constructor(
     private companion object {
         val ENABLED = booleanPreferencesKey("parallax_enabled")
         val AMPLITUDE = intPreferencesKey("parallax_amplitude_dp")
+        val PAGE_GLIDE = booleanPreferencesKey("parallax_page_glide")
     }
 }
