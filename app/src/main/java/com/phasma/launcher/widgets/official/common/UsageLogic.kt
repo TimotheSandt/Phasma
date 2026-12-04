@@ -9,6 +9,29 @@ import kotlin.math.roundToLong
  */
 data class UsageEvent(val kind: Kind, val packageName: String, val time: Long) {
     enum class Kind { APP_SHOWN, APP_HIDDEN, SCREEN_ON, SCREEN_OFF, UNLOCKED }
+
+    companion object {
+        // UsageEvents.Event types, by value: some names are newer than minSdk 26.
+        private const val RESUMED = 1 // ACTIVITY_RESUMED (MOVE_TO_FOREGROUND)
+        private const val PAUSED = 2 // ACTIVITY_PAUSED (MOVE_TO_BACKGROUND)
+        private const val SCREEN_ON = 15 // SCREEN_INTERACTIVE (Android 9)
+        private const val SCREEN_OFF = 16 // SCREEN_NON_INTERACTIVE (Android 9)
+        private const val UNLOCKED = 18 // KEYGUARD_HIDDEN (Android 9)
+
+        /**
+         * Kind of an Android usage event type, or null when it does not count. ACTIVITY_STOPPED
+         * (23) is left out: it comes after the next screen of the same app is shown, and would
+         * end that one too.
+         */
+        fun kindOf(type: Int): Kind? = when (type) {
+            RESUMED -> Kind.APP_SHOWN
+            PAUSED -> Kind.APP_HIDDEN
+            SCREEN_ON -> Kind.SCREEN_ON
+            SCREEN_OFF -> Kind.SCREEN_OFF
+            UNLOCKED -> Kind.UNLOCKED
+            else -> null
+        }
+    }
 }
 
 /** Screen time of a day, from its usage events (T-132). Pure. */

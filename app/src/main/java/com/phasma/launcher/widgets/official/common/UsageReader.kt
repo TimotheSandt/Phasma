@@ -57,14 +57,7 @@ class UsageReader @Inject constructor(@ApplicationContext private val context: C
         val list = ArrayList<UsageEvent>()
         val event = UsageEvents.Event()
         while (events.getNextEvent(event)) {
-            val kind = when (event.eventType) {
-                RESUMED -> UsageEvent.Kind.APP_SHOWN
-                PAUSED, STOPPED -> UsageEvent.Kind.APP_HIDDEN
-                SCREEN_ON -> UsageEvent.Kind.SCREEN_ON
-                SCREEN_OFF -> UsageEvent.Kind.SCREEN_OFF
-                UNLOCKED -> UsageEvent.Kind.UNLOCKED
-                else -> null
-            } ?: continue
+            val kind = UsageEvent.kindOf(event.eventType) ?: continue
             list += UsageEvent(kind, event.packageName.orEmpty(), event.timeStamp)
         }
         return UsageDay.of(list, from, now, exclude = setOf(context.packageName))
@@ -113,13 +106,6 @@ class UsageReader @Inject constructor(@ApplicationContext private val context: C
         private const val TAG = "UsageWidgets"
         private const val LOOK_BACK = 6 * 3_600_000L
 
-        // UsageEvents.Event types, by value: some names are newer than minSdk 26.
-        private const val RESUMED = 1 // ACTIVITY_RESUMED (MOVE_TO_FOREGROUND)
-        private const val PAUSED = 2 // ACTIVITY_PAUSED (MOVE_TO_BACKGROUND)
-        private const val STOPPED = 23 // ACTIVITY_STOPPED (Android 10)
-        private const val SCREEN_ON = 15 // SCREEN_INTERACTIVE (Android 9)
-        private const val SCREEN_OFF = 16 // SCREEN_NON_INTERACTIVE (Android 9)
-        private const val UNLOCKED = 18 // KEYGUARD_HIDDEN (Android 9)
 
         /** Screen of the settings where the access is granted. */
         val accessIntent: Intent get() = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
