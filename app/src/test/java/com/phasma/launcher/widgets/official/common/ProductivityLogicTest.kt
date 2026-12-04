@@ -99,4 +99,12 @@ class ProductivityLogicTest {
         assertTrue(arcs[1].color != 0)
         assertEquals(0.5f, DayDial.fraction(at(12), day, zone), 0.0001f)
     }
+
+    @Test
+    fun `a habit name with a bar keeps its days (revue de #131)`() {
+        val names = HabitLog.names("Lire|écrire, Sport")
+        assertEquals(listOf("Lire/écrire", "Sport"), names)
+        val log = HabitLog.toggle(emptyMap(), names[0], day)
+        assertEquals(setOf(day), HabitLog.parse(HabitLog.join(log))[names[0]])
+    }
 }
