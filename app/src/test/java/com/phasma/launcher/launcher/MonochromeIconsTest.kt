@@ -1,24 +1,32 @@
 package com.phasma.launcher.launcher
 
-import com.phasma.launcher.launcher.MonochromeIcons.Look
+import com.phasma.launcher.core.theme.AppIconStyle
+import com.phasma.launcher.launcher.AppIconLook.Content
+import com.phasma.launcher.launcher.AppIconLook.Frame
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
-/** T-107: which drawing an icon gets, and where the monochrome layer is laid. */
+/**
+ * T-107: which drawing an icon gets, and where the monochrome layer is laid. Since T-112 the
+ * T-107 switch on is the "Pointillés" look (glyph on a disc, now in dots), off the apps' colours.
+ */
 class MonochromeIconsTest {
+
+    private fun look(monochrome: Boolean, hasGlyph: Boolean, hasIcon: Boolean) =
+        AppIconLook.of(if (monochrome) AppIconStyle.DOTS else AppIconStyle.ORIGINAL, hasGlyph, hasIcon)
 
     @Test
     fun `glyph only when monochrome is on and the app has one`() {
-        assertEquals(Look.GLYPH, MonochromeIcons.look(monochrome = true, hasGlyph = true, hasIcon = true))
-        assertEquals(Look.GLYPH, MonochromeIcons.look(monochrome = true, hasGlyph = true, hasIcon = false))
-        assertEquals(Look.ORIGINAL, MonochromeIcons.look(monochrome = false, hasGlyph = true, hasIcon = true))
+        assertEquals(AppIconLook(Frame.DISC, Content.GLYPH, dotted = true), look(monochrome = true, hasGlyph = true, hasIcon = true))
+        assertEquals(AppIconLook(Frame.DISC, Content.GLYPH, dotted = true), look(monochrome = true, hasGlyph = true, hasIcon = false))
+        assertEquals(Content.ORIGINAL, look(monochrome = false, hasGlyph = true, hasIcon = true).content)
     }
 
     @Test
     fun `apps without a glyph lose their colour, nothing is a placeholder`() {
-        assertEquals(Look.GRAYSCALE, MonochromeIcons.look(monochrome = true, hasGlyph = false, hasIcon = true))
-        assertEquals(Look.NONE, MonochromeIcons.look(monochrome = true, hasGlyph = false, hasIcon = false))
-        assertEquals(Look.NONE, MonochromeIcons.look(monochrome = false, hasGlyph = false, hasIcon = false))
+        assertEquals(Content.GRAYSCALE, look(monochrome = true, hasGlyph = false, hasIcon = true).content)
+        assertEquals(Content.PLACEHOLDER, look(monochrome = true, hasGlyph = false, hasIcon = false).content)
+        assertEquals(Content.PLACEHOLDER, look(monochrome = false, hasGlyph = false, hasIcon = false).content)
     }
 
     @Test

@@ -1,16 +1,23 @@
 package com.phasma.launcher.settings
 
+import com.phasma.launcher.core.theme.LockLookSettings
+import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.AodLayout
 import android.graphics.Bitmap
 import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.theme.PhasmaThemeSettings
+import com.phasma.launcher.core.theme.PhasmaTypeface
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.core.theme.WidgetCardStyle
+import com.phasma.launcher.core.theme.AppIconStyle
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.ScreenStateRepository
 import com.phasma.launcher.wallpaper.DownloadState
+import com.phasma.launcher.wallpaper.DepthModel
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxPreferences
 import com.phasma.launcher.wallpaper.ParallaxSettings
@@ -27,6 +34,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -49,6 +58,7 @@ class SettingsViewModel @Inject constructor(
     private val storedTokens: StoredTokensReader,
     private val lockScreenManager: LockScreenManager,
     private val onboardingRestarter: OnboardingRestarter,
+    private val lockLook: LockLookSettings,
     screenStateRepository: ScreenStateRepository,
     wallpaperRepository: WallpaperRepository,
 ) : ViewModel() {
@@ -68,6 +78,21 @@ class SettingsViewModel @Inject constructor(
     val pageTransition: StateFlow<String?> = homePreferences.pageTransition
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val drawerLayoutChoices: List<SettingChoice> = homePreferences.drawerLayoutChoices
+
+    val drawerLayout: StateFlow<String?> = homePreferences.drawerLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val homeLayoutChoices: List<SettingChoice> = homePreferences.homeLayoutChoices
+
+    val homeLayout: StateFlow<String?> = homePreferences.homeLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val folderLayoutChoices: List<SettingChoice> = homePreferences.folderLayoutChoices
+
+    val folderLayout: StateFlow<String?> = homePreferences.folderLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
@@ -76,12 +101,35 @@ class SettingsViewModel @Inject constructor(
 
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
 
+    /** Depth model in use (T-118); null without any. */
+    val depthModel: StateFlow<DepthModel?> = modelDownloadManager.activeModel
+
+    /** A better depth model that can be fetched (Depth Anything over MiDaS, T-118); null otherwise. */
+    val depthUpgrade: StateFlow<DepthModel?> = combine(modelDownloadManager.activeModel, modelDownloadManager.downloadState) { _, _ ->
+        modelDownloadManager.preferredModel().takeIf { modelDownloadManager.canUpgrade() }
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Why fetching the better model failed while the other stayed in use. */
+    val depthUpgradeError: StateFlow<String?> = modelDownloadManager.upgradeError
+
+    /** Megabytes of the next model download. */
+    fun depthDownloadMegabytes(): Int = modelDownloadManager.downloadMegabytes()
+
     val screenStateCount: StateFlow<Int?> = screenStateRepository.observeAll().map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     /** Drawing mode of the PHASMA lock screen (T-62, Q-32); Device Admin is not offered. */
     val lockScreenMode: StateFlow<LockScreenMode?> = lockScreenManager.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    /** Layout of the lock screen and look of the AOD (T-115, VE1 and VE2). */
+    val lockLayout: StateFlow<LockLayout> = lockLook.lockLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LockLayout.DEFAULT)
+    val aodLayout: StateFlow<AodLayout> = lockLook.aodLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, AodLayout.DEFAULT)
+
+    fun setLockLayout(layout: LockLayout) = save { lockLook.setLockLayout(layout) }
+    fun setAodLayout(layout: AodLayout) = save { lockLook.setAodLayout(layout) }
 
     private val _tokens = MutableStateFlow<List<StoredToken>?>(null)
 
@@ -95,15 +143,24 @@ class SettingsViewModel @Inject constructor(
         reloadTokens()
     }
 
-    fun setStyle(style: LauncherStyle) = save { themeSettings.setStyle(style) }
+    /** T-109: the style comes with its own accent, rounding and typeface. */
+    fun setStyle(style: LauncherStyle) = save { themeSettings.setStyle(style, applyLook = true) }
 
     fun setCornerRadius(dp: Int) = save { themeSettings.setCornerRadius(dp) }
 
     fun setAccent(argb: Int?) = save { themeSettings.setAccent(argb) }
 
-    fun setDotFont(enabled: Boolean) = save { themeSettings.setDotFont(enabled) }
+    fun useStyleAccent() = save { themeSettings.useStyleAccent() }
 
-    fun setMonochromeIcons(enabled: Boolean) = save { themeSettings.setMonochromeIcons(enabled) }
+    /** T-111: null, the style's own face; [PhasmaTypeface.SYSTEM], the system's. */
+    fun setTypeface(typeface: PhasmaTypeface?) = save { themeSettings.setTypeface(typeface) }
+
+    /** T-112: null, the style's own widget look. */
+    fun setWidgetStyle(style: WidgetCardStyle?) = save { themeSettings.setWidgetStyle(style) }
+    fun setMotion(motion: com.phasma.launcher.core.theme.MotionStyle?) = save { themeSettings.setMotion(motion) }
+    fun setTransition(transition: com.phasma.launcher.core.theme.StateChangeStyle?) = save { themeSettings.setTransition(transition) }
+
+    fun setIconStyle(style: AppIconStyle?) = save { themeSettings.setIconStyle(style) }
 
     fun resetTheme() = save { themeSettings.reset() }
 
@@ -111,11 +168,19 @@ class SettingsViewModel @Inject constructor(
 
     fun setPageTransition(id: String) = save { homePreferences.setPageTransition(id) }
 
+    fun setDrawerLayout(id: String) = save { homePreferences.setDrawerLayout(id) }
+
+    fun setHomeLayout(id: String) = save { homePreferences.setHomeLayout(id) }
+
+    fun setFolderLayout(id: String) = save { homePreferences.setFolderLayout(id) }
+
     fun setBottomZoneIndicator(mode: BottomZoneIndicator) = save { bottomZoneIndicatorSettings.setMode(mode) }
 
     fun setParallaxEnabled(enabled: Boolean) = save { parallaxSettings.setEnabled(enabled) }
 
     fun setParallaxAmplitude(dp: Int) = save { parallaxSettings.setAmplitude(dp) }
+
+    fun setParallaxPageGlide(enabled: Boolean) = save { parallaxSettings.setPageGlide(enabled) }
 
     /** Saves [mode] and turns the PHASMA lock screen on (the overlay service follows the mode). */
     fun setLockScreenMode(mode: LockScreenMode) {
@@ -140,7 +205,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Opt-in download of the depth model (~66 MB), kept going after the screen is left. */
+    /** Opt-in download of the depth model (~106 MB, or ~66 MB for MiDaS), kept going after the screen is left. */
     fun downloadDepthModel() = modelDownloadManager.startDownload()
 
     /** One refresh round of every JSON widget, as soon as the network allows. */

@@ -1,5 +1,7 @@
 package com.phasma.launcher.lockscreen
 
+import com.phasma.launcher.core.theme.LockLookSettings
+import com.phasma.launcher.core.theme.LockLayout
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -49,6 +51,9 @@ class LockScreenActivity : ComponentActivity() {
     @Inject
     lateinit var lockScreenManager: LockScreenManager
 
+    @Inject
+    lateinit var lockLook: LockLookSettings
+
     private val keyguardManager by lazy { getSystemService(KeyguardManager::class.java) }
 
     /** Secure keyguard locked when last shown: read again at every start (lock delay, review #61). */
@@ -70,11 +75,15 @@ class LockScreenActivity : ComponentActivity() {
             val activeWallpaper by wallpaperRepository.activeWallpaper.collectAsStateWithLifecycle(initialValue = null)
             val screenState by lockScreenManager.screenState.collectAsStateWithLifecycle()
             val theme by themeSettings.settings.collectAsStateWithLifecycle(initialValue = PhasmaThemeSettings.DEFAULT)
+            val layout by lockLook.lockLayout.collectAsStateWithLifecycle(initialValue = LockLayout.DEFAULT)
+            val subject = rememberSubjectLayer(activeWallpaper, layout, wallpaperRepository)
             PhasmaLauncherTheme(theme, darkTheme = true) {
                 LockScreenUI(
                     onUnlock = ::unlock,
                     wallpaperPath = activeWallpaper?.originalImagePath,
                     screenState = screenState,
+                    layout = layout,
+                    subject = subject,
                     modifier = Modifier.fillMaxSize(),
                 )
             }

@@ -134,8 +134,22 @@ object Migrations {
 
     val MIGRATION_7_8: Migration = sqlMigration(7, 8, SQL_7_8)
 
+    /**
+     * v8 → v9 (T-110, QUESTIONS.md Q-52): a Screen State may impose the launcher's style. One
+     * nullable column, `screen_states.launcherStyle` (a `LauncherStyle` name); NULL, the value of
+     * every existing state, keeps the global style.
+     */
+    val SQL_8_9: List<String> = listOf(
+        "ALTER TABLE `screen_states` ADD COLUMN `launcherStyle` TEXT",
+    )
+
+    val MIGRATION_8_9: Migration = sqlMigration(8, 9, SQL_8_9)
+
     /** Every migration, in order. Register them all in `DatabaseModule`. */
-    val ALL: Array<Migration> = arrayOf(MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+    val ALL: Array<Migration> = arrayOf(
+        MIGRATION_1_2, MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8,
+        MIGRATION_8_9,
+    )
 
     private fun sqlMigration(from: Int, to: Int, statements: List<String>) = object : Migration(from, to) {
         override fun migrate(db: SupportSQLiteDatabase) {

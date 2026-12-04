@@ -45,6 +45,9 @@ class OnboardingViewModel @Inject constructor(
 
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
 
+    /** Megabytes of the depth model this phone downloads (Depth Anything or MiDaS, T-118). */
+    val depthMegabytes: Int by lazy { modelDownloadManager.downloadMegabytes() }
+
     private val _network = MutableStateFlow(NetworkKind.UNMETERED)
     val network: StateFlow<NetworkKind> = _network.asStateFlow()
 

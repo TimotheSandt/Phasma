@@ -251,6 +251,14 @@ enum class OfficialWidgetKind(
         category = OfficialCategory.TOOLS,
         configurable = true,
     ),
+    STACK(
+        id = "stack",
+        label = "Pile de widgets",
+        description = "Météo, F1 et agenda qui défilent dans une seule carte ; l'état actif met les siens en tête",
+        sizes = listOf(4 to 2, 4 to 3, 2 to 2),
+        category = OfficialCategory.TOOLS,
+        configurable = true,
+    ),
 }
 
 /** Pure rules of official widgets (T-74), tested on the JVM. */
@@ -264,7 +272,13 @@ object OfficialWidgets {
     /** Kind of an official widget row, or null when [widget] is not one (or of an unknown kind). */
     fun kindOf(widget: WidgetEntity): OfficialWidgetKind? {
         if (widget.type != WidgetType.OFFICIAL) return null
-        val id = widget.widgetId.removePrefix(PREFIX).substringBeforeLast('-')
+        return kindOfId(widget.widgetId)
+    }
+
+    /** Kind of the official widget [widgetId] (`official-<id>-<random>`), or null when it is not one. */
+    fun kindOfId(widgetId: String): OfficialWidgetKind? {
+        if (!widgetId.startsWith(PREFIX)) return null
+        val id = widgetId.removePrefix(PREFIX).substringBeforeLast('-')
         return OfficialWidgetKind.entries.firstOrNull { it.id == id }
     }
 

@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -52,6 +53,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import com.phasma.launcher.launcher.categories.AppCategoriesViewModel
 import com.phasma.launcher.launcher.categories.DrawerCategories
+import com.phasma.launcher.wallpaper.PageParallax
 import com.phasma.launcher.wallpaper.DownloadState
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.LifecycleStartEffect
@@ -66,6 +68,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WallpaperRenderer
+import com.phasma.launcher.widgets.official.LocalStackFocus
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.editor.rememberWidgetEditor
 import com.phasma.launcher.widgets.homeGridSize
@@ -100,6 +103,10 @@ import com.phasma.launcher.screenstates.ui.StateNamePage
 import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
 import java.io.File
 import android.content.Intent
+import android.provider.Settings
+import com.phasma.launcher.core.theme.LocalEnterMotion
+import com.phasma.launcher.core.theme.LocalSystemAnimationsOn
+import com.phasma.launcher.core.theme.enterMotionNow
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
 import com.phasma.launcher.core.theme.Scrim
@@ -135,6 +142,11 @@ fun HomeScreen(
     val activeWallpaperLayers by viewModel.activeWallpaperLayers.collectAsStateWithLifecycle()
     val depthModelState by viewModel.depthModelState.collectAsStateWithLifecycle()
     val hideAppLabels by viewModel.hideAppLabels.collectAsStateWithLifecycle()
+    val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
+    val homeLayout by viewModel.homeLayout.collectAsStateWithLifecycle()
+    val folderLayout by viewModel.folderLayout.collectAsStateWithLifecycle()
+    // T-113 (AC3): the drawer opened by the search of an index page puts the keyboard up.
+    var drawerSearch by remember { mutableStateOf(false) }
     val pageDeletePrompt by viewModel.pageDeletePrompt.collectAsStateWithLifecycle()
     val pageTransition by viewModel.pageTransition.collectAsStateWithLifecycle()
     val activeScreenState by viewModel.activeScreenState.collectAsStateWithLifecycle()
@@ -151,6 +163,7 @@ fun HomeScreen(
     val wallpaperImages = remember(activeWallpaperLayers) { activeWallpaperLayers.map { it.asImageBitmap() } }
 
     var showDrawer by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(showDrawer) { if (!showDrawer) drawerSearch = false }
     var editing by rememberSaveable { mutableStateOf(false) }
     // T-78: one drag of an app across the drawer, the pages and the dock; the drawer's view is
     // hoisted so that an edge can take the drag out of a category.
@@ -176,14 +189,30 @@ fun HomeScreen(
         initialPage = axis.homePagerIndex,
         pageCount = { currentAxis.pagerPageCount }
     )
+    // T-117: the layers glide with the pages, each at its speed, unless the parallax, this glide
+    // or the system animations ("Supprimer les animations") are off.
+    // Read again each time the launcher comes back to the front: the setting changes outside the app.
+    val resolver = LocalContext.current.contentResolver
+    var animationsOn by remember { mutableStateOf(true) }
+    // T-116: the home's items make their entrance each time it comes back to the front.
+    var homeShownAt by remember { mutableStateOf<Long?>(null) }
+    LifecycleStartEffect(resolver) {
+        animationsOn = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        homeShownAt = enterMotionNow()
+        onStopOrDispose { }
+    }
+    val pageGlide by rememberUpdatedState(parallax.enabled && parallax.pageGlide && animationsOn)
+    val pageProgress: () -> Float = remember(pagerState) {
+        {
+            if (!pageGlide) 0f
+            else PageParallax.progress(pagerState.currentPage + pagerState.currentPageOffsetFraction, currentAxis.pagerPageCount)
+        }
+    }
     // T-30: widgets behind a layer redraw that layer while the pages move (the pager's position is
     // read while drawing), with the very offset state the wallpaper uses: no frame of lag between them.
-    val depthScene = remember(wallpaperImages, parallaxOffset, pagerState) {
+    val depthScene = remember(wallpaperImages, parallaxOffset, pagerState, isRtl) {
         wallpaperImages.takeIf { it.size > 1 }?.let { images ->
-            WallpaperDepthScene(images, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA) {
-                pagerState.currentPage
-                pagerState.currentPageOffsetFraction
-            }
+            WallpaperDepthScene(images, parallaxOffset, wallpaperBounds, WALLPAPER_DIM_ALPHA, pageProgress, isRtl)
         }
     }
     // Leaving edit mode on the "+" page, or deleting the last page: back to the last page that exists.
@@ -301,6 +330,10 @@ fun HomeScreen(
             onEditWidget = widgetEditor::edit,
             onOpenFolder = { openFolderId = it.id }, // T-79
             onArrange = viewModel::arrange, // T-84
+            onSearch = {
+                drawerSearch = true
+                showDrawer = true
+            },
         )
     }
     // T-79: an app dragged out of the open folder closes it, so the pages and the dock show.
@@ -344,8 +377,12 @@ fun HomeScreen(
 
     CompositionLocalProvider(
         LocalHideAppLabels provides hideAppLabels,
+        LocalHomeLayout provides if (editing) HomeLayout.GRID else homeLayout,
         LocalGlassBackdrop provides glassBackdrop,
         LocalAppDrag provides dragController,
+        LocalStackFocus provides remember(activeScreenState) { StackFocus.of(activeScreenState) },
+        LocalEnterMotion provides homeShownAt,
+        LocalSystemAnimationsOn provides animationsOn, // read at each ON_START (review #121)
     ) {
     Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }.appDragTracker(dragController)) {
 
@@ -355,6 +392,8 @@ fun HomeScreen(
                 images = wallpaperImages,
                 offset = parallaxOffset,
                 modifier = Modifier.fillMaxSize(),
+                pageProgress = pageProgress,
+                rtl = isRtl,
             )
         } else if (activeWallpaper != null) {
             AsyncImage(
@@ -512,7 +551,7 @@ fun HomeScreen(
                     onWallpaper = { wallpaperPicker.launch("image/*") },
                     depthAction = depthAction?.let { action ->
                         (if (depthModelState is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
-                        else "Activer la profondeur 3D (télécharge ~66 Mo)") to action
+                        else "Activer la profondeur 3D (télécharge ~${viewModel.depthMegabytes} Mo)") to action
                     },
                 ),
                 modifier = Modifier
@@ -579,6 +618,16 @@ fun HomeScreen(
             )
         }
 
+        // ── Trial of a Screen State (T-114, EE1): its name and a way to stop it ──
+        val trialId by viewModel.trialStateId.collectAsStateWithLifecycle()
+        if (trialId != null && activeScreenState?.id == trialId) {
+            TrialPill(
+                name = activeScreenState?.name.orEmpty(),
+                onStop = viewModel::stopTrial,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
+            )
+        }
+
         // ── Depth model download status (T-22) ──────────────────────────────
         DepthModelStatus(
             state = depthModelState,
@@ -625,6 +674,7 @@ fun HomeScreen(
                     onAddToDock = viewModel::addToDock,
                     onDismiss = { showDrawer = false },
                     navigation = drawerNavigation,
+                    layout = if (drawerSearch) DrawerLayout.SEARCH else drawerLayout,
                 )
             }
         }
@@ -646,6 +696,7 @@ fun HomeScreen(
             ?.let { entity -> HomeFolders.of(entity)?.let { entity to it } }
         if (openFolder != null) {
             val (entity, folder) = openFolder
+            CompositionLocalProvider(LocalEnterMotion provides remember(entity.id) { enterMotionNow() }) {
             FolderOverlay(
                 folderId = entity.id,
                 name = folder.name,
@@ -657,7 +708,9 @@ fun HomeScreen(
                 onRename = { viewModel.renameFolder(entity.id, it) },
                 onRemoveApp = { app -> viewModel.removeFromFolder(entity.id, app) },
                 onDismiss = { openFolderId = null },
+                fullScreen = folderLayout == FolderLayout.FULL_SCREEN,
             )
+            }
         }
 
         // ── Onboarding (T-63), over everything while it is not finished ─────
@@ -720,6 +773,7 @@ fun AppDrawerOverlay(
     onAddToDock: ((AppInfo) -> Unit)? = null,
     categoriesViewModel: AppCategoriesViewModel = hiltViewModel(),
     navigation: DrawerNavigation = rememberDrawerNavigation(),
+    layout: DrawerLayout = DrawerLayout.DEFAULT,
 ) {
     // Categories of the drawer (T-70): classified while the drawer is open, off the main thread.
     val context = LocalContext.current
@@ -751,7 +805,8 @@ fun AppDrawerOverlay(
                 .clickable(onClick = onDismiss)
         )
 
-        // Swipe-down gesture on the drawer itself closes it
+        // Swipe-down gesture on the drawer itself closes it. T-116: its apps make their entrance.
+        CompositionLocalProvider(LocalEnterMotion provides remember { enterMotionNow() }) {
         AppDrawer(
             apps = apps,
             onAppClick = onAppClick,
@@ -760,6 +815,7 @@ fun AppDrawerOverlay(
             categories = categories,
             navigation = navigation,
             onClose = onDismiss,
+            layout = layout,
             modifier = Modifier
                 .fillMaxSize()
                 .pointerInput(Unit) {
@@ -779,6 +835,7 @@ fun AppDrawerOverlay(
                     )
                 }
         )
+        }
     }
 }
 
@@ -924,3 +981,21 @@ private fun pinnedOf(pinnedApps: List<com.phasma.launcher.core.data.entity.HomeA
                 appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) }
             }
         }
+
+/** « Essai : <état> · Arrêter » over the home while a state is on trial (T-114, EE1). */
+@Composable
+private fun TrialPill(name: String, onStop: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.72f),
+        contentColor = Color.White,
+        modifier = modifier,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp)) {
+            Text("Essai : $name (30 s)", maxLines = 1)
+            TextButton(onClick = onStop) {
+                Text("Arrêter", color = Color.White)
+            }
+        }
+    }
+}

@@ -5,6 +5,7 @@ import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
 import androidx.datastore.preferences.core.intPreferencesKey
+import androidx.datastore.preferences.core.stringPreferencesKey
 import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.screenstates.StatePages
 import com.phasma.launcher.widgets.WidgetPageBounds
@@ -58,7 +59,37 @@ class HomePageSettings @Inject constructor(
         dataStore.edit { it[HIDE_LABELS_KEY] = hide }
     }
 
+    /** Layout of the app drawer (T-113): the tiles until changed. */
+    val drawerLayout: Flow<DrawerLayout> = dataStore.data
+        .map { DrawerLayout.fromStored(it[DRAWER_LAYOUT_KEY]) }
+        .distinctUntilChanged()
+
+    suspend fun setDrawerLayout(layout: DrawerLayout) {
+        dataStore.edit { it[DRAWER_LAYOUT_KEY] = layout.name }
+    }
+
+    /** Layout of the home pages (T-113): the grid until changed. */
+    val homeLayout: Flow<HomeLayout> = dataStore.data
+        .map { HomeLayout.fromStored(it[HOME_LAYOUT_KEY]) }
+        .distinctUntilChanged()
+
+    suspend fun setHomeLayout(layout: HomeLayout) {
+        dataStore.edit { it[HOME_LAYOUT_KEY] = layout.name }
+    }
+
+    /** How a folder opens (T-113): a card until changed. */
+    val folderLayout: Flow<FolderLayout> = dataStore.data
+        .map { FolderLayout.fromStored(it[FOLDER_LAYOUT_KEY]) }
+        .distinctUntilChanged()
+
+    suspend fun setFolderLayout(layout: FolderLayout) {
+        dataStore.edit { it[FOLDER_LAYOUT_KEY] = layout.name }
+    }
+
     private companion object {
+        val HOME_LAYOUT_KEY = stringPreferencesKey("home_layout")
+        val FOLDER_LAYOUT_KEY = stringPreferencesKey("folder_layout")
+        val DRAWER_LAYOUT_KEY = stringPreferencesKey("drawer_layout")
         val KEY = intPreferencesKey("home_page_count")
         val HIDE_LABELS_KEY = booleanPreferencesKey("home_hide_app_labels")
     }

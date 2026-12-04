@@ -35,4 +35,42 @@ class LauncherHomePreferences @Inject constructor(
         val transition = PageTransition.entries.firstOrNull { it.name == id } ?: return false
         return pageTransitionSettings.setTransition(transition)
     }
+
+    override val drawerLayoutChoices: List<SettingChoice> =
+        DrawerLayout.entries.map { SettingChoice(it.name, it.label) }
+
+    override val drawerLayout: Flow<String> = homePageSettings.drawerLayout.map { it.name }
+
+    override suspend fun setDrawerLayout(id: String): Boolean {
+        val layout = DrawerLayout.entries.firstOrNull { it.name == id } ?: return false
+        return save { homePageSettings.setDrawerLayout(layout) }
+    }
+
+    override val homeLayoutChoices: List<SettingChoice> = HomeLayout.entries.map { SettingChoice(it.name, it.label) }
+
+    override val homeLayout: Flow<String> = homePageSettings.homeLayout.map { it.name }
+
+    override suspend fun setHomeLayout(id: String): Boolean {
+        val layout = HomeLayout.entries.firstOrNull { it.name == id } ?: return false
+        return save { homePageSettings.setHomeLayout(layout) }
+    }
+
+    override val folderLayoutChoices: List<SettingChoice> = FolderLayout.entries.map { SettingChoice(it.name, it.label) }
+
+    override val folderLayout: Flow<String> = homePageSettings.folderLayout.map { it.name }
+
+    override suspend fun setFolderLayout(id: String): Boolean {
+        val layout = FolderLayout.entries.firstOrNull { it.name == id } ?: return false
+        return save { homePageSettings.setFolderLayout(layout) }
+    }
+
+    /** False if the write failed (never throws, except a cancellation). */
+    private suspend fun save(write: suspend () -> Unit): Boolean = try {
+        write()
+        true
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        false
+    }
 }

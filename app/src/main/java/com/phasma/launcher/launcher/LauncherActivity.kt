@@ -12,11 +12,14 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.ui.Modifier
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.PhasmaLauncherTheme
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.widgets.WidgetHostManager
 import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.flow.combine
 import javax.inject.Inject
 
 /**
@@ -29,6 +32,7 @@ class LauncherActivity : ComponentActivity() {
 
     @Inject lateinit var widgetHostManager: WidgetHostManager
     @Inject lateinit var themeSettings: ThemeSettingsRepository
+    @Inject lateinit var screenStateManager: ScreenStateManager
 
     private var screenEventReceiver: BroadcastReceiver? = null
 
@@ -44,7 +48,10 @@ class LauncherActivity : ComponentActivity() {
         setContent {
             // T-71: launcher theme (style, rounding, accent), changed in the settings.
             // Nothing is drawn until the stored theme is read: no flash of the default one (review #62).
-            val theme by themeSettings.settings.collectAsStateWithLifecycle(initialValue = null)
+            // T-110: the active Screen State may impose its own style.
+            val theme by remember {
+                combine(themeSettings.settings, screenStateManager.activeState) { settings, state -> settings.forState(state?.launcherStyle) }
+            }.collectAsStateWithLifecycle(initialValue = null)
             theme?.let { settings ->
                 PhasmaLauncherTheme(settings, darkTheme = true) {
                     HomeScreen(modifier = Modifier.fillMaxSize())

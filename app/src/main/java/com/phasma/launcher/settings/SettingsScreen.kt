@@ -1,5 +1,8 @@
 package com.phasma.launcher.settings
 
+import com.phasma.launcher.core.theme.HomeMirror
+import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.AodLayout
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -25,9 +28,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +58,9 @@ import com.phasma.launcher.widgets.ApiPollingManager
  * Settings screen (T-64): Apparence (theme, T-71), Accueil, Fond d'écran, Widgets, Screen States,
  * Écran de verrouillage et AOD, À propos. Every entry changes something real or opens a real
  * screen; what is not configurable yet is listed in docs/GAPS.md.
+ * T-115 (RE1, RE2): the first page lists the groups in rounded cards with a summary of each
+ * ([SettingsGroupList]); a group opens on its own page, Back returns to the list. The page
+ * « Apparence » keeps a mirror of the home at its top while the settings scroll under it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +72,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val backdrop by viewModel.backdrop.collectAsStateWithLifecycle()
+    var group by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
+    BackHandler(enabled = group != null) { group = null }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
@@ -70,9 +82,9 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 // Dotted heading in "Matrice" (T-106): headlineSmall follows the theme's typography.
-                title = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) },
+                title = { Text(group?.title ?: stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { if (group != null) group = null else onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
                     }
                 },
@@ -80,23 +92,86 @@ fun SettingsScreen(
         },
         modifier = modifier,
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-        ) {
-            AppearanceSection(theme, backdrop, viewModel)
-            HomeSection(viewModel)
-            WallpaperSection(viewModel)
-            WidgetsSection(viewModel)
-            AccountsSection()
-            ScreenStatesSection(viewModel)
-            LockAndAodSection(context, viewModel)
-            AboutSection(context, viewModel)
+        when (val open = group) {
+            null -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+            ) {
+                SettingsGroupList(summaries = rememberGroupSummaries(theme, viewModel), onOpen = { group = it })
+            }
+            SettingsGroup.APPEARANCE -> Column(Modifier.fillMaxSize().padding(paddingValues)) {
+                // RE2: the mirror stays at the top, the settings scroll under it.
+                // The radius slider moves the mirror at once; the radius is saved when the finger is lifted.
+                var previewRadius by remember(theme.cornerRadiusDp) { mutableIntStateOf(theme.cornerRadiusDp) }
+                HomeMirror(
+                    theme = theme.copy(cornerRadiusDp = previewRadius),
+                    backdrop = backdrop,
+                    description = "Miroir de l'accueil : ${SettingsSummaries.appearance(theme)}",
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                    CompositionLocalProvider(LocalSingleSectionPage provides true) {
+                        AppearanceSection(theme, viewModel, onRadiusPreview = { previewRadius = it })
+                    }
+                }
+            }
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+            ) {
+                CompositionLocalProvider(LocalSingleSectionPage provides (open != SettingsGroup.WIDGETS)) {
+                    when (open) {
+                        SettingsGroup.HOME -> HomeSection(viewModel)
+                        SettingsGroup.WALLPAPER -> WallpaperSection(viewModel)
+                        SettingsGroup.WIDGETS -> {
+                            WidgetsSection(viewModel)
+                            AccountsSection()
+                        }
+                        SettingsGroup.STATES -> ScreenStatesSection(viewModel)
+                        SettingsGroup.LOCK -> LockAndAodSection(context, viewModel)
+                        SettingsGroup.ABOUT -> AboutSection(context, viewModel)
+                        SettingsGroup.APPEARANCE -> Unit
+                    }
+                }
+            }
         }
     }
+}
+
+/** What each group shows on the first page (RE1), from the settings as they are now. */
+@Composable
+private fun rememberGroupSummaries(theme: com.phasma.launcher.core.theme.PhasmaThemeSettings, viewModel: SettingsViewModel): Map<SettingsGroup, String> {
+    val homeLayout by viewModel.homeLayout.collectAsStateWithLifecycle()
+    val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
+    val depth by viewModel.depthModelState.collectAsStateWithLifecycle()
+    val parallax by viewModel.parallax.collectAsStateWithLifecycle()
+    val tokens by viewModel.tokens.collectAsStateWithLifecycle()
+    val count by viewModel.screenStateCount.collectAsStateWithLifecycle()
+    val mode by viewModel.lockScreenMode.collectAsStateWithLifecycle()
+    val lockLayout by viewModel.lockLayout.collectAsStateWithLifecycle()
+    val aodLayout by viewModel.aodLayout.collectAsStateWithLifecycle()
+    return mapOf(
+        SettingsGroup.APPEARANCE to SettingsSummaries.appearance(theme),
+        SettingsGroup.HOME to SettingsSummaries.home(
+            viewModel.homeLayoutChoices.firstOrNull { it.id == homeLayout }?.label,
+            viewModel.drawerLayoutChoices.firstOrNull { it.id == drawerLayout }?.label,
+        ),
+        SettingsGroup.WALLPAPER to SettingsSummaries.wallpaper(
+            depthReady = depth is DownloadState.Completed,
+            downloadPercent = (depth as? DownloadState.Downloading)?.let { (it.progress * 100).toInt() },
+            parallax = parallax.enabled,
+        ),
+        SettingsGroup.WIDGETS to SettingsSummaries.widgets(tokens?.size),
+        SettingsGroup.STATES to SettingsSummaries.states(count),
+        SettingsGroup.LOCK to SettingsSummaries.lock(mode, lockLayout, aodLayout),
+        SettingsGroup.ABOUT to "Version ${BuildConfig.VERSION_NAME}, licences, relancer l'accueil",
+    )
 }
 
 @Composable
@@ -105,6 +180,12 @@ private fun HomeSection(viewModel: SettingsViewModel) {
     val transition by viewModel.pageTransition.collectAsStateWithLifecycle()
     val indicator by viewModel.bottomZoneIndicator.collectAsStateWithLifecycle()
     var showTransitions by remember { mutableStateOf(false) }
+    val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
+    var showDrawerLayouts by remember { mutableStateOf(false) }
+    val homeLayout by viewModel.homeLayout.collectAsStateWithLifecycle()
+    var showHomeLayouts by remember { mutableStateOf(false) }
+    val folderLayout by viewModel.folderLayout.collectAsStateWithLifecycle()
+    var showFolderLayouts by remember { mutableStateOf(false) }
 
     SectionHeader("Accueil")
     SwitchRow(
@@ -117,6 +198,19 @@ private fun HomeSection(viewModel: SettingsViewModel) {
         title = "Transition des pages",
         summary = viewModel.pageTransitionChoices.firstOrNull { it.id == transition }?.label,
     ) { showTransitions = true }
+    // T-113 (AC1, AC3; DO1, DO2; TI1 to TI3).
+    ActionRow(
+        title = "Disposition de l'accueil",
+        summary = viewModel.homeLayoutChoices.firstOrNull { it.id == homeLayout }?.label,
+    ) { showHomeLayouts = true }
+    ActionRow(
+        title = "Ouverture des dossiers",
+        summary = viewModel.folderLayoutChoices.firstOrNull { it.id == folderLayout }?.label,
+    ) { showFolderLayouts = true }
+    ActionRow(
+        title = "Tiroir d'apps",
+        summary = viewModel.drawerLayoutChoices.firstOrNull { it.id == drawerLayout }?.label,
+    ) { showDrawerLayouts = true }
     InfoRow("Grille", "4 colonnes, lignes selon la hauteur de l'écran (pas encore réglable)")
     Text(
         "Indicateur de la zone basse",
@@ -149,6 +243,42 @@ private fun HomeSection(viewModel: SettingsViewModel) {
             onDismiss = { showTransitions = false },
         )
     }
+    if (showHomeLayouts) {
+        ChoiceDialog(
+            title = "Disposition de l'accueil",
+            choices = viewModel.homeLayoutChoices,
+            selectedId = homeLayout,
+            onChoose = {
+                showHomeLayouts = false
+                viewModel.setHomeLayout(it)
+            },
+            onDismiss = { showHomeLayouts = false },
+        )
+    }
+    if (showFolderLayouts) {
+        ChoiceDialog(
+            title = "Ouverture des dossiers",
+            choices = viewModel.folderLayoutChoices,
+            selectedId = folderLayout,
+            onChoose = {
+                showFolderLayouts = false
+                viewModel.setFolderLayout(it)
+            },
+            onDismiss = { showFolderLayouts = false },
+        )
+    }
+    if (showDrawerLayouts) {
+        ChoiceDialog(
+            title = "Tiroir d'apps",
+            choices = viewModel.drawerLayoutChoices,
+            selectedId = drawerLayout,
+            onChoose = {
+                showDrawerLayouts = false
+                viewModel.setDrawerLayout(it)
+            },
+            onDismiss = { showDrawerLayouts = false },
+        )
+    }
 }
 
 @Composable
@@ -157,11 +287,25 @@ private fun WallpaperSection(viewModel: SettingsViewModel) {
     val parallax by viewModel.parallax.collectAsStateWithLifecycle()
 
     SectionHeader("Fond d'écran")
+    val model by viewModel.depthModel.collectAsStateWithLifecycle()
+    val upgrade by viewModel.depthUpgrade.collectAsStateWithLifecycle()
+    val upgradeError by viewModel.depthUpgradeError.collectAsStateWithLifecycle()
+    val title = "Profondeur 3D" + (model?.let { " (${it.label})" } ?: "")
+    val megabytes = upgrade?.downloadMegabytes ?: viewModel.depthDownloadMegabytes()
     when (val state = depth) {
-        is DownloadState.Completed -> InfoRow("Profondeur 3D (MiDaS)", "Modèle téléchargé : les nouveaux fonds sont découpés en couches")
-        is DownloadState.Downloading -> InfoRow("Profondeur 3D (MiDaS)", "Téléchargement… ${(state.progress * 100).toInt()} %")
-        is DownloadState.Error -> ActionRow("Profondeur 3D (MiDaS)", "Échec : ${state.message}. Toucher pour réessayer (~66 Mo)", onClick = viewModel::downloadDepthModel)
-        is DownloadState.NotStarted -> ActionRow("Profondeur 3D (MiDaS)", "Désactivée. Toucher pour télécharger le modèle (~66 Mo)", onClick = viewModel::downloadDepthModel)
+        is DownloadState.Completed -> {
+            val better = upgrade
+            if (better != null) {
+                // T-118: MiDaS in use, Depth Anything can be fetched.
+                val failed = upgradeError?.let { "Échec : $it. " }.orEmpty()
+                ActionRow(title, "${failed}Toucher pour passer à ${better.label}, plus précis (~${better.downloadMegabytes} Mo)", onClick = viewModel::downloadDepthModel)
+            } else {
+                InfoRow(title, "Modèle téléchargé : les nouveaux fonds sont découpés en couches")
+            }
+        }
+        is DownloadState.Downloading -> InfoRow(title, "Téléchargement… ${(state.progress * 100).toInt()} %")
+        is DownloadState.Error -> ActionRow(title, "Échec : ${state.message}. Toucher pour réessayer (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
+        is DownloadState.NotStarted -> ActionRow(title, "Désactivée. Toucher pour télécharger le modèle (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
     }
     SwitchRow(
         title = "Parallax",
@@ -176,6 +320,13 @@ private fun WallpaperSection(viewModel: SettingsViewModel) {
         unit = "dp",
         enabled = parallax.enabled,
         onCommit = viewModel::setParallaxAmplitude,
+    )
+    SwitchRow(
+        title = "Couches qui glissent entre les pages",
+        summary = "En changeant de page, chaque couche du fond glisse dans le même sens, à sa propre vitesse (coupé si les animations sont supprimées)",
+        checked = parallax.pageGlide,
+        enabled = parallax.enabled,
+        onChange = viewModel::setParallaxPageGlide,
     )
 }
 
@@ -320,12 +471,40 @@ private fun LockAndAodSection(context: Context, viewModel: SettingsViewModel) {
     ) {
         openSystemScreen(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
     }
+    // T-115 (VE1): where the clock sits.
+    val lockLayout by viewModel.lockLayout.collectAsStateWithLifecycle()
+    Text(
+        "Disposition",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = LockLayout.entries,
+        selected = lockLayout,
+        label = { it.label },
+        summary = { it.summary },
+        onSelect = viewModel::setLockLayout,
+    )
     ActionRow(
         title = "Économiseur d'écran (AOD)",
         summary = "Réglages Android : choisir « PHASMA AOD » et quand il démarre",
     ) {
         openSystemScreen(context, Intent(Settings.ACTION_DREAM_SETTINGS))
     }
+    // T-115 (VE2).
+    val aodLayout by viewModel.aodLayout.collectAsStateWithLifecycle()
+    Text(
+        "Style de l'AOD",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = AodLayout.entries,
+        selected = aodLayout,
+        label = { it.label },
+        summary = { it.summary },
+        onSelect = viewModel::setAodLayout,
+    )
 }
 
 @Composable

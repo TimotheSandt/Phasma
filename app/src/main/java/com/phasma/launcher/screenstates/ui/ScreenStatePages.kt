@@ -456,7 +456,7 @@ private fun StateButtonsRow(actions: List<StateAction>, style: StateButtonStyle,
             Row(modifier = Modifier.padding(Spacing.xs)) {
                 actions.forEach { action ->
                     TextButton(onClick = action.onClick) {
-                        Text(action.label, color = if (action.main) accent else LocalLauncherTheme.current.contentColor, fontWeight = if (action.main) FontWeight.SemiBold else FontWeight.Normal)
+                        Text(action.label, color = if (action.main) accent else LocalLauncherTheme.current.surfaceContent, fontWeight = if (action.main) FontWeight.SemiBold else FontWeight.Normal)
                     }
                 }
             }

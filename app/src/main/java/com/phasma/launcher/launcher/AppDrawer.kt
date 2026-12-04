@@ -1,5 +1,22 @@
 package com.phasma.launcher.launcher
 
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.semantics.heading
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import com.phasma.launcher.launcher.categories.AppIconImage
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -18,6 +35,8 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.ui.text.input.ImeAction
+import com.phasma.launcher.core.theme.motionEnter
+import com.phasma.launcher.core.theme.motionPress
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.core.theme.PhasmaIcons
 import com.phasma.launcher.core.theme.Radius
@@ -37,6 +56,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -194,13 +214,16 @@ fun AppDrawer(
     categories: DrawerCategories? = null,
     navigation: DrawerNavigation = rememberDrawerNavigation(),
     onClose: (() -> Unit)? = null,
+    layout: DrawerLayout = DrawerLayout.DEFAULT,
 ) {
     var searchQuery by remember { mutableStateOf("") }
+    // T-113 (TI2): the A to Z list has no tiles; the categories still serve "Changer de catégorie".
+    val alphabet = layout == DrawerLayout.ALPHABET
     val view = navigation.view
     val openCategoryId = navigation.openCategoryId
     val dragController = LocalAppDrag.current
     val assignment = categories?.assignment.orEmpty()
-    val hasCategories = categories != null && categories.categories.isNotEmpty()
+    val hasCategories = !alphabet && categories != null && categories.categories.isNotEmpty()
     val searching = searchQuery.isNotBlank()
     // A deleted category closes.
     val openCategory = openCategoryId?.let { id -> categories?.categories?.firstOrNull { it.id == id } }
@@ -223,6 +246,71 @@ fun AppDrawer(
     var changingCategoryOf by remember { mutableStateOf<AppInfo?>(null) }
 
     val theme = LocalLauncherTheme.current
+    // T-113 (TI3): the keyboard opens with the drawer.
+    val searchFocus = remember { FocusRequester() }
+    val keyboard = LocalSoftwareKeyboardController.current
+    if (layout == DrawerLayout.SEARCH) {
+        LaunchedEffect(Unit) {
+            searchFocus.requestFocus()
+            keyboard?.show()
+        }
+    }
+    val searchBar: @Composable (Modifier) -> Unit = { barModifier ->
+            Row(
+                modifier = barModifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.s),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                // Search pill (UI audit P1-8).
+                TextField(
+                    value = searchQuery,
+                    onValueChange = { searchQuery = it },
+                    placeholder = { Text(stringResource(R.string.search_apps)) },
+                    leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+                    trailingIcon = if (searching) ({
+                        IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer la recherche") }
+                    }) else null,
+                    shape = RoundedCornerShape(Radius.xl),
+                    colors = TextFieldDefaults.colors(
+                        focusedContainerColor = Color.White.copy(alpha = 0.18f),
+                        unfocusedContainerColor = Color.White.copy(alpha = 0.12f),
+                        focusedIndicatorColor = Color.Transparent,
+                        unfocusedIndicatorColor = Color.Transparent,
+                        focusedTextColor = Color.White,
+                        unfocusedTextColor = Color.White,
+                        focusedPlaceholderColor = Color.White.copy(alpha = OnWallpaper.TERTIARY),
+                        unfocusedPlaceholderColor = Color.White.copy(alpha = OnWallpaper.TERTIARY),
+                        focusedLeadingIconColor = Color.White.copy(alpha = OnWallpaper.SECONDARY),
+                        unfocusedLeadingIconColor = Color.White.copy(alpha = OnWallpaper.SECONDARY),
+                        focusedTrailingIconColor = Color.White,
+                        unfocusedTrailingIconColor = Color.White,
+                        cursorColor = theme.accent,
+                    ),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    // "Rechercher" on the keyboard opens the first app found.
+                    keyboardActions = KeyboardActions(onSearch = {
+                        AppDrawerFilter.filter(apps, searchQuery, null, assignment, AppInfo::label, AppInfo::packageName).firstOrNull()?.let(onAppClick)
+                    }),
+                    modifier = Modifier.weight(1f).focusRequester(searchFocus),
+                    singleLine = true,
+                )
+                if (hasCategories) {
+                    val toList = view == DrawerView.CATEGORIES
+                    IconButton(
+                        onClick = {
+                            navigation.view = if (toList) DrawerView.LIST else DrawerView.CATEGORIES
+                            navigation.openCategoryId = null
+                        },
+                        modifier = Modifier.padding(start = Spacing.xs),
+                    ) {
+                        Icon(
+                            if (toList) Icons.AutoMirrored.Filled.List else PhasmaIcons.Apps,
+                            contentDescription = if (toList) "Liste complète" else "Catégories",
+                            tint = theme.contentColor,
+                        )
+                    }
+                }
+            }
+    }
     // Edge to edge: under the status bar, above the navigation bar and the keyboard (UI audit P1-7).
     Column(modifier = modifier.fillMaxSize().windowInsetsPadding(WindowInsets.statusBars).imePadding()) {
         // Handle: the drawer closes with a swipe down.
@@ -233,60 +321,7 @@ fun AppDrawer(
                 .size(width = 32.dp, height = 4.dp)
                 .background(Color.White.copy(alpha = 0.4f), RoundedCornerShape(50)),
         )
-        Row(
-            modifier = Modifier.fillMaxWidth().padding(start = Spacing.l, end = Spacing.s, top = Spacing.m, bottom = Spacing.s),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            // Search pill (UI audit P1-8).
-            TextField(
-                value = searchQuery,
-                onValueChange = { searchQuery = it },
-                placeholder = { Text(stringResource(R.string.search_apps)) },
-                leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-                trailingIcon = if (searching) ({
-                    IconButton(onClick = { searchQuery = "" }) { Icon(Icons.Filled.Clear, contentDescription = "Effacer la recherche") }
-                }) else null,
-                shape = RoundedCornerShape(Radius.xl),
-                colors = TextFieldDefaults.colors(
-                    focusedContainerColor = Color.White.copy(alpha = 0.18f),
-                    unfocusedContainerColor = Color.White.copy(alpha = 0.12f),
-                    focusedIndicatorColor = Color.Transparent,
-                    unfocusedIndicatorColor = Color.Transparent,
-                    focusedTextColor = Color.White,
-                    unfocusedTextColor = Color.White,
-                    focusedPlaceholderColor = Color.White.copy(alpha = OnWallpaper.TERTIARY),
-                    unfocusedPlaceholderColor = Color.White.copy(alpha = OnWallpaper.TERTIARY),
-                    focusedLeadingIconColor = Color.White.copy(alpha = OnWallpaper.SECONDARY),
-                    unfocusedLeadingIconColor = Color.White.copy(alpha = OnWallpaper.SECONDARY),
-                    focusedTrailingIconColor = Color.White,
-                    unfocusedTrailingIconColor = Color.White,
-                    cursorColor = theme.accent,
-                ),
-                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                // "Rechercher" on the keyboard opens the first app found.
-                keyboardActions = KeyboardActions(onSearch = {
-                    AppDrawerFilter.filter(apps, searchQuery, null, assignment, AppInfo::label, AppInfo::packageName).firstOrNull()?.let(onAppClick)
-                }),
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-            )
-            if (hasCategories) {
-                val toList = view == DrawerView.CATEGORIES
-                IconButton(
-                    onClick = {
-                        navigation.view = if (toList) DrawerView.LIST else DrawerView.CATEGORIES
-                        navigation.openCategoryId = null
-                    },
-                    modifier = Modifier.padding(start = Spacing.xs),
-                ) {
-                    Icon(
-                        if (toList) Icons.AutoMirrored.Filled.List else PhasmaIcons.Apps,
-                        contentDescription = if (toList) "Liste complète" else "Catégories",
-                        tint = theme.contentColor,
-                    )
-                }
-            }
-        }
+        if (!alphabet) searchBar(Modifier)
 
         if (showOverview && categories != null) {
             val appsByCategory = remember(apps, assignment) {
@@ -323,7 +358,20 @@ fun AppDrawer(
             val filteredApps = remember(apps, searchQuery, categoryFilter, assignment) {
                 AppDrawerFilter.filter(apps, searchQuery, categoryFilter, assignment, AppInfo::label, AppInfo::packageName)
             }
-            if (filteredApps.isEmpty() && searching) {
+            if (alphabet) {
+                AlphabetList(
+                    apps = filteredApps,
+                    modifier = Modifier.weight(1f),
+                    onAppClick = onAppClick,
+                    onAddToHome = onAddToHome,
+                    onAddToDock = onAddToDock,
+                    onChangeCategory = categories?.let { { app -> changingCategoryOf = app } },
+                    emptyMessage = if (searching) "Aucune app pour « ${searchQuery.trim()} »" else null,
+                )
+                // The search at the bottom, under the thumb (TI2).
+                searchBar(Modifier.windowInsetsPadding(WindowInsets.navigationBars))
+            }
+            if (filteredApps.isEmpty() && searching && !alphabet) {
                 // Nothing found (UI audit P2-6).
                 Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.fillMaxWidth().padding(top = 48.dp)) {
                     Icon(Icons.Filled.Search, contentDescription = null, tint = Color.White.copy(alpha = 0.4f), modifier = Modifier.size(48.dp))
@@ -336,7 +384,7 @@ fun AppDrawer(
                     )
                 }
             }
-            LazyVerticalGrid(
+            if (!alphabet) LazyVerticalGrid(
                 columns = GridCells.Fixed(4),
                 contentPadding = WindowInsets.navigationBars.asPaddingValues(),
                 modifier = Modifier
@@ -344,13 +392,14 @@ fun AppDrawer(
                     .padding(horizontal = 8.dp)
             ) {
                 // One item per launcher activity: an app may have several, so the package is not a key.
-                items(filteredApps, key = { "${it.packageName}/${it.className}" }) { app ->
+                itemsIndexed(filteredApps, key = { _, it -> "${it.packageName}/${it.className}" }) { index, app ->
                     AppGridItem(
                         app = app,
                         onClick = { onAppClick(app) },
                         onAddToHome = onAddToHome?.let { add -> { add(app) } },
                         onAddToDock = onAddToDock?.let { add -> { add(app) } },
                         onChangeCategory = categories?.let { { changingCategoryOf = app } },
+                        enterIndex = index,
                     )
                 }
             }
@@ -387,6 +436,10 @@ fun AppGridItem(
     onAddToHome: (() -> Unit)? = null,
     onAddToDock: (() -> Unit)? = null,
     onChangeCategory: (() -> Unit)? = null,
+    /** A row of the A to Z list (T-113, TI2): the icon then the name, left-aligned. */
+    row: Boolean = false,
+    /** Place in the entrance wave (T-116). */
+    enterIndex: Int = 0,
 ) {
     val dragController = LocalAppDrag.current
     val canHold = dragController != null || onChangeCategory != null
@@ -430,8 +483,29 @@ fun AppGridItem(
     }
 
     // The whole cell, icon and name centred in it (T-77: they were stuck to the left of their cell).
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
-        Column(
+    Box(
+        modifier = modifier.motionEnter(enterIndex).motionPress().fillMaxWidth(),
+        contentAlignment = if (row) Alignment.CenterStart else Alignment.TopCenter,
+    ) {
+        if (row) Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .heightIn(min = 56.dp)
+                .then(gestures)
+                .padding(horizontal = Spacing.l, vertical = Spacing.xs)
+                .graphicsLayer { alpha = if (dragged) 0.3f else 1f },
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            AppIconImage(app, 40.dp)
+            Text(
+                text = app.label,
+                fontSize = 16.sp,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                color = Color.White,
+                modifier = Modifier.padding(start = Spacing.l),
+            )
+        } else Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(8.dp)
@@ -468,3 +542,107 @@ fun AppGridItem(
 
 private const val ADD_TO_HOME_LABEL = "Ajouter à l'accueil"
 private const val ADD_TO_DOCK_LABEL = "Ajouter au dock"
+
+/**
+ * Every app from A to Z with a letter index on the right (T-113, TI2): a tap or a slide on the
+ * index jumps to the letter. Rows are [AppGridItem] rows: same gestures as the grid.
+ */
+@Composable
+private fun AlphabetList(
+    apps: List<AppInfo>,
+    modifier: Modifier,
+    onAppClick: (AppInfo) -> Unit,
+    onAddToHome: ((AppInfo) -> Unit)?,
+    onAddToDock: ((AppInfo) -> Unit)?,
+    onChangeCategory: ((AppInfo) -> Unit)?,
+    emptyMessage: String?,
+) {
+    val sorted = remember(apps) { AlphabetIndex.sorted(apps, AppInfo::label) }
+    val sections = remember(sorted) { AlphabetIndex.sections(sorted.map(AppInfo::label)) }
+    // Position of each section's header in the list: a header before each first app.
+    val headerIndex = remember(sections) { sections.mapIndexed { n, section -> section.firstIndex + n } }
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+    val contentColor = LocalLauncherTheme.current.contentColor
+    Box(modifier.fillMaxWidth()) {
+        if (sorted.isEmpty() && emptyMessage != null) {
+            Text(
+                emptyMessage,
+                color = Color.White.copy(alpha = OnWallpaper.SECONDARY),
+                fontSize = 14.sp,
+                textAlign = TextAlign.Center,
+                modifier = Modifier.fillMaxWidth().padding(top = 48.dp, start = Spacing.xl, end = Spacing.xl),
+            )
+        }
+        LazyColumn(state = listState, modifier = Modifier.fillMaxSize().padding(end = INDEX_WIDTH)) {
+            sections.forEachIndexed { n, section ->
+                val end = sections.getOrNull(n + 1)?.firstIndex ?: sorted.size
+                item(key = "header-${section.letter}") {
+                    Text(
+                        section.letter,
+                        color = LocalLauncherTheme.current.accent,
+                        style = LocalLauncherTheme.current.displayStyle,
+                        fontSize = 20.sp,
+                        modifier = Modifier
+                            .padding(start = Spacing.l, top = Spacing.m, bottom = Spacing.xs)
+                            .semantics { heading() },
+                    )
+                }
+                items(sorted.subList(section.firstIndex, end), key = { "${it.packageName}/${it.className}" }) { app ->
+                    AppGridItem(
+                        app = app,
+                        onClick = { onAppClick(app) },
+                        onAddToHome = onAddToHome?.let { add -> { add(app) } },
+                        onAddToDock = onAddToDock?.let { add -> { add(app) } },
+                        onChangeCategory = onChangeCategory?.let { change -> { change(app) } },
+                        row = true,
+                    )
+                }
+            }
+        }
+        if (sections.size > 1) {
+            var stripHeight by remember { mutableStateOf(1) }
+            // One jump at a time (review #118): a new letter cancels the jump still running, the same letter does nothing.
+            val jump = remember { arrayOfNulls<Job>(1) }
+            var lastSection by remember { mutableStateOf(-1) }
+            fun jumpTo(y: Float) {
+                val n = AlphabetIndex.sectionAt(y / stripHeight, sections.size)
+                if (n < 0 || (n == lastSection && jump[0]?.isActive == true)) return
+                lastSection = n
+                jump[0]?.cancel()
+                jump[0] = scope.launch { listState.scrollToItem(headerIndex[n]) }
+            }
+            Column(
+                verticalArrangement = Arrangement.SpaceEvenly,
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier
+                    .align(Alignment.CenterEnd)
+                    .width(INDEX_WIDTH)
+                    .fillMaxHeight()
+                    .padding(vertical = Spacing.s)
+                    .onSizeChanged { stripHeight = it.height.coerceAtLeast(1) }
+                    .pointerInput(sections) {
+                        detectVerticalDragGestures(
+                            onDragStart = { jumpTo(it.y) },
+                            onVerticalDrag = { change, _ -> jumpTo(change.position.y) },
+                        )
+                    },
+            ) {
+                sections.forEachIndexed { n, section ->
+                    Text(
+                        section.letter,
+                        color = contentColor.copy(alpha = OnWallpaper.SECONDARY),
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clickable(onClickLabel = "Aller à la lettre ${section.letter}") { scope.launch { listState.scrollToItem(headerIndex[n]) } },
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** Width of the letter index of the A to Z list. */
+private val INDEX_WIDTH = 28.dp

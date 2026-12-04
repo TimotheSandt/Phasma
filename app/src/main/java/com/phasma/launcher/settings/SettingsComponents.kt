@@ -31,12 +31,19 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+/**
+ * True on the page of a group holding one section (T-115, RE1): the bar already names it, so its
+ * section title is not repeated.
+ */
+internal val LocalSingleSectionPage = androidx.compose.runtime.compositionLocalOf { false }
+
 /** Title of a settings section (a TalkBack heading). */
 @Composable
 internal fun SectionHeader(title: String) {
+    if (LocalSingleSectionPage.current) return
     // T-105 (UI audit P2-12): more air between sections, no rule; the title carries the grouping.
     // "Matrice" (T-106): small monospace capitals, as a caption over the section.
-    val dot = LocalLauncherTheme.current.dotFont
+    val dot = LocalLauncherTheme.current.capsCaptions
     Text(
         if (dot) title.uppercase() else title,
         style = MaterialTheme.typography.titleSmall.let { if (dot) it.copy(fontFamily = LocalLauncherTheme.current.captionFamily, letterSpacing = 1.5.sp) else it },
@@ -72,19 +79,19 @@ internal fun InfoRow(title: String, summary: String) {
 
 /** Switch row: the whole row toggles (one TalkBack switch). */
 @Composable
-internal fun SwitchRow(title: String, summary: String?, checked: Boolean, onChange: (Boolean) -> Unit) {
+internal fun SwitchRow(title: String, summary: String?, checked: Boolean, enabled: Boolean = true, onChange: (Boolean) -> Unit) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier
             .fillMaxWidth()
-            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange)
+            .toggleable(value = checked, enabled = enabled, role = Role.Switch, onValueChange = onChange)
             .padding(horizontal = 16.dp, vertical = 12.dp),
     ) {
         Column(modifier = Modifier.weight(1f)) {
-            Text(title)
+            Text(title, color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant)
             summary?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
-        Switch(checked = checked, onCheckedChange = null)
+        Switch(checked = checked, onCheckedChange = null, enabled = enabled)
     }
 }
 

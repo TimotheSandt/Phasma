@@ -1,5 +1,12 @@
 package com.phasma.launcher.launcher
 
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.rememberScrollState
+import com.phasma.launcher.core.theme.motionEnter
+import com.phasma.launcher.core.theme.motionPress
 import com.phasma.launcher.core.theme.PhasmaIcons
 import com.phasma.launcher.launcher.categories.AppIconImage
 import android.content.ActivityNotFoundException
@@ -89,6 +96,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.theme.ItemActionBar
@@ -120,6 +128,7 @@ import com.phasma.launcher.widgets.WidgetSizing
 import com.phasma.launcher.widgets.homeCellGuides
 import com.phasma.launcher.widgets.homeGridSize
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -148,6 +157,8 @@ class HomeAppActions(
      * make room (T-84); `onFailed` when refused.
      */
     val onArrange: (page: Int, key: String, target: GridRect, onFailed: () -> Unit) -> Unit = { _, _, _, failed -> failed() },
+    /** The search of an index page (AC3, T-113): opens the drawer, keyboard up. */
+    val onSearch: () -> Unit = {},
 )
 
 /** What a selected app shows (Q-22). */
@@ -241,6 +252,12 @@ fun HomeAppsGrid(
         onDispose { if (dragController?.homeGrids?.get(page)?.bounds == gridBounds) dragController?.homeGrids?.remove(page) }
     }
 
+    // T-113 (AC3): the apps as big words instead of the grid, outside edit mode.
+    if (LocalHomeLayout.current == HomeLayout.INDEX && !editing) {
+        HomeIndexPage(pinned = pinned, actions = actions, modifier = modifier)
+        overlay?.let { Box(modifier.fillMaxSize()) { it(this, widgets.isNotEmpty()) } }
+        return
+    }
     Box(
         modifier = modifier
             // Long press on an empty area, also just above the dock: edit mode (R-26). A tap ends
@@ -514,6 +531,9 @@ private fun PinnedAppCell(
             )
             // Faded at its place while it follows the finger (AppDragOverlay).
             .graphicsLayer { alpha = if (draggingThis) 0.3f else 1f }
+            // T-116: entrance in a wave across the grid, and the spring press (MO1).
+            .motionEnter(rect.y * grid.columns + rect.x)
+            .motionPress()
             .padding(4.dp)
             .selectionOutline(selected),
         contentAlignment = Alignment.Center,
@@ -724,3 +744,100 @@ private val APP_MOVES = listOf(
     Triple("Déplacer vers le haut", 0, -1),
     Triple("Déplacer vers le bas", 0, 1),
 )
+
+/** When the date of the index page (AC3) turns over. Pure. */
+internal object IndexDate {
+    /** Milliseconds from [now] to the next midnight, at least one second (no busy loop at 23:59:59.999). */
+    fun millisUntilNextDay(now: java.time.LocalDateTime): Long =
+        java.time.Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1_000)
+}
+
+/**
+ * Index page (T-113, AC3): today's date, the apps of the page as big words in grid order (row
+ * by row), and a search pill at the bottom, under the thumb. A tap launches the app or opens the
+ * folder; a long press anywhere enters edit mode, where the grid comes back. The page's widgets
+ * are not drawn here (GAPS).
+ */
+@Composable
+private fun HomeIndexPage(pinned: List<PinnedApp>, actions: HomeAppActions, modifier: Modifier) {
+    val context = LocalContext.current
+    val theme = LocalLauncherTheme.current
+    val ordered = remember(pinned) { HomeIndexOrder.of(pinned, { it.entity.cellY }, { it.entity.cellX }) }
+    // Read again at each return to the home and at midnight (review #119): never yesterday's date.
+    var today by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LifecycleResumeEffect(Unit) {
+        today = java.time.LocalDate.now()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(today) {
+        delay(IndexDate.millisUntilNextDay(java.time.LocalDateTime.now()))
+        today = java.time.LocalDate.now()
+    }
+    val date = remember(today) {
+        today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.FRANCE))
+            .replaceFirstChar { it.uppercase() }
+    }
+    val onLongPress by rememberUpdatedState(actions.onPageLongPress)
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .windowInsetsPadding(WindowInsets.statusBars)
+            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = WidgetGrid.BOTTOM_RESERVE_DP.dp)
+            .pointerInput(Unit) { detectTapGestures(onLongPress = { onLongPress() }) }
+            .semantics { onLongClick(label = "Modifier l'accueil") { onLongPress(); true } },
+    ) {
+        Text(date, color = theme.contentColor.copy(alpha = OnWallpaper.SECONDARY), style = TextStyle(fontFamily = theme.captionFamily), fontSize = 14.sp)
+        Column(
+            modifier = Modifier
+                .weight(1f)
+                .padding(top = 16.dp)
+                .verticalScroll(rememberScrollState()),
+        ) {
+            if (ordered.isEmpty()) {
+                Text("Aucune app sur cette page", color = theme.contentColor.copy(alpha = OnWallpaper.SECONDARY), fontSize = 16.sp)
+            }
+            ordered.forEach { item ->
+                Text(
+                    item.app.label,
+                    color = theme.contentColor,
+                    style = theme.displayStyle,
+                    fontSize = 40.sp,
+                    lineHeight = 46.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .pointerInput(item.entity.id) {
+                            detectTapGestures(
+                                onTap = {
+                                    if (item.isFolder) actions.onOpenFolder(item.entity) else launchSafely(context, item.app.launchIntent)
+                                },
+                                onLongPress = { onLongPress() },
+                            )
+                        }
+                        .semantics {
+                            onClick(label = if (item.isFolder) "Ouvrir le dossier" else "Ouvrir") {
+                                if (item.isFolder) actions.onOpenFolder(item.entity) else launchSafely(context, item.app.launchIntent)
+                                true
+                            }
+                        }
+                        .padding(vertical = 4.dp),
+                )
+            }
+        }
+        // Search under the thumb.
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 12.dp)
+                .clip(RoundedCornerShape(50))
+                .background(Color.White.copy(alpha = 0.14f))
+                .clickable(onClickLabel = "Rechercher une app", onClick = actions.onSearch)
+                .padding(horizontal = 18.dp, vertical = 14.dp),
+        ) {
+            Icon(Icons.Filled.Search, contentDescription = null, tint = theme.contentColor.copy(alpha = OnWallpaper.SECONDARY))
+            Text("Rechercher", color = theme.contentColor.copy(alpha = OnWallpaper.SECONDARY), modifier = Modifier.padding(start = 12.dp))
+        }
+    }
+}

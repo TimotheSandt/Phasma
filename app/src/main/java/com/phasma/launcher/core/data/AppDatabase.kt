@@ -37,7 +37,7 @@ import com.phasma.launcher.core.data.entity.WidgetEntity
         AppCategoryEntity::class,
         AppCategoryOverrideEntity::class,
     ],
-    version = 8,
+    version = 9,
     exportSchema = true
 )
 @TypeConverters(WidgetTypeConverter::class)

@@ -79,4 +79,91 @@ class PhasmaThemeSettingsTest {
         val origin = BackdropGeometry.origin(Rect(0f, 0f, 1000f, 2000f), IntOffset(-1500, 0), Offset(40f, 1800f))
         assertEquals(Offset(-1540f, -1800f), origin)
     }
+
+    @Test
+    fun `radius and accent never stored are the style's own`() {
+        val strata = PhasmaThemeSettings.fromStored("STRATA", null, null)
+        assertEquals(18, strata.cornerRadiusDp)
+        assertEquals(0xFFFF7A59.toInt(), strata.accentArgb)
+        assertEquals(PhasmaTypeface.ROUNDED, strata.effectiveTypeface)
+        // Stored values win, "system" included.
+        val chosen = PhasmaThemeSettings.fromStored("STRATA", 6, "system", typeface = "SERIF")
+        assertEquals(6, chosen.cornerRadiusDp)
+        assertNull(chosen.accentArgb)
+        assertEquals(PhasmaTypeface.SERIF, chosen.effectiveTypeface)
+    }
+
+    @Test
+    fun `the old styles keep the matrice look`() {
+        listOf(LauncherStyle.MATRIX, LauncherStyle.GLASSY, LauncherStyle.OPAQUE).forEach {
+            val settings = PhasmaThemeSettings.fromStored(it.name, null, null)
+            assertEquals(PhasmaThemeSettings.DEFAULT_RADIUS_DP, settings.cornerRadiusDp)
+            assertEquals(PhasmaThemeSettings.DEFAULT_ACCENT, settings.accentArgb)
+            assertEquals(PhasmaTypeface.DOTS, settings.effectiveTypeface)
+        }
+    }
+
+    @Test
+    fun `dot font off means the system face unless a typeface is chosen`() {
+        assertEquals(PhasmaTypeface.SYSTEM, PhasmaThemeSettings.fromStored("SPECTRE", null, null, dotFont = false).effectiveTypeface)
+        assertEquals(
+            PhasmaTypeface.TIGHT,
+            PhasmaThemeSettings.fromStored("SPECTRE", null, null, dotFont = false, typeface = "TIGHT").effectiveTypeface,
+        )
+        assertNull(PhasmaTypeface.fromStored("serif"))
+        PhasmaTypeface.entries.forEach { assertEquals(it, PhasmaTypeface.fromStored(it.name)) }
+    }
+
+    @Test
+    fun `a screen state style brings its whole look, none keeps the settings`() {
+        val mine = PhasmaThemeSettings(LauncherStyle.MATRIX, 6, null, dotFont = false, monochromeIcons = false, typeface = PhasmaTypeface.TIGHT, widgetStyle = WidgetCardStyle.FLAT)
+        assertEquals(mine, mine.forState(null))
+        assertEquals(mine, mine.forState(LauncherStyle.MATRIX))
+        val spectre = mine.forState(LauncherStyle.SPECTRE)
+        assertEquals(LauncherStyle.SPECTRE, spectre.style)
+        assertEquals(26, spectre.cornerRadiusDp)
+        assertEquals(0xFF9FE3FF.toInt(), spectre.accentArgb)
+        assertEquals(PhasmaTypeface.SERIF, spectre.effectiveTypeface)
+        assertEquals(WidgetCardStyle.GLASS, spectre.effectiveWidgetStyle)
+        // The icon choice is not part of a style.
+        assertEquals(false, spectre.monochromeIcons)
+    }
+
+    @Test
+    fun `each style brings its icon look, the choice and a state keep theirs`() {
+        // T-112: IC1 for Matrice and the T-71 styles, IC2 for Strates and Spectre, IC3 Instrument, IC5 Index.
+        assertEquals(AppIconStyle.DOTS, PhasmaThemeSettings().effectiveIconStyle)
+        assertEquals(AppIconStyle.LINE, PhasmaThemeSettings(LauncherStyle.STRATA).effectiveIconStyle)
+        assertEquals(AppIconStyle.LINE, PhasmaThemeSettings(LauncherStyle.SPECTRE).effectiveIconStyle)
+        assertEquals(AppIconStyle.TILE, PhasmaThemeSettings(LauncherStyle.INSTRUMENT).effectiveIconStyle)
+        assertEquals(AppIconStyle.TEXT, PhasmaThemeSettings(LauncherStyle.INDEX).effectiveIconStyle)
+        assertEquals(AppIconStyle.DOTS, PhasmaThemeSettings(LauncherStyle.OPAQUE).effectiveIconStyle)
+        assertEquals(AppIconStyle.ORIGINAL, PhasmaThemeSettings(LauncherStyle.INDEX, monochromeIcons = false).effectiveIconStyle)
+        assertEquals(AppIconStyle.SOFT, PhasmaThemeSettings(LauncherStyle.INDEX, monochromeIcons = false, iconStyle = AppIconStyle.SOFT).effectiveIconStyle)
+        assertEquals(AppIconStyle.TILE, PhasmaThemeSettings.fromStored(null, null, null, iconStyle = "TILE").iconStyle)
+        assertEquals(null, PhasmaThemeSettings.fromStored(null, null, null, iconStyle = "NEON").iconStyle)
+        // A Screen State's style brings its icons unless some were chosen by hand.
+        assertEquals(AppIconStyle.TILE, PhasmaThemeSettings().forState(LauncherStyle.INSTRUMENT).effectiveIconStyle)
+        assertEquals(AppIconStyle.SOFT, PhasmaThemeSettings(iconStyle = AppIconStyle.SOFT).forState(LauncherStyle.INSTRUMENT).effectiveIconStyle)
+    }
+
+    @Test
+    fun `each style brings its motion and transition, a choice and a state keep the rules`() {
+        // T-116: MO3 + TR1 for Matrice, MO1 + TR2 Strates, MO4 + TR4 Spectre, MO1 + TR3 Instrument, MO5 + TR4 Index.
+        assertEquals(MotionStyle.MATRIX, PhasmaThemeSettings().effectiveMotion)
+        assertEquals(StateChangeStyle.DOTS, PhasmaThemeSettings().effectiveTransition)
+        assertEquals(MotionStyle.SPRING, PhasmaThemeSettings(LauncherStyle.STRATA).effectiveMotion)
+        assertEquals(StateChangeStyle.DEPTH, PhasmaThemeSettings(LauncherStyle.STRATA).effectiveTransition)
+        assertEquals(MotionStyle.APPEAR, PhasmaThemeSettings(LauncherStyle.SPECTRE).effectiveMotion)
+        assertEquals(StateChangeStyle.INK, PhasmaThemeSettings(LauncherStyle.INSTRUMENT).effectiveTransition)
+        assertEquals(MotionStyle.SOBER, PhasmaThemeSettings(LauncherStyle.INDEX).effectiveMotion)
+        assertEquals(StateChangeStyle.CROSSFADE, PhasmaThemeSettings(LauncherStyle.INDEX).effectiveTransition)
+        val chosen = PhasmaThemeSettings.fromStored(null, null, null, motion = "SOBER", transition = "INK")
+        assertEquals(MotionStyle.SOBER, chosen.effectiveMotion)
+        assertEquals(StateChangeStyle.INK, chosen.effectiveTransition)
+        assertEquals(null, PhasmaThemeSettings.fromStored(null, null, null, motion = "WOBBLE").motion)
+        // A state with another style brings its own motion and transition; the same style keeps the choice.
+        assertEquals(MotionStyle.APPEAR, chosen.forState(LauncherStyle.SPECTRE).effectiveMotion)
+        assertEquals(StateChangeStyle.INK, chosen.forState(LauncherStyle.MATRIX).effectiveTransition)
+    }
 }
