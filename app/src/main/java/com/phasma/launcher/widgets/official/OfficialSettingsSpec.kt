@@ -88,6 +88,9 @@ object OfficialSettingsSpec {
     const val CRYPTO_CURRENCY = "crypto.currency"
     const val RSS_URL = "rss.url"
     const val WIKI_MODE = "wiki.mode"
+    const val LED_TEXT = "led.text"
+    const val LED_SPEED = "led.speed"
+    const val DICE_MODE = "dice.mode"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -181,6 +184,14 @@ object OfficialSettingsSpec {
         OfficialWidgetKind.WIKI -> listOf(
             SettingField.Choice(WIKI_MODE, "Afficher", com.phasma.launcher.widgets.official.common.Wiki.Mode.entries.map { it.name to it.label }),
         )
+        // T-136.
+        OfficialWidgetKind.LED_BOARD -> listOf(
+            SettingField.Text(LED_TEXT, "Texte", hint = "Vide : l'heure. {heure}, {date} et {jour} restent à jour"),
+            SettingField.Choice(LED_SPEED, "Défilement", com.phasma.launcher.widgets.official.common.LedText.Speed.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.DICE -> listOf(
+            SettingField.Choice(DICE_MODE, "Lancer", com.phasma.launcher.widgets.official.common.Dice.Mode.entries.map { it.name to it.label }),
+        )
         else -> emptyList()
     }
 
@@ -247,6 +258,9 @@ object OfficialSettingsSpec {
         if (kind == OfficialWidgetKind.CRYPTO) {
             val text = values[CRYPTO_COINS]?.trim().orEmpty()
             if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CryptoPrices.ids(text).isEmpty()) return "Cryptomonnaies : leurs noms CoinGecko (bitcoin, ethereum…)"
+        }
+        if (kind == OfficialWidgetKind.LED_BOARD && values[LED_TEXT].orEmpty().trim().length > com.phasma.launcher.widgets.official.common.LedText.MAX_LENGTH) {
+            return "Texte : ${com.phasma.launcher.widgets.official.common.LedText.MAX_LENGTH} caractères au plus"
         }
         if (kind == OfficialWidgetKind.RSS && !com.phasma.launcher.widgets.official.common.FeedParser.validUrl(values[RSS_URL])) {
             return "Adresse : un lien https:// vers le fil"

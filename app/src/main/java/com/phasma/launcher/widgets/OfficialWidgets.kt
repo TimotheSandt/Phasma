@@ -19,6 +19,7 @@ enum class OfficialCategory(val label: String) {
     MEDIA("Médias et contacts"),
     PRODUCTIVITY("Productivité"),
     ONLINE("En ligne"),
+    FUN("Pour s'amuser"),
 }
 
 /**
@@ -468,6 +469,29 @@ enum class OfficialWidgetKind(
         sizes = listOf(4 to 2, 2 to 2),
         category = OfficialCategory.ONLINE,
         configurable = true,
+    ),
+    LED_BOARD(
+        id = "led-board",
+        label = "Panneau LED",
+        description = "Un texte qui défile sur des points lumineux, avec l'heure, la date ou le jour s'il le faut",
+        sizes = listOf(4 to 1, 4 to 2, 2 to 1),
+        category = OfficialCategory.FUN,
+        configurable = true,
+    ),
+    DICE(
+        id = "dice",
+        label = "Dé et pile ou face",
+        description = "Un dé, deux dés, pile ou face ou un nombre au hasard, d'une touche",
+        sizes = listOf(2 to 2, 2 to 1, 4 to 2),
+        category = OfficialCategory.FUN,
+        configurable = true,
+    ),
+    SNAKE(
+        id = "snake",
+        label = "Serpent",
+        description = "Le jeu du serpent dans un widget : touchez pour jouer, glissez pour tourner",
+        sizes = listOf(4 to 4, 4 to 3, 2 to 2),
+        category = OfficialCategory.FUN,
     ),
     STACK(
         id = "stack",

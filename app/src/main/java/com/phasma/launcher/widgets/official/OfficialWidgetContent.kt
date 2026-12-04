@@ -11,6 +11,9 @@ import com.phasma.launcher.widgets.custom.F1Widget
 import com.phasma.launcher.widgets.official.common.AirWidget
 import com.phasma.launcher.widgets.official.common.BreathWidget
 import com.phasma.launcher.widgets.official.common.CryptoWidget
+import com.phasma.launcher.widgets.official.common.DiceWidget
+import com.phasma.launcher.widgets.official.common.LedBoardWidget
+import com.phasma.launcher.widgets.official.common.SnakeWidget
 import com.phasma.launcher.widgets.official.common.ExchangeWidget
 import com.phasma.launcher.widgets.official.common.RssWidget
 import com.phasma.launcher.widgets.official.common.WikiWidget
@@ -131,6 +134,9 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.CRYPTO -> CryptoWidget(settings, openSettings, modifier)
         OfficialWidgetKind.RSS -> RssWidget(settings, openSettings, modifier)
         OfficialWidgetKind.WIKI -> WikiWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.LED_BOARD -> LedBoardWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.DICE -> DiceWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.SNAKE -> SnakeWidget(handle, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {

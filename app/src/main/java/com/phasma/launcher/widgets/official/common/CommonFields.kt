@@ -121,6 +121,16 @@ object CommonFields {
         OfficialWidgetKind.RSS -> listOf(
             OfficialField("latest_title", "Dernier titre"),
         )
+        OfficialWidgetKind.LED_BOARD -> listOf(
+            OfficialField("led_text", "Texte affiché"),
+        )
+        OfficialWidgetKind.DICE -> listOf(
+            OfficialField("dice_total", "Dernier lancer (total)", FieldValueType.Number("")),
+            OfficialField("coin", "Pile ou face", FieldValueType.Choice(listOf("Pile", "Face"))),
+        )
+        OfficialWidgetKind.SNAKE -> listOf(
+            OfficialField("snake_best", "Record au serpent", FieldValueType.Number("")),
+        )
         else -> emptyList()
     }
 
@@ -260,6 +270,14 @@ object CommonFields {
     }
 
     fun rss(feed: FeedParser.Feed): Map<String, String> = feed.items.firstOrNull()?.let { mapOf("latest_title" to it.title) }.orEmpty()
+
+    fun led(text: String): Map<String, String> = mapOf("led_text" to text)
+
+    /** The last throw: its total, or « Pile » / « Face » for a coin. */
+    fun dice(mode: Dice.Mode, values: List<Int>): Map<String, String> =
+        if (mode == Dice.Mode.COIN) mapOf("coin" to Dice.text(mode, values)) else mapOf("dice_total" to values.sum().toString())
+
+    fun snake(best: Int): Map<String, String> = mapOf("snake_best" to best.toString())
 
     private fun minutes(from: ZonedDateTime, to: ZonedDateTime): String =
         java.time.Duration.between(from, to).toMinutes().coerceAtLeast(0).toString()
