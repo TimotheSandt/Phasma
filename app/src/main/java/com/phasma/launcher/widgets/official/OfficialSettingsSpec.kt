@@ -17,8 +17,17 @@ sealed interface SettingField {
         val secret: Boolean = false,
     ) : SettingField
 
-    /** On / off switch; stored as `true` or absent. */
-    data class Toggle(override val key: String, override val label: String) : SettingField
+    /**
+     * On / off switch; stored as `true` or absent. With [default] true (a switch on until turned
+     * off, T-113), absent reads as on and only `false` is stored.
+     */
+    data class Toggle(override val key: String, override val label: String, val default: Boolean = false) : SettingField {
+        fun isOn(values: Map<String, String>): Boolean = values[key]?.let { it == "true" } ?: default
+
+        /** [values] with the switch set to [on]: the default value is not stored. */
+        fun set(values: Map<String, String>, on: Boolean): Map<String, String> =
+            if (on == default) values - key else values + (key to on.toString())
+    }
 
     /** One of [options] (value to label); the first one by default. */
     data class Choice(override val key: String, override val label: String, val options: List<Pair<String, String>>) : SettingField
@@ -53,6 +62,7 @@ object OfficialSettingsSpec {
     const val DRIVER = "driver"
     const val REPO = "repo"
     const val PROMPTS = "prompts"
+    const val ROTATE = "rotate"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -87,6 +97,9 @@ object OfficialSettingsSpec {
         OfficialWidgetKind.GITHUB_REPO -> listOf(SettingField.Text(REPO, "Dépôt", hint = "propriétaire/nom, ex. TimotheSandt/Phasma"))
         OfficialWidgetKind.CLAUDE -> listOf(SettingField.Text(PROMPTS, "Questions enregistrées (une par ligne, 4 au plus)", multiline = true))
         OfficialWidgetKind.AGENDA -> listOf(SettingField.Choice(DAYS, "Période", listOf("7" to "7 jours", "1" to "Aujourd'hui", "3" to "3 jours", "14" to "14 jours")))
+        OfficialWidgetKind.STACK -> WidgetStack.CANDIDATES.map { (kind, on) ->
+            SettingField.Toggle(WidgetStack.keyOf(kind), kind.label, default = on)
+        } + SettingField.Choice(ROTATE, "Défilement", listOf("8" to "Toutes les 8 s", "15" to "Toutes les 15 s", "0" to "Au doigt seulement"))
         OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
         else -> emptyList()
     }
@@ -121,6 +134,7 @@ object OfficialSettingsSpec {
         if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK) {
             if (WeatherPlaceSetting.read(values) == null) return "Choisissez une ville ou « Ma position »"
         }
+        if (kind == OfficialWidgetKind.STACK && WidgetStack.children(values).isEmpty()) return "Gardez au moins un widget dans la pile"
         return null
     }
 
