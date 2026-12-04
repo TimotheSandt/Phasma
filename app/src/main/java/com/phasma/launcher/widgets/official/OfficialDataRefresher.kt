@@ -208,7 +208,7 @@ class OfficialDataRefresher @Inject constructor(
             OfficialWidgetKind.COMPASS -> CommonFields.compass(device.headingOnce() ?: return null)
             OfficialWidgetKind.SCREEN_TIME -> CommonFields.screenTime(usage.today(zone) ?: return null)
             OfficialWidgetKind.MOBILE_DATA -> {
-                val (today, period) = mobileUsage(usage, s[OfficialSettingsSpec.DATA_DAY]?.toIntOrNull() ?: 1, zone) ?: return null
+                val (today, period) = mobileUsage(usage, com.phasma.launcher.widgets.official.common.MobileData.cycleDay(s[OfficialSettingsSpec.DATA_DAY]), zone) ?: return null
                 CommonFields.mobileData(today, period, MobileData.limitBytes(s[OfficialSettingsSpec.DATA_LIMIT]))
             }
             OfficialWidgetKind.TOP_APPS -> {
