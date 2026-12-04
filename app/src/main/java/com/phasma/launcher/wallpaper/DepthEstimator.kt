@@ -3,6 +3,7 @@ package com.phasma.launcher.wallpaper
 import android.graphics.Bitmap
 import android.os.SystemClock
 import android.util.Log
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -82,11 +83,15 @@ class DepthEstimator @Inject constructor(
         }
     }
 
-    /** [model] cannot run here: the manager falls back to another one, the caller sees [e]. */
+    /**
+     * [model] failed: the manager counts it and falls back to another model after repeated
+     * failures ([DepthFailures]); the caller sees [e]. A cancellation is not a failure.
+     */
     private fun giveUp(model: DepthModel, e: Exception): Nothing {
+        if (e is CancellationException) throw e
         if (model != DepthModel.MIDAS_SMALL) {
-            Log.w(TAG, "${model.label} cannot run on this device, falling back", e)
-            modelDownloadManager.markBroken(model)
+            val dropped = modelDownloadManager.recordFailure(model)
+            Log.w(TAG, if (dropped) "${model.label} cannot run on this device, falling back" else "${model.label} failed, tried again next time", e)
         }
         throw e
     }
@@ -174,6 +179,7 @@ class DepthEstimator @Inject constructor(
             }
             lastInferenceDurationMs = SystemClock.elapsedRealtime() - start
             lastModel = current
+            modelDownloadManager.recordSuccess(current)
 
             output.rewind()
             val raw = FloatArray(outputSize).also { output.asFloatBuffer().get(it) }

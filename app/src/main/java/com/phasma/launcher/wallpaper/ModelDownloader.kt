@@ -106,6 +106,10 @@ class ModelDownloader(private val client: OkHttpClient) {
                         if (read < 0) break
                         sink.write(buffer, 0, read)
                         written += read
+                        // Stop as soon as the entry is too long, without filling the storage.
+                        if (expectedSize != null && written > expectedSize) {
+                            throw IOException("Size mismatch in archive: more than $expectedSize bytes")
+                        }
                     }
                 }
                 expectedSize?.let { if (written != it) throw IOException("Size mismatch in archive: got $written bytes, expected $it") }

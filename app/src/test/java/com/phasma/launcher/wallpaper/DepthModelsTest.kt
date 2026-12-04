@@ -72,4 +72,18 @@ class DepthModelsTest {
         assertNull(DepthOutputShape.sideOf(intArrayOf(1, 256, 256, 3)))
         assertNull(DepthOutputShape.sideOf(intArrayOf(2, 256, 256)))
     }
+
+    @Test
+    fun `depth anything is dropped after two failures in a row, midas never`() {
+        assertEquals(false, DepthFailures.giveUp(DepthModel.DEPTH_ANYTHING_3, 1))
+        assertEquals(true, DepthFailures.giveUp(DepthModel.DEPTH_ANYTHING_3, DepthFailures.STRIKES))
+        assertEquals(false, DepthFailures.giveUp(DepthModel.MIDAS_SMALL, 10))
+    }
+
+    @Test
+    fun `a broken mark holds only for the version of the app that wrote it`() {
+        assertEquals(true, DepthFailures.stillBroken(42, 42))
+        assertEquals(false, DepthFailures.stillBroken(41, 42))
+        assertEquals(false, DepthFailures.stillBroken(null, 42))
+    }
 }

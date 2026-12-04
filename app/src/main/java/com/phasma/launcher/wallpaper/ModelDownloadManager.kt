@@ -2,6 +2,7 @@ package com.phasma.launcher.wallpaper
 
 import android.app.ActivityManager
 import android.content.Context
+import com.phasma.launcher.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -37,8 +38,8 @@ sealed class DownloadState {
  *  1. A usable model already in place is used (an earlier MiDaS keeps working).
  *  2. If none, the preferred one is downloaded with progress reporting ([downloadState]).
  *  3. The settings can fetch the preferred one when another is in use ([canUpgrade]).
- *  4. A model that cannot run on the phone is marked broken: its file is removed and the next
- *     one is fetched. Once the best model has worked, the others are removed (storage).
+ *  4. A model that fails twice in a row on the phone ([DepthFailures]) is marked broken for this
+ *     version of the app: its file is removed and the next one is fetched. Once the best model has worked, the others are removed (storage).
  */
 @Singleton
 class ModelDownloadManager @Inject constructor(
@@ -71,6 +72,10 @@ class ModelDownloadManager @Inject constructor(
 
     private fun brokenMark(model: DepthModel) = File(context.filesDir, model.fileName + ".broken")
 
+    private fun failureCount(model: DepthModel) = File(context.filesDir, model.fileName + ".failures")
+
+    private fun readNumber(file: File): Int? = file.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull()
+
     init {
         // A model downloaded in a previous session is reported as ready right away.
         refresh()
@@ -86,8 +91,30 @@ class ModelDownloadManager @Inject constructor(
     fun installed(): Set<DepthModel> =
         DepthModel.entries.filterTo(HashSet()) { fileOf(it).let { f -> f.exists() && f.length() == it.installedSizeBytes } }
 
-    /** Models that failed to run on this phone (kept across launches). */
-    fun broken(): Set<DepthModel> = DepthModel.entries.filterTo(HashSet()) { brokenMark(it).exists() }
+    /** Models given up on this phone by this version of the app ([DepthFailures]), kept across launches. */
+    fun broken(): Set<DepthModel> = DepthModel.entries.filterTo(HashSet()) {
+        DepthFailures.stillBroken(readNumber(brokenMark(it)), BuildConfig.VERSION_CODE)
+    }
+
+    /**
+     * [model] failed to load or run. Returns true when it is given up ([DepthFailures.giveUp]):
+     * then [markBroken] has run. Otherwise the next wallpaper tries it again.
+     */
+    fun recordFailure(model: DepthModel): Boolean {
+        val failures = (readNumber(failureCount(model)) ?: 0) + 1
+        if (!DepthFailures.giveUp(model, failures)) {
+            failureCount(model).writeText(failures.toString())
+            return false
+        }
+        failureCount(model).delete()
+        markBroken(model)
+        return true
+    }
+
+    /** [model] ran: its failures in a row start again from zero. */
+    fun recordSuccess(model: DepthModel) {
+        failureCount(model).delete()
+    }
 
     /** The model worth downloading on this phone ([DepthModel.preferred]). */
     fun preferredModel(): DepthModel {
@@ -121,7 +148,7 @@ class ModelDownloadManager @Inject constructor(
      * next model is fetched if none is in place.
      */
     fun markBroken(model: DepthModel) {
-        brokenMark(model).createNewFile()
+        brokenMark(model).writeText(BuildConfig.VERSION_CODE.toString())
         fileOf(model).delete()
         _activeModel.value = usableModel()?.first
         if (_activeModel.value == null) {

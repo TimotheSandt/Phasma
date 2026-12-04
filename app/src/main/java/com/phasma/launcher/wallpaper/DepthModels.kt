@@ -100,3 +100,25 @@ enum class DepthInput {
     /** `channel / 255`, the model normalizes itself (Depth Anything export). */
     UNIT,
 }
+
+/**
+ * When a depth model that failed on this phone is given up on (T-118). Pure, tested on the JVM.
+ *
+ * One failure may be passing (memory short for a moment, a driver hiccup): the model is dropped
+ * only after [STRIKES] failures in a row, and only for the version of the app that saw them, so a
+ * new version (new LiteRT) tries it again. MiDaS, the last resort, is never dropped.
+ */
+object DepthFailures {
+    /** Failures in a row, with no success in between, before a model is given up. */
+    const val STRIKES = 2
+
+    /** True when [model], after [failuresInARow] failures in a row, is not tried again. */
+    fun giveUp(model: DepthModel, failuresInARow: Int): Boolean =
+        model != DepthModel.MIDAS_SMALL && failuresInARow >= STRIKES
+
+    /**
+     * True when a "broken" mark written by app version [markVersion] (null: unreadable) still
+     * holds in [currentVersion].
+     */
+    fun stillBroken(markVersion: Int?, currentVersion: Int): Boolean = markVersion == currentVersion
+}
