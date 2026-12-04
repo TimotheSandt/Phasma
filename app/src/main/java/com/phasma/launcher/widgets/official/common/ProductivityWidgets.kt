@@ -33,6 +33,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -236,6 +237,13 @@ internal fun DaysSinceWidget(handle: OfficialSettingsHandle, onSettings: () -> U
     val now = rememberNow(60_000)
     val today = Instant.ofEpochMilli(now).atZone(zone).toLocalDate()
     var confirm by remember { mutableStateOf(false) }
+    // « Sûr ? » goes back after a few seconds without a second touch.
+    LaunchedEffect(confirm) {
+        if (confirm) {
+            delay(4_000)
+            confirm = false
+        }
+    }
     OfficialCard(modifier, onClick = if (from == null) onSettings else null, clickLabel = "Choisir la date", onSettings = onSettings) {
         if (from == null) {
             WidgetMessage("Touchez pour choisir une date")

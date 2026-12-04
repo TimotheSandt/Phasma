@@ -45,6 +45,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -80,6 +81,7 @@ import com.phasma.launcher.widgets.official.rememberNow
 import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.TimeZone
 import javax.inject.Inject
@@ -104,7 +106,8 @@ internal fun NowPlayingWidget(modifier: Modifier = Modifier, viewModel: MediaVie
             val current = if (access) reader.current() else null
             playing = current
             val key = current?.let { it.packageName + "|" + it.title }
-            if (key != null && cover?.first != key) cover = key to reader.cover(current.packageName)?.asImageBitmap()
+            // Read again while the cover is missing: sessions often publish the title before it.
+            if (key != null && (cover?.first != key || cover?.second == null)) cover = key to reader.cover(current.packageName)?.asImageBitmap()
         }
     }
     val accent = LocalLauncherTheme.current.accent
@@ -277,6 +280,7 @@ internal fun ContactsWidget(settings: Map<String, String>, onSettings: () -> Uni
     val context = LocalContext.current
     val reader = viewModel.contacts
     val action = ContactFace.actionOf(settings[OfficialSettingsSpec.CONTACT_ACTION])
+    val scope = rememberCoroutineScope()
     var tick by remember { mutableIntStateOf(0) }
     val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { tick++ }
     val now = rememberNow(5 * 60_000)
@@ -307,7 +311,11 @@ internal fun ContactsWidget(settings: Map<String, String>, onSettings: () -> Uni
                                 Column(
                                     Modifier.weight(1f).clip(RoundedCornerShape(12.dp))
                                         .clickable(role = Role.Button, onClickLabel = "${action.label} : ${contact.name}") {
-                                            context.launchOrToast(reader.intent(contact, action), "le contact")
+                                            // The number is read off the main thread, then the screen opens.
+                                            scope.launch {
+                                                val intent = withContext(Dispatchers.IO) { reader.intent(contact, action) }
+                                                context.launchOrToast(intent, "le contact")
+                                            }
                                         }
                                         .padding(vertical = 4.dp),
                                     horizontalAlignment = Alignment.CenterHorizontally,

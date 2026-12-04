@@ -31,6 +31,7 @@ data class UsedApp(val packageName: String, val label: String, val millis: Long,
  */
 @Singleton
 class UsageReader @Inject constructor(@ApplicationContext private val context: Context) {
+    // Read by several widgets at once on Dispatchers.IO: every access holds the map's lock.
     private val icons = HashMap<String, ImageBitmap?>()
     private val labels = HashMap<String, String>()
 
@@ -56,14 +57,7 @@ class UsageReader @Inject constructor(@ApplicationContext private val context: C
         val list = ArrayList<UsageEvent>()
         val event = UsageEvents.Event()
         while (events.getNextEvent(event)) {
-            val kind = when (event.eventType) {
-                RESUMED -> UsageEvent.Kind.APP_SHOWN
-                PAUSED, STOPPED -> UsageEvent.Kind.APP_HIDDEN
-                SCREEN_ON -> UsageEvent.Kind.SCREEN_ON
-                SCREEN_OFF -> UsageEvent.Kind.SCREEN_OFF
-                UNLOCKED -> UsageEvent.Kind.UNLOCKED
-                else -> null
-            } ?: continue
+            val kind = UsageEvent.kindOf(event.eventType) ?: continue
             list += UsageEvent(kind, event.packageName.orEmpty(), event.timeStamp)
         }
         return UsageDay.of(list, from, now, exclude = setOf(context.packageName))
@@ -74,17 +68,21 @@ class UsageReader @Inject constructor(@ApplicationContext private val context: C
         day.apps.asSequence().filter { (pkg, _) -> launchable(pkg) }.take(count)
             .map { (pkg, millis) -> UsedApp(pkg, label(pkg), millis, icon(pkg)) }.toList()
 
-    fun label(packageName: String): String = labels.getOrPut(packageName) {
-        runCatching {
-            val pm = context.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-        }.getOrDefault(packageName)
+    fun label(packageName: String): String = synchronized(labels) {
+        labels.getOrPut(packageName) {
+            runCatching {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+            }.getOrDefault(packageName)
+        }
     }
 
     private fun launchable(packageName: String) = context.packageManager.getLaunchIntentForPackage(packageName) != null
 
-    private fun icon(packageName: String): ImageBitmap? = icons.getOrPut(packageName) {
+    private fun icon(packageName: String): ImageBitmap? = synchronized(icons) {
+        if (packageName in icons) return@synchronized icons[packageName] // a missing icon is cached too
         runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+            .also { icons[packageName] = it }
     }
 
     fun launchIntent(packageName: String): Intent? = context.packageManager.getLaunchIntentForPackage(packageName)
@@ -108,13 +106,6 @@ class UsageReader @Inject constructor(@ApplicationContext private val context: C
         private const val TAG = "UsageWidgets"
         private const val LOOK_BACK = 6 * 3_600_000L
 
-        // UsageEvents.Event types, by value: some names are newer than minSdk 26.
-        private const val RESUMED = 1 // ACTIVITY_RESUMED (MOVE_TO_FOREGROUND)
-        private const val PAUSED = 2 // ACTIVITY_PAUSED (MOVE_TO_BACKGROUND)
-        private const val STOPPED = 23 // ACTIVITY_STOPPED (Android 10)
-        private const val SCREEN_ON = 15 // SCREEN_INTERACTIVE (Android 9)
-        private const val SCREEN_OFF = 16 // SCREEN_NON_INTERACTIVE (Android 9)
-        private const val UNLOCKED = 18 // KEYGUARD_HIDDEN (Android 9)
 
         /** Screen of the settings where the access is granted. */
         val accessIntent: Intent get() = Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)

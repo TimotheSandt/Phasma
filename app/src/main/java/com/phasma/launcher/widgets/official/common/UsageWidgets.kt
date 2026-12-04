@@ -126,7 +126,7 @@ internal fun ScreenTimeWidget(modifier: Modifier = Modifier, viewModel: UsageVie
 internal fun MobileDataWidget(settings: Map<String, String>, onSettings: () -> Unit, modifier: Modifier = Modifier, viewModel: UsageViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val limit = MobileData.limitBytes(settings[OfficialSettingsSpec.DATA_LIMIT])
-    val cycleDay = settings[OfficialSettingsSpec.DATA_DAY]?.toIntOrNull() ?: 1
+    val cycleDay = MobileData.cycleDay(settings[OfficialSettingsSpec.DATA_DAY])
     val read = rememberUsage(viewModel.reader, 5 * 60_000) { r -> mobileUsage(r, cycleDay) }
     val accent = LocalLauncherTheme.current.accent
     OfficialCard(

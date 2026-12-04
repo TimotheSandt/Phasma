@@ -47,6 +47,56 @@ class UsageLogicTest {
     }
 
     @Test
+    fun `a break still going on at now counts (revue de #129)`() {
+        val events = listOf(ev(Kind.SCREEN_ON, 0), ev(Kind.SCREEN_OFF, 10), ev(Kind.SCREEN_ON, 30), ev(Kind.SCREEN_OFF, 40))
+        assertEquals(80 * m, UsageDay.of(events, 0, 120 * m).longestBreakMillis) // 40 → now
+        assertEquals(20 * m, UsageDay.of(events, 0, 50 * m).longestBreakMillis) // 10 → 30 is longer than 40 → 50
+    }
+
+    @Test
+    fun `an app stays shown while one of its screens is (revue de #129)`() {
+        // Two screens of the same app open at once (split screen): closing the first keeps the app.
+        val events = listOf(
+            ev(Kind.SCREEN_ON, 0), ev(Kind.APP_SHOWN, 0, "a"), ev(Kind.APP_SHOWN, 5, "a"),
+            ev(Kind.APP_HIDDEN, 10, "a"), ev(Kind.APP_HIDDEN, 30, "a"), ev(Kind.APP_SHOWN, 30, "b"),
+        )
+        assertEquals(listOf("a" to 30 * m, "b" to 10 * m), UsageDay.of(events, 0, 40 * m).apps)
+        // Screen off closes every screen: the next « shown » starts afresh.
+        val again = listOf(ev(Kind.SCREEN_ON, 0), ev(Kind.APP_SHOWN, 0, "a"), ev(Kind.APP_SHOWN, 5, "a"), ev(Kind.SCREEN_OFF, 10), ev(Kind.SCREEN_ON, 20), ev(Kind.APP_SHOWN, 20, "a"), ev(Kind.APP_HIDDEN, 25, "a"))
+        assertEquals(listOf("a" to 15 * m), UsageDay.of(again, 0, 40 * m).apps)
+    }
+
+    @Test
+    fun `only « paused » hides a screen, « stopped » comes after the next one is shown (revue de #129)`() {
+        assertEquals(Kind.APP_SHOWN, UsageEvent.kindOf(1))
+        assertEquals(Kind.APP_HIDDEN, UsageEvent.kindOf(2))
+        assertNull(UsageEvent.kindOf(23)) // ACTIVITY_STOPPED
+        assertEquals(Kind.SCREEN_ON, UsageEvent.kindOf(15))
+        assertEquals(Kind.SCREEN_OFF, UsageEvent.kindOf(16))
+        assertEquals(Kind.UNLOCKED, UsageEvent.kindOf(18))
+        assertNull(UsageEvent.kindOf(7))
+        // Android 10+: PAUSED(A1), RESUMED(A2), STOPPED(A1) within the same app.
+        val raw = listOf(1 to 0L, 2 to 10L, 1 to 10L, 23 to 11L, 2 to 30L)
+        val events = listOf(ev(Kind.SCREEN_ON, 0)) + raw.mapNotNull { (type, min) -> UsageEvent.kindOf(type)?.let { ev(it, min, "a") } }
+        assertEquals(listOf("a" to 30 * m), UsageDay.of(events, 0, 40 * m).apps)
+    }
+
+    @Test
+    fun `without screen events there is no break`() {
+        val events = listOf(ev(Kind.APP_SHOWN, 10, "a"), ev(Kind.APP_HIDDEN, 20, "a"))
+        assertEquals(0L, UsageDay.of(events, 0, 60 * m).longestBreakMillis)
+    }
+
+    @Test
+    fun `the renewal day is read between 1 and 28 (revue de #129)`() {
+        assertEquals(1, MobileData.cycleDay(null))
+        assertEquals(1, MobileData.cycleDay("abc"))
+        assertEquals(15, MobileData.cycleDay(" 15 "))
+        assertEquals(28, MobileData.cycleDay("31"))
+        assertEquals(1, MobileData.cycleDay("0"))
+    }
+
+    @Test
     fun `billing period, units and limit`() {
         assertEquals(LocalDate.of(2026, 11, 15), MobileData.cycleStart(LocalDate.of(2026, 12, 4), 15))
         assertEquals(LocalDate.of(2026, 12, 1), MobileData.cycleStart(LocalDate.of(2026, 12, 4), 1))
