@@ -18,6 +18,7 @@ enum class OfficialCategory(val label: String) {
     USAGE("Usage du téléphone"),
     MEDIA("Médias et contacts"),
     PRODUCTIVITY("Productivité"),
+    ONLINE("En ligne"),
 }
 
 /**
@@ -427,6 +428,46 @@ enum class OfficialWidgetKind(
         description = "Les 24 heures du jour sur un cadran, vos rendez-vous en arcs et l'heure qui avance",
         sizes = listOf(2 to 2, 4 to 4),
         category = OfficialCategory.AGENDA,
+    ),
+    AIR(
+        id = "air",
+        label = "Air et UV",
+        description = "Qualité de l'air, particules fines, indice UV et pollen de votre ville (Open-Meteo)",
+        sizes = listOf(2 to 2, 4 to 2, 2 to 1),
+        category = OfficialCategory.WEATHER,
+        configurable = true,
+    ),
+    EXCHANGE(
+        id = "exchange",
+        label = "Taux de change",
+        description = "Les taux de la Banque centrale européenne et la courbe sur 30 jours, sans compte",
+        sizes = listOf(2 to 2, 4 to 2),
+        category = OfficialCategory.ONLINE,
+        configurable = true,
+    ),
+    CRYPTO(
+        id = "crypto",
+        label = "Crypto",
+        description = "Prix et variation sur 24 h de quelques cryptomonnaies (CoinGecko), sans compte",
+        sizes = listOf(2 to 2, 4 to 2),
+        category = OfficialCategory.ONLINE,
+        configurable = true,
+    ),
+    RSS(
+        id = "rss",
+        label = "Fil RSS",
+        description = "Les derniers titres d'un site ou d'un blog, ouverts d'un geste",
+        sizes = listOf(4 to 2, 4 to 3, 2 to 2),
+        category = OfficialCategory.ONLINE,
+        configurable = true,
+    ),
+    WIKI(
+        id = "wiki",
+        label = "Wikipédia",
+        description = "Ce jour-là dans l'histoire, l'article le plus lu d'hier ou un article au hasard",
+        sizes = listOf(4 to 2, 2 to 2),
+        category = OfficialCategory.ONLINE,
+        configurable = true,
     ),
     STACK(
         id = "stack",

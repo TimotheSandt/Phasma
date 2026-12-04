@@ -13,6 +13,9 @@ import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import com.phasma.launcher.widgets.official.common.CommonFields
+import com.phasma.launcher.widgets.official.common.CryptoPrices
+import com.phasma.launcher.widgets.official.common.OnlineClient
+import com.phasma.launcher.widgets.official.common.Rates
 import com.phasma.launcher.widgets.official.common.CounterState
 import com.phasma.launcher.widgets.official.common.DaysSince
 import com.phasma.launcher.widgets.official.common.HabitLog
@@ -57,7 +60,9 @@ object OfficialRefreshCadence {
         OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS, OfficialWidgetKind.CONNECTION,
         OfficialWidgetKind.QUICK_SETTINGS, OfficialWidgetKind.COMPASS, OfficialWidgetKind.NOW_PLAYING,
         OfficialWidgetKind.TODO, OfficialWidgetKind.HABITS, OfficialWidgetKind.COUNTER -> 1
-        OfficialWidgetKind.DAYS_SINCE -> 5
+        OfficialWidgetKind.DAYS_SINCE, OfficialWidgetKind.CRYPTO -> 5
+        OfficialWidgetKind.AIR, OfficialWidgetKind.RSS -> 15
+        OfficialWidgetKind.EXCHANGE -> 60
         OfficialWidgetKind.DEVICE_INFO, OfficialWidgetKind.SCREEN_TIME, OfficialWidgetKind.MOBILE_DATA, OfficialWidgetKind.TOP_APPS -> 5
         OfficialWidgetKind.HEART, OfficialWidgetKind.GITHUB_INBOX, OfficialWidgetKind.GITHUB_REPO -> 10
         else -> 30 // weather, sleep, standings: cached by their clients anyway
@@ -97,6 +102,7 @@ class OfficialDataRefresher @Inject constructor(
     private val device: DeviceReader,
     private val usage: UsageReader,
     private val media: MediaReader,
+    private val online: OnlineClient,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -238,6 +244,29 @@ class OfficialDataRefresher @Inject constructor(
                 val from = Countdown.parse(s[OfficialSettingsSpec.TARGET], zone)?.at?.toLocalDate() ?: return null
                 CommonFields.daysSince(DaysSince.days(from, LocalDate.now(zone)))
             }
+            OfficialWidgetKind.AIR -> {
+                val place = when (val c = WeatherPlaceSetting.read(s)) {
+                    null -> return null
+                    WeatherPlaceSetting.Choice.Here -> location.current() ?: return null
+                    is WeatherPlaceSetting.Choice.Fixed -> c.place
+                }
+                CommonFields.air(online.air(place))
+            }
+            OfficialWidgetKind.EXCHANGE -> {
+                val base = Rates.codes(s[OfficialSettingsSpec.FX_FROM]).firstOrNull() ?: "EUR"
+                val first = Rates.codes(s[OfficialSettingsSpec.FX_TO]).firstOrNull { it != base } ?: if (base == "USD") "EUR" else "USD"
+                val history = try {
+                    online.history(base, first, LocalDate.now(zone))
+                } catch (e: com.phasma.launcher.widgets.official.common.OnlineException) {
+                    emptyList() // the rate alone still drives the conditions
+                }
+                CommonFields.exchange(online.rates(base, listOf(first)).rates[first], history.map { it.second })
+            }
+            OfficialWidgetKind.CRYPTO -> {
+                val ids = CryptoPrices.ids(s[OfficialSettingsSpec.CRYPTO_COINS]).ifEmpty { listOf("bitcoin", "ethereum") }
+                CommonFields.crypto(online.crypto(ids, if (s[OfficialSettingsSpec.CRYPTO_CURRENCY] == "usd") "usd" else "eur").firstOrNull())
+            }
+            OfficialWidgetKind.RSS -> CommonFields.rss(online.feed(s[OfficialSettingsSpec.RSS_URL] ?: return null))
             else -> null
         }
     }
