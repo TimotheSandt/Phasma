@@ -1,5 +1,6 @@
 package com.phasma.launcher.settings
 
+import com.phasma.launcher.core.theme.HomeMirror
 import com.phasma.launcher.core.theme.LockLayout
 import com.phasma.launcher.core.theme.AodLayout
 import android.content.ActivityNotFoundException
@@ -108,6 +109,7 @@ fun SettingsScreen(
                 HomeMirror(
                     theme = theme.copy(cornerRadiusDp = previewRadius),
                     backdrop = backdrop,
+                    description = "Miroir de l'accueil : ${SettingsSummaries.appearance(theme)}",
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {

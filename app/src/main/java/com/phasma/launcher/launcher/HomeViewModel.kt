@@ -19,6 +19,7 @@ import com.phasma.launcher.settings.BottomZoneIndicator
 import com.phasma.launcher.settings.BottomZoneIndicatorSettings
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
+import com.phasma.launcher.screenstates.StateTrial
 import com.phasma.launcher.screenstates.ScrollRequest
 import com.phasma.launcher.screenstates.StatePageStore
 import com.phasma.launcher.screenstates.StatePages
@@ -74,6 +75,7 @@ class HomeViewModel @Inject constructor(
     private val homeAppsRepository: HomeAppsRepository,
     private val pageTransitionSettings: PageTransitionSettings,
     private val screenStateManager: ScreenStateManager,
+    private val stateTrial: StateTrial,
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     private val favoritePages: FavoritePageFiller,
@@ -170,6 +172,14 @@ class HomeViewModel @Inject constructor(
         .map { states -> states.mapNotNull { s -> StatePages.decode(s.pagesJson).namePage?.let { s.id to it } }.toMap() }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Id of the Screen State on a 30 s trial (T-114, EE1), null when none. */
+    val trialStateId: StateFlow<String?> = stateTrial.trying
+
+    /** Ends the trial now: what was shown before comes back. */
+    fun stopTrial() {
+        viewModelScope.launch { stateTrial.stop() }
+    }
 
     /** Active Screen State, null = the Default State is shown. */
     val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
