@@ -2,6 +2,15 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-04 — fin du jalon Refonte DA (`milestone/refonte-da`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Clone propre de `milestone/refonte-da` (0617096, toutes les PR du jalon fusionnées : #110 à #128, #134) | `./gradlew :app:assembleDebug :app:test :app:lintDebug` | BUILD SUCCESSFUL (1 min 27 s, cache Gradle partagé), 1 180 tests JVM en debug et autant en release, 0 échec, lint sans erreur, aucun avertissement `w:` |
+| Chaque lot | CI « Build, tests, lint » et revue Claude sur chaque PR | Vert, revue « prêt à fusionner » avant chaque fusion ; remarques triées dans la PR (corrigé, GAPS ou désaccord argumenté) |
+
+Non vérifié : tout le rendu et le comportement sur appareil (R-77 à R-91), `MigrationInstrumentedTest` (appareil requis) ; aucun appareil ni émulateur disponible.
+
 ## 2026-12-03 — jalon Refonte DA (`milestone/refonte-da`, Q-52)
 
 | Vérification | Commande | Résultat |
