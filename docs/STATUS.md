@@ -370,3 +370,11 @@ Non vérifié : tout l'affichage sur appareil (recettes R-41 et R-42, aucun appa
 
 Non vérifié : tout l'affichage et le classement sur appareil (recette R-44, aucun appareil branché) ; `MigrationInstrumentedTest.migrate7To8` compilé, jamais lancé (R-40).
 | Revue de #70 : catégorie par défaut recréée par son nom (test rouge puis vert), étape « app voisine d'une app corrigée » avant la catégorie déclarée (préfixes génériques exclus), poids d'une correction 5, noms de fabricants retirés des caractéristiques, modèle lu avant tout classement | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleDebugAndroidTest --console=plain` | BUILD SUCCESSFUL ; 900 tests, 0 échec, dont `RealisticPhoneTest` (7, téléphone de 102 apps : propagation à l'app du même éditeur, pas de propagation à travers `com.google` ni `com.samsung`, un mot de libellé partagé suffit au classifieur), `AppCategoryRepositoryTest` (6) ; lint 0 erreur (74 avertissements, aucun dans les fichiers touchés) |
+
+## Widgets courants (`milestone/widgets-courants`, T-130 à T-137)
+
+| Ce qui est prouvé | Commande | Résultat |
+|---|---|---|
+| T-130 temps et date : jours fériés (Pâques), faits du jour, heure en mots, grille du mois, progression, soleil (Paris été / hiver à 4 min près, nuit et jour polaires), Focus (pause, reprise, fin comptée une fois, jour suivant), respiration ; champs publiés = champs déclarés (`feat/t130-temps-date`) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.widgets.*'` | Vert : `TimeDateLogicTest` (10 tests) ; `WidgetPickerCatalogTest` mis à jour (« météo » trouve aussi « Soleil », rangé dans la section Météo) |
+
+Non vérifié : l'affichage des widgets sur appareil (recette R-100).
