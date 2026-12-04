@@ -2,6 +2,15 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-04 — fin du jalon Refonte DA (`milestone/refonte-da`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Clone propre de `milestone/refonte-da` (0617096, toutes les PR du jalon fusionnées : #110 à #128, #134) | `./gradlew :app:assembleDebug :app:test :app:lintDebug` | BUILD SUCCESSFUL (1 min 27 s, cache Gradle partagé), 1 180 tests JVM en debug et autant en release, 0 échec, lint sans erreur, aucun avertissement `w:` |
+| Chaque lot | CI « Build, tests, lint » et revue Claude sur chaque PR | Vert, revue « prêt à fusionner » avant chaque fusion ; remarques triées dans la PR (corrigé, GAPS ou désaccord argumenté) |
+
+Non vérifié : tout le rendu et le comportement sur appareil (R-77 à R-91), `MigrationInstrumentedTest` (appareil requis) ; aucun appareil ni émulateur disponible.
+
 ## 2026-12-03 — jalon Refonte DA (`milestone/refonte-da`, Q-52)
 
 | Vérification | Commande | Résultat |
@@ -26,6 +35,10 @@ Non vérifié : le rendu sur appareil (R-77, R-78, R-79, R-81) et `MigrationInst
 | T-113 pile de widgets AC2 : contenu par défaut (météo, F1, agenda) et au choix, ordre selon l'état actif (widgets et conditions), défilement 8 s / 15 s / au doigt, interrupteurs allumés par défaut, pile vide refusée (`feat/t113-pile`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `WidgetStackTest` (7 tests), `StackFocusTest` (2), `WidgetPickerCatalogTest` (la recherche « météo » trouve aussi la pile) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 | T-116 animations MO1 à MO5 et transitions TR1 à TR4 : défauts de chaque style, choix stocké et effacé par un nouveau style ou la réinitialisation, état d'un autre style, durées (entrées dans 600 ms, transitions de 300 à 700 ms), vague de points, rayon de l'encre (`feat/t116-mouvement`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `MotionSpecTest` (5 tests), `PhasmaThemeSettingsTest`, `ThemeSettingsRepositoryTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 | T-115 réglages RE1 et RE2 : ordre des groupes, résumé de chacun (style, police, icônes et animations réellement utilisés ; disposition et tiroir ; profondeur et parallax ; tokens ; états ; verrouillage) (`feat/t115-reglages`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `SettingsSummariesTest` (3 tests) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-115 verrouillage VE1 et AOD VE2 : pastilles (batterie, réveil dans la journée ou plus loin, état), dispositions stockées (inconnues : celles d'avant), couche de chaque pixel et traits de niveau aux frontières (`feat/t115-verrouillage`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LockPillsTest` (4 tests), `ContourLinesTest` (2), `SettingsSummariesTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-118 profondeur Depth Anything 3 avec repli MiDaS : choix du modèle (mémoire, échec), modèle en place, score ramené à MiDaS, entrée en [0, 1], sens de la sortie, rééchantillonnage 518 → 256, formes de sortie, entrée d'un zip gardée (taille, entrée absente), abandon après deux échecs de suite et nouvel essai à la version suivante (`feat/t118-profondeur`). Modèle lui-même vérifié sur PC avec LiteRT 2.4.1 (entrée `[1, 518, 518, 3]`, sortie `[1, 518, 518, 1]`, ciel plus loin que le sol sur deux paysages, 1 041 ms contre 142 ms pour MiDaS sur le même CPU) et ses opérateurs comparés à ceux de TFLite 2.16.1 | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `DepthModelsTest` (7 tests), `ModelDownloaderTest`, `MidasTensorsTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-114 éditeur de Screen States EE1 à EE3 : frise de la journée (priorité, égalité au premier id, créneaux après minuit, journée entière, groupes OU planifiés, états en direct), essai de 30 s (retour à l'accueil seul, retour à l'état choisi même après deux essais, arrêt, changement pendant l'essai, état déjà affiché, commande de retour), enregistrer puis essayer, essai refusé (`feat/t114-editeur`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `DayTimelineTest` (6 tests), `StateTrialTest` (5), `ScreenStateEditorTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-115 widgets SW1 et SW2 : tailles proposées (celles du widget ou courantes, limites, grille, plus petites d'abord), place gardée (coin haut gauche, recul au bord), place libre, style propre lu depuis les réglages, taille des aperçus (`feat/t115-widgets`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `WidgetTuneTest` (5 tests), `WidgetPickerCatalogTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 
 Non vérifié : le rendu sur appareil (R-80, R-82, R-83, R-84).
 

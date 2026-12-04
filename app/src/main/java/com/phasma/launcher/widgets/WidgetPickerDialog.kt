@@ -303,10 +303,11 @@ private fun PhasmaWidgetsTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // T-115 (SW1): each widget with its live preview, at the size it takes on the home.
                 items(OfficialWidgetKind.entries.filter { it.category == selected.category }, key = { "official-${it.id}" }) { kind ->
-                    PickerRow(
-                        title = kind.label,
-                        lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
+                    OfficialPreviewRow(
+                        kind = kind,
+                        tile = Modifier.pickerTile(LocalLauncherTheme.current, MaterialTheme.colorScheme),
                         onClick = { chooseOfficial(kind, null) },
                         onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
                     )

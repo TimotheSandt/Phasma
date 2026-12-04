@@ -1,5 +1,8 @@
 package com.phasma.launcher.settings
 
+import com.phasma.launcher.core.theme.HomeMirror
+import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.AodLayout
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
@@ -106,6 +109,7 @@ fun SettingsScreen(
                 HomeMirror(
                     theme = theme.copy(cornerRadiusDp = previewRadius),
                     backdrop = backdrop,
+                    description = "Miroir de l'accueil : ${SettingsSummaries.appearance(theme)}",
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
                 )
                 Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
@@ -150,6 +154,8 @@ private fun rememberGroupSummaries(theme: com.phasma.launcher.core.theme.PhasmaT
     val tokens by viewModel.tokens.collectAsStateWithLifecycle()
     val count by viewModel.screenStateCount.collectAsStateWithLifecycle()
     val mode by viewModel.lockScreenMode.collectAsStateWithLifecycle()
+    val lockLayout by viewModel.lockLayout.collectAsStateWithLifecycle()
+    val aodLayout by viewModel.aodLayout.collectAsStateWithLifecycle()
     return mapOf(
         SettingsGroup.APPEARANCE to SettingsSummaries.appearance(theme),
         SettingsGroup.HOME to SettingsSummaries.home(
@@ -163,7 +169,7 @@ private fun rememberGroupSummaries(theme: com.phasma.launcher.core.theme.PhasmaT
         ),
         SettingsGroup.WIDGETS to SettingsSummaries.widgets(tokens?.size),
         SettingsGroup.STATES to SettingsSummaries.states(count),
-        SettingsGroup.LOCK to SettingsSummaries.lock(mode),
+        SettingsGroup.LOCK to SettingsSummaries.lock(mode, lockLayout, aodLayout),
         SettingsGroup.ABOUT to "Version ${BuildConfig.VERSION_NAME}, licences, relancer l'accueil",
     )
 }
@@ -281,11 +287,25 @@ private fun WallpaperSection(viewModel: SettingsViewModel) {
     val parallax by viewModel.parallax.collectAsStateWithLifecycle()
 
     SectionHeader("Fond d'écran")
+    val model by viewModel.depthModel.collectAsStateWithLifecycle()
+    val upgrade by viewModel.depthUpgrade.collectAsStateWithLifecycle()
+    val upgradeError by viewModel.depthUpgradeError.collectAsStateWithLifecycle()
+    val title = "Profondeur 3D" + (model?.let { " (${it.label})" } ?: "")
+    val megabytes = upgrade?.downloadMegabytes ?: viewModel.depthDownloadMegabytes()
     when (val state = depth) {
-        is DownloadState.Completed -> InfoRow("Profondeur 3D (MiDaS)", "Modèle téléchargé : les nouveaux fonds sont découpés en couches")
-        is DownloadState.Downloading -> InfoRow("Profondeur 3D (MiDaS)", "Téléchargement… ${(state.progress * 100).toInt()} %")
-        is DownloadState.Error -> ActionRow("Profondeur 3D (MiDaS)", "Échec : ${state.message}. Toucher pour réessayer (~66 Mo)", onClick = viewModel::downloadDepthModel)
-        is DownloadState.NotStarted -> ActionRow("Profondeur 3D (MiDaS)", "Désactivée. Toucher pour télécharger le modèle (~66 Mo)", onClick = viewModel::downloadDepthModel)
+        is DownloadState.Completed -> {
+            val better = upgrade
+            if (better != null) {
+                // T-118: MiDaS in use, Depth Anything can be fetched.
+                val failed = upgradeError?.let { "Échec : $it. " }.orEmpty()
+                ActionRow(title, "${failed}Toucher pour passer à ${better.label}, plus précis (~${better.downloadMegabytes} Mo)", onClick = viewModel::downloadDepthModel)
+            } else {
+                InfoRow(title, "Modèle téléchargé : les nouveaux fonds sont découpés en couches")
+            }
+        }
+        is DownloadState.Downloading -> InfoRow(title, "Téléchargement… ${(state.progress * 100).toInt()} %")
+        is DownloadState.Error -> ActionRow(title, "Échec : ${state.message}. Toucher pour réessayer (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
+        is DownloadState.NotStarted -> ActionRow(title, "Désactivée. Toucher pour télécharger le modèle (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
     }
     SwitchRow(
         title = "Parallax",
@@ -451,12 +471,40 @@ private fun LockAndAodSection(context: Context, viewModel: SettingsViewModel) {
     ) {
         openSystemScreen(context, Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}")))
     }
+    // T-115 (VE1): where the clock sits.
+    val lockLayout by viewModel.lockLayout.collectAsStateWithLifecycle()
+    Text(
+        "Disposition",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = LockLayout.entries,
+        selected = lockLayout,
+        label = { it.label },
+        summary = { it.summary },
+        onSelect = viewModel::setLockLayout,
+    )
     ActionRow(
         title = "Économiseur d'écran (AOD)",
         summary = "Réglages Android : choisir « PHASMA AOD » et quand il démarre",
     ) {
         openSystemScreen(context, Intent(Settings.ACTION_DREAM_SETTINGS))
     }
+    // T-115 (VE2).
+    val aodLayout by viewModel.aodLayout.collectAsStateWithLifecycle()
+    Text(
+        "Style de l'AOD",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = AodLayout.entries,
+        selected = aodLayout,
+        label = { it.label },
+        summary = { it.summary },
+        onSelect = viewModel::setAodLayout,
+    )
 }
 
 @Composable

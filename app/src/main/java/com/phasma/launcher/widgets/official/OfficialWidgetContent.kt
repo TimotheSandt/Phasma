@@ -1,5 +1,7 @@
 package com.phasma.launcher.widgets.official
 
+import com.phasma.launcher.core.theme.LocalLauncherTheme
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -76,6 +78,10 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialCard(modifier) { WidgetMessage(kind.label) }
         return
     }
+    // T-115 (SW2): a look chosen for this widget alone replaces the home's.
+    val theme = LocalLauncherTheme.current
+    val look = com.phasma.launcher.widgets.WidgetTune.lookOf(settings)
+    CompositionLocalProvider(LocalLauncherTheme provides if (look == null) theme else theme.copy(widgetStyle = look)) {
     when (kind) {
         OfficialWidgetKind.CLOCK -> ClockWidget(settings, openSettings, modifier)
         OfficialWidgetKind.ANALOG_CLOCK -> AnalogClockWidget(settings, openSettings, modifier)
@@ -138,6 +144,7 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.DICE -> DiceWidget(handle, openSettings, modifier)
         OfficialWidgetKind.SNAKE -> SnakeWidget(handle, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
+    }
     }
     if (editing && kind.configurable) {
         OfficialSettingsDialog(

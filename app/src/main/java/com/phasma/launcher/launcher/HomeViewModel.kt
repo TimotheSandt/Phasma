@@ -19,6 +19,7 @@ import com.phasma.launcher.settings.BottomZoneIndicator
 import com.phasma.launcher.settings.BottomZoneIndicatorSettings
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
+import com.phasma.launcher.screenstates.StateTrial
 import com.phasma.launcher.screenstates.ScrollRequest
 import com.phasma.launcher.screenstates.StatePageStore
 import com.phasma.launcher.screenstates.StatePages
@@ -74,6 +75,7 @@ class HomeViewModel @Inject constructor(
     private val homeAppsRepository: HomeAppsRepository,
     private val pageTransitionSettings: PageTransitionSettings,
     private val screenStateManager: ScreenStateManager,
+    private val stateTrial: StateTrial,
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     private val favoritePages: FavoritePageFiller,
@@ -104,8 +106,11 @@ class HomeViewModel @Inject constructor(
     val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
-    /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
+    /** Depth model download (T-22, T-118): drives the "3D depth" menu entry and progress bar. */
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
+
+    /** Megabytes of the depth model this phone downloads (Depth Anything or MiDaS, T-118). */
+    val depthMegabytes: Int by lazy { modelDownloadManager.downloadMegabytes() }
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -170,6 +175,14 @@ class HomeViewModel @Inject constructor(
         .map { states -> states.mapNotNull { s -> StatePages.decode(s.pagesJson).namePage?.let { s.id to it } }.toMap() }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Id of the Screen State on a 30 s trial (T-114, EE1), null when none. */
+    val trialStateId: StateFlow<String?> = stateTrial.trying
+
+    /** Ends the trial now: what was shown before comes back. */
+    fun stopTrial() {
+        viewModelScope.launch { stateTrial.stop() }
+    }
 
     /** Active Screen State, null = the Default State is shown. */
     val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
@@ -295,7 +308,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Download the MiDaS model (~66 MB) — only on an explicit user action, never automatically.
+     * Download the depth model (~106 MB, ~66 MB for MiDaS) — only on an explicit user action, never automatically.
      * Progress and errors are reported through [depthModelState]; calling it again retries.
      */
     fun onDownloadDepthModel() {
