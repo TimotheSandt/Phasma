@@ -24,6 +24,18 @@ import androidx.compose.ui.unit.dp
 internal fun Density.overscanMarginPx(): Float = 2 * ParallaxController.MAX_OFFSET_DP.dp.toPx()
 
 /**
+ * Zoom of every wallpaper layer in a [width] × [height] box (T-117): room for the tilt on both
+ * axes and, sideways, for the glide of the pages ([PageParallax.TRAVEL_DP]). The wallpaper is
+ * thus always a little zoomed in.
+ */
+internal fun Density.layerZoom(width: Float, height: Float): Float = WallpaperLayerGeometry.overscanZoom(
+    width,
+    height,
+    marginXPx = 2 * (ParallaxController.MAX_OFFSET_DP + PageParallax.TRAVEL_DP).dp.toPx(),
+    marginYPx = overscanMarginPx(),
+)
+
+/**
  * What a widget needs to sit between the wallpaper's depth layers (T-30): the layers (front to
  * back), the parallax offset and where [WallpaperRenderer] draws them.
  *
@@ -40,10 +52,13 @@ class WallpaperDepthScene(
     private val boundsInRoot: State<Rect>,
     dimAlpha: Float,
     /**
-     * Reads the states that move the pages on screen (the pager's position): read while drawing,
-     * so a widget behind a layer redraws its part of the wallpaper on every frame of a swipe.
+     * Reads the states that move the pages on screen (the pager's position) and gives the
+     * [PageParallax.progress] of the layers (0 when they do not glide): read while drawing, so a
+     * widget behind a layer redraws its part of the wallpaper on every frame of a swipe.
      */
-    private val pageMotion: () -> Unit = {},
+    private val pageProgress: () -> Float = { 0f },
+    /** Right-to-left layout: the layers glide the other way (T-117). */
+    private val rtl: Boolean = false,
 ) {
     val layerCount: Int get() = layers.size
 
@@ -66,14 +81,15 @@ class WallpaperDepthScene(
      * `graphicsLayer` does, so the redrawn part does not shift by a rounded pixel.
      */
     internal fun drawLayers(scope: DrawScope, indices: List<Int>, coordinates: LayoutCoordinates) = with(scope) {
-        pageMotion()
+        val progress = pageProgress()
         val bounds = boundsInRoot.value
         if (bounds.width <= 0f || bounds.height <= 0f || !coordinates.isAttached) return@with
         val placement = DepthPlacement.of(coordinates.localToRoot(Offset.Zero), coordinates.localToRoot(Offset(UNIT, UNIT)), UNIT)
-        val zoom = WallpaperLayerGeometry.overscanZoom(bounds.width, bounds.height, overscanMarginPx())
+        val zoom = layerZoom(bounds.width, bounds.height)
         indices.forEach { index ->
             val image = layers.getOrNull(index) ?: return@forEach
-            val shift = parallaxPx(ParallaxController.layerFactor(index, layers.size), this)
+            val glide = PageParallax.shiftDp(progress, index, layers.size, rtl).dp.toPx()
+            val shift = parallaxPx(ParallaxController.layerFactor(index, layers.size), this) + Offset(glide, 0f)
             val inRoot = WallpaperLayerGeometry
                 .layerRect(image.width, image.height, bounds.width, bounds.height, zoom, shift.x, shift.y)
                 .translate(bounds.topLeft)

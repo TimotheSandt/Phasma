@@ -20,6 +20,9 @@ import androidx.compose.ui.unit.dp
  *
  * Touches pass through: the layers have no pointer input.
  *
+ * T-117: while the pages scroll, the layers also glide sideways ([PageParallax]), each at its
+ * own speed.
+ *
  * Widgets placed behind layer k (`depthLayerIndex`, T-30) are drawn on top of this renderer by
  * the widget grid, which then draws layers k-1 … 0 again over them ([wallpaperDepth]).
  */
@@ -27,7 +30,10 @@ import androidx.compose.ui.unit.dp
 fun WallpaperRenderer(
     images: List<ImageBitmap>,
     offset: State<ParallaxOffset>,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    /** [PageParallax.progress] of the pager, read while drawing (T-117); 0: the layers do not glide. */
+    pageProgress: () -> Float = { 0f },
+    rtl: Boolean = false,
 ) {
     // [offset] is read only inside graphicsLayer{}: sensor updates redraw the layers without
     // recomposing them. The home screen passes the state its depth scene reads too (T-30), so a
@@ -46,10 +52,12 @@ fun WallpaperRenderer(
                     .graphicsLayer {
                         // ParallaxOffset is expressed in dp.
                         val current = offset.value
-                        translationX = (current.x * factor).dp.toPx()
+                        val glide = PageParallax.shiftDp(pageProgress(), index, images.size, rtl)
+                        translationX = (current.x * factor + glide).dp.toPx()
                         translationY = (current.y * factor).dp.toPx()
-                        // Overscan so a fully shifted layer never uncovers the screen edge.
-                        val zoom = WallpaperLayerGeometry.overscanZoom(size.width, size.height, overscanMarginPx())
+                        // Overscan so a fully shifted layer never uncovers the screen edge (tilt
+                        // and page glide, T-117): the wallpaper is a little zoomed in.
+                        val zoom = layerZoom(size.width, size.height)
                         scaleX = zoom
                         scaleY = zoom
                     }
