@@ -551,7 +551,7 @@ fun HomeScreen(
                     onWallpaper = { wallpaperPicker.launch("image/*") },
                     depthAction = depthAction?.let { action ->
                         (if (depthModelState is DownloadState.Error) "Réessayer le téléchargement de la profondeur 3D"
-                        else "Activer la profondeur 3D (télécharge ~66 Mo)") to action
+                        else "Activer la profondeur 3D (télécharge ~${viewModel.depthMegabytes} Mo)") to action
                     },
                 ),
                 modifier = Modifier

@@ -106,8 +106,11 @@ class HomeViewModel @Inject constructor(
     val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
-    /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
+    /** Depth model download (T-22, T-118): drives the "3D depth" menu entry and progress bar. */
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
+
+    /** Megabytes of the depth model this phone downloads (Depth Anything or MiDaS, T-118). */
+    val depthMegabytes: Int by lazy { modelDownloadManager.downloadMegabytes() }
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -305,7 +308,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Download the MiDaS model (~66 MB) — only on an explicit user action, never automatically.
+     * Download the depth model (~106 MB, ~66 MB for MiDaS) — only on an explicit user action, never automatically.
      * Progress and errors are reported through [depthModelState]; calling it again retries.
      */
     fun onDownloadDepthModel() {

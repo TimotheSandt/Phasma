@@ -171,7 +171,13 @@ class WallpaperRepository @Inject constructor(
             } ?: return wallpaper
             val depthMap = depthEstimator.estimateDepth(sourceBitmap)
             // Measured inside DepthEstimator, around the TFLite call only (no lock wait).
-            if (score == null) depthEstimator.lastInferenceDurationMs?.let { gpuBenchmark.recordInferenceDuration(it) }
+            // The score is calibrated on MiDaS: a Depth Anything time is brought back to it (T-118).
+            val model = depthEstimator.lastModel
+            if (score == null && model != null) {
+                depthEstimator.lastInferenceDurationMs?.let { gpuBenchmark.recordInferenceDuration(DepthModel.midasEquivalentMillis(model, it)) }
+            }
+            // The best model worked: the fallback file is no longer needed.
+            model?.let(modelDownloadManager::keepOnly)
             val layerBitmaps = withContext(Dispatchers.Default) {
                 layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
             }
