@@ -87,6 +87,23 @@ object CommonFields {
             OfficialField("media_artist", "Artiste"),
             OfficialField("media_app", "App de lecture"),
         )
+        OfficialWidgetKind.TODO -> listOf(
+            OfficialField("todo_left", "Tâches à faire", FieldValueType.Number("")),
+            OfficialField("todo_done", "Tâches faites", FieldValueType.Number("")),
+            OfficialField("todo_all_done", "Tout est fait", BOOL),
+        )
+        OfficialWidgetKind.HABITS -> listOf(
+            OfficialField("habits_done_today", "Habitudes faites aujourd'hui", FieldValueType.Number("")),
+            OfficialField("habits_left_today", "Habitudes restantes", FieldValueType.Number("")),
+            OfficialField("habits_all_done", "Toutes faites aujourd'hui", BOOL),
+        )
+        OfficialWidgetKind.COUNTER -> listOf(
+            OfficialField("count", "Valeur du compteur", FieldValueType.Number("")),
+            OfficialField("goal_reached", "Objectif atteint", BOOL),
+        )
+        OfficialWidgetKind.DAYS_SINCE -> listOf(
+            OfficialField("days_since", "Jours écoulés", FieldValueType.Number("j")),
+        )
         else -> emptyList()
     }
 
@@ -184,6 +201,28 @@ object CommonFields {
     fun nowPlaying(now: NowPlaying?, appLabel: String?): Map<String, String> =
         if (now == null) mapOf("media_playing" to yn(false))
         else mapOf("media_playing" to yn(now.playing), "media_title" to now.title, "media_artist" to now.artist, "media_app" to appLabel.orEmpty())
+
+    fun todo(items: List<TodoItem>): Map<String, String> {
+        val left = items.count { !it.done }
+        return mapOf("todo_left" to left.toString(), "todo_done" to (items.size - left).toString(), "todo_all_done" to yn(items.isNotEmpty() && left == 0))
+    }
+
+    fun habits(names: List<String>, log: Map<String, Set<LocalDate>>, today: LocalDate): Map<String, String> {
+        val done = names.count { today in log[it].orEmpty() }
+        return mapOf(
+            "habits_done_today" to done.toString(),
+            "habits_left_today" to (names.size - done).toString(),
+            "habits_all_done" to yn(names.isNotEmpty() && done == names.size),
+        )
+    }
+
+    /** Counter fields; « Objectif atteint » only with a [goal]. */
+    fun counter(value: Int, goal: Int?): Map<String, String> = buildMap {
+        put("count", value.toString())
+        if (goal != null) put("goal_reached", yn(value >= goal))
+    }
+
+    fun daysSince(days: Long): Map<String, String> = mapOf("days_since" to days.toString())
 
     private fun minutes(from: ZonedDateTime, to: ZonedDateTime): String =
         java.time.Duration.between(from, to).toMinutes().coerceAtLeast(0).toString()

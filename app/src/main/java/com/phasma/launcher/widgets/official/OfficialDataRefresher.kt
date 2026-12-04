@@ -13,6 +13,10 @@ import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import com.phasma.launcher.widgets.official.common.CommonFields
+import com.phasma.launcher.widgets.official.common.CounterState
+import com.phasma.launcher.widgets.official.common.DaysSince
+import com.phasma.launcher.widgets.official.common.HabitLog
+import com.phasma.launcher.widgets.official.common.TodoList
 import com.phasma.launcher.widgets.official.common.DeviceReader
 import com.phasma.launcher.widgets.official.common.MediaReader
 import com.phasma.launcher.widgets.official.common.MobileData
@@ -51,7 +55,9 @@ object OfficialRefreshCadence {
         OfficialWidgetKind.F1_LIVE_POINTS, OfficialWidgetKind.F1_LIVE_DRIVER, OfficialWidgetKind.COUNTDOWN -> 1
         OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK, OfficialWidgetKind.DATE, OfficialWidgetKind.PROGRESS -> 5
         OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS, OfficialWidgetKind.CONNECTION,
-        OfficialWidgetKind.QUICK_SETTINGS, OfficialWidgetKind.COMPASS, OfficialWidgetKind.NOW_PLAYING -> 1
+        OfficialWidgetKind.QUICK_SETTINGS, OfficialWidgetKind.COMPASS, OfficialWidgetKind.NOW_PLAYING,
+        OfficialWidgetKind.TODO, OfficialWidgetKind.HABITS, OfficialWidgetKind.COUNTER -> 1
+        OfficialWidgetKind.DAYS_SINCE -> 5
         OfficialWidgetKind.DEVICE_INFO, OfficialWidgetKind.SCREEN_TIME, OfficialWidgetKind.MOBILE_DATA, OfficialWidgetKind.TOP_APPS -> 5
         OfficialWidgetKind.HEART, OfficialWidgetKind.GITHUB_INBOX, OfficialWidgetKind.GITHUB_REPO -> 10
         else -> 30 // weather, sleep, standings: cached by their clients anyway
@@ -219,6 +225,18 @@ class OfficialDataRefresher @Inject constructor(
                 if (!media.hasAccess()) return null
                 val now = media.current()
                 CommonFields.nowPlaying(now, now?.let { media.appLabel(it.packageName) })
+            }
+            OfficialWidgetKind.TODO -> CommonFields.todo(TodoList.parse(s[OfficialSettingsSpec.TODO_ITEMS]))
+            OfficialWidgetKind.HABITS -> CommonFields.habits(
+                HabitLog.names(s[OfficialSettingsSpec.HABITS]), HabitLog.parse(s[OfficialSettingsSpec.HABITS_LOG]), LocalDate.now(zone),
+            )
+            OfficialWidgetKind.COUNTER -> CommonFields.counter(
+                CounterState.fromSettings(s).at(LocalDate.now(zone), s[OfficialSettingsSpec.COUNTER_DAILY] != "false"),
+                CounterState.number(s[OfficialSettingsSpec.COUNTER_GOAL], null),
+            )
+            OfficialWidgetKind.DAYS_SINCE -> {
+                val from = Countdown.parse(s[OfficialSettingsSpec.TARGET], zone)?.at?.toLocalDate() ?: return null
+                CommonFields.daysSince(DaysSince.days(from, LocalDate.now(zone)))
             }
             else -> null
         }

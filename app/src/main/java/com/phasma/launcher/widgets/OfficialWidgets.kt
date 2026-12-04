@@ -17,6 +17,7 @@ enum class OfficialCategory(val label: String) {
     DEVICE("Appareil"),
     USAGE("Usage du téléphone"),
     MEDIA("Médias et contacts"),
+    PRODUCTIVITY("Productivité"),
 }
 
 /**
@@ -388,6 +389,44 @@ enum class OfficialWidgetKind(
         sizes = listOf(4 to 1, 4 to 2),
         category = OfficialCategory.TOOLS,
         configurable = true,
+    ),
+    TODO(
+        id = "todo",
+        label = "Liste de tâches",
+        description = "Des tâches tapées dans le widget, cochées d'un geste, gardées sur le téléphone",
+        sizes = listOf(2 to 2, 4 to 2, 4 to 3),
+        category = OfficialCategory.PRODUCTIVITY,
+    ),
+    HABITS(
+        id = "habits",
+        label = "Habitudes",
+        description = "Jusqu'à quatre habitudes, les sept derniers jours et la série en cours",
+        sizes = listOf(4 to 2, 4 to 1),
+        category = OfficialCategory.PRODUCTIVITY,
+        configurable = true,
+    ),
+    COUNTER(
+        id = "counter",
+        label = "Compteur",
+        description = "Un nombre à monter ou baisser (verres d'eau, cafés…), avec objectif, remis à zéro chaque jour",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.PRODUCTIVITY,
+        configurable = true,
+    ),
+    DAYS_SINCE(
+        id = "days-since",
+        label = "Jours depuis",
+        description = "Le nombre de jours depuis une date, remis à zéro d'un geste",
+        sizes = listOf(2 to 2, 2 to 1),
+        category = OfficialCategory.PRODUCTIVITY,
+        configurable = true,
+    ),
+    DAY_DIAL(
+        id = "day-dial",
+        label = "Journée en cadran",
+        description = "Les 24 heures du jour sur un cadran, vos rendez-vous en arcs et l'heure qui avance",
+        sizes = listOf(2 to 2, 4 to 4),
+        category = OfficialCategory.AGENDA,
     ),
     STACK(
         id = "stack",

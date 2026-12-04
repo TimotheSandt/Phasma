@@ -76,6 +76,12 @@ object OfficialSettingsSpec {
     const val PHOTO_PERIOD = "photo.period"
     const val CONTACT_ACTION = "contact.action"
     const val SEARCH_ENGINE = "search.engine"
+    const val TODO_ITEMS = "todo.items"
+    const val HABITS = "habits.names"
+    const val HABITS_LOG = "habits.log"
+    const val COUNTER_STEP = "counter.step"
+    const val COUNTER_GOAL = "counter.goal"
+    const val COUNTER_DAILY = "counter.daily"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -142,6 +148,19 @@ object OfficialSettingsSpec {
         OfficialWidgetKind.SEARCH -> listOf(
             SettingField.Choice(SEARCH_ENGINE, "Moteur de recherche", com.phasma.launcher.widgets.official.common.SearchEngine.entries.map { it.name to it.label }),
         )
+        OfficialWidgetKind.HABITS -> listOf(
+            SettingField.Text(HABITS, "Habitudes", hint = "Quatre au plus, séparées par des virgules : Sport, Lecture, Eau"),
+        )
+        OfficialWidgetKind.COUNTER -> listOf(
+            SettingField.Text(TITLE, "Nom", hint = "Ex. Verres d'eau"),
+            SettingField.Text(COUNTER_GOAL, "Objectif", hint = "Facultatif, ex. 8"),
+            SettingField.Text(COUNTER_STEP, "Pas", hint = "1 par défaut"),
+            SettingField.Toggle(COUNTER_DAILY, "Remettre à zéro chaque jour", default = true),
+        )
+        OfficialWidgetKind.DAYS_SINCE -> listOf(
+            SettingField.Text(TITLE, "Depuis quoi", hint = "Ex. Sans cigarette"),
+            SettingField.Text(TARGET, "Date de départ", hint = "AAAA-MM-JJ ou JJ/MM/AAAA"),
+        )
         else -> emptyList()
     }
 
@@ -184,6 +203,21 @@ object OfficialSettingsSpec {
             val day = values[DATA_DAY]?.trim().orEmpty()
             if (day.isNotEmpty() && day.toIntOrNull()?.takeIf { it in 1..28 } == null) return "Renouvellement : un jour entre 1 et 28"
         }
+        if (kind == OfficialWidgetKind.HABITS && com.phasma.launcher.widgets.official.common.HabitLog.names(values[HABITS]).isEmpty()) {
+            return "Nommez au moins une habitude"
+        }
+        if (kind == OfficialWidgetKind.COUNTER) {
+            for (key in listOf(COUNTER_GOAL, COUNTER_STEP)) {
+                val text = values[key]?.trim().orEmpty()
+                if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CounterState.number(text, null) == null) return "Objectif et pas : un nombre entre 1 et 100 000"
+            }
+        }
+        if (kind == OfficialWidgetKind.DAYS_SINCE) {
+            val target = values[TARGET].orEmpty()
+            if (target.isBlank()) return "Indiquez une date"
+            val date = Countdown.parse(target, ZoneId.of("UTC"))?.at?.toLocalDate() ?: return "Date illisible : écrivez 2026-01-01 ou 01/01/2026"
+            if (date.isAfter(java.time.LocalDate.now().plusDays(1))) return "La date de départ est dans le futur"
+        }
         if (kind == OfficialWidgetKind.PROGRESS && listOf(SHOW_YEAR, SHOW_MONTH, SHOW_WEEK, SHOW_DAY).all { values[it] == "false" }) {
             return "Gardez au moins une ligne"
         }
@@ -196,7 +230,8 @@ object OfficialSettingsSpec {
 
     /** Settings a new widget of [kind] needs before showing anything useful (opened at once). */
     fun needsSetupFirst(kind: OfficialWidgetKind, values: Map<String, String>): Boolean = when (kind) {
-        OfficialWidgetKind.COUNTDOWN -> values[TARGET].isNullOrBlank()
+        OfficialWidgetKind.COUNTDOWN, OfficialWidgetKind.DAYS_SINCE -> values[TARGET].isNullOrBlank()
+        OfficialWidgetKind.HABITS -> values[HABITS].isNullOrBlank()
         OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK, OfficialWidgetKind.SUN -> WeatherPlaceSetting.read(values) == null
         else -> false
     }
