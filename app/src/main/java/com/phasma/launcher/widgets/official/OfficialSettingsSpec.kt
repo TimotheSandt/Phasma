@@ -72,6 +72,10 @@ object OfficialSettingsSpec {
     const val PATTERN = "pattern"
     const val DATA_LIMIT = "data.limit"
     const val DATA_DAY = "data.day"
+    const val PHOTO_URIS = "photo.uris"
+    const val PHOTO_PERIOD = "photo.period"
+    const val CONTACT_ACTION = "contact.action"
+    const val SEARCH_ENGINE = "search.engine"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -128,6 +132,15 @@ object OfficialSettingsSpec {
         OfficialWidgetKind.MOBILE_DATA -> listOf(
             SettingField.Text(DATA_LIMIT, "Forfait, en Go", hint = "Vide : sans limite (ex. 20 ou 2,5)"),
             SettingField.Text(DATA_DAY, "Jour de renouvellement", hint = "1 à 28 (1 par défaut)"),
+        )
+        OfficialWidgetKind.PHOTO -> listOf(
+            SettingField.Choice(PHOTO_PERIOD, "Changer de photo", com.phasma.launcher.widgets.official.common.PhotoRotation.Period.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.CONTACTS -> listOf(
+            SettingField.Choice(CONTACT_ACTION, "Au toucher", com.phasma.launcher.widgets.official.common.ContactFace.Action.entries.map { it.name to it.label }),
+        )
+        OfficialWidgetKind.SEARCH -> listOf(
+            SettingField.Choice(SEARCH_ENGINE, "Moteur de recherche", com.phasma.launcher.widgets.official.common.SearchEngine.entries.map { it.name to it.label }),
         )
         else -> emptyList()
     }

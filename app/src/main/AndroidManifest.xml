@@ -48,6 +48,9 @@
     <!-- T-93 : widgets agenda et condition « Agenda » des Screen States (lecture seule). -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- T-133 : widget « Contacts favoris » (lecture seule, demandée depuis le widget). -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- Query installed packages (app drawer) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
@@ -182,6 +185,18 @@
         </receiver>
 
         <!-- ==================== AOD / DREAM SERVICE ==================== -->
+
+        <!-- « Lecture en cours » (T-133) : écouteur vide, seul moyen de lire les sessions médias ;
+             activé par l'utilisateur dans « Accès aux notifications ». -->
+        <service
+            android:name=".widgets.official.common.MediaListenerService"
+            android:exported="true"
+            android:label="@string/media_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".aod.CustomDreamService"

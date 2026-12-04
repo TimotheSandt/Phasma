@@ -10,6 +10,10 @@ import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
 import com.phasma.launcher.widgets.official.common.BreathWidget
 import com.phasma.launcher.widgets.official.common.CompassWidget
+import com.phasma.launcher.widgets.official.common.ContactsWidget
+import com.phasma.launcher.widgets.official.common.NowPlayingWidget
+import com.phasma.launcher.widgets.official.common.PhotoWidget
+import com.phasma.launcher.widgets.official.common.SearchWidget
 import com.phasma.launcher.widgets.official.common.ConnectionWidget
 import com.phasma.launcher.widgets.official.common.DeviceInfoWidget
 import com.phasma.launcher.widgets.official.common.QuickSettingsWidget
@@ -103,6 +107,10 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.SCREEN_TIME -> ScreenTimeWidget(modifier)
         OfficialWidgetKind.MOBILE_DATA -> MobileDataWidget(settings, openSettings, modifier)
         OfficialWidgetKind.TOP_APPS -> TopAppsWidget(modifier)
+        OfficialWidgetKind.NOW_PLAYING -> NowPlayingWidget(modifier)
+        OfficialWidgetKind.PHOTO -> PhotoWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.CONTACTS -> ContactsWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.SEARCH -> SearchWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {

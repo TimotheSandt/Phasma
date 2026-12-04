@@ -81,6 +81,12 @@ object CommonFields {
             OfficialField("top_app", "App la plus utilisée"),
             OfficialField("top_app_minutes", "Temps sur cette app", FieldValueType.Number("min")),
         )
+        OfficialWidgetKind.NOW_PLAYING -> listOf(
+            OfficialField("media_playing", "Musique en lecture", BOOL),
+            OfficialField("media_title", "Titre"),
+            OfficialField("media_artist", "Artiste"),
+            OfficialField("media_app", "App de lecture"),
+        )
         else -> emptyList()
     }
 
@@ -173,6 +179,11 @@ object CommonFields {
     /** Top app fields from its [label] (empty day: none). */
     fun topApp(label: String?, millis: Long): Map<String, String> =
         if (label == null) emptyMap() else mapOf("top_app" to label, "top_app_minutes" to (millis / 60_000).toString())
+
+    /** Media fields; with nothing to show, only « Musique en lecture » (non). */
+    fun nowPlaying(now: NowPlaying?, appLabel: String?): Map<String, String> =
+        if (now == null) mapOf("media_playing" to yn(false))
+        else mapOf("media_playing" to yn(now.playing), "media_title" to now.title, "media_artist" to now.artist, "media_app" to appLabel.orEmpty())
 
     private fun minutes(from: ZonedDateTime, to: ZonedDateTime): String =
         java.time.Duration.between(from, to).toMinutes().coerceAtLeast(0).toString()
