@@ -46,6 +46,13 @@ class ParallaxSettingsTest {
     }
 
     @Test
+    fun `page glide is on by default and can be turned off`() = runBlocking {
+        assertTrue(settings.preferences.first().pageGlide)
+        assertTrue(settings.setPageGlide(false))
+        assertEquals(ParallaxPreferences(enabled = true, amplitudeDp = 20, pageGlide = false), settings.preferences.first())
+    }
+
+    @Test
     fun `amplitude stays within its bounds`() = runBlocking {
         settings.setAmplitude(100)
         assertEquals(ParallaxPreferences.MAX_AMPLITUDE_DP, settings.preferences.first().amplitudeDp)

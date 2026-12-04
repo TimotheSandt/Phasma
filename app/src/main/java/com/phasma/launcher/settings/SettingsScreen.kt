@@ -196,6 +196,13 @@ private fun WallpaperSection(viewModel: SettingsViewModel) {
         enabled = parallax.enabled,
         onCommit = viewModel::setParallaxAmplitude,
     )
+    SwitchRow(
+        title = "Couches qui glissent entre les pages",
+        summary = "En changeant de page, chaque couche du fond glisse dans le même sens, à sa propre vitesse (coupé si les animations sont supprimées)",
+        checked = parallax.pageGlide,
+        enabled = parallax.enabled,
+        onChange = viewModel::setParallaxPageGlide,
+    )
 }
 
 @Composable
