@@ -137,7 +137,7 @@ class TimeDateLogicTest {
     @Test
     fun `focus runs, ends, counts once and stops`() {
         val day = LocalDate.of(2026, 12, 4)
-        val t0 = 1_000_000L
+        val t0 = day.atTime(9, 0).atZone(paris).toInstant().toEpochMilli()
         val work = FocusState().start(FocusState.Phase.WORK, 25, t0, day)
         val running = work.at(t0 + 60_000, day)
         assertTrue(running.running)
@@ -157,6 +157,13 @@ class TimeDateLogicTest {
         assertEquals(1, brk.sessions)
         assertEquals(0, brk.at(t0, day.plusDays(1)).sessionsToday)
         assertEquals(brk, FocusState.fromSettings(brk.toSettings()))
+        // Ended late yesterday and never touched: not today's session, not « just finished » (revue #125).
+        val late = day.atTime(23, 20).atZone(paris).toInstant().toEpochMilli()
+        val night = FocusState().start(FocusState.Phase.WORK, 25, late, day, paris)
+        val morning = night.at(day.plusDays(1).atTime(8, 0).atZone(paris).toInstant().toEpochMilli(), day.plusDays(1), paris)
+        assertEquals(0, morning.sessionsToday)
+        assertNull(morning.justFinished)
+        assertEquals(1, night.at(late + 26 * 60_000, day, paris).sessionsToday)
         assertEquals(25, FocusState.minutes("abc", 25))
         assertEquals(50, FocusState.minutes(" 50 ", 25))
         assertEquals(CommonFields.fieldsFor(OfficialWidgetKind.FOCUS).map { it.id }.toSet(), CommonFields.focus(brk, t0, day).keys)
@@ -173,6 +180,7 @@ class TimeDateLogicTest {
         assertEquals("Expirez", box.at(9_000).word)
         assertEquals(0f, box.at(13_000).fullness, 0.01f)
         assertEquals("Inspirez", box.at(16_500).word)
+        assertEquals(box.at(0), box.at(-40_000))
         assertEquals(BreathPattern.RELAX, BreathPattern.of("relax"))
         assertEquals(BreathPattern.BOX, BreathPattern.of(null))
     }
