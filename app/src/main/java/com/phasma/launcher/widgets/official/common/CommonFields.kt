@@ -66,6 +66,21 @@ object CommonFields {
             OfficialField("direction", "Direction", FieldValueType.Choice(Compass.DIRECTIONS)),
             OfficialField("heading", "Cap", FieldValueType.Number("°")),
         )
+        OfficialWidgetKind.SCREEN_TIME -> listOf(
+            OfficialField("screen_minutes", "Temps d'écran du jour", FieldValueType.Number("min")),
+            OfficialField("unlocks", "Déverrouillages du jour", FieldValueType.Number("")),
+            OfficialField("longest_break_minutes", "Plus longue pause", FieldValueType.Number("min")),
+        )
+        OfficialWidgetKind.MOBILE_DATA -> listOf(
+            OfficialField("mobile_today_mb", "Données du jour", FieldValueType.Number("Mo")),
+            OfficialField("mobile_period_gb", "Données de la période", FieldValueType.Number("Go")),
+            OfficialField("limit_percent", "Forfait consommé", FieldValueType.Number("%")),
+            OfficialField("over_limit", "Forfait dépassé", BOOL),
+        )
+        OfficialWidgetKind.TOP_APPS -> listOf(
+            OfficialField("top_app", "App la plus utilisée"),
+            OfficialField("top_app_minutes", "Temps sur cette app", FieldValueType.Number("min")),
+        )
         else -> emptyList()
     }
 
@@ -138,6 +153,26 @@ object CommonFields {
         "direction" to Compass.direction(heading),
         "heading" to Compass.normalize(heading).toInt().toString(),
     )
+
+    fun screenTime(day: UsageDay): Map<String, String> = mapOf(
+        "screen_minutes" to day.screenMinutes.toString(),
+        "unlocks" to day.unlocks.toString(),
+        "longest_break_minutes" to (day.longestBreakMillis / 60_000).toString(),
+    )
+
+    /** Mobile data fields; the limit ones only with a [limit]. */
+    fun mobileData(todayBytes: Long, periodBytes: Long, limit: Long?): Map<String, String> = buildMap {
+        put("mobile_today_mb", MobileData.megabytes(todayBytes))
+        put("mobile_period_gb", MobileData.gigabytesPlain(periodBytes))
+        if (limit != null) {
+            put("limit_percent", (periodBytes * 100 / limit).toString())
+            put("over_limit", yn(periodBytes >= limit))
+        }
+    }
+
+    /** Top app fields from its [label] (empty day: none). */
+    fun topApp(label: String?, millis: Long): Map<String, String> =
+        if (label == null) emptyMap() else mapOf("top_app" to label, "top_app_minutes" to (millis / 60_000).toString())
 
     private fun minutes(from: ZonedDateTime, to: ZonedDateTime): String =
         java.time.Duration.between(from, to).toMinutes().coerceAtLeast(0).toString()

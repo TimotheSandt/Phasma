@@ -70,6 +70,8 @@ object OfficialSettingsSpec {
     const val FOCUS_WORK = "focus.work"
     const val FOCUS_BREAK = "focus.break"
     const val PATTERN = "pattern"
+    const val DATA_LIMIT = "data.limit"
+    const val DATA_DAY = "data.day"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -123,6 +125,10 @@ object OfficialSettingsSpec {
         OfficialWidgetKind.BREATH -> listOf(
             SettingField.Choice(PATTERN, "Respiration", com.phasma.launcher.widgets.official.common.BreathPattern.entries.map { it.name to it.label }),
         )
+        OfficialWidgetKind.MOBILE_DATA -> listOf(
+            SettingField.Text(DATA_LIMIT, "Forfait, en Go", hint = "Vide : sans limite (ex. 20 ou 2,5)"),
+            SettingField.Text(DATA_DAY, "Jour de renouvellement", hint = "1 à 28 (1 par défaut)"),
+        )
         else -> emptyList()
     }
 
@@ -158,6 +164,12 @@ object OfficialSettingsSpec {
                 val text = values[key]?.trim().orEmpty()
                 if (text.isNotEmpty() && text.toIntOrNull()?.takeIf { it in 1..180 } == null) return "Durées : un nombre de minutes entre 1 et 180"
             }
+        }
+        if (kind == OfficialWidgetKind.MOBILE_DATA) {
+            val limit = values[DATA_LIMIT]?.trim().orEmpty()
+            if (limit.isNotEmpty() && com.phasma.launcher.widgets.official.common.MobileData.limitBytes(limit) == null) return "Forfait : un nombre de Go (ex. 20 ou 2,5)"
+            val day = values[DATA_DAY]?.trim().orEmpty()
+            if (day.isNotEmpty() && day.toIntOrNull()?.takeIf { it in 1..28 } == null) return "Renouvellement : un jour entre 1 et 28"
         }
         if (kind == OfficialWidgetKind.PROGRESS && listOf(SHOW_YEAR, SHOW_MONTH, SHOW_WEEK, SHOW_DAY).all { values[it] == "false" }) {
             return "Gardez au moins une ligne"

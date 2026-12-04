@@ -15,6 +15,7 @@ enum class OfficialCategory(val label: String) {
     TOOLS("Outils"),
     F1("Formule 1"),
     DEVICE("Appareil"),
+    USAGE("Usage du téléphone"),
 }
 
 /**
@@ -333,6 +334,28 @@ enum class OfficialWidgetKind(
         description = "Le cap du téléphone et sa direction, avec un cadran qui tourne",
         sizes = listOf(2 to 2),
         category = OfficialCategory.DEVICE,
+    ),
+    SCREEN_TIME(
+        id = "screen-time",
+        label = "Temps d'écran",
+        description = "Temps passé sur le téléphone aujourd'hui, déverrouillages, plus longue pause et apps en tête",
+        sizes = listOf(2 to 2, 4 to 2, 2 to 1),
+        category = OfficialCategory.USAGE,
+    ),
+    MOBILE_DATA(
+        id = "mobile-data",
+        label = "Données mobiles",
+        description = "Données mobiles du jour et du forfait, avec la limite et le jour de renouvellement",
+        sizes = listOf(2 to 2, 4 to 2),
+        category = OfficialCategory.USAGE,
+        configurable = true,
+    ),
+    TOP_APPS(
+        id = "top-apps",
+        label = "Apps du moment",
+        description = "Les quatre apps les plus utilisées aujourd'hui, ouvertes d'un geste",
+        sizes = listOf(4 to 1, 4 to 2),
+        category = OfficialCategory.USAGE,
     ),
     STACK(
         id = "stack",

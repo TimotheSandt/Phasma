@@ -62,6 +62,12 @@
         android:name="android.permission.WRITE_SETTINGS"
         tools:ignore="ProtectedPermissions" />
 
+    <!-- Usage du téléphone (T-132) : temps d'écran, apps du jour, données mobiles. Accès accordé par
+         l'utilisateur dans « Accès aux données d'utilisation ». -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
+
     <!-- SDK widgets (T-39): makes packages exposing the SDK service visible on API 30+, even if
          QUERY_ALL_PACKAGES is dropped later. Action: widgets/sdk/SdkWidgetContract.kt -->
     <queries>
