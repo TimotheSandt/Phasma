@@ -108,6 +108,17 @@ class OnlineLogicTest {
     }
 
     @Test
+    fun `a DTD is refused before parsing, whatever the parser knows (revue de #138)`() {
+        for (xml in listOf(
+            """<?xml version="1.0"?><!DOCTYPE rss SYSTEM "http://example.com/rss.dtd"><rss><channel><title>T</title></channel></rss>""",
+            """<!-- avant --><!doctype rss><rss><channel><title>T</title></channel></rss>""",
+        )) {
+            val e = runCatching { FeedParser.parse(xml) }.exceptionOrNull()
+            assertEquals(xml, "Fil refusé : DTD interdite", e?.message)
+        }
+    }
+
+    @Test
     fun `wikipedia on this day, most read and summary`() {
         val featured = """{"onthisday":[{"text":"inauguration du Bauhaus à Dessau.","year":1926,"pages":[{"content_urls":{"mobile":{"page":"https://fr.m.wikipedia.org/wiki/Bauhaus"}}}]},{"text":""}],
             "mostread":{"articles":[{"title":"Wikipédia:Accueil_principal","namespace":{"id":4}},{"title":"Marie_Curie","titles":{"normalized":"Marie Curie"},"namespace":{"id":0},"extract":"Physicienne.","content_urls":{"desktop":{"page":"https://fr.wikipedia.org/wiki/Marie_Curie"}}}]}}"""

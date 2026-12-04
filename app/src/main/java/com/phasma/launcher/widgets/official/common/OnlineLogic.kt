@@ -161,7 +161,11 @@ object FeedParser {
 
     data class Feed(val title: String, val items: List<FeedItem>)
 
+    /** Any DTD, refused before parsing: Android's parser may not know `disallow-doctype-decl` (revue de #138). */
+    private val DOCTYPE = Regex("<!DOCTYPE", RegexOption.IGNORE_CASE)
+
     fun parse(xml: String, limit: Int = 10): Feed {
+        if (DOCTYPE.containsMatchIn(xml)) throw OnlineException("Fil refusé : DTD interdite")
         val factory = DocumentBuilderFactory.newInstance().apply {
             isNamespaceAware = true
             isExpandEntityReferences = false
