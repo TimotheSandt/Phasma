@@ -104,6 +104,23 @@ object CommonFields {
         OfficialWidgetKind.DAYS_SINCE -> listOf(
             OfficialField("days_since", "Jours écoulés", FieldValueType.Number("j")),
         )
+        OfficialWidgetKind.AIR -> listOf(
+            OfficialField("aqi", "Indice de qualité de l'air", FieldValueType.Number("")),
+            OfficialField("aqi_level", "Qualité de l'air", FieldValueType.Choice(AirQuality.AQI_LEVELS)),
+            OfficialField("uv_index", "Indice UV", FieldValueType.Number("")),
+            OfficialField("pollen_level", "Pollen", FieldValueType.Choice(AirQuality.POLLEN_LEVELS)),
+        )
+        OfficialWidgetKind.EXCHANGE -> listOf(
+            OfficialField("rate", "Taux du jour", FieldValueType.Number("")),
+            OfficialField("change_30d", "Variation sur 30 jours", FieldValueType.Number("%")),
+        )
+        OfficialWidgetKind.CRYPTO -> listOf(
+            OfficialField("price", "Prix de la première", FieldValueType.Number("")),
+            OfficialField("change_24h", "Variation sur 24 h", FieldValueType.Number("%")),
+        )
+        OfficialWidgetKind.RSS -> listOf(
+            OfficialField("latest_title", "Dernier titre"),
+        )
         else -> emptyList()
     }
 
@@ -223,6 +240,26 @@ object CommonFields {
     }
 
     fun daysSince(days: Long): Map<String, String> = mapOf("days_since" to days.toString())
+
+    fun air(air: AirQuality): Map<String, String> = buildMap {
+        air.aqi?.let { put("aqi", it.toString()); put("aqi_level", AirQuality.aqiLevel(it)) }
+        air.uv?.let { put("uv_index", "%.1f".format(java.util.Locale.ROOT, it)) }
+        put("pollen_level", AirQuality.pollenLevel(air.topPollen?.second))
+    }
+
+    /** Rate of the first currency and its change over [history] (left out with too few days). */
+    fun exchange(rate: Double?, history: List<Double>): Map<String, String> = buildMap {
+        rate?.let { put("rate", "%.4f".format(java.util.Locale.ROOT, it)) }
+        Rates.changePercent(history)?.takeIf { history.size > 1 }?.let { put("change_30d", "%.1f".format(java.util.Locale.ROOT, it)) }
+    }
+
+    fun crypto(first: CryptoPrices.Coin?): Map<String, String> = buildMap {
+        first ?: return@buildMap
+        put("price", "%.2f".format(java.util.Locale.ROOT, first.price))
+        first.change24h?.let { put("change_24h", "%.1f".format(java.util.Locale.ROOT, it)) }
+    }
+
+    fun rss(feed: FeedParser.Feed): Map<String, String> = feed.items.firstOrNull()?.let { mapOf("latest_title" to it.title) }.orEmpty()
 
     private fun minutes(from: ZonedDateTime, to: ZonedDateTime): String =
         java.time.Duration.between(from, to).toMinutes().coerceAtLeast(0).toString()
