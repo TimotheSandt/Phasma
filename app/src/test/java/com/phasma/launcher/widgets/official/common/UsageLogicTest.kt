@@ -47,6 +47,22 @@ class UsageLogicTest {
     }
 
     @Test
+    fun `a break still going on at now counts (revue de #129)`() {
+        val events = listOf(ev(Kind.SCREEN_ON, 0), ev(Kind.SCREEN_OFF, 10), ev(Kind.SCREEN_ON, 30), ev(Kind.SCREEN_OFF, 40))
+        assertEquals(80 * m, UsageDay.of(events, 0, 120 * m).longestBreakMillis) // 40 → now
+        assertEquals(20 * m, UsageDay.of(events, 0, 50 * m).longestBreakMillis) // 10 → 30 is longer than 40 → 50
+    }
+
+    @Test
+    fun `the renewal day is read between 1 and 28 (revue de #129)`() {
+        assertEquals(1, MobileData.cycleDay(null))
+        assertEquals(1, MobileData.cycleDay("abc"))
+        assertEquals(15, MobileData.cycleDay(" 15 "))
+        assertEquals(28, MobileData.cycleDay("31"))
+        assertEquals(1, MobileData.cycleDay("0"))
+    }
+
+    @Test
     fun `billing period, units and limit`() {
         assertEquals(LocalDate.of(2026, 11, 15), MobileData.cycleStart(LocalDate.of(2026, 12, 4), 15))
         assertEquals(LocalDate.of(2026, 12, 1), MobileData.cycleStart(LocalDate.of(2026, 12, 4), 1))
