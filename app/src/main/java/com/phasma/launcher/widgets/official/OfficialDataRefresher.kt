@@ -12,6 +12,9 @@ import com.phasma.launcher.core.data.entity.WidgetDataEntity
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
+import com.phasma.launcher.widgets.official.common.CommonFields
+import com.phasma.launcher.widgets.official.common.FocusState
+import com.phasma.launcher.widgets.official.common.SunDay
 import com.phasma.launcher.widgets.official.dev.GitHubClient
 import com.phasma.launcher.widgets.official.dev.GitHubParser
 import com.phasma.launcher.widgets.official.f1.JolpicaClient
@@ -41,7 +44,8 @@ object OfficialRefreshCadence {
         OfficialWidgetKind.BATTERY, OfficialWidgetKind.AGENDA, OfficialWidgetKind.NEXT_EVENT,
         OfficialWidgetKind.F1_LIVE, OfficialWidgetKind.F1_NEXT, OfficialWidgetKind.F1_LIVE_TIMING,
         OfficialWidgetKind.F1_LIVE_POINTS, OfficialWidgetKind.F1_LIVE_DRIVER, OfficialWidgetKind.COUNTDOWN -> 1
-        OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK -> 5
+        OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK, OfficialWidgetKind.DATE, OfficialWidgetKind.PROGRESS -> 5
+        OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS -> 1
         OfficialWidgetKind.HEART, OfficialWidgetKind.GITHUB_INBOX, OfficialWidgetKind.GITHUB_REPO -> 10
         else -> 30 // weather, sleep, standings: cached by their clients anyway
     }
@@ -172,6 +176,22 @@ class OfficialDataRefresher @Inject constructor(
             OfficialWidgetKind.GITHUB_INBOX -> OfficialFields.inbox(github.inbox(issues = s[OfficialSettingsSpec.COLUMN] == "issues"))
             OfficialWidgetKind.GITHUB_REPO -> OfficialFields.repo(github.repo(GitHubParser.repo(s[OfficialSettingsSpec.REPO]) ?: return null))
             OfficialWidgetKind.COUNTDOWN -> OfficialFields.countdown(s, Instant.now(), zone)
+            OfficialWidgetKind.DATE -> CommonFields.date(LocalDate.now(zone))
+            OfficialWidgetKind.PROGRESS -> CommonFields.progress(LocalDateTime.now(zone))
+            OfficialWidgetKind.SUN -> {
+                val place = when (val c = WeatherPlaceSetting.read(s)) {
+                    null -> return null
+                    WeatherPlaceSetting.Choice.Here -> location.current() ?: return null
+                    is WeatherPlaceSetting.Choice.Fixed -> c.place
+                }
+                val today = LocalDate.now(zone)
+                CommonFields.sun(
+                    SunDay.of(today, place.latitude, place.longitude, zone),
+                    SunDay.of(today.plusDays(1), place.latitude, place.longitude, zone),
+                    java.time.ZonedDateTime.now(zone),
+                )
+            }
+            OfficialWidgetKind.FOCUS -> CommonFields.focus(FocusState.fromSettings(s), System.currentTimeMillis(), LocalDate.now(zone))
             else -> null
         }
     }

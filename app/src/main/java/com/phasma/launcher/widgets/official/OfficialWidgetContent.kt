@@ -8,6 +8,13 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import com.phasma.launcher.widgets.OfficialWidgetKind
 import com.phasma.launcher.widgets.custom.F1Widget
+import com.phasma.launcher.widgets.official.common.BreathWidget
+import com.phasma.launcher.widgets.official.common.DateWidget
+import com.phasma.launcher.widgets.official.common.FocusWidget
+import com.phasma.launcher.widgets.official.common.MonthWidget
+import com.phasma.launcher.widgets.official.common.ProgressWidget
+import com.phasma.launcher.widgets.official.common.SunWidget
+import com.phasma.launcher.widgets.official.common.WordClockWidget
 import com.phasma.launcher.widgets.official.dev.ClaudeWidget
 import com.phasma.launcher.widgets.official.dev.GitHubInboxWidget
 import com.phasma.launcher.widgets.official.dev.GitHubRepoWidget
@@ -75,6 +82,13 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.GITHUB_REPO -> GitHubRepoWidget(settings, openSettings, modifier)
         OfficialWidgetKind.CLAUDE -> ClaudeWidget(settings, openSettings, modifier)
         OfficialWidgetKind.STACK -> StackWidget(widgetId, settings, fast, openSettings, modifier)
+        OfficialWidgetKind.DATE -> DateWidget(modifier)
+        OfficialWidgetKind.MONTH -> MonthWidget(modifier)
+        OfficialWidgetKind.PROGRESS -> ProgressWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.WORD_CLOCK -> WordClockWidget(modifier)
+        OfficialWidgetKind.SUN -> SunWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.FOCUS -> FocusWidget(handle, openSettings, modifier)
+        OfficialWidgetKind.BREATH -> BreathWidget(settings, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {
