@@ -14,6 +14,9 @@ import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import com.phasma.launcher.widgets.official.common.CommonFields
 import com.phasma.launcher.widgets.official.common.CryptoPrices
+import com.phasma.launcher.widgets.official.common.Dice
+import com.phasma.launcher.widgets.official.common.LedText
+import com.phasma.launcher.widgets.official.common.SnakeGame
 import com.phasma.launcher.widgets.official.common.OnlineClient
 import com.phasma.launcher.widgets.official.common.Rates
 import com.phasma.launcher.widgets.official.common.CounterState
@@ -59,7 +62,8 @@ object OfficialRefreshCadence {
         OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK, OfficialWidgetKind.DATE, OfficialWidgetKind.PROGRESS -> 5
         OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS, OfficialWidgetKind.CONNECTION,
         OfficialWidgetKind.QUICK_SETTINGS, OfficialWidgetKind.COMPASS, OfficialWidgetKind.NOW_PLAYING,
-        OfficialWidgetKind.TODO, OfficialWidgetKind.HABITS, OfficialWidgetKind.COUNTER -> 1
+        OfficialWidgetKind.TODO, OfficialWidgetKind.HABITS, OfficialWidgetKind.COUNTER,
+        OfficialWidgetKind.LED_BOARD, OfficialWidgetKind.DICE, OfficialWidgetKind.SNAKE -> 1
         OfficialWidgetKind.DAYS_SINCE, OfficialWidgetKind.CRYPTO -> 5
         OfficialWidgetKind.AIR, OfficialWidgetKind.RSS -> 15
         OfficialWidgetKind.EXCHANGE -> 60
@@ -267,6 +271,12 @@ class OfficialDataRefresher @Inject constructor(
                 CommonFields.crypto(online.crypto(ids, if (s[OfficialSettingsSpec.CRYPTO_CURRENCY] == "usd") "usd" else "eur").firstOrNull())
             }
             OfficialWidgetKind.RSS -> CommonFields.rss(online.feed(s[OfficialSettingsSpec.RSS_URL] ?: return null))
+            OfficialWidgetKind.LED_BOARD -> CommonFields.led(LedText.render(s[OfficialSettingsSpec.LED_TEXT], java.time.LocalDateTime.now(zone)))
+            OfficialWidgetKind.DICE -> {
+                val mode = Dice.modeOf(s[OfficialSettingsSpec.DICE_MODE])
+                CommonFields.dice(mode, Dice.last(s, mode) ?: return null)
+            }
+            OfficialWidgetKind.SNAKE -> CommonFields.snake(SnakeGame.best(s))
             else -> null
         }
     }
