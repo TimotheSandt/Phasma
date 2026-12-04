@@ -389,8 +389,10 @@ private fun SunBody(place: GeoPlace, nowMillis: Long) {
 }
 
 /**
- * « Focus » (T-130): Pomodoro. Starting a work run or a break also asks the phone's clock to ring at
- * its end (AlarmClock.ACTION_SET_TIMER, without opening it), as the « Minuteur » does.
+ * « Focus » (T-130): Pomodoro. Starting a work run or a break asks the phone's clock to ring at its
+ * end (AlarmClock.ACTION_SET_TIMER, without opening it), as the « Minuteur » does; the run starts
+ * here only when the clock took the timer. « Arrêt » ends it here and opens the clock's timers to
+ * stop the one ringing there (an app cannot cancel it, revue #125).
  */
 @Composable
 internal fun FocusWidget(handle: OfficialSettingsHandle, onSettings: () -> Unit, modifier: Modifier = Modifier) {
@@ -404,14 +406,20 @@ internal fun FocusWidget(handle: OfficialSettingsHandle, onSettings: () -> Unit,
     val work = FocusState.minutes(settings[OfficialSettingsSpec.FOCUS_WORK], FocusState.DEFAULT_WORK)
     val pause = FocusState.minutes(settings[OfficialSettingsSpec.FOCUS_BREAK], FocusState.DEFAULT_BREAK)
     val accent = LocalLauncherTheme.current.accent
-    fun save(next: (Long) -> FocusState) = handle.update { old -> old - FocusState.KEYS + next(System.currentTimeMillis()).toSettings() }
+    // From the stored state, not the one of the last drawing (two quick taps, a run just ended).
+    fun save(next: (FocusState, Long, LocalDate) -> FocusState) = handle.update { old ->
+        old - FocusState.KEYS + next(FocusState.fromSettings(old), System.currentTimeMillis(), LocalDate.now(zone)).toSettings()
+    }
     fun begin(phase: FocusState.Phase, minutes: Int) {
         val intent = Intent(AlarmClock.ACTION_SET_TIMER)
             .putExtra(AlarmClock.EXTRA_LENGTH, minutes * 60)
             .putExtra(AlarmClock.EXTRA_MESSAGE, if (phase == FocusState.Phase.WORK) "Focus : pause" else "Focus : au travail")
             .putExtra(AlarmClock.EXTRA_SKIP_UI, true)
-        context.launchOrToast(intent, "l'horloge (minuteur)")
-        save { state.start(phase, minutes, it, today) }
+        if (context.launchOrToast(intent, "l'horloge (minuteur)")) save { s, at, day -> s.start(phase, minutes, at, day) }
+    }
+    fun end() {
+        save { s, at, day -> s.stop(at, day) }
+        context.launchOrToast(Intent(AlarmClock.ACTION_SHOW_TIMERS), "les minuteurs")
     }
     val total = (if (view.phase == FocusState.Phase.BREAK) pause else work) * 60_000L
     val left = view.leftMillis
@@ -444,14 +452,7 @@ internal fun FocusWidget(handle: OfficialSettingsHandle, onSettings: () -> Unit,
                         SmallButton("Pause $pause min") { begin(FocusState.Phase.BREAK, pause) }
                     }
                     view.phase == FocusState.Phase.IDLE -> SmallButton("Démarrer") { begin(FocusState.Phase.WORK, work) }
-                    view.running -> {
-                        SmallButton("Pause") { save { state.pause(it, today) } }
-                        SmallButton("Arrêt", outlined = true) { save { state.stop(it, today) } }
-                    }
-                    else -> {
-                        SmallButton("Reprendre") { save { state.resume(it, today) } }
-                        SmallButton("Arrêt", outlined = true) { save { state.stop(it, today) } }
-                    }
+                    else -> SmallButton("Arrêt", outlined = true) { end() }
                 }
             }
         }
