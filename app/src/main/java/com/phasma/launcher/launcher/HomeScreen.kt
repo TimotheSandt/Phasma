@@ -103,6 +103,9 @@ import com.phasma.launcher.screenstates.ui.rememberScreenStateTransition
 import java.io.File
 import android.content.Intent
 import android.provider.Settings
+import com.phasma.launcher.core.theme.LocalEnterMotion
+import com.phasma.launcher.core.theme.LocalSystemAnimationsOn
+import com.phasma.launcher.core.theme.enterMotionNow
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
 import com.phasma.launcher.core.theme.Scrim
@@ -190,8 +193,11 @@ fun HomeScreen(
     // Read again each time the launcher comes back to the front: the setting changes outside the app.
     val resolver = LocalContext.current.contentResolver
     var animationsOn by remember { mutableStateOf(true) }
+    // T-116: the home's items make their entrance each time it comes back to the front.
+    var homeShownAt by remember { mutableStateOf<Long?>(null) }
     LifecycleStartEffect(resolver) {
         animationsOn = Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f
+        homeShownAt = enterMotionNow()
         onStopOrDispose { }
     }
     val pageGlide by rememberUpdatedState(parallax.enabled && parallax.pageGlide && animationsOn)
@@ -374,6 +380,8 @@ fun HomeScreen(
         LocalGlassBackdrop provides glassBackdrop,
         LocalAppDrag provides dragController,
         LocalStackFocus provides remember(activeScreenState) { StackFocus.of(activeScreenState) },
+        LocalEnterMotion provides homeShownAt,
+        LocalSystemAnimationsOn provides animationsOn, // read at each ON_START (review #121)
     ) {
     Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }.appDragTracker(dragController)) {
 
@@ -677,6 +685,7 @@ fun HomeScreen(
             ?.let { entity -> HomeFolders.of(entity)?.let { entity to it } }
         if (openFolder != null) {
             val (entity, folder) = openFolder
+            CompositionLocalProvider(LocalEnterMotion provides remember(entity.id) { enterMotionNow() }) {
             FolderOverlay(
                 folderId = entity.id,
                 name = folder.name,
@@ -690,6 +699,7 @@ fun HomeScreen(
                 onDismiss = { openFolderId = null },
                 fullScreen = folderLayout == FolderLayout.FULL_SCREEN,
             )
+            }
         }
 
         // ── Onboarding (T-63), over everything while it is not finished ─────
@@ -784,7 +794,8 @@ fun AppDrawerOverlay(
                 .clickable(onClick = onDismiss)
         )
 
-        // Swipe-down gesture on the drawer itself closes it
+        // Swipe-down gesture on the drawer itself closes it. T-116: its apps make their entrance.
+        CompositionLocalProvider(LocalEnterMotion provides remember { enterMotionNow() }) {
         AppDrawer(
             apps = apps,
             onAppClick = onAppClick,
@@ -813,6 +824,7 @@ fun AppDrawerOverlay(
                     )
                 }
         )
+        }
     }
 }
 

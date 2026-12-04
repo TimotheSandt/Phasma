@@ -24,11 +24,11 @@ class ThemeSettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
     val settings: Flow<PhasmaThemeSettings> = dataStore.data
-        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS], it[TYPEFACE], it[WIDGET_STYLE], it[ICON_STYLE]) }
+        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS], it[TYPEFACE], it[WIDGET_STYLE], it[ICON_STYLE], it[MOTION], it[TRANSITION]) }
         .distinctUntilChanged()
 
     /**
-     * With [applyLook] (T-109), the style's own accent, rounding, typeface, widget and icon looks replace the ones
+     * With [applyLook] (T-109), the style's own accent, rounding, typeface, widget and icon looks, motion and transition replace the ones
      * chosen by hand (their stored values are removed, see [PhasmaThemeSettings.fromStored]), but
      * only when the style really changes: choosing the current style again keeps them (revue #111).
      */
@@ -43,6 +43,8 @@ class ThemeSettingsRepository @Inject constructor(
             it.remove(WIDGET_STYLE)
             it.remove(ICON_STYLE)
             it.remove(MONO_ICONS)
+            it.remove(MOTION)
+            it.remove(TRANSITION)
         }
     }
 
@@ -58,6 +60,16 @@ class ThemeSettingsRepository @Inject constructor(
     /** Look of the widget cards (T-112); null: the style's own. */
     suspend fun setWidgetStyle(style: WidgetCardStyle?): Boolean = write {
         if (style == null) it.remove(WIDGET_STYLE) else it[WIDGET_STYLE] = style.name
+    }
+
+    /** Motion of the launcher (T-116); null: the style's own. */
+    suspend fun setMotion(motion: MotionStyle?): Boolean = write {
+        if (motion == null) it.remove(MOTION) else it[MOTION] = motion.name
+    }
+
+    /** Screen State transition (T-116); null: the style's own. */
+    suspend fun setTransition(transition: StateChangeStyle?): Boolean = write {
+        if (transition == null) it.remove(TRANSITION) else it[TRANSITION] = transition.name
     }
 
     /** Saved within [PhasmaThemeSettings.MIN_RADIUS_DP]..[PhasmaThemeSettings.MAX_RADIUS_DP]. */
@@ -98,6 +110,8 @@ class ThemeSettingsRepository @Inject constructor(
         it.remove(TYPEFACE)
         it.remove(WIDGET_STYLE)
         it.remove(ICON_STYLE)
+        it.remove(MOTION)
+        it.remove(TRANSITION)
     }
 
     private suspend fun write(change: (MutablePreferences) -> Unit): Boolean = try {
@@ -118,5 +132,7 @@ class ThemeSettingsRepository @Inject constructor(
         val TYPEFACE = stringPreferencesKey("theme_typeface")
         val WIDGET_STYLE = stringPreferencesKey("theme_widget_style")
         val ICON_STYLE = stringPreferencesKey("theme_icon_style")
+        val MOTION = stringPreferencesKey("theme_motion")
+        val TRANSITION = stringPreferencesKey("theme_state_transition")
     }
 }

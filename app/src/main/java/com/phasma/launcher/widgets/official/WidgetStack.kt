@@ -19,13 +19,16 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.widgets.OfficialCategory
 import com.phasma.launcher.widgets.OfficialWidgetKind
@@ -79,7 +82,8 @@ object WidgetStack {
 
 /**
  * A stack of widgets (T-113, AC2): a vertical pager of [WidgetStack.children], ordered by
- * [LocalStackFocus], turning by itself every few seconds unless a finger holds it. Each child is
+ * [LocalStackFocus], turning by itself every few seconds unless a finger holds it or the home is
+ * not in front. Each child is
  * drawn by [OfficialWidgetContent] with its own settings and gear; the stack's gear sits bottom right.
  */
 @Composable
@@ -97,8 +101,14 @@ internal fun StackWidget(widgetId: String, settings: Map<String, String>, fast: 
     key(children) {
         val pager = rememberPagerState { children.size }
         val dragged by pager.interactionSource.collectIsDraggedAsState()
-        LaunchedEffect(pager, rotate, dragged) {
-            if (rotate <= 0L || dragged || children.size < 2) return@LaunchedEffect
+        // Paused while the home is not in front (review #120): no turning pages nobody sees.
+        var resumed by remember { mutableStateOf(true) }
+        LifecycleResumeEffect(Unit) {
+            resumed = true
+            onPauseOrDispose { resumed = false }
+        }
+        LaunchedEffect(pager, rotate, dragged, resumed) {
+            if (rotate <= 0L || dragged || !resumed || children.size < 2) return@LaunchedEffect
             while (true) {
                 delay(rotate)
                 pager.animateScrollToPage((pager.currentPage + 1) % children.size)

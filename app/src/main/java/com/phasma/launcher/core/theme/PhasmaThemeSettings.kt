@@ -33,11 +33,31 @@ enum class LauncherStyle(val label: String) {
     /** Accent, rounding and typeface that come with the style (T-109). */
     val defaults: StyleDefaults
         get() = when (this) {
-            MATRIX, GLASSY, OPAQUE -> StyleDefaults(PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT_RADIUS_DP, PhasmaTypeface.DOTS)
-            STRATA -> StyleDefaults(0xFFFF7A59.toInt(), 18, PhasmaTypeface.ROUNDED, iconStyle = AppIconStyle.LINE)
-            SPECTRE -> StyleDefaults(0xFF9FE3FF.toInt(), 26, PhasmaTypeface.SERIF, WidgetCardStyle.GLASS, AppIconStyle.LINE)
-            INSTRUMENT -> StyleDefaults(0xFFFF5A1F.toInt(), 10, PhasmaTypeface.TECHNICAL, WidgetCardStyle.MODULE, AppIconStyle.TILE)
-            INDEX -> StyleDefaults(0xFFFFFFFF.toInt(), 14, PhasmaTypeface.TIGHT, iconStyle = AppIconStyle.TEXT)
+            MATRIX -> StyleDefaults(PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT_RADIUS_DP, PhasmaTypeface.DOTS)
+            GLASSY -> StyleDefaults(
+                PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT_RADIUS_DP, PhasmaTypeface.DOTS,
+                motion = MotionStyle.APPEAR, transition = StateChangeStyle.CROSSFADE,
+            )
+            OPAQUE -> StyleDefaults(
+                PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT_RADIUS_DP, PhasmaTypeface.DOTS,
+                motion = MotionStyle.SOBER, transition = StateChangeStyle.CROSSFADE,
+            )
+            STRATA -> StyleDefaults(
+                0xFFFF7A59.toInt(), 18, PhasmaTypeface.ROUNDED, iconStyle = AppIconStyle.LINE,
+                motion = MotionStyle.SPRING, transition = StateChangeStyle.DEPTH,
+            )
+            SPECTRE -> StyleDefaults(
+                0xFF9FE3FF.toInt(), 26, PhasmaTypeface.SERIF, WidgetCardStyle.GLASS, AppIconStyle.LINE,
+                motion = MotionStyle.APPEAR, transition = StateChangeStyle.CROSSFADE,
+            )
+            INSTRUMENT -> StyleDefaults(
+                0xFFFF5A1F.toInt(), 10, PhasmaTypeface.TECHNICAL, WidgetCardStyle.MODULE, AppIconStyle.TILE,
+                motion = MotionStyle.SPRING, transition = StateChangeStyle.INK,
+            )
+            INDEX -> StyleDefaults(
+                0xFFFFFFFF.toInt(), 14, PhasmaTypeface.TIGHT, iconStyle = AppIconStyle.TEXT,
+                motion = MotionStyle.SOBER, transition = StateChangeStyle.CROSSFADE,
+            )
         }
 
     /** The wallpaper is blurred behind the surfaces (API 31+): frosted glass and "Spectre". */
@@ -53,7 +73,7 @@ enum class LauncherStyle(val label: String) {
 
 /**
  * What a [LauncherStyle] brings when chosen (T-109): accent (ARGB), rounding (dp), typeface, widget
- * look and app icon look (T-112).
+ * look and app icon look (T-112), motion and Screen State transition (T-116).
  */
 data class StyleDefaults(
     val accentArgb: Int,
@@ -61,7 +81,51 @@ data class StyleDefaults(
     val typeface: PhasmaTypeface,
     val widgetStyle: WidgetCardStyle = WidgetCardStyle.CARD,
     val iconStyle: AppIconStyle = AppIconStyle.DOTS,
+    val motion: MotionStyle = MotionStyle.MATRIX,
+    val transition: StateChangeStyle = StateChangeStyle.DOTS,
 )
+
+/**
+ * How the launcher's elements move (T-116, choices MO1, MO3 to MO5 of Q-52; MO2, the depth
+ * parallax, is the parallax switch of the home settings). All of them stop when Android's
+ * "Supprimer les animations" is on.
+ */
+enum class MotionStyle(val label: String, val summary: String) {
+    /** MO1: a press sinks the item, the release bounces a little. */
+    SPRING("Ressort", "Un appui enfonce, le relâché rebondit un peu"),
+
+    /** MO3: items arrive in a wave of dots (300 ms). The signature of "Matrice". */
+    MATRIX("Matrice", "Les éléments arrivent en vague de points"),
+
+    /** MO4: items come up from a blur. */
+    APPEAR("Apparition", "Du flou vers le net, en montant un peu"),
+
+    /** MO5: a 150 ms fade, nothing else. */
+    SOBER("Sobre", "Un fondu court, rien d'autre");
+
+    companion object {
+        fun fromStored(name: String?): MotionStyle? = entries.firstOrNull { it.name == name }
+    }
+}
+
+/** How the screen changes when a Screen State starts or ends (T-116, choices TR1 to TR4 of Q-52). */
+enum class StateChangeStyle(val label: String, val summary: String) {
+    /** TR1: a wave of dots crosses the screen and leaves the new state behind it. */
+    DOTS("Balayage de points", "Une vague de points traverse l'écran"),
+
+    /** TR2: the screen opens from its middle line and settles. */
+    DEPTH("Rideau de profondeur", "L'écran s'ouvre depuis le milieu et se pose"),
+
+    /** TR3: the new state flows from the bottom of the screen in a circle of its colour. */
+    INK("Encre", "La couleur du nouvel état coule depuis le bas"),
+
+    /** TR4: the old state fades under the new one (300 ms). */
+    CROSSFADE("Fondu enchaîné", "Le plus discret");
+
+    companion object {
+        fun fromStored(name: String?): StateChangeStyle? = entries.firstOrNull { it.name == name }
+    }
+}
 
 /** How the app icons are drawn (T-112, choices IC1 to IC5 of Q-52, plus the apps' own colours). */
 enum class AppIconStyle(val label: String, val summary: String) {
@@ -160,14 +224,24 @@ data class PhasmaThemeSettings(
     val widgetStyle: WidgetCardStyle? = null,
     /** Look of the app icons chosen by hand (T-112); null: the style's own, or [AppIconStyle.ORIGINAL] with [monochromeIcons] off. */
     val iconStyle: AppIconStyle? = null,
+    /** Motion chosen by hand (T-116); null: the style's own. */
+    val motion: MotionStyle? = null,
+    /** Screen State transition chosen by hand (T-116); null: the style's own. */
+    val transition: StateChangeStyle? = null,
 ) {
+    /** The motion actually used: the chosen one, else the style's. */
+    val effectiveMotion: MotionStyle get() = motion ?: style.defaults.motion
+
+    /** The Screen State transition actually used: the chosen one, else the style's. */
+    val effectiveTransition: StateChangeStyle get() = transition ?: style.defaults.transition
+
     /** The widget look actually drawn: the chosen one, else the style's. */
     val effectiveWidgetStyle: WidgetCardStyle get() = widgetStyle ?: style.defaults.widgetStyle
 
     /**
      * Settings with the look of a Screen State (T-110): [stateStyle] null or equal to [style]
      * keeps these settings; another style brings its whole look (accent, rounding, typeface,
-     * widget look), the icon choice being kept (a style chosen by hand, or the new style's own).
+     * widget look, motion and transition, T-116), the icon choice being kept (a style chosen by hand, or the new style's own).
      */
     fun forState(stateStyle: LauncherStyle?): PhasmaThemeSettings {
         if (stateStyle == null || stateStyle == style) return this
@@ -179,6 +253,8 @@ data class PhasmaThemeSettings(
             dotFont = true,
             typeface = null,
             widgetStyle = null,
+            motion = null,
+            transition = null,
         )
     }
 
@@ -239,6 +315,8 @@ data class PhasmaThemeSettings(
             typeface: String? = null,
             widgetStyle: String? = null,
             iconStyle: String? = null,
+            motion: String? = null,
+            transition: String? = null,
         ): PhasmaThemeSettings {
             val launcherStyle = LauncherStyle.fromStored(style)
             val defaults = launcherStyle.defaults
@@ -251,6 +329,8 @@ data class PhasmaThemeSettings(
                 typeface = PhasmaTypeface.fromStored(typeface),
                 widgetStyle = WidgetCardStyle.fromStored(widgetStyle),
                 iconStyle = AppIconStyle.fromStored(iconStyle),
+                motion = MotionStyle.fromStored(motion),
+                transition = StateChangeStyle.fromStored(transition),
             )
         }
     }

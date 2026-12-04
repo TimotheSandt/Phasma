@@ -127,6 +127,8 @@ class SettingsViewModel @Inject constructor(
 
     /** T-112: null, the style's own widget look. */
     fun setWidgetStyle(style: WidgetCardStyle?) = save { themeSettings.setWidgetStyle(style) }
+    fun setMotion(motion: com.phasma.launcher.core.theme.MotionStyle?) = save { themeSettings.setMotion(motion) }
+    fun setTransition(transition: com.phasma.launcher.core.theme.StateChangeStyle?) = save { themeSettings.setTransition(transition) }
 
     fun setIconStyle(style: AppIconStyle?) = save { themeSettings.setIconStyle(style) }
 

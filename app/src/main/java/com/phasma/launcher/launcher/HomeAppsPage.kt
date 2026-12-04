@@ -5,6 +5,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.rememberScrollState
+import com.phasma.launcher.core.theme.motionEnter
+import com.phasma.launcher.core.theme.motionPress
 import com.phasma.launcher.core.theme.PhasmaIcons
 import com.phasma.launcher.launcher.categories.AppIconImage
 import android.content.ActivityNotFoundException
@@ -529,6 +531,9 @@ private fun PinnedAppCell(
             )
             // Faded at its place while it follows the finger (AppDragOverlay).
             .graphicsLayer { alpha = if (draggingThis) 0.3f else 1f }
+            // T-116: entrance in a wave across the grid, and the spring press (MO1).
+            .motionEnter(rect.y * grid.columns + rect.x)
+            .motionPress()
             .padding(4.dp)
             .selectionOutline(selected),
         contentAlignment = Alignment.Center,

@@ -65,6 +65,10 @@ data class LauncherThemeValues(
     val widgetStyle: WidgetCardStyle = WidgetCardStyle.CARD,
     /** Look of the app icons (T-112); by default the T-107 switch: dots or the apps' colours. */
     val iconStyle: AppIconStyle = if (monochromeIcons) AppIconStyle.DOTS else AppIconStyle.ORIGINAL,
+    /** How items move (T-116). */
+    val motion: MotionStyle = MotionStyle.MATRIX,
+    /** How a Screen State comes in (T-116). */
+    val transition: StateChangeStyle = StateChangeStyle.DOTS,
 ) {
     /** Clocks, big numbers and titles in the dot-matrix face (T-106). */
     val dotFont: Boolean get() = typeface == PhasmaTypeface.DOTS
@@ -253,6 +257,8 @@ data class LauncherThemeValues(
             monochromeIcons = settings.effectiveIconStyle != AppIconStyle.ORIGINAL,
             widgetStyle = settings.effectiveWidgetStyle,
             iconStyle = settings.effectiveIconStyle,
+            motion = settings.effectiveMotion,
+            transition = settings.effectiveTransition,
         )
     }
 }
