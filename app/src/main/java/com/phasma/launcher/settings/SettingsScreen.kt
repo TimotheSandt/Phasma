@@ -25,9 +25,13 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
+import androidx.activity.compose.BackHandler
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -51,6 +55,9 @@ import com.phasma.launcher.widgets.ApiPollingManager
  * Settings screen (T-64): Apparence (theme, T-71), Accueil, Fond d'écran, Widgets, Screen States,
  * Écran de verrouillage et AOD, À propos. Every entry changes something real or opens a real
  * screen; what is not configurable yet is listed in docs/GAPS.md.
+ * T-115 (RE1, RE2): the first page lists the groups in rounded cards with a summary of each
+ * ([SettingsGroupList]); a group opens on its own page, Back returns to the list. The page
+ * « Apparence » keeps a mirror of the home at its top while the settings scroll under it.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -62,6 +69,8 @@ fun SettingsScreen(
     val context = LocalContext.current
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val backdrop by viewModel.backdrop.collectAsStateWithLifecycle()
+    var group by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
+    BackHandler(enabled = group != null) { group = null }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
     }
@@ -70,9 +79,9 @@ fun SettingsScreen(
         topBar = {
             TopAppBar(
                 // Dotted heading in "Matrice" (T-106): headlineSmall follows the theme's typography.
-                title = { Text(stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) },
+                title = { Text(group?.title ?: stringResource(R.string.settings_title), style = MaterialTheme.typography.headlineSmall) },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
+                    IconButton(onClick = { if (group != null) group = null else onBack() }) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Retour")
                     }
                 },
@@ -80,23 +89,83 @@ fun SettingsScreen(
         },
         modifier = modifier,
     ) { paddingValues ->
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(paddingValues)
-                .verticalScroll(rememberScrollState())
-                .padding(bottom = 24.dp),
-        ) {
-            AppearanceSection(theme, backdrop, viewModel)
-            HomeSection(viewModel)
-            WallpaperSection(viewModel)
-            WidgetsSection(viewModel)
-            AccountsSection()
-            ScreenStatesSection(viewModel)
-            LockAndAodSection(context, viewModel)
-            AboutSection(context, viewModel)
+        when (val open = group) {
+            null -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+            ) {
+                SettingsGroupList(summaries = rememberGroupSummaries(theme, viewModel), onOpen = { group = it })
+            }
+            SettingsGroup.APPEARANCE -> Column(Modifier.fillMaxSize().padding(paddingValues)) {
+                // RE2: the mirror stays at the top, the settings scroll under it.
+                // The radius slider moves the mirror at once; the radius is saved when the finger is lifted.
+                var previewRadius by remember(theme.cornerRadiusDp) { mutableIntStateOf(theme.cornerRadiusDp) }
+                HomeMirror(
+                    theme = theme.copy(cornerRadiusDp = previewRadius),
+                    backdrop = backdrop,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 24.dp)) {
+                    CompositionLocalProvider(LocalSingleSectionPage provides true) {
+                        AppearanceSection(theme, viewModel, onRadiusPreview = { previewRadius = it })
+                    }
+                }
+            }
+            else -> Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(paddingValues)
+                    .verticalScroll(rememberScrollState())
+                    .padding(bottom = 24.dp),
+            ) {
+                CompositionLocalProvider(LocalSingleSectionPage provides (open != SettingsGroup.WIDGETS)) {
+                    when (open) {
+                        SettingsGroup.HOME -> HomeSection(viewModel)
+                        SettingsGroup.WALLPAPER -> WallpaperSection(viewModel)
+                        SettingsGroup.WIDGETS -> {
+                            WidgetsSection(viewModel)
+                            AccountsSection()
+                        }
+                        SettingsGroup.STATES -> ScreenStatesSection(viewModel)
+                        SettingsGroup.LOCK -> LockAndAodSection(context, viewModel)
+                        SettingsGroup.ABOUT -> AboutSection(context, viewModel)
+                        SettingsGroup.APPEARANCE -> Unit
+                    }
+                }
+            }
         }
     }
+}
+
+/** What each group shows on the first page (RE1), from the settings as they are now. */
+@Composable
+private fun rememberGroupSummaries(theme: com.phasma.launcher.core.theme.PhasmaThemeSettings, viewModel: SettingsViewModel): Map<SettingsGroup, String> {
+    val homeLayout by viewModel.homeLayout.collectAsStateWithLifecycle()
+    val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
+    val depth by viewModel.depthModelState.collectAsStateWithLifecycle()
+    val parallax by viewModel.parallax.collectAsStateWithLifecycle()
+    val tokens by viewModel.tokens.collectAsStateWithLifecycle()
+    val count by viewModel.screenStateCount.collectAsStateWithLifecycle()
+    val mode by viewModel.lockScreenMode.collectAsStateWithLifecycle()
+    return mapOf(
+        SettingsGroup.APPEARANCE to SettingsSummaries.appearance(theme),
+        SettingsGroup.HOME to SettingsSummaries.home(
+            viewModel.homeLayoutChoices.firstOrNull { it.id == homeLayout }?.label,
+            viewModel.drawerLayoutChoices.firstOrNull { it.id == drawerLayout }?.label,
+        ),
+        SettingsGroup.WALLPAPER to SettingsSummaries.wallpaper(
+            depthReady = depth is DownloadState.Completed,
+            downloadPercent = (depth as? DownloadState.Downloading)?.let { (it.progress * 100).toInt() },
+            parallax = parallax.enabled,
+        ),
+        SettingsGroup.WIDGETS to SettingsSummaries.widgets(tokens?.size),
+        SettingsGroup.STATES to SettingsSummaries.states(count),
+        SettingsGroup.LOCK to SettingsSummaries.lock(mode),
+        SettingsGroup.ABOUT to "Version ${BuildConfig.VERSION_NAME}, licences, relancer l'accueil",
+    )
 }
 
 @Composable

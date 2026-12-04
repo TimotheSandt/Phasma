@@ -31,9 +31,16 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
+/**
+ * True on the page of a group holding one section (T-115, RE1): the bar already names it, so its
+ * section title is not repeated.
+ */
+internal val LocalSingleSectionPage = androidx.compose.runtime.compositionLocalOf { false }
+
 /** Title of a settings section (a TalkBack heading). */
 @Composable
 internal fun SectionHeader(title: String) {
+    if (LocalSingleSectionPage.current) return
     // T-105 (UI audit P2-12): more air between sections, no rule; the title carries the grouping.
     // "Matrice" (T-106): small monospace capitals, as a caption over the section.
     val dot = LocalLauncherTheme.current.capsCaptions

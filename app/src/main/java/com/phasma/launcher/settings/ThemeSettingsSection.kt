@@ -3,6 +3,11 @@ package com.phasma.launcher.settings
 import android.graphics.Bitmap
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -68,17 +73,13 @@ import com.phasma.launcher.core.theme.WidgetCardStyle
 import com.phasma.launcher.core.theme.AppIconStyle
 import com.phasma.launcher.core.theme.supportsRealBlur
 
-/** "Apparence" (T-71): live preview, style, corner radius, accent colour. */
+/**
+ * "Apparence" (T-71): style, corner radius, accent colour, faces, widget and icon looks, motion.
+ * The live preview is the mirror ([HomeMirror]) kept above the page (T-115, RE2).
+ */
 @Composable
-internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, viewModel: SettingsViewModel) {
+internal fun AppearanceSection(theme: PhasmaThemeSettings, viewModel: SettingsViewModel, onRadiusPreview: (Int) -> Unit = {}) {
     SectionHeader("Apparence")
-    // The slider moves the preview at once; the radius is saved when the finger is lifted.
-    var previewRadius by remember(theme.cornerRadiusDp) { mutableIntStateOf(theme.cornerRadiusDp) }
-    ThemePreview(
-        theme = theme.copy(cornerRadiusDp = previewRadius),
-        backdrop = backdrop,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
-    )
     Text(
         "Style des boutons, du dock et du sélecteur de widgets",
         style = MaterialTheme.typography.bodyMedium,
@@ -116,7 +117,7 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         value = theme.cornerRadiusDp,
         range = PhasmaThemeSettings.MIN_RADIUS_DP..PhasmaThemeSettings.MAX_RADIUS_DP,
         unit = "dp",
-        onPreview = { previewRadius = it },
+        onPreview = onRadiusPreview,
         onCommit = viewModel::setCornerRadius,
     )
     Text(
@@ -247,21 +248,23 @@ private fun AccentPicker(selected: Int?, onSelect: (Int?) -> Unit) {
 private fun Color.isLight(): Boolean = (red * 0.299f + green * 0.587f + blue * 0.114f) > 0.6f
 
 /**
- * Live preview of the theme (T-71): the wallpaper (or a gradient without one), a tile, an edit
- * button, the "Terminé" button and a dock, drawn by the same [LauncherSurface] as the home.
+ * Mirror of the home (T-115, RE2; the live preview of T-71 before): the wallpaper (or a gradient
+ * without one), the clock in the chosen face, a widget card in the chosen look, four app icons
+ * in the chosen icon look, the dock and the accent, drawn by the same [LauncherSurface] as the
+ * home. It follows every setting as it changes.
  */
 @Composable
-private fun ThemePreview(theme: PhasmaThemeSettings, backdrop: Bitmap?, modifier: Modifier = Modifier) {
+internal fun HomeMirror(theme: PhasmaThemeSettings, backdrop: Bitmap?, modifier: Modifier = Modifier) {
     val image: ImageBitmap = remember(backdrop) { backdrop?.asImageBitmap() ?: previewGradient() }
     val bounds = remember { mutableStateOf(Rect.Zero) }
     val values = LauncherThemeValues.from(theme, MaterialTheme.colorScheme.primary)
     Box(
         modifier = modifier
             .fillMaxWidth()
-            .height(230.dp)
+            .height(250.dp)
             .clip(RoundedCornerShape(16.dp))
             .onGloballyPositioned { bounds.value = it.boundsInRoot() }
-            .semantics(mergeDescendants = true) { contentDescription = "Aperçu du thème" },
+            .semantics(mergeDescendants = true) { contentDescription = "Miroir de l'accueil : ${SettingsSummaries.appearance(theme)}" },
     ) {
         Image(image, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.matchParentSize())
         val glass = remember(image) { GlassBackdrop(image, bounds) }
@@ -270,35 +273,75 @@ private fun ThemePreview(theme: PhasmaThemeSettings, backdrop: Bitmap?, modifier
                 verticalArrangement = Arrangement.SpaceBetween,
                 modifier = Modifier.matchParentSize().padding(12.dp),
             ) {
-                Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LauncherSurface(modifier = Modifier.size(72.dp), shape = values.tileShape) {
-                        Box(contentAlignment = Alignment.Center) { Icon(Icons.Filled.Settings, contentDescription = null) }
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("10:24", color = Color.White, fontSize = 40.sp, style = values.displayStyle)
+                        Text("jeudi 3 décembre", color = Color.White.copy(alpha = 0.85f), fontSize = 12.sp)
                     }
-                    LauncherSurface {
-                        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-                            Icon(Icons.Filled.Add, contentDescription = null)
-                            Text("Ajouter une page", color = values.surfaceContent, modifier = Modifier.padding(start = 8.dp))
+                    // A widget card in the chosen look (T-112).
+                    LauncherSurface(
+                        modifier = Modifier.size(width = 120.dp, height = 72.dp),
+                        shape = values.tileShape,
+                        blur = values.widgetStyle == WidgetCardStyle.GLASS,
+                        container = values::widgetCardColor,
+                        border = values.widgetCardBorder,
+                        dots = null,
+                        contentColor = values.cardContent,
+                    ) {
+                        Column(Modifier.padding(10.dp)) {
+                            Text("Météo", color = values.cardMuted, fontSize = 11.sp)
+                            Text("12°", color = values.cardContent, fontSize = 22.sp, style = values.displayStyle)
                         }
                     }
                 }
+                Row(horizontalArrangement = Arrangement.SpaceEvenly, modifier = Modifier.fillMaxWidth()) {
+                    listOf("Agenda" to Icons.Filled.DateRange, "Appel" to Icons.Filled.Call, "Mail" to Icons.Filled.Email, "Plans" to Icons.Filled.Place)
+                        .forEachIndexed { i, (label, icon) -> MirrorIcon(label, icon, MIRROR_COLORS[i], values) }
+                }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    LauncherSurface(modifier = Modifier.weight(1f).height(60.dp)) {
-                        Row(
-                            horizontalArrangement = Arrangement.SpaceEvenly,
-                            verticalAlignment = Alignment.CenterVertically,
-                        ) {
-                            repeat(4) { Box(Modifier.size(36.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.85f))) }
+                    LauncherSurface(modifier = Modifier.weight(1f).height(52.dp)) {
+                        Row(horizontalArrangement = Arrangement.SpaceEvenly, verticalAlignment = Alignment.CenterVertically) {
+                            repeat(4) { Box(Modifier.size(28.dp).clip(CircleShape).background(values.surfaceContent.copy(alpha = 0.8f))) }
                         }
                     }
                     Box(
                         contentAlignment = Alignment.Center,
-                        modifier = Modifier.size(48.dp).clip(values.shape).background(values.accent),
+                        modifier = Modifier.size(44.dp).clip(values.shape).background(values.accent),
                     ) {
                         Icon(Icons.Filled.Check, contentDescription = null, tint = if (values.accent.isLight()) Color.Black else Color.White)
                     }
                 }
             }
         }
+    }
+}
+
+private val MIRROR_COLORS = listOf(Color(0xFF4285F4), Color(0xFF34A853), Color(0xFFEA4335), Color(0xFFFBBC05))
+
+/** One app of the mirror in the chosen icon look (IC1 to IC5 or the apps' colours), as the home draws it. */
+@Composable
+private fun MirrorIcon(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, color: Color, values: LauncherThemeValues) {
+    val size = 40.dp
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Box(contentAlignment = Alignment.Center, modifier = Modifier.size(size).let { base ->
+            when (values.iconStyle) {
+                AppIconStyle.ORIGINAL -> base.clip(CircleShape).background(color)
+                AppIconStyle.DOTS -> base.clip(CircleShape).background(Color(0xFF151515))
+                AppIconStyle.LINE -> base.clip(CircleShape).background(Color.White.copy(alpha = 0.12f))
+                    .border(1.5.dp, Color.White, CircleShape)
+                AppIconStyle.TILE -> base.clip(RoundedCornerShape(12.dp)).background(Color.White)
+                AppIconStyle.SOFT -> base.clip(CircleShape).background(color.copy(alpha = 1f).let { Color(it.red * 0.55f, it.green * 0.55f, it.blue * 0.55f) })
+                AppIconStyle.TEXT -> base
+            }
+        }) {
+            when (values.iconStyle) {
+                AppIconStyle.TEXT -> Text(label.take(2), color = Color.White, fontSize = 16.sp, style = values.displayStyle)
+                AppIconStyle.TILE -> Icon(icon, contentDescription = null, tint = Color(0xFF151515), modifier = Modifier.size(22.dp))
+                AppIconStyle.DOTS -> Icon(icon, contentDescription = null, tint = Color(0xFFE8E8E8), modifier = Modifier.size(22.dp))
+                else -> Icon(icon, contentDescription = null, tint = Color.White, modifier = Modifier.size(22.dp))
+            }
+        }
+        Text(label, color = Color.White, fontSize = 10.sp, modifier = Modifier.padding(top = 2.dp))
     }
 }
 
