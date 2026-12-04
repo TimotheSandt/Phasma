@@ -15,6 +15,7 @@ import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.semantics.heading
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import com.phasma.launcher.launcher.categories.AppIconImage
 import androidx.compose.foundation.background
@@ -601,9 +602,15 @@ private fun AlphabetList(
         }
         if (sections.size > 1) {
             var stripHeight by remember { mutableStateOf(1) }
+            // One jump at a time (review #118): a new letter cancels the jump still running, the same letter does nothing.
+            val jump = remember { arrayOfNulls<Job>(1) }
+            var lastSection by remember { mutableStateOf(-1) }
             fun jumpTo(y: Float) {
                 val n = AlphabetIndex.sectionAt(y / stripHeight, sections.size)
-                if (n >= 0) scope.launch { listState.scrollToItem(headerIndex[n]) }
+                if (n < 0 || (n == lastSection && jump[0]?.isActive == true)) return
+                lastSection = n
+                jump[0]?.cancel()
+                jump[0] = scope.launch { listState.scrollToItem(headerIndex[n]) }
             }
             Column(
                 verticalArrangement = Arrangement.SpaceEvenly,
