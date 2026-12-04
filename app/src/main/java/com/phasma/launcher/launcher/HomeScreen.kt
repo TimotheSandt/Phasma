@@ -104,6 +104,7 @@ import java.io.File
 import android.content.Intent
 import android.provider.Settings
 import com.phasma.launcher.core.theme.LocalEnterMotion
+import com.phasma.launcher.core.theme.LocalSystemAnimationsOn
 import com.phasma.launcher.core.theme.enterMotionNow
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LocalGlassBackdrop
@@ -380,6 +381,7 @@ fun HomeScreen(
         LocalAppDrag provides dragController,
         LocalStackFocus provides remember(activeScreenState) { StackFocus.of(activeScreenState) },
         LocalEnterMotion provides homeShownAt,
+        LocalSystemAnimationsOn provides animationsOn, // read at each ON_START (review #121)
     ) {
     Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }.appDragTracker(dragController)) {
 
