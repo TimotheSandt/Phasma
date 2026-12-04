@@ -29,7 +29,6 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -59,14 +58,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.widgets.official.OfficialCard
 import com.phasma.launcher.widgets.official.WidgetMessage
-import com.phasma.launcher.widgets.official.WidgetSkeleton
 import com.phasma.launcher.widgets.official.WidgetMuted
 import com.phasma.launcher.widgets.official.WidgetText
 import com.phasma.launcher.widgets.official.launchOrToast
 import com.phasma.launcher.widgets.official.rememberNow
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 import javax.inject.Inject
 import kotlin.math.cos
 import kotlin.math.sin
@@ -82,23 +78,12 @@ internal fun ShareBar(fraction: Float, modifier: Modifier = Modifier, color: Col
     }
 }
 
-/**
- * [read] run off the main thread each time [keys] change (StatFs, Settings and AudioManager reads
- * can block); null until the first answer, then the last one while the next is read.
- */
-@Composable
-private fun <T : Any> rememberIoRead(vararg keys: Any?, read: () -> T): T? {
-    var value by remember { mutableStateOf<T?>(null) }
-    LaunchedEffect(*keys) { value = withContext(Dispatchers.IO) { read() } }
-    return value
-}
-
 /** « Appareil » (T-131): free storage, memory in use, time since the last start. */
 @Composable
 internal fun DeviceInfoWidget(modifier: Modifier = Modifier, viewModel: DeviceViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val now = rememberNow(15_000)
-    val stats = rememberIoRead(now) { viewModel.reader.stats() } ?: return OfficialCard(modifier) { WidgetSkeleton() }
+    val stats = remember(now) { viewModel.reader.stats() }
     OfficialCard(modifier, onClick = { context.launchOrToast(Intent(Settings.ACTION_INTERNAL_STORAGE_SETTINGS), "le stockage") }, clickLabel = "Ouvrir le stockage") {
         BoxWithConstraints(Modifier.fillMaxSize().padding(12.dp)) {
             val tall = maxHeight >= 110.dp
@@ -134,7 +119,7 @@ internal fun internetPanel(): Intent =
 internal fun ConnectionWidget(modifier: Modifier = Modifier, viewModel: DeviceViewModel = hiltViewModel()) {
     val context = LocalContext.current
     val now = rememberNow(5_000)
-    val info = rememberIoRead(now) { viewModel.reader.connection() } ?: return OfficialCard(modifier) { WidgetSkeleton() }
+    val info = remember(now) { viewModel.reader.connection() }
     val icon = when (info.type) {
         ConnectionInfo.NetType.WIFI -> DeviceIcons.Wifi
         ConnectionInfo.NetType.NONE -> if (info.airplane) DeviceIcons.Airplane else DeviceIcons.WifiOff
@@ -177,8 +162,8 @@ internal fun QuickSettingsWidget(modifier: Modifier = Modifier, viewModel: Devic
     val torch by reader.torch().collectAsStateWithLifecycle()
     var tick by remember { mutableIntStateOf(0) }
     val now = rememberNow(3_000)
-    val read = rememberIoRead(now, tick, torch) { reader.quick() to reader.connection() } ?: return OfficialCard(modifier) { WidgetSkeleton() }
-    val (state, conn) = read
+    val state = remember(now, tick, torch) { reader.quick() }
+    val conn = remember(now, tick) { reader.connection() }
     fun after(ok: Boolean, fallback: () -> Unit) {
         if (!ok) fallback()
         tick++
