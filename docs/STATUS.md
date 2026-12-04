@@ -22,8 +22,9 @@ Non vérifié : le rendu sur appareil (R-77, R-78, R-79, R-81) et `MigrationInst
 
 | T-112 icônes IC1 à IC5 : look de chaque style, choix stocké, interrupteur de T-107 repris, dessin choisi selon le dessin monochrome de l'app, initiales, couleur adoucie lisible sous un dessin blanc (3:1) (`feat/t112-icones`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `AppIconLookTest` (5 tests), `MonochromeIconsTest`, `PhasmaThemeSettingsTest`, `ThemeSettingsRepositoryTest` et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 | T-113 tiroir TI1 à TI3 : réglage stocké (tuiles par défaut, nom inconnu refusé), lettre de chaque app sans accent, ordre de A à Z avec « # » d'abord, sections, lettre sous le doigt (`feat/t113-tiroir`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `AlphabetIndexTest` (3 tests), `LauncherHomePreferencesTest` (4) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+| T-113 accueil AC3 et dossiers DO2 : réglages stockés (grille et carte par défaut, noms inconnus refusés), ordre des apps d'une page index (`feat/t113-accueil`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `AlphabetIndexTest` (4 tests), `LauncherHomePreferencesTest` (5) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
 
-Non vérifié : le rendu sur appareil (R-80, R-82, R-83).
+Non vérifié : le rendu sur appareil (R-80, R-82, R-83, R-84).
 
 ## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
 

@@ -68,4 +68,20 @@ class LauncherHomePreferencesTest {
         assertEquals("ALPHABET", preferences.drawerLayout.first())
         assertEquals(DrawerLayout.TILES, DrawerLayout.fromStored("SPIRAL"))
     }
+
+    @Test
+    fun `home and folder layouts are the grid and the card until changed`() = runBlocking {
+        // T-113: AC1 and DO1 by default; AC3 and DO2 on choice.
+        assertEquals("GRID", preferences.homeLayout.first())
+        assertEquals("CARD", preferences.folderLayout.first())
+        assertEquals(listOf("GRID", "INDEX"), preferences.homeLayoutChoices.map { it.id })
+        assertEquals(listOf("CARD", "FULL_SCREEN"), preferences.folderLayoutChoices.map { it.id })
+        assertTrue(preferences.setHomeLayout("INDEX"))
+        assertTrue(preferences.setFolderLayout("FULL_SCREEN"))
+        assertEquals(HomeLayout.INDEX, homePageSettings.homeLayout.first())
+        assertEquals(FolderLayout.FULL_SCREEN, homePageSettings.folderLayout.first())
+        assertFalse(preferences.setHomeLayout("STACKS"))
+        assertFalse(preferences.setFolderLayout("SHEET"))
+        assertEquals("INDEX", preferences.homeLayout.first())
+    }
 }

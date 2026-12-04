@@ -21,6 +21,43 @@ enum class DrawerLayout(val label: String) {
     }
 }
 
+/** Layout of the home pages (T-113, choices AC1 and AC3 of Q-52; AC2, the widget stack, is to come). */
+enum class HomeLayout(val label: String) {
+    /** AC1: the grid of apps and widgets, widgets between the layers of the wallpaper. The default. */
+    GRID("Paysage et widgets"),
+
+    /** AC3: the apps of the page as big words, a line of information, the search at the bottom. */
+    INDEX("Index en grands mots");
+
+    companion object {
+        val DEFAULT = GRID
+
+        /** Stored name to value; unknown or missing → [DEFAULT]. */
+        fun fromStored(name: String?): HomeLayout = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
+/** How a folder opens (T-113, choices DO1 and DO2 of Q-52). */
+enum class FolderLayout(val label: String) {
+    /** DO1: a card in the middle of the screen (T-79, T-108). The default. */
+    CARD("Carte au centre"),
+
+    /** DO2: the wallpaper fades out and the folder takes the whole screen. */
+    FULL_SCREEN("Plein écran");
+
+    companion object {
+        val DEFAULT = CARD
+
+        /** Stored name to value; unknown or missing → [DEFAULT]. */
+        fun fromStored(name: String?): FolderLayout = entries.firstOrNull { it.name == name } ?: DEFAULT
+    }
+}
+
+/** Order of the apps on an index page (AC3): row by row, as on the grid. Pure, unit tested. */
+object HomeIndexOrder {
+    fun <T> of(items: List<T>, row: (T) -> Int, column: (T) -> Int): List<T> = items.sortedWith(compareBy(row, column))
+}
+
 /** Letter sections of the A to Z list (T-113, TI2). Pure, unit tested. */
 object AlphabetIndex {
 

@@ -107,6 +107,10 @@ private fun HomeSection(viewModel: SettingsViewModel) {
     var showTransitions by remember { mutableStateOf(false) }
     val drawerLayout by viewModel.drawerLayout.collectAsStateWithLifecycle()
     var showDrawerLayouts by remember { mutableStateOf(false) }
+    val homeLayout by viewModel.homeLayout.collectAsStateWithLifecycle()
+    var showHomeLayouts by remember { mutableStateOf(false) }
+    val folderLayout by viewModel.folderLayout.collectAsStateWithLifecycle()
+    var showFolderLayouts by remember { mutableStateOf(false) }
 
     SectionHeader("Accueil")
     SwitchRow(
@@ -119,7 +123,15 @@ private fun HomeSection(viewModel: SettingsViewModel) {
         title = "Transition des pages",
         summary = viewModel.pageTransitionChoices.firstOrNull { it.id == transition }?.label,
     ) { showTransitions = true }
-    // T-113 (TI1 to TI3).
+    // T-113 (AC1, AC3; DO1, DO2; TI1 to TI3).
+    ActionRow(
+        title = "Disposition de l'accueil",
+        summary = viewModel.homeLayoutChoices.firstOrNull { it.id == homeLayout }?.label,
+    ) { showHomeLayouts = true }
+    ActionRow(
+        title = "Ouverture des dossiers",
+        summary = viewModel.folderLayoutChoices.firstOrNull { it.id == folderLayout }?.label,
+    ) { showFolderLayouts = true }
     ActionRow(
         title = "Tiroir d'apps",
         summary = viewModel.drawerLayoutChoices.firstOrNull { it.id == drawerLayout }?.label,
@@ -154,6 +166,30 @@ private fun HomeSection(viewModel: SettingsViewModel) {
                 viewModel.setPageTransition(it)
             },
             onDismiss = { showTransitions = false },
+        )
+    }
+    if (showHomeLayouts) {
+        ChoiceDialog(
+            title = "Disposition de l'accueil",
+            choices = viewModel.homeLayoutChoices,
+            selectedId = homeLayout,
+            onChoose = {
+                showHomeLayouts = false
+                viewModel.setHomeLayout(it)
+            },
+            onDismiss = { showHomeLayouts = false },
+        )
+    }
+    if (showFolderLayouts) {
+        ChoiceDialog(
+            title = "Ouverture des dossiers",
+            choices = viewModel.folderLayoutChoices,
+            selectedId = folderLayout,
+            onChoose = {
+                showFolderLayouts = false
+                viewModel.setFolderLayout(it)
+            },
+            onDismiss = { showFolderLayouts = false },
         )
     }
     if (showDrawerLayouts) {

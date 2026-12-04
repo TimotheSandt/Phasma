@@ -1,5 +1,8 @@
 package com.phasma.launcher.launcher
 
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.layout.systemBars
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
 import com.phasma.launcher.core.theme.dotGrid
@@ -185,20 +188,83 @@ fun FolderOverlay(
     onRename: (String) -> Unit,
     onRemoveApp: (AppInfo) -> Unit,
     onDismiss: () -> Unit,
+    /** DO2 (T-113): the folder takes the whole screen over an almost black veil. */
+    fullScreen: Boolean = false,
 ) {
     var renaming by remember { mutableStateOf(false) }
     BackHandler(onBack = onDismiss)
     // Opening animation (T-105, UI audit P2-2): the veil fades in, the card grows from 88 %.
     val appear = remember(folderId) { androidx.compose.animation.core.Animatable(0f) }
     LaunchedEffect(folderId) { appear.animateTo(1f, androidx.compose.animation.core.tween(com.phasma.launcher.core.theme.Motion.MEDIUM)) }
+    val folderContent: @Composable (Modifier) -> Unit = { columnModifier ->
+        Column(modifier = columnModifier) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClickLabel = RENAME_LABEL) { renaming = true },
+            ) {
+                Text(
+                    name,
+                    color = Color.White,
+                    fontSize = if (fullScreen) 34.sp else 22.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    // Dot font (T-106): the folder's name as a dotted heading.
+                    style = LocalLauncherTheme.current.displayStyle,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f).semantics { heading() },
+                )
+                IconButton(onClick = { renaming = true }) {
+                    Icon(Icons.Filled.Edit, contentDescription = RENAME_LABEL, tint = Color.White)
+                }
+            }
+            if (apps.isEmpty()) {
+                Text(
+                    "Les apps de ce dossier sont désactivées pour le moment.",
+                    color = Color.White.copy(alpha = 0.8f),
+                    fontSize = 13.sp,
+                    modifier = Modifier.padding(vertical = 16.dp),
+                )
+            }
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(4),
+                modifier = if (fullScreen) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = 420.dp),
+            ) {
+                items(apps, key = { "${it.packageName}/${it.className}" }) { app ->
+                    FolderAppItem(
+                        app = app,
+                        folderId = folderId,
+                        onClick = { onLaunch(app) },
+                        onRemove = { onRemoveApp(app) },
+                    )
+                }
+            }
+        }
+    }
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .drawBehind { drawRect(Color.Black.copy(alpha = 0.55f * appear.value)) }
+            .drawBehind { drawRect(Color.Black.copy(alpha = (if (fullScreen) FULL_SCREEN_VEIL else 0.55f) * appear.value)) }
             .pointerInput(Unit) { detectTapGestures(onTap = { onDismiss() }) }
             .semantics { onClick(label = "Fermer le dossier") { onDismiss(); true } },
         contentAlignment = Alignment.Center,
     ) {
+        if (fullScreen) {
+            // DO2: no card; the name and the apps over the whole screen, rising a little as they appear.
+            // A tap between the apps closes it, as a tap on the veil does.
+            folderContent(
+                Modifier
+                    .fillMaxSize()
+                    .windowInsetsPadding(WindowInsets.systemBars)
+                    .padding(horizontal = 24.dp, vertical = 32.dp)
+                    .graphicsLayer {
+                        alpha = appear.value
+                        translationY = (1f - appear.value) * 24.dp.toPx()
+                    },
+            )
+            return@Box
+        }
         // A tap on the card itself does not close the folder.
         LauncherSurface(
             modifier = Modifier
@@ -211,50 +277,7 @@ fun FolderOverlay(
                 }
                 .pointerInput(Unit) { detectTapGestures { } },
         ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable(onClickLabel = RENAME_LABEL) { renaming = true },
-                ) {
-                    Text(
-                        name,
-                        color = Color.White,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        // Dot font (T-106): the folder's name as a dotted heading.
-                        style = LocalLauncherTheme.current.displayStyle,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f).semantics { heading() },
-                    )
-                    IconButton(onClick = { renaming = true }) {
-                        Icon(Icons.Filled.Edit, contentDescription = RENAME_LABEL, tint = Color.White)
-                    }
-                }
-                if (apps.isEmpty()) {
-                    Text(
-                        "Les apps de ce dossier sont désactivées pour le moment.",
-                        color = Color.White.copy(alpha = 0.8f),
-                        fontSize = 13.sp,
-                        modifier = Modifier.padding(vertical = 16.dp),
-                    )
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Fixed(4),
-                    modifier = Modifier.fillMaxWidth().heightIn(max = 420.dp),
-                ) {
-                    items(apps, key = { "${it.packageName}/${it.className}" }) { app ->
-                        FolderAppItem(
-                            app = app,
-                            folderId = folderId,
-                            onClick = { onLaunch(app) },
-                            onRemove = { onRemoveApp(app) },
-                        )
-                    }
-                }
-            }
+            folderContent(Modifier.padding(16.dp))
         }
     }
     if (renaming) {
@@ -343,3 +366,6 @@ private fun FolderNameDialog(initial: String, onConfirm: (String) -> Unit, onDis
 
 private const val RENAME_LABEL = "Renommer le dossier"
 const val REMOVE_FROM_FOLDER_LABEL = "Retirer du dossier"
+
+/** Veil of a full-screen folder (DO2): the wallpaper almost gone. */
+private const val FULL_SCREEN_VEIL = 0.92f

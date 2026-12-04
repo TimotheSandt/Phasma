@@ -76,6 +76,16 @@ class SettingsViewModel @Inject constructor(
     val drawerLayout: StateFlow<String?> = homePreferences.drawerLayout
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
+    val homeLayoutChoices: List<SettingChoice> = homePreferences.homeLayoutChoices
+
+    val homeLayout: StateFlow<String?> = homePreferences.homeLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
+    val folderLayoutChoices: List<SettingChoice> = homePreferences.folderLayoutChoices
+
+    val folderLayout: StateFlow<String?> = homePreferences.folderLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, null)
+
     val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
@@ -127,6 +137,10 @@ class SettingsViewModel @Inject constructor(
     fun setPageTransition(id: String) = save { homePreferences.setPageTransition(id) }
 
     fun setDrawerLayout(id: String) = save { homePreferences.setDrawerLayout(id) }
+
+    fun setHomeLayout(id: String) = save { homePreferences.setHomeLayout(id) }
+
+    fun setFolderLayout(id: String) = save { homePreferences.setFolderLayout(id) }
 
     fun setBottomZoneIndicator(mode: BottomZoneIndicator) = save { bottomZoneIndicatorSettings.setMode(mode) }
 
