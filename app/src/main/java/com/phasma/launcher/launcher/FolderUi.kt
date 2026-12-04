@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.systemBars
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.shape.CircleShape
+import com.phasma.launcher.core.theme.motionEnter
+import com.phasma.launcher.core.theme.motionPress
 import com.phasma.launcher.core.theme.dotGrid
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.runtime.LaunchedEffect
@@ -24,7 +26,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
-import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Edit
@@ -231,9 +233,10 @@ fun FolderOverlay(
                 columns = GridCells.Fixed(4),
                 modifier = if (fullScreen) Modifier.fillMaxWidth().weight(1f) else Modifier.fillMaxWidth().heightIn(max = 420.dp),
             ) {
-                items(apps, key = { "${it.packageName}/${it.className}" }) { app ->
+                itemsIndexed(apps, key = { _, it -> "${it.packageName}/${it.className}" }) { index, app ->
                     FolderAppItem(
                         app = app,
+                        index = index,
                         folderId = folderId,
                         onClick = { onLaunch(app) },
                         onRemove = { onRemoveApp(app) },
@@ -293,7 +296,7 @@ fun FolderOverlay(
 }
 
 @Composable
-private fun FolderAppItem(app: AppInfo, folderId: Long, onClick: () -> Unit, onRemove: () -> Unit) {
+private fun FolderAppItem(app: AppInfo, index: Int, folderId: Long, onClick: () -> Unit, onRemove: () -> Unit) {
     val dragController = LocalAppDrag.current
     var showMenu by remember { mutableStateOf(false) }
     var coordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
@@ -301,7 +304,7 @@ private fun FolderAppItem(app: AppInfo, folderId: Long, onClick: () -> Unit, onR
     val currentOnClick by rememberUpdatedState(onClick)
     val source = DragSource.Folder(folderId)
     val dragged = dragController != null && dragController.isDraggingFrom(source) && dragController.drag?.app?.key == app.key
-    Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
+    Box(modifier = Modifier.motionEnter(index).motionPress().fillMaxWidth(), contentAlignment = Alignment.TopCenter) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier

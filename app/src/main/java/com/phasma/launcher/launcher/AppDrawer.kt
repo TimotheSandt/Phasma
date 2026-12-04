@@ -34,6 +34,8 @@ import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.ui.text.input.ImeAction
+import com.phasma.launcher.core.theme.motionEnter
+import com.phasma.launcher.core.theme.motionPress
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.core.theme.PhasmaIcons
 import com.phasma.launcher.core.theme.Radius
@@ -53,6 +55,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -388,13 +391,14 @@ fun AppDrawer(
                     .padding(horizontal = 8.dp)
             ) {
                 // One item per launcher activity: an app may have several, so the package is not a key.
-                items(filteredApps, key = { "${it.packageName}/${it.className}" }) { app ->
+                itemsIndexed(filteredApps, key = { _, it -> "${it.packageName}/${it.className}" }) { index, app ->
                     AppGridItem(
                         app = app,
                         onClick = { onAppClick(app) },
                         onAddToHome = onAddToHome?.let { add -> { add(app) } },
                         onAddToDock = onAddToDock?.let { add -> { add(app) } },
                         onChangeCategory = categories?.let { { changingCategoryOf = app } },
+                        enterIndex = index,
                     )
                 }
             }
@@ -433,6 +437,8 @@ fun AppGridItem(
     onChangeCategory: (() -> Unit)? = null,
     /** A row of the A to Z list (T-113, TI2): the icon then the name, left-aligned. */
     row: Boolean = false,
+    /** Place in the entrance wave (T-116). */
+    enterIndex: Int = 0,
 ) {
     val dragController = LocalAppDrag.current
     val canHold = dragController != null || onChangeCategory != null
@@ -476,7 +482,10 @@ fun AppGridItem(
     }
 
     // The whole cell, icon and name centred in it (T-77: they were stuck to the left of their cell).
-    Box(modifier = modifier.fillMaxWidth(), contentAlignment = if (row) Alignment.CenterStart else Alignment.TopCenter) {
+    Box(
+        modifier = modifier.motionEnter(enterIndex).motionPress().fillMaxWidth(),
+        contentAlignment = if (row) Alignment.CenterStart else Alignment.TopCenter,
+    ) {
         if (row) Row(
             modifier = Modifier
                 .fillMaxWidth()

@@ -209,4 +209,21 @@ class ThemeSettingsRepositoryTest {
         repository.setMonochromeIcons(false)
         assertEquals(AppIconStyle.ORIGINAL, repository.settings.first().effectiveIconStyle)
     }
+
+    @Test
+    fun `motion and transition are saved, cleared by a new style and by reset`() = runBlocking {
+        // T-116.
+        assertTrue(repository.setMotion(MotionStyle.SPRING))
+        assertTrue(repository.setTransition(StateChangeStyle.INK))
+        assertEquals(MotionStyle.SPRING, repository.settings.first().motion)
+        assertEquals(StateChangeStyle.INK, repository.settings.first().transition)
+        repository.setStyle(LauncherStyle.SPECTRE, applyLook = true)
+        assertEquals(null, repository.settings.first().motion)
+        assertEquals(MotionStyle.APPEAR, repository.settings.first().effectiveMotion)
+        repository.setTransition(StateChangeStyle.DOTS)
+        repository.setMotion(null)
+        assertEquals(null, repository.settings.first().motion)
+        repository.reset()
+        assertEquals(PhasmaThemeSettings.DEFAULT, repository.settings.first())
+    }
 }

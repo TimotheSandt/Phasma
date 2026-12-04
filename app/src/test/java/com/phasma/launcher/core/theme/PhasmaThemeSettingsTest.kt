@@ -146,4 +146,24 @@ class PhasmaThemeSettingsTest {
         assertEquals(AppIconStyle.TILE, PhasmaThemeSettings().forState(LauncherStyle.INSTRUMENT).effectiveIconStyle)
         assertEquals(AppIconStyle.SOFT, PhasmaThemeSettings(iconStyle = AppIconStyle.SOFT).forState(LauncherStyle.INSTRUMENT).effectiveIconStyle)
     }
+
+    @Test
+    fun `each style brings its motion and transition, a choice and a state keep the rules`() {
+        // T-116: MO3 + TR1 for Matrice, MO1 + TR2 Strates, MO4 + TR4 Spectre, MO1 + TR3 Instrument, MO5 + TR4 Index.
+        assertEquals(MotionStyle.MATRIX, PhasmaThemeSettings().effectiveMotion)
+        assertEquals(StateChangeStyle.DOTS, PhasmaThemeSettings().effectiveTransition)
+        assertEquals(MotionStyle.SPRING, PhasmaThemeSettings(LauncherStyle.STRATA).effectiveMotion)
+        assertEquals(StateChangeStyle.DEPTH, PhasmaThemeSettings(LauncherStyle.STRATA).effectiveTransition)
+        assertEquals(MotionStyle.APPEAR, PhasmaThemeSettings(LauncherStyle.SPECTRE).effectiveMotion)
+        assertEquals(StateChangeStyle.INK, PhasmaThemeSettings(LauncherStyle.INSTRUMENT).effectiveTransition)
+        assertEquals(MotionStyle.SOBER, PhasmaThemeSettings(LauncherStyle.INDEX).effectiveMotion)
+        assertEquals(StateChangeStyle.CROSSFADE, PhasmaThemeSettings(LauncherStyle.INDEX).effectiveTransition)
+        val chosen = PhasmaThemeSettings.fromStored(null, null, null, motion = "SOBER", transition = "INK")
+        assertEquals(MotionStyle.SOBER, chosen.effectiveMotion)
+        assertEquals(StateChangeStyle.INK, chosen.effectiveTransition)
+        assertEquals(null, PhasmaThemeSettings.fromStored(null, null, null, motion = "WOBBLE").motion)
+        // A state with another style brings its own motion and transition; the same style keeps the choice.
+        assertEquals(MotionStyle.APPEAR, chosen.forState(LauncherStyle.SPECTRE).effectiveMotion)
+        assertEquals(StateChangeStyle.INK, chosen.forState(LauncherStyle.MATRIX).effectiveTransition)
+    }
 }

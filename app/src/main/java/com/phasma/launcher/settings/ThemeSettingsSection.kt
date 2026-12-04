@@ -53,6 +53,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.phasma.launcher.core.theme.MotionStyle
+import com.phasma.launcher.core.theme.StateChangeStyle
 import com.phasma.launcher.core.theme.GlassBackdrop
 import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.theme.LauncherSurface
@@ -172,6 +174,33 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         label = { it?.label ?: "Celui du style (${theme.style.defaults.iconStyle.label})" },
         summary = { it?.summary ?: "Change avec le style ; les apps sans dessin à une couleur restent en gris" },
         onSelect = viewModel::setIconStyle,
+    )
+    Text(
+        "Animations",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    // T-116 (MO1, MO3 to MO5; MO2 is the parallax switch of the home settings). All of them stop
+    // with Android's "Supprimer les animations".
+    RadioGroup(
+        choices = listOf<MotionStyle?>(null) + MotionStyle.entries,
+        selected = theme.motion,
+        label = { it?.label ?: "Celles du style (${theme.style.defaults.motion.label})" },
+        summary = { it?.summary ?: "Changent avec le style ; coupées par « Supprimer les animations » d'Android" },
+        onSelect = viewModel::setMotion,
+    )
+    Text(
+        "Changement d'état",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    // T-116 (TR1 to TR4): how the screen changes when a Screen State starts or ends.
+    RadioGroup(
+        choices = listOf<StateChangeStyle?>(null) + StateChangeStyle.entries,
+        selected = theme.transition,
+        label = { it?.label ?: "Celui du style (${theme.style.defaults.transition.label})" },
+        summary = { it?.summary ?: "Change avec le style" },
+        onSelect = viewModel::setTransition,
     )
     ActionRow(
         "Réinitialiser l'apparence",
