@@ -59,6 +59,9 @@ class DeviceLogicTest {
         assertEquals("NE", Compass.direction(30f))
         assertEquals("O", Compass.direction(-90f))
         assertEquals(270f, Compass.normalize(-90f), 0.001f)
+        // A tiny negative angle wraps to 0, never to 360 (revue de #126).
+        assertTrue(Compass.normalize(-1e-6f) in 0f..359.99f)
+        assertEquals("N", Compass.direction(-1e-6f))
         // From 350° toward 10°, the short way crosses north.
         assertEquals(354f, Compass.smooth(350f, 10f), 0.001f)
         assertEquals(10f, Compass.smooth(null, 10f), 0.001f)
