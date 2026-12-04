@@ -14,6 +14,14 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 
 Non vérifié : le rendu sur appareil (R-77, R-78, R-79, R-81) et `MigrationInstrumentedTest` (appareil requis), aucun appareil ni émulateur disponible.
 
+## 2026-12-03 — jalon Refonte DA, styles des widgets (T-112, `feat/t112-styles-widgets`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-112 styles de widgets WS1 à WS4 : réglage (stocké, celui du style, repris au changement de style), contraste AA (4,5:1, texte principal, et texte secondaire mesuré une fois fondu dans la carte ; voiles verre et plat assombris, secondaire à 80 % de blanc, revue #115) de chaque style × chaque look sur un fond blanc, encre d'Instrument seulement sur carte ou module | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --rerun-tasks` | BUILD SUCCESSFUL (2 min 42 s) : `LauncherLookTest` (14 tests), `ThemeSettingsRepositoryTest` (13) et toute la suite ; lint sans erreur ; aucun avertissement `w:` |
+
+Non vérifié : le rendu sur appareil (R-80).
+
 ## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
 
 | Vérification | Commande | Résultat |

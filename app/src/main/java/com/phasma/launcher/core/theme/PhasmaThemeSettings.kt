@@ -35,8 +35,8 @@ enum class LauncherStyle(val label: String) {
         get() = when (this) {
             MATRIX, GLASSY, OPAQUE -> StyleDefaults(PhasmaThemeSettings.DEFAULT_ACCENT, PhasmaThemeSettings.DEFAULT_RADIUS_DP, PhasmaTypeface.DOTS)
             STRATA -> StyleDefaults(0xFFFF7A59.toInt(), 18, PhasmaTypeface.ROUNDED)
-            SPECTRE -> StyleDefaults(0xFF9FE3FF.toInt(), 26, PhasmaTypeface.SERIF)
-            INSTRUMENT -> StyleDefaults(0xFFFF5A1F.toInt(), 10, PhasmaTypeface.TECHNICAL)
+            SPECTRE -> StyleDefaults(0xFF9FE3FF.toInt(), 26, PhasmaTypeface.SERIF, WidgetCardStyle.GLASS)
+            INSTRUMENT -> StyleDefaults(0xFFFF5A1F.toInt(), 10, PhasmaTypeface.TECHNICAL, WidgetCardStyle.MODULE)
             INDEX -> StyleDefaults(0xFFFFFFFF.toInt(), 14, PhasmaTypeface.TIGHT)
         }
 
@@ -51,8 +51,33 @@ enum class LauncherStyle(val label: String) {
     }
 }
 
-/** What a [LauncherStyle] brings when chosen (T-109): accent (ARGB), rounding (dp) and typeface. */
-data class StyleDefaults(val accentArgb: Int, val radiusDp: Int, val typeface: PhasmaTypeface)
+/** What a [LauncherStyle] brings when chosen (T-109): accent (ARGB), rounding (dp), typeface and widget look (T-112). */
+data class StyleDefaults(
+    val accentArgb: Int,
+    val radiusDp: Int,
+    val typeface: PhasmaTypeface,
+    val widgetStyle: WidgetCardStyle = WidgetCardStyle.CARD,
+)
+
+/** Look of the official widgets' cards (T-112, choices WS1 to WS4 of Q-52; WS5 is the depth of each widget, T-30). */
+enum class WidgetCardStyle(val label: String, val summary: String) {
+    /** WS1: the style's own solid card. */
+    CARD("Carte pleine", "Un fond plein aux couleurs du style, toujours lisible"),
+
+    /** WS2: the wallpaper blurred behind (Android 12+), a light veil and a fine border. */
+    GLASS("Verre", "Le fond d'écran flouté derrière (Android 12+), un voile sombre avant"),
+
+    /** WS3: the card with a fine frame and an accent mark at its top, like an instrument. */
+    MODULE("Module", "Un cadre fin et un repère de la couleur d'accent, pour les données"),
+
+    /** WS4: almost no card, a soft dark veil so that the text stays readable. */
+    FLAT("Plat sur le fond", "Presque sans carte : un voile sombre léger garde le texte lisible");
+
+    companion object {
+        /** Stored name to value; unknown or missing → null (the style's own). */
+        fun fromStored(name: String?): WidgetCardStyle? = entries.firstOrNull { it.name == name }
+    }
+}
 
 /**
  * Typeface of the clocks, big numbers and titles, with its caption face (T-111, choices TY1 to
@@ -101,10 +126,16 @@ data class PhasmaThemeSettings(
     val dotFont: Boolean = true,
     val monochromeIcons: Boolean = true,
     val typeface: PhasmaTypeface? = null,
+    /** Look of the widget cards chosen by hand (T-112); null: the style's own. */
+    val widgetStyle: WidgetCardStyle? = null,
 ) {
+    /** The widget look actually drawn: the chosen one, else the style's. */
+    val effectiveWidgetStyle: WidgetCardStyle get() = widgetStyle ?: style.defaults.widgetStyle
+
     /**
      * Settings with the look of a Screen State (T-110): [stateStyle] null or equal to [style]
-     * keeps these settings; another style brings its whole look (accent, rounding, typeface),
+     * keeps these settings; another style brings its whole look (accent, rounding, typeface,
+     * widget look),
      * the icon choice being kept.
      */
     fun forState(stateStyle: LauncherStyle?): PhasmaThemeSettings {
@@ -116,6 +147,7 @@ data class PhasmaThemeSettings(
             accentArgb = defaults.accentArgb,
             dotFont = true,
             typeface = null,
+            widgetStyle = null,
         )
     }
 
@@ -167,6 +199,7 @@ data class PhasmaThemeSettings(
             dotFont: Boolean? = null,
             monochromeIcons: Boolean? = null,
             typeface: String? = null,
+            widgetStyle: String? = null,
         ): PhasmaThemeSettings {
             val launcherStyle = LauncherStyle.fromStored(style)
             val defaults = launcherStyle.defaults
@@ -177,6 +210,7 @@ data class PhasmaThemeSettings(
                 dotFont = dotFont ?: true,
                 monochromeIcons = monochromeIcons ?: true,
                 typeface = PhasmaTypeface.fromStored(typeface),
+                widgetStyle = WidgetCardStyle.fromStored(widgetStyle),
             )
         }
     }

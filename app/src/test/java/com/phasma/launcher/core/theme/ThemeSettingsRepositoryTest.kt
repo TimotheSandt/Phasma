@@ -163,4 +163,20 @@ class ThemeSettingsRepositoryTest {
         assertTrue(repository.useStyleAccent())
         assertEquals(0xFF9FE3FF.toInt(), repository.settings.first().accentArgb)
     }
+
+    @Test
+    fun `widget look is stored, follows the style otherwise, and a new style brings its own`() = runBlocking {
+        assertEquals(WidgetCardStyle.CARD, repository.settings.first().effectiveWidgetStyle)
+        repository.setStyle(LauncherStyle.SPECTRE, applyLook = true)
+        assertEquals(WidgetCardStyle.GLASS, repository.settings.first().effectiveWidgetStyle)
+        assertTrue(repository.setWidgetStyle(WidgetCardStyle.FLAT))
+        assertEquals("FLAT", dataStore.data.first()[stringPreferencesKey("theme_widget_style")])
+        assertEquals(WidgetCardStyle.FLAT, repository.settings.first().effectiveWidgetStyle)
+        repository.setStyle(LauncherStyle.INSTRUMENT, applyLook = true)
+        assertEquals(WidgetCardStyle.MODULE, repository.settings.first().effectiveWidgetStyle)
+        repository.setWidgetStyle(WidgetCardStyle.CARD)
+        repository.setWidgetStyle(null)
+        assertEquals(null, repository.settings.first().widgetStyle)
+        assertEquals(WidgetCardStyle.MODULE, repository.settings.first().effectiveWidgetStyle)
+    }
 }

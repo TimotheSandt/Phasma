@@ -24,11 +24,11 @@ class ThemeSettingsRepository @Inject constructor(
     private val dataStore: DataStore<Preferences>,
 ) {
     val settings: Flow<PhasmaThemeSettings> = dataStore.data
-        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS], it[TYPEFACE]) }
+        .map { PhasmaThemeSettings.fromStored(it[STYLE], it[RADIUS], it[ACCENT], it[DOT_FONT], it[MONO_ICONS], it[TYPEFACE], it[WIDGET_STYLE]) }
         .distinctUntilChanged()
 
     /**
-     * With [applyLook] (T-109), the style's own accent, rounding and typeface replace the ones
+     * With [applyLook] (T-109), the style's own accent, rounding, typeface and widget look replace the ones
      * chosen by hand (their stored values are removed, see [PhasmaThemeSettings.fromStored]), but
      * only when the style really changes: choosing the current style again keeps them (revue #111).
      */
@@ -40,7 +40,13 @@ class ThemeSettingsRepository @Inject constructor(
             it.remove(ACCENT)
             it.remove(TYPEFACE)
             it.remove(DOT_FONT)
+            it.remove(WIDGET_STYLE)
         }
+    }
+
+    /** Look of the widget cards (T-112); null: the style's own. */
+    suspend fun setWidgetStyle(style: WidgetCardStyle?): Boolean = write {
+        if (style == null) it.remove(WIDGET_STYLE) else it[WIDGET_STYLE] = style.name
     }
 
     /** Saved within [PhasmaThemeSettings.MIN_RADIUS_DP]..[PhasmaThemeSettings.MAX_RADIUS_DP]. */
@@ -79,6 +85,7 @@ class ThemeSettingsRepository @Inject constructor(
         it.remove(DOT_FONT)
         it.remove(MONO_ICONS)
         it.remove(TYPEFACE)
+        it.remove(WIDGET_STYLE)
     }
 
     private suspend fun write(change: (MutablePreferences) -> Unit): Boolean = try {
@@ -97,5 +104,6 @@ class ThemeSettingsRepository @Inject constructor(
         val DOT_FONT = booleanPreferencesKey("theme_dot_font")
         val MONO_ICONS = booleanPreferencesKey("theme_monochrome_icons")
         val TYPEFACE = stringPreferencesKey("theme_typeface")
+        val WIDGET_STYLE = stringPreferencesKey("theme_widget_style")
     }
 }

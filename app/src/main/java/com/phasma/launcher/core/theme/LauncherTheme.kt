@@ -61,6 +61,8 @@ data class LauncherThemeValues(
     val typeface: PhasmaTypeface = PhasmaTypeface.SYSTEM,
     /** App icons in one colour (T-107). */
     val monochromeIcons: Boolean = false,
+    /** Look of the official widget cards (T-112). */
+    val widgetStyle: WidgetCardStyle = WidgetCardStyle.CARD,
 ) {
     /** Clocks, big numbers and titles in the dot-matrix face (T-106). */
     val dotFont: Boolean get() = typeface == PhasmaTypeface.DOTS
@@ -92,15 +94,38 @@ data class LauncherThemeValues(
             LauncherStyle.GLASSY, LauncherStyle.OPAQUE -> Color.Black.copy(alpha = Scrim.CARD)
         }
 
+    /** The widget cards are the light ones of "Instrument" (a card or a module, not glass or flat). */
+    private val lightCards: Boolean
+        get() = style == LauncherStyle.INSTRUMENT && (widgetStyle == WidgetCardStyle.CARD || widgetStyle == WidgetCardStyle.MODULE)
+
     /** Text and icons on a widget card: dark on the light cards of "Instrument", light elsewhere. */
-    val cardContent: Color get() = if (style == LauncherStyle.INSTRUMENT) INSTRUMENT_INK else Color.White
+    val cardContent: Color get() = if (lightCards) INSTRUMENT_INK else Color.White
 
     /** Secondary text on a widget card. */
     val cardMuted: Color
-        get() = when (style) {
-            LauncherStyle.INSTRUMENT -> INSTRUMENT_MUTED
-            LauncherStyle.INDEX -> INDEX_MUTED
-            else -> Color.White.copy(alpha = 0.7f)
+        get() = when {
+            lightCards -> INSTRUMENT_MUTED
+            style == LauncherStyle.INDEX && (widgetStyle == WidgetCardStyle.CARD || widgetStyle == WidgetCardStyle.MODULE) -> INDEX_MUTED
+            else -> CARD_MUTED
+        }
+
+    /**
+     * Fill of a widget card for [widgetStyle] (T-112); [blurred] is true when the wallpaper is
+     * really blurred behind a glass card.
+     */
+    fun widgetCardColor(blurred: Boolean): Color = when (widgetStyle) {
+        WidgetCardStyle.CARD, WidgetCardStyle.MODULE -> cardColor
+        WidgetCardStyle.GLASS -> if (blurred) WIDGET_GLASS_VEIL else SPECTRE_CARD_NO_BLUR
+        WidgetCardStyle.FLAT -> WIDGET_FLAT_VEIL
+    }
+
+    /** Border of a widget card: the style's hairline, a light one on glass, a stronger frame for a module, none when flat. */
+    val widgetCardBorder: Color?
+        get() = when (widgetStyle) {
+            WidgetCardStyle.CARD -> cardBorder
+            WidgetCardStyle.GLASS -> SPECTRE_BORDER
+            WidgetCardStyle.MODULE -> if (lightCards) INSTRUMENT_MUTED.copy(alpha = 0.5f) else Color.White.copy(alpha = 0.22f)
+            WidgetCardStyle.FLAT -> null
         }
 
     /** Background of a folder on the home screen (T-108). */
@@ -186,7 +211,10 @@ data class LauncherThemeValues(
          */
         val SPECTRE_VEIL = Color.White.copy(alpha = 0.12f)
         val SPECTRE_VEIL_NO_BLUR = Color(0xCC0E1120)
-        val SPECTRE_CARD = Color(0x990E1120)
+        val SPECTRE_CARD = Color(0xAA0E1120)
+
+        /** A glass widget card without a real blur (before Android 12): a denser veil. */
+        val SPECTRE_CARD_NO_BLUR = Color(0xCC0E1120)
         val SPECTRE_BORDER = Color.White.copy(alpha = 0.26f)
 
         /** "Instrument" (T-109, D4): light paper surfaces, dark ink (contrast 16:1). */
@@ -201,6 +229,17 @@ data class LauncherThemeValues(
         val INDEX_CARD = Color(0xE00B22A8)
         val INDEX_MUTED = Color(0xFFC7D0FF)
 
+        /**
+         * Widget cards (T-112): the veil of a glass card over the blurred wallpaper, and the veil
+         * of a flat one, both dark enough for white text even on a white wallpaper (AA, tested):
+         * Timothe asked for a background behind flat widgets for readability (Linux remark WD4).
+         */
+        val WIDGET_GLASS_VEIL = SPECTRE_CARD
+        val WIDGET_FLAT_VEIL = Color.Black.copy(alpha = 0.64f)
+
+        /** Secondary text on a dark card: blended into the card it keeps 4.5:1 even over a white wallpaper (revue #115). */
+        val CARD_MUTED = Color.White.copy(alpha = 0.8f)
+
         /** Blur of the wallpaper behind a glass surface (API 31+). */
         val BLUR_RADIUS = 24.dp
 
@@ -210,6 +249,7 @@ data class LauncherThemeValues(
             accent = settings.accentArgb?.let { Color(it) } ?: systemAccent,
             typeface = settings.effectiveTypeface,
             monochromeIcons = settings.monochromeIcons,
+            widgetStyle = settings.effectiveWidgetStyle,
         )
     }
 }
@@ -261,10 +301,16 @@ val supportsRealBlur: Boolean get() = Build.VERSION.SDK_INT >= Build.VERSION_COD
 fun LauncherSurface(
     modifier: Modifier = Modifier,
     shape: Shape = LocalLauncherTheme.current.shape,
+    /** Blur the wallpaper behind (API 31+); a widget card in "Verre" asks for it whatever the style (T-112). */
+    blur: Boolean = LocalLauncherTheme.current.style.blurs,
+    /** Fill for a surface really blurred (true) or not. */
+    container: (blurred: Boolean) -> Color = LocalLauncherTheme.current::containerColor,
+    border: Color? = LocalLauncherTheme.current.borderColor,
+    dots: Color? = LocalLauncherTheme.current.dotGridColor,
+    contentColor: Color = LocalLauncherTheme.current.surfaceContent,
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val theme = LocalLauncherTheme.current
-    val backdrop = LocalGlassBackdrop.current.takeIf { theme.style.blurs && supportsRealBlur }
+    val backdrop = LocalGlassBackdrop.current.takeIf { blur && supportsRealBlur }
     val position = remember { mutableStateOf(Offset.Zero) }
     Box(
         modifier = modifier
@@ -297,16 +343,14 @@ fun LauncherSurface(
                     },
             )
         }
-        val border = theme.borderColor
-        val dots = theme.dotGridColor
         Spacer(
             Modifier
                 .matchParentSize()
-                .background(theme.containerColor(blurred = backdrop != null), shape)
+                .background(container(backdrop != null), shape)
                 .then(if (dots != null) Modifier.dotGrid(dots) else Modifier)
                 .then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier),
         )
-        CompositionLocalProvider(LocalContentColor provides theme.surfaceContent) {
+        CompositionLocalProvider(LocalContentColor provides contentColor) {
             Box(propagateMinConstraints = true, content = content)
         }
     }

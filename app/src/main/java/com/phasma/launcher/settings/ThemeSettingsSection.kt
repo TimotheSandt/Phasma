@@ -62,6 +62,7 @@ import com.phasma.launcher.core.theme.LocalLauncherTheme
 import com.phasma.launcher.core.theme.PhasmaThemeSettings
 import com.phasma.launcher.core.theme.PhasmaTypeface
 import com.phasma.launcher.core.theme.ThemeAccents
+import com.phasma.launcher.core.theme.WidgetCardStyle
 import com.phasma.launcher.core.theme.supportsRealBlur
 
 /** "Apparence" (T-71): live preview, style, corner radius, accent colour. */
@@ -142,6 +143,20 @@ internal fun AppearanceSection(theme: PhasmaThemeSettings, backdrop: Bitmap?, vi
         selected = chosenTypeface,
         label = { it?.label ?: "Celle du style (${theme.style.defaults.typeface.label})" },
         onSelect = viewModel::setTypeface,
+    )
+    Text(
+        "Style des widgets",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
+    )
+    // T-112 (WS1 to WS4): "Celui du style" (nothing chosen) then each look. WS5, a widget between
+    // the layers of the wallpaper, is chosen widget by widget (its depth, T-30).
+    RadioGroup(
+        choices = listOf<WidgetCardStyle?>(null) + WidgetCardStyle.entries,
+        selected = theme.widgetStyle,
+        label = { it?.label ?: "Celui du style (${theme.style.defaults.widgetStyle.label})" },
+        summary = { it?.summary ?: "Change avec le style" },
+        onSelect = viewModel::setWidgetStyle,
     )
     SwitchRow(
         title = "Icônes monochromes",
