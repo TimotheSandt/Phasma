@@ -14,6 +14,9 @@ import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import com.phasma.launcher.widgets.official.common.CommonFields
 import com.phasma.launcher.widgets.official.common.DeviceReader
+import com.phasma.launcher.widgets.official.common.MobileData
+import com.phasma.launcher.widgets.official.common.UsageReader
+import com.phasma.launcher.widgets.official.common.mobileUsage
 import com.phasma.launcher.widgets.official.common.FocusState
 import com.phasma.launcher.widgets.official.common.SunDay
 import com.phasma.launcher.widgets.official.dev.GitHubClient
@@ -48,7 +51,7 @@ object OfficialRefreshCadence {
         OfficialWidgetKind.STEPS, OfficialWidgetKind.STEPS_WEEK, OfficialWidgetKind.DATE, OfficialWidgetKind.PROGRESS -> 5
         OfficialWidgetKind.SUN, OfficialWidgetKind.FOCUS, OfficialWidgetKind.CONNECTION,
         OfficialWidgetKind.QUICK_SETTINGS, OfficialWidgetKind.COMPASS -> 1
-        OfficialWidgetKind.DEVICE_INFO -> 5
+        OfficialWidgetKind.DEVICE_INFO, OfficialWidgetKind.SCREEN_TIME, OfficialWidgetKind.MOBILE_DATA, OfficialWidgetKind.TOP_APPS -> 5
         OfficialWidgetKind.HEART, OfficialWidgetKind.GITHUB_INBOX, OfficialWidgetKind.GITHUB_REPO -> 10
         else -> 30 // weather, sleep, standings: cached by their clients anyway
     }
@@ -85,6 +88,7 @@ class OfficialDataRefresher @Inject constructor(
     private val f1: JolpicaClient,
     private val github: GitHubClient,
     private val device: DeviceReader,
+    private val usage: UsageReader,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private var job: Job? = null
@@ -200,6 +204,15 @@ class OfficialDataRefresher @Inject constructor(
             OfficialWidgetKind.CONNECTION -> CommonFields.connection(device.connection())
             OfficialWidgetKind.QUICK_SETTINGS -> CommonFields.quick(device.quick())
             OfficialWidgetKind.COMPASS -> CommonFields.compass(device.headingOnce() ?: return null)
+            OfficialWidgetKind.SCREEN_TIME -> CommonFields.screenTime(usage.today(zone) ?: return null)
+            OfficialWidgetKind.MOBILE_DATA -> {
+                val (today, period) = mobileUsage(usage, s[OfficialSettingsSpec.DATA_DAY]?.toIntOrNull() ?: 1, zone) ?: return null
+                CommonFields.mobileData(today, period, MobileData.limitBytes(s[OfficialSettingsSpec.DATA_LIMIT]))
+            }
+            OfficialWidgetKind.TOP_APPS -> {
+                val top = usage.today(zone)?.apps?.firstOrNull { (pkg, _) -> usage.launchIntent(pkg) != null } ?: return null
+                CommonFields.topApp(usage.label(top.first), top.second)
+            }
             else -> null
         }
     }

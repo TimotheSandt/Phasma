@@ -15,7 +15,10 @@ import com.phasma.launcher.widgets.official.common.DeviceInfoWidget
 import com.phasma.launcher.widgets.official.common.QuickSettingsWidget
 import com.phasma.launcher.widgets.official.common.DateWidget
 import com.phasma.launcher.widgets.official.common.FocusWidget
+import com.phasma.launcher.widgets.official.common.MobileDataWidget
 import com.phasma.launcher.widgets.official.common.MonthWidget
+import com.phasma.launcher.widgets.official.common.ScreenTimeWidget
+import com.phasma.launcher.widgets.official.common.TopAppsWidget
 import com.phasma.launcher.widgets.official.common.ProgressWidget
 import com.phasma.launcher.widgets.official.common.SunWidget
 import com.phasma.launcher.widgets.official.common.WordClockWidget
@@ -97,6 +100,9 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.CONNECTION -> ConnectionWidget(modifier)
         OfficialWidgetKind.QUICK_SETTINGS -> QuickSettingsWidget(modifier)
         OfficialWidgetKind.COMPASS -> CompassWidget(modifier)
+        OfficialWidgetKind.SCREEN_TIME -> ScreenTimeWidget(modifier)
+        OfficialWidgetKind.MOBILE_DATA -> MobileDataWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.TOP_APPS -> TopAppsWidget(modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {
