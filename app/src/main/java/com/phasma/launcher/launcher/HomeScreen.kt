@@ -38,6 +38,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
@@ -615,6 +616,16 @@ fun HomeScreen(
             )
         }
 
+        // ── Trial of a Screen State (T-114, EE1): its name and a way to stop it ──
+        val trialId by viewModel.trialStateId.collectAsStateWithLifecycle()
+        if (trialId != null && activeScreenState?.id == trialId) {
+            TrialPill(
+                name = activeScreenState?.name.orEmpty(),
+                onStop = viewModel::stopTrial,
+                modifier = Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
+            )
+        }
+
         // ── Depth model download status (T-22) ──────────────────────────────
         DepthModelStatus(
             state = depthModelState,
@@ -968,3 +979,21 @@ private fun pinnedOf(pinnedApps: List<com.phasma.launcher.core.data.entity.HomeA
                 appsByKey[HomeAppGrid.keyOf(entity)]?.let { PinnedApp(entity, it) }
             }
         }
+
+/** « Essai : <état> · Arrêter » over the home while a state is on trial (T-114, EE1). */
+@Composable
+private fun TrialPill(name: String, onStop: () -> Unit, modifier: Modifier = Modifier) {
+    Surface(
+        shape = RoundedCornerShape(50),
+        color = Color.Black.copy(alpha = 0.72f),
+        contentColor = Color.White,
+        modifier = modifier,
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 14.dp)) {
+            Text("Essai : $name (30 s)", maxLines = 1)
+            TextButton(onClick = onStop) {
+                Text("Arrêter", color = Color.White)
+            }
+        }
+    }
+}

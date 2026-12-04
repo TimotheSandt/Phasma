@@ -8,6 +8,9 @@ import com.phasma.launcher.screenstates.MutableClock
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScreenStateRepository
+import com.phasma.launcher.screenstates.EngineState
+import com.phasma.launcher.screenstates.RejectionReason
+import com.phasma.launcher.screenstates.TransitionResult
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineExceptionHandler
 import kotlinx.coroutines.CoroutineScope
@@ -147,5 +150,50 @@ class ScreenStateEditorTest {
         assertEquals(emptyList<Throwable>(), crashes.toList())
         assertEquals(2, messages.size)
         assertTrue(messages.toString(), messages.all { it.startsWith("Activation impossible") || it.startsWith("Désactivation impossible") })
+    }
+
+    @Test
+    fun `save and try stores the state, then starts its trial and closes the editor`() = runBlocking {
+        val tried = mutableListOf<String>()
+        val trying = ScreenStateEditor(
+            scope, repository, manager,
+            catalog = { WidgetCatalog(listOf(meteo), emptyList()) },
+            trial = { id -> tried += id; TransitionResult.Applied(EngineState()) },
+            warn = { _, _ -> },
+        )
+        val started = mutableListOf<String>()
+        scope.launch { trying.trialStarted.collect { started += it } }
+        trying.refreshWidgets()
+        trying.newState()
+        trying.update(ScreenStateForm(name = "Voyage"))
+
+        trying.save(thenTry = true)
+
+        val id = fake.states.value.values.single { it.name == "Voyage" }.id
+        assertEquals(listOf(id), tried)
+        assertEquals(listOf(id), started)
+        assertTrue(trying.canTry)
+    }
+
+    @Test
+    fun `a refused trial keeps the editor open`() = runBlocking {
+        val state = ScreenState(id = "s", name = "S")
+        repository.save(state)
+        val trying = ScreenStateEditor(
+            scope, repository, manager,
+            catalog = { WidgetCatalog(emptyList(), emptyList()) },
+            trial = { TransitionResult.Rejected(RejectionReason.ALREADY_ACTIVE) },
+            warn = { _, _ -> },
+        )
+        val started = mutableListOf<String>()
+        val said = mutableListOf<String>()
+        scope.launch { trying.trialStarted.collect { started += it } }
+        scope.launch { trying.messages.collect { said += it } }
+
+        trying.tryOut(state)
+
+        assertTrue(started.isEmpty())
+        assertEquals(listOf("« S » est déjà affiché"), said)
+        assertTrue(!editor.canTry)
     }
 }

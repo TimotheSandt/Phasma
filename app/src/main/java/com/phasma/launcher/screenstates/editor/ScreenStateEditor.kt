@@ -3,6 +3,7 @@ package com.phasma.launcher.screenstates.editor
 import android.util.Log
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.screenstates.DeactivationReason
+import com.phasma.launcher.screenstates.RejectionReason
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
 import com.phasma.launcher.screenstates.ScreenStateRepository
@@ -103,6 +104,8 @@ class ScreenStateEditor(
     private val repository: ScreenStateRepository,
     private val manager: ScreenStateManager,
     private val catalog: WidgetCatalogSource,
+    /** Starts the 30 s trial of a state (T-114, EE1: `StateTrial.start`); null: no trial. */
+    private val trial: (suspend (String) -> TransitionResult)? = null,
     /** Warning log (android.util.Log by default; JVM tests pass their own). */
     private val warn: (String, Throwable) -> Unit = { message, e -> Log.w(TAG, message, e) },
 ) {
@@ -206,7 +209,41 @@ class ScreenStateEditor(
         _page.value = EditorPage.List
     }
 
-    fun save() {
+    /** True when « Essayer » can be offered. */
+    val canTry: Boolean get() = trial != null
+
+    private val _trialStarted = MutableSharedFlow<String>(extraBufferCapacity = 1)
+
+    /** A trial started (id of the state): the editor closes so the state can be seen. */
+    val trialStarted: SharedFlow<String> = _trialStarted.asSharedFlow()
+
+    /** Shows [state] for 30 s (T-114, EE1), then what was shown before comes back. */
+    fun tryOut(state: ScreenState) {
+        scope.launch { runTrial(state) }
+    }
+
+    private suspend fun runTrial(state: ScreenState) {
+        val start = trial ?: return
+        try {
+            when (val result = start(state.id)) {
+                is TransitionResult.Rejected -> _messages.tryEmit(
+                    if (result.reason == RejectionReason.ALREADY_ACTIVE) "« ${state.name} » est déjà affiché" else "Essai refusé (${result.reason})",
+                )
+                else -> {
+                    _messages.tryEmit("Essai de « ${state.name} » pendant 30 s")
+                    _trialStarted.tryEmit(state.id)
+                }
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            warn("Screen State trial not started", e)
+            _messages.tryEmit("Essai impossible : ${e.message}")
+        }
+    }
+
+    /** Saves the form; with [thenTry], the saved state is then tried for 30 s (EE1). */
+    fun save(thenTry: Boolean = false) {
         val current = _page.value as? EditorPage.Edit ?: return
         if (!_saving.compareAndSet(expect = false, update = true)) return
         when (val result = ScreenStateForms.validate(current.form, widgetsForSave(current.form)) { UUID.randomUUID().toString() }) {
@@ -224,6 +261,7 @@ class ScreenStateEditor(
                     repository.save(result.state)
                     updateIfStillShown(current.session) { EditorPage.List }
                     _messages.tryEmit("État « ${result.state.name} » enregistré")
+                    if (thenTry) runTrial(result.state)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
