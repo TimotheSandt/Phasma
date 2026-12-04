@@ -94,6 +94,7 @@ import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import androidx.compose.ui.zIndex
 import androidx.hilt.navigation.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.data.entity.HomeAppEntity
 import com.phasma.launcher.core.theme.ItemActionBar
@@ -125,6 +126,7 @@ import com.phasma.launcher.widgets.WidgetSizing
 import com.phasma.launcher.widgets.homeCellGuides
 import com.phasma.launcher.widgets.homeGridSize
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 
@@ -738,6 +740,13 @@ private val APP_MOVES = listOf(
     Triple("Déplacer vers le bas", 0, 1),
 )
 
+/** When the date of the index page (AC3) turns over. Pure. */
+internal object IndexDate {
+    /** Milliseconds from [now] to the next midnight, at least one second (no busy loop at 23:59:59.999). */
+    fun millisUntilNextDay(now: java.time.LocalDateTime): Long =
+        java.time.Duration.between(now, now.toLocalDate().plusDays(1).atStartOfDay()).toMillis().coerceAtLeast(1_000)
+}
+
 /**
  * Index page (T-113, AC3): today's date, the apps of the page as big words in grid order (row
  * by row), and a search pill at the bottom, under the thumb. A tap launches the app or opens the
@@ -749,7 +758,16 @@ private fun HomeIndexPage(pinned: List<PinnedApp>, actions: HomeAppActions, modi
     val context = LocalContext.current
     val theme = LocalLauncherTheme.current
     val ordered = remember(pinned) { HomeIndexOrder.of(pinned, { it.entity.cellY }, { it.entity.cellX }) }
-    val today = remember { java.time.LocalDate.now() }
+    // Read again at each return to the home and at midnight (review #119): never yesterday's date.
+    var today by remember { mutableStateOf(java.time.LocalDate.now()) }
+    LifecycleResumeEffect(Unit) {
+        today = java.time.LocalDate.now()
+        onPauseOrDispose { }
+    }
+    LaunchedEffect(today) {
+        delay(IndexDate.millisUntilNextDay(java.time.LocalDateTime.now()))
+        today = java.time.LocalDate.now()
+    }
     val date = remember(today) {
         today.format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM", java.util.Locale.FRANCE))
             .replaceFirstChar { it.uppercase() }
