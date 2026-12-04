@@ -396,4 +396,6 @@ Non vérifié : tout l'affichage et le classement sur appareil (recette R-44, au
 | T-135 en ligne : lecture des réponses d'Open-Meteo (qualité de l'air), Frankfurter (taux et historique), CoinGecko (prix), d'un fil RSS 2.0 et Atom (CDATA, balises, liens), de Wikipédia (ce jour-là, le plus lu, résumé), refus d'un fil avec entité externe ; formes des réponses relevées le 2026-12-04 avec `curl` ; champs publiés = champs déclarés (`feat/t135-en-ligne`) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.widgets.*'` | Vert : `OnlineLogicTest` (7 tests) |
 | T-136 pour s'amuser : texte du panneau LED ({heure}, {date}, {jour}, longueur), lancers (bornes, faces, pièce, stockage par mode), points des faces du dé, serpent (avance, mange, grandit, meurt au mur et sur lui-même, suit sa queue, accélère, plateau plein), glissés, record ; champs publiés et clés hors dialogue (`feat/t136-amusants`) | `./gradlew :app:testDebugUnitTest --tests 'com.phasma.launcher.widgets.*'` | Vert : `FunLogicTest` (6 tests) |
 
-Non vérifié : l'affichage des widgets sur appareil (recettes R-100 à R-106).
+| Fin du jalon : clone propre de `docs/fin-widgets-courants` (2e5fc4e, jalon + `dev` avec la Refonte DA) | `./gradlew :app:assembleDebug :app:test :app:lintDebug` | BUILD SUCCESSFUL en 7 min, 1 229 tests JVM (debug), 0 échec, lint sans erreur, aucun `w:` |
+
+Non vérifié : l'affichage des widgets sur appareil (recettes R-100 à R-106). T-137 (Linux) reporté, voir FEATURES.
