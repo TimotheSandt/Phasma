@@ -173,6 +173,7 @@ class TimeDateLogicTest {
         assertEquals("Expirez", box.at(9_000).word)
         assertEquals(0f, box.at(13_000).fullness, 0.01f)
         assertEquals("Inspirez", box.at(16_500).word)
+        assertEquals(box.at(0), box.at(-40_000))
         assertEquals(BreathPattern.RELAX, BreathPattern.of("relax"))
         assertEquals(BreathPattern.BOX, BreathPattern.of(null))
     }

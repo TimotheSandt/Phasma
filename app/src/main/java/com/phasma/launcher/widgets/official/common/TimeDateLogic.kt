@@ -301,7 +301,8 @@ enum class BreathPattern(val label: String, val steps: List<Pair<String, Int>>) 
     data class Moment(val word: String, val progress: Float, val fullness: Float, val secondsLeft: Int)
 
     fun at(elapsedMillis: Long): Moment {
-        var t = (elapsedMillis % (cycleSeconds * 1000L)).toFloat() / 1000f
+        // A tap can come before the next tick: a negative time reads as the start (revue #125).
+        var t = (elapsedMillis.coerceAtLeast(0L) % (cycleSeconds * 1000L)).toFloat() / 1000f
         var fullness = 0f
         for ((word, seconds) in steps) {
             if (t < seconds) {
