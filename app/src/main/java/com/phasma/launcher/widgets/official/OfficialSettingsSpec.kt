@@ -63,6 +63,13 @@ object OfficialSettingsSpec {
     const val REPO = "repo"
     const val PROMPTS = "prompts"
     const val ROTATE = "rotate"
+    const val SHOW_YEAR = "show.year"
+    const val SHOW_MONTH = "show.month"
+    const val SHOW_WEEK = "show.week"
+    const val SHOW_DAY = "show.day"
+    const val FOCUS_WORK = "focus.work"
+    const val FOCUS_BREAK = "focus.break"
+    const val PATTERN = "pattern"
 
     fun fieldsFor(kind: OfficialWidgetKind): List<SettingField> = when (kind) {
         OfficialWidgetKind.CLOCK -> listOf(
@@ -101,6 +108,21 @@ object OfficialSettingsSpec {
             SettingField.Toggle(WidgetStack.keyOf(kind), kind.label, default = on)
         } + SettingField.Choice(ROTATE, "Défilement", listOf("8" to "Toutes les 8 s", "15" to "Toutes les 15 s", "0" to "Au doigt seulement"))
         OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
+        // T-130.
+        OfficialWidgetKind.SUN -> listOf(SettingField.Place("Lieu"))
+        OfficialWidgetKind.PROGRESS -> listOf(
+            SettingField.Toggle(SHOW_YEAR, "Année", default = true),
+            SettingField.Toggle(SHOW_MONTH, "Mois", default = true),
+            SettingField.Toggle(SHOW_WEEK, "Semaine", default = true),
+            SettingField.Toggle(SHOW_DAY, "Jour", default = true),
+        )
+        OfficialWidgetKind.FOCUS -> listOf(
+            SettingField.Text(FOCUS_WORK, "Travail, en minutes", hint = "1 à 180 (25 par défaut)"),
+            SettingField.Text(FOCUS_BREAK, "Pause, en minutes", hint = "1 à 180 (5 par défaut)"),
+        )
+        OfficialWidgetKind.BREATH -> listOf(
+            SettingField.Choice(PATTERN, "Respiration", com.phasma.launcher.widgets.official.common.BreathPattern.entries.map { it.name to it.label }),
+        )
         else -> emptyList()
     }
 
@@ -131,7 +153,16 @@ object OfficialSettingsSpec {
         if (kind == OfficialWidgetKind.GITHUB_REPO && com.phasma.launcher.widgets.official.dev.GitHubParser.repo(values[REPO]) == null) {
             return "Dépôt : écrivez propriétaire/nom (ex. TimotheSandt/Phasma)"
         }
-        if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK) {
+        if (kind == OfficialWidgetKind.FOCUS) {
+            for (key in listOf(FOCUS_WORK, FOCUS_BREAK)) {
+                val text = values[key]?.trim().orEmpty()
+                if (text.isNotEmpty() && text.toIntOrNull()?.takeIf { it in 1..180 } == null) return "Durées : un nombre de minutes entre 1 et 180"
+            }
+        }
+        if (kind == OfficialWidgetKind.PROGRESS && listOf(SHOW_YEAR, SHOW_MONTH, SHOW_WEEK, SHOW_DAY).all { values[it] == "false" }) {
+            return "Gardez au moins une ligne"
+        }
+        if (kind == OfficialWidgetKind.WEATHER || kind == OfficialWidgetKind.WEATHER_WEEK || kind == OfficialWidgetKind.SUN) {
             if (WeatherPlaceSetting.read(values) == null) return "Choisissez une ville ou « Ma position »"
         }
         if (kind == OfficialWidgetKind.STACK && WidgetStack.children(values).isEmpty()) return "Gardez au moins un widget dans la pile"
@@ -141,7 +172,7 @@ object OfficialSettingsSpec {
     /** Settings a new widget of [kind] needs before showing anything useful (opened at once). */
     fun needsSetupFirst(kind: OfficialWidgetKind, values: Map<String, String>): Boolean = when (kind) {
         OfficialWidgetKind.COUNTDOWN -> values[TARGET].isNullOrBlank()
-        OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> WeatherPlaceSetting.read(values) == null
+        OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK, OfficialWidgetKind.SUN -> WeatherPlaceSetting.read(values) == null
         else -> false
     }
 
