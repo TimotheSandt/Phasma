@@ -467,7 +467,7 @@ internal fun BreathWidget(settings: Map<String, String>, onSettings: () -> Unit,
     val running = startedAt > 0
     val now = rememberNow(if (running) 100 else 60_000)
     if (running && now - startedAt > 5 * 60_000L) startedAt = 0L
-    val moment = if (running) pattern.at(now - startedAt) else null
+    val moment = if (running) pattern.at((now - startedAt).coerceAtLeast(0L)) else null
     OfficialCard(modifier, onClick = { startedAt = if (running) 0L else System.currentTimeMillis() }, clickLabel = if (running) "Arrêter" else "Commencer", onSettings = onSettings) {
         Column(Modifier.fillMaxSize().padding(12.dp)) {
             Caption(pattern.label, Modifier.padding(end = 22.dp))
