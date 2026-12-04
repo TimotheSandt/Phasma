@@ -10,8 +10,9 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | Revue de #111 : cartes de Spectre et d'Index lisibles sur un fond blanc (test rouge puis vert), le style déjà actif recoché garde les choix faits à la main | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | Vert : `LauncherLookTest` (`widget card text keeps a readable contrast even over a white wallpaper`), `ThemeSettingsRepositoryTest` (`choosing the current style again…`) ; aucun avertissement `w:` |
 
 | T-110 style par Screen State : migration 8 → 9 (lignes gardées, style global par défaut, chaîne 1 → 9 sur le schéma exporté), modèle, formulaire, style imposé par l'état (`feat/t110-style-par-etat`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:compileDebugAndroidTestKotlin --rerun-tasks` | BUILD SUCCESSFUL (2 min 25 s) : `MigrationsTest` (19 tests), `ScreenStateFormTest` (12), `ScreenStateModelTest` (4), `PhasmaThemeSettingsTest` (12) et toute la suite ; tests instrumentés compilés ; lint sans erreur ; aucun avertissement `w:` |
+| T-119 logo M4 et icône d'app M2 (couleur, monochrome) : VectorDrawables de l'icône adaptative, SVG du logo dans `docs/design/logo/` (`feat/logo-m4`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL, lint sans erreur (la couche `<monochrome>` passe), aucun avertissement `w:` ; icône redessinée dans Chrome sans tête avec la même géométrie, P dans le cercle de 66 dp ; rendu sur appareil non vu (R-81) |
 
-Non vérifié : le rendu sur appareil (R-77, R-78) et `MigrationInstrumentedTest` (appareil requis), aucun appareil ni émulateur disponible.
+Non vérifié : le rendu sur appareil (R-77, R-78, R-81) et `MigrationInstrumentedTest` (appareil requis), aucun appareil ni émulateur disponible.
 
 ## 2026-12-02 — jalon Style Matrice (`milestone/style-matrice`)
 
