@@ -281,7 +281,14 @@ private fun SettingFieldEditor(field: SettingField, values: MutableMap<String, S
         )
         is SettingField.Toggle -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(field.label, modifier = Modifier.weight(1f))
-            Switch(checked = values[field.key] == "true", onCheckedChange = { if (it) values[field.key] = "true" else values.remove(field.key) })
+            Switch(
+                checked = field.isOn(values),
+                onCheckedChange = { on ->
+                    val next = field.set(values, on)
+                    values.remove(field.key)
+                    next[field.key]?.let { values[field.key] = it }
+                },
+            )
         }
         is SettingField.Choice -> Column {
             Text(field.label, style = MaterialTheme.typography.labelLarge)

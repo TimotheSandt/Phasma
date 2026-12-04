@@ -67,6 +67,7 @@ import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import com.phasma.launcher.wallpaper.WallpaperDepthScene
 import com.phasma.launcher.wallpaper.WallpaperRenderer
+import com.phasma.launcher.widgets.official.LocalStackFocus
 import com.phasma.launcher.widgets.rememberJsonWidgetImport
 import com.phasma.launcher.widgets.editor.rememberWidgetEditor
 import com.phasma.launcher.widgets.homeGridSize
@@ -372,6 +373,7 @@ fun HomeScreen(
         LocalHomeLayout provides if (editing) HomeLayout.GRID else homeLayout,
         LocalGlassBackdrop provides glassBackdrop,
         LocalAppDrag provides dragController,
+        LocalStackFocus provides remember(activeScreenState) { StackFocus.of(activeScreenState) },
     ) {
     Box(modifier = modifier.onGloballyPositioned { wallpaperBounds.value = it.boundsInRoot() }.appDragTracker(dragController)) {
 

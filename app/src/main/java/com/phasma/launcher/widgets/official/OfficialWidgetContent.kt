@@ -74,6 +74,7 @@ fun OfficialWidgetContent(kind: OfficialWidgetKind, widgetId: String, fast: Bool
         OfficialWidgetKind.GITHUB_INBOX -> GitHubInboxWidget(settings, openSettings, modifier)
         OfficialWidgetKind.GITHUB_REPO -> GitHubRepoWidget(settings, openSettings, modifier)
         OfficialWidgetKind.CLAUDE -> ClaudeWidget(settings, openSettings, modifier)
+        OfficialWidgetKind.STACK -> StackWidget(widgetId, settings, fast, openSettings, modifier)
         OfficialWidgetKind.F1_LIVE -> Unit // drawn above
     }
     if (editing && kind.configurable) {
