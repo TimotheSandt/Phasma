@@ -235,31 +235,39 @@ data class FocusState(
 
     data class View(val phase: Phase, val leftMillis: Long, val running: Boolean, val sessionsToday: Int, val justFinished: Phase?)
 
-    fun at(now: Long, today: LocalDate): View {
+    /**
+     * View at [now] on [today]. A run that ended on an earlier day (in [zone]) belongs to that day:
+     * neither counted today nor shown as just finished (revue #125).
+     */
+    fun at(now: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): View {
         val sameDay = day == today.toString()
         val base = if (sameDay) sessions else 0
         val end = endsAt
         return when {
             phase == Phase.IDLE -> View(Phase.IDLE, 0, false, base, null)
             end == null -> View(Phase.IDLE, 0, false, base, null)
-            now >= end -> View(Phase.IDLE, 0, false, base + if (phase == Phase.WORK) 1 else 0, phase)
+            now >= end -> {
+                val endedToday = Instant.ofEpochMilli(end).atZone(zone).toLocalDate() == today
+                View(Phase.IDLE, 0, false, base + if (phase == Phase.WORK && endedToday) 1 else 0, phase.takeIf { endedToday })
+            }
             else -> View(phase, end - now, true, base, null)
         }
     }
 
     /** State with the finished phase folded in (count and day), before an action. */
-    private fun settled(now: Long, today: LocalDate): FocusState {
-        val v = at(now, today)
-        return if (v.justFinished != null || day != today.toString()) {
-            FocusState(phase = if (v.justFinished != null) Phase.IDLE else phase, endsAt = if (v.justFinished != null) null else endsAt,
-                sessions = v.sessionsToday, day = today.toString())
+    private fun settled(now: Long, today: LocalDate, zone: ZoneId): FocusState {
+        val v = at(now, today, zone)
+        val finished = endsAt?.let { now >= it } == true
+        return if (finished || day != today.toString()) {
+            FocusState(phase = if (finished) Phase.IDLE else phase, endsAt = if (finished) null else endsAt, sessions = v.sessionsToday, day = today.toString())
         } else this
     }
 
-    fun start(next: Phase, minutes: Int, now: Long, today: LocalDate): FocusState =
-        settled(now, today).copy(phase = next, endsAt = now + minutes * 60_000L, day = today.toString())
+    fun start(next: Phase, minutes: Int, now: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): FocusState =
+        settled(now, today, zone).copy(phase = next, endsAt = now + minutes * 60_000L, day = today.toString())
 
-    fun stop(now: Long, today: LocalDate): FocusState = settled(now, today).copy(phase = Phase.IDLE, endsAt = null)
+    fun stop(now: Long, today: LocalDate, zone: ZoneId = ZoneId.systemDefault()): FocusState =
+        settled(now, today, zone).copy(phase = Phase.IDLE, endsAt = null)
 
     fun toSettings(): Map<String, String> = buildMap {
         put(K_PHASE, phase.name)
