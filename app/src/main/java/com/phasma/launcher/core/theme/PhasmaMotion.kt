@@ -96,9 +96,17 @@ object MotionSpec {
     }
 }
 
+/**
+ * Android's "Supprimer les animations" as the screen read it last (review #121): the home reads it
+ * again each time it comes to the front and provides it here, so items neither ask Android one by
+ * one nor miss a change. Null: not provided, [rememberSystemAnimationsOn] reads it itself.
+ */
+val LocalSystemAnimationsOn = compositionLocalOf<Boolean?> { null }
+
 /** Android's "Supprimer les animations" is off (animator duration scale above 0). */
 @Composable
 fun rememberSystemAnimationsOn(): Boolean {
+    LocalSystemAnimationsOn.current?.let { return it }
     val resolver = LocalContext.current.contentResolver
     return remember(resolver) { Settings.Global.getFloat(resolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) > 0f }
 }
