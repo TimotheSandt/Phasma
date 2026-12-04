@@ -69,6 +69,8 @@ data class UsageDay(
                 }
             }
             shownSince.forEach { (pkg, since) -> add(pkg, since, now) }
+            // A break still going on at [now] counts too.
+            screenOffSince?.let { off -> longestBreak = maxOf(longestBreak, now - maxOf(off, from)) }
             screenOnSince?.let { on -> screenMillis += (now - maxOf(on, from)).coerceAtLeast(0) }
             if (!sawScreenEvent) screenMillis = perApp.values.sum()
             val apps = perApp.filterKeys { it !in exclude }.toList().sortedByDescending { it.second }
@@ -91,6 +93,9 @@ object MobileData {
         val thisMonth = today.withDayOfMonth(day)
         return if (today.dayOfMonth >= day) thisMonth else thisMonth.minusMonths(1)
     }
+
+    /** Renewal day of the « Jour de renouvellement » setting, between 1 and 28 (1 when unreadable). */
+    fun cycleDay(text: String?): Int = text?.trim()?.toIntOrNull()?.coerceIn(1, 28) ?: 1
 
     /** Decimal units, as phone settings count them: `840 Mo`, `1,2 Go`, `12 Go`. */
     fun text(bytes: Long): String = when {

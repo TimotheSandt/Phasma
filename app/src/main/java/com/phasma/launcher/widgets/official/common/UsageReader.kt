@@ -31,6 +31,7 @@ data class UsedApp(val packageName: String, val label: String, val millis: Long,
  */
 @Singleton
 class UsageReader @Inject constructor(@ApplicationContext private val context: Context) {
+    // Read by several widgets at once on Dispatchers.IO: every access holds the map's lock.
     private val icons = HashMap<String, ImageBitmap?>()
     private val labels = HashMap<String, String>()
 
@@ -74,17 +75,21 @@ class UsageReader @Inject constructor(@ApplicationContext private val context: C
         day.apps.asSequence().filter { (pkg, _) -> launchable(pkg) }.take(count)
             .map { (pkg, millis) -> UsedApp(pkg, label(pkg), millis, icon(pkg)) }.toList()
 
-    fun label(packageName: String): String = labels.getOrPut(packageName) {
-        runCatching {
-            val pm = context.packageManager
-            pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
-        }.getOrDefault(packageName)
+    fun label(packageName: String): String = synchronized(labels) {
+        labels.getOrPut(packageName) {
+            runCatching {
+                val pm = context.packageManager
+                pm.getApplicationLabel(pm.getApplicationInfo(packageName, 0)).toString()
+            }.getOrDefault(packageName)
+        }
     }
 
     private fun launchable(packageName: String) = context.packageManager.getLaunchIntentForPackage(packageName) != null
 
-    private fun icon(packageName: String): ImageBitmap? = icons.getOrPut(packageName) {
+    private fun icon(packageName: String): ImageBitmap? = synchronized(icons) {
+        if (packageName in icons) return@synchronized icons[packageName] // a missing icon is cached too
         runCatching { context.packageManager.getApplicationIcon(packageName).toBitmap(96, 96).asImageBitmap() }.getOrNull()
+            .also { icons[packageName] = it }
     }
 
     fun launchIntent(packageName: String): Intent? = context.packageManager.getLaunchIntentForPackage(packageName)
