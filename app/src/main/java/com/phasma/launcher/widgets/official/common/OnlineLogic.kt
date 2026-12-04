@@ -3,6 +3,7 @@ package com.phasma.launcher.widgets.official.common
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.w3c.dom.Element
 import java.io.StringReader
 import java.time.LocalDate
@@ -111,10 +112,13 @@ object Rates {
     /** `1,0827`, `0,834`, `162,35`: four significant digits at least, French decimals. */
     fun text(rate: Double): String = when {
         rate >= 100 -> "%.2f".format(Locale.FRENCH, rate)
-        rate >= 1 -> "%.4f".format(Locale.FRENCH, rate)
         else -> "%.4f".format(Locale.FRENCH, rate)
     }
 }
+
+// Spaces of the French number format, shown as plain spaces.
+private const val NARROW_NBSP = '\u202F'
+private const val NBSP = '\u00A0'
 
 /** Crypto prices (« Crypto », CoinGecko simple price). Pure. */
 object CryptoPrices {
@@ -142,7 +146,7 @@ object CryptoPrices {
             value >= 1 -> 2
             else -> 4
         }
-        return String.format(Locale.FRENCH, "%,.${digits}f", value).replace(' ', ' ').replace(' ', ' ') + " " + sign
+        return String.format(Locale.FRENCH, "%,.${digits}f", value).replace(NARROW_NBSP, ' ').replace(NBSP, ' ') + " " + sign
     }
 
     fun label(id: String): String = id.split('-').joinToString(" ") { w -> w.replaceFirstChar { it.titlecase(Locale.FRENCH) } }
@@ -201,11 +205,11 @@ object FeedParser {
     /** Text without tags or runs of blanks. */
     private fun clean(text: String): String = text.replace(Regex("<[^>]*>"), "").replace(Regex("\\s+"), " ").trim()
 
-    /** True for an https address with a host. */
-    fun validUrl(text: String?): Boolean = runCatching {
-        val uri = java.net.URI(text!!.trim())
-        uri.scheme == "https" && !uri.host.isNullOrBlank()
-    }.getOrDefault(false)
+    /** True for an https address with a host that OkHttp can call. */
+    fun validUrl(text: String?): Boolean {
+        val url = text?.trim()?.toHttpUrlOrNull() ?: return false
+        return url.isHttps && url.host.isNotBlank()
+    }
 }
 
 /** French Wikipedia feeds (« Wikipédia »). Pure. */

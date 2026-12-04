@@ -7,6 +7,7 @@ import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.IOException
@@ -23,7 +24,8 @@ import javax.inject.Singleton
  */
 @Singleton
 class OnlineClient @Inject constructor(client: OkHttpClient) {
-    private val http = client.newBuilder().callTimeout(20, TimeUnit.SECONDS).build()
+    // No redirect from https to http: every address here is https (the feed one is checked).
+    private val http = client.newBuilder().callTimeout(20, TimeUnit.SECONDS).followSslRedirects(false).build()
     private val mutex = Mutex()
     private val cache = HashMap<String, Pair<Long, String>>()
 
@@ -63,8 +65,8 @@ class OnlineClient @Inject constructor(client: OkHttpClient) {
     )
 
     suspend fun feed(url: String): FeedParser.Feed {
-        if (!FeedParser.validUrl(url)) throw OnlineException("Adresse du fil invalide")
-        return FeedParser.parse(get(url.trim().toHttpUrl(), 15 * MINUTE))
+        val address = url.trim().toHttpUrlOrNull()?.takeIf { FeedParser.validUrl(url) } ?: throw OnlineException("Adresse du fil invalide")
+        return FeedParser.parse(get(address, 15 * MINUTE))
     }
 
     suspend fun wiki(mode: Wiki.Mode, today: LocalDate): List<Wiki.Entry> = when (mode) {
@@ -77,9 +79,13 @@ class OnlineClient @Inject constructor(client: OkHttpClient) {
         }
     }
 
-    private suspend fun get(url: HttpUrl, ttl: Long): String = mutex.withLock {
+    /**
+     * Body at [url], from the cache when younger than [ttl]. Only the cache is locked: calls to
+     * several services run side by side, a slow one does not hold the others.
+     */
+    private suspend fun get(url: HttpUrl, ttl: Long): String {
         val key = url.toString()
-        cache[key]?.let { (at, body) -> if (System.currentTimeMillis() - at < ttl) return@withLock body }
+        mutex.withLock { cache[key] }?.let { (at, body) -> if (System.currentTimeMillis() - at < ttl) return body }
         val body = withContext(Dispatchers.IO) {
             try {
                 http.newCall(Request.Builder().url(url).header("User-Agent", USER_AGENT).build()).execute().use { response ->
@@ -92,9 +98,11 @@ class OnlineClient @Inject constructor(client: OkHttpClient) {
                 throw OnlineException("Pas de réseau", e)
             }
         }
-        if (cache.size > 40) cache.clear()
-        cache[key] = System.currentTimeMillis() to body
-        body
+        mutex.withLock {
+            if (cache.size > 40) cache.clear()
+            cache[key] = System.currentTimeMillis() to body
+        }
+        return body
     }
 
     companion object {
