@@ -139,6 +139,10 @@ class HomeViewModel @Inject constructor(
     val hideAppLabels: StateFlow<Boolean> = homeAppsRepository.hideAppLabels
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** Layout of the app drawer (T-113, TI1 to TI3). */
+    val drawerLayout: StateFlow<DrawerLayout> = homeAppsRepository.drawerLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DrawerLayout.DEFAULT)
+
     private val _pageDeletePrompt = MutableStateFlow<PageDeletePrompt?>(null)
 
     /** Confirmation shown before deleting a page that holds apps (R-26); null when none. */

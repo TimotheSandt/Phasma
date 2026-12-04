@@ -56,4 +56,16 @@ class LauncherHomePreferencesTest {
         assertFalse(preferences.setPageTransition("SPIN"))
         assertEquals(PageTransition.DEPTH, transitions.transition.first())
     }
+
+    @Test
+    fun `the drawer layout is the tiles until changed, then saved`() = runBlocking {
+        // T-113: TI1 by default, TI2 and TI3 on choice, unknown ids refused.
+        assertEquals(DrawerLayout.TILES.name, preferences.drawerLayout.first())
+        assertEquals(listOf("TILES", "ALPHABET", "SEARCH"), preferences.drawerLayoutChoices.map { it.id })
+        assertTrue(preferences.setDrawerLayout("ALPHABET"))
+        assertEquals(DrawerLayout.ALPHABET, homePageSettings.drawerLayout.first())
+        assertFalse(preferences.setDrawerLayout("SPIRAL"))
+        assertEquals("ALPHABET", preferences.drawerLayout.first())
+        assertEquals(DrawerLayout.TILES, DrawerLayout.fromStored("SPIRAL"))
+    }
 }
