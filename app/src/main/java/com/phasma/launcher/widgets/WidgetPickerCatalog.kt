@@ -129,6 +129,7 @@ object PhasmaPickerSections {
         OfficialCategory.F1 -> "🏎️"
         OfficialCategory.DEVICE -> "📱"
         OfficialCategory.USAGE -> "⏳"
+        OfficialCategory.MEDIA -> "🎵"
     }
 
     /** Official widgets whose name, description or category match [query] (T-105; case and accents ignored). */

@@ -16,6 +16,7 @@ enum class OfficialCategory(val label: String) {
     F1("Formule 1"),
     DEVICE("Appareil"),
     USAGE("Usage du téléphone"),
+    MEDIA("Médias et contacts"),
 }
 
 /**
@@ -356,6 +357,37 @@ enum class OfficialWidgetKind(
         description = "Les quatre apps les plus utilisées aujourd'hui, ouvertes d'un geste",
         sizes = listOf(4 to 1, 4 to 2),
         category = OfficialCategory.USAGE,
+    ),
+    NOW_PLAYING(
+        id = "now-playing",
+        label = "Lecture en cours",
+        description = "La musique ou le podcast en cours, sa pochette, lecture, pause et piste suivante",
+        sizes = listOf(4 to 2, 4 to 1, 2 to 2),
+        category = OfficialCategory.MEDIA,
+    ),
+    PHOTO(
+        id = "photo",
+        label = "Photo",
+        description = "Vos photos préférées, une à la fois, changées toutes les heures, chaque jour ou au toucher",
+        sizes = listOf(2 to 2, 4 to 2, 4 to 4, 2 to 1),
+        category = OfficialCategory.MEDIA,
+        configurable = true,
+    ),
+    CONTACTS(
+        id = "contacts",
+        label = "Contacts favoris",
+        description = "Vos contacts favoris en photo ; un toucher ouvre la fiche, appelle ou écrit",
+        sizes = listOf(4 to 1, 4 to 2),
+        category = OfficialCategory.MEDIA,
+        configurable = true,
+    ),
+    SEARCH(
+        id = "search",
+        label = "Recherche",
+        description = "Une barre de recherche qui trouve les apps en tapant et cherche sur le web, à la voix aussi",
+        sizes = listOf(4 to 1, 4 to 2),
+        category = OfficialCategory.TOOLS,
+        configurable = true,
     ),
     STACK(
         id = "stack",
