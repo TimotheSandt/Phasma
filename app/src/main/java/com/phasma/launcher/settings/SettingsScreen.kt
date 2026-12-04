@@ -287,11 +287,25 @@ private fun WallpaperSection(viewModel: SettingsViewModel) {
     val parallax by viewModel.parallax.collectAsStateWithLifecycle()
 
     SectionHeader("Fond d'écran")
+    val model by viewModel.depthModel.collectAsStateWithLifecycle()
+    val upgrade by viewModel.depthUpgrade.collectAsStateWithLifecycle()
+    val upgradeError by viewModel.depthUpgradeError.collectAsStateWithLifecycle()
+    val title = "Profondeur 3D" + (model?.let { " (${it.label})" } ?: "")
+    val megabytes = upgrade?.downloadMegabytes ?: viewModel.depthDownloadMegabytes()
     when (val state = depth) {
-        is DownloadState.Completed -> InfoRow("Profondeur 3D (MiDaS)", "Modèle téléchargé : les nouveaux fonds sont découpés en couches")
-        is DownloadState.Downloading -> InfoRow("Profondeur 3D (MiDaS)", "Téléchargement… ${(state.progress * 100).toInt()} %")
-        is DownloadState.Error -> ActionRow("Profondeur 3D (MiDaS)", "Échec : ${state.message}. Toucher pour réessayer (~66 Mo)", onClick = viewModel::downloadDepthModel)
-        is DownloadState.NotStarted -> ActionRow("Profondeur 3D (MiDaS)", "Désactivée. Toucher pour télécharger le modèle (~66 Mo)", onClick = viewModel::downloadDepthModel)
+        is DownloadState.Completed -> {
+            val better = upgrade
+            if (better != null) {
+                // T-118: MiDaS in use, Depth Anything can be fetched.
+                val failed = upgradeError?.let { "Échec : $it. " }.orEmpty()
+                ActionRow(title, "${failed}Toucher pour passer à ${better.label}, plus précis (~${better.downloadMegabytes} Mo)", onClick = viewModel::downloadDepthModel)
+            } else {
+                InfoRow(title, "Modèle téléchargé : les nouveaux fonds sont découpés en couches")
+            }
+        }
+        is DownloadState.Downloading -> InfoRow(title, "Téléchargement… ${(state.progress * 100).toInt()} %")
+        is DownloadState.Error -> ActionRow(title, "Échec : ${state.message}. Toucher pour réessayer (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
+        is DownloadState.NotStarted -> ActionRow(title, "Désactivée. Toucher pour télécharger le modèle (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
     }
     SwitchRow(
         title = "Parallax",

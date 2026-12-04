@@ -114,7 +114,8 @@ fun OnboardingHost(
 
 private class StepText(val title: String, val why: String, val action: String)
 
-private fun textOf(step: OnboardingStep): StepText = when (step) {
+/** [depthMegabytes]: size of the depth model this phone would download (T-118). */
+private fun textOf(step: OnboardingStep, depthMegabytes: Int = 0): StepText = when (step) {
     OnboardingStep.DEFAULT_LAUNCHER -> StepText(
         title = "PHASMA comme écran d'accueil",
         why = "Pour que le bouton Accueil ouvre PHASMA, et que son écran de verrouillage puisse " +
@@ -139,9 +140,10 @@ private fun textOf(step: OnboardingStep): StepText = when (step) {
     OnboardingStep.DEPTH_MODEL -> StepText(
         title = "Profondeur 3D du fond d'écran",
         why = "PHASMA découpe votre fond d'écran en couches de profondeur, sur le téléphone, avec un " +
-            "modèle d'IA (MiDaS) de 66 Mo à télécharger une seule fois. Rien n'est envoyé : seul le " +
+            "modèle d'IA (Depth Anything 3, ou MiDaS si le téléphone a peu de mémoire) de " +
+            "$depthMegabytes Mo à télécharger une seule fois. Rien n'est envoyé : seul le " +
             "modèle est téléchargé. Le Wi-Fi est conseillé.",
-        action = "Télécharger (66 Mo)",
+        action = "Télécharger ($depthMegabytes Mo)",
     )
 }
 
@@ -152,7 +154,7 @@ private fun StepContent(
     onAction: () -> Unit,
     onHomeSettings: () -> Unit,
 ) {
-    val text = textOf(screen.step)
+    val text = textOf(screen.step, viewModel.depthMegabytes)
     Text("Étape ${screen.index + 1} sur ${screen.count}", color = Color.White.copy(alpha = 0.7f))
     Text(
         text.title,
@@ -191,6 +193,7 @@ private fun StepContent(
 private fun DepthModelStep(viewModel: OnboardingViewModel, onDownload: () -> Unit, onLater: () -> Unit) {
     val state by viewModel.depthModelState.collectAsStateWithLifecycle()
     val network by viewModel.network.collectAsStateWithLifecycle()
+    val megabytes = viewModel.depthMegabytes
     when (val download = state) {
         is DownloadState.Downloading -> {
             Text("Téléchargement : ${(download.progress * 100).toInt()} %", color = Color.White)
@@ -208,7 +211,7 @@ private fun DepthModelStep(viewModel: OnboardingViewModel, onDownload: () -> Uni
             when (network) {
                 NetworkKind.UNMETERED -> Text("Connexion Wi-Fi (ou sans limite) détectée.", color = Color.White.copy(alpha = 0.8f))
                 NetworkKind.METERED -> Text(
-                    "Vous n'êtes pas en Wi-Fi : 66 Mo seront pris sur vos données mobiles.",
+                    "Vous n'êtes pas en Wi-Fi : $megabytes Mo seront pris sur vos données mobiles.",
                     color = Color(0xFFFFC107),
                 )
                 NetworkKind.NONE -> Text("Pas de connexion pour l'instant.", color = Color(0xFFFFC107))
@@ -220,9 +223,9 @@ private fun DepthModelStep(viewModel: OnboardingViewModel, onDownload: () -> Uni
             Button(onClick = onDownload, modifier = Modifier.fillMaxWidth()) {
                 Text(
                     when {
-                        download is DownloadState.Error -> "Réessayer (66 Mo)"
-                        network == NetworkKind.METERED -> "Télécharger quand même (66 Mo)"
-                        else -> "Télécharger (66 Mo)"
+                        download is DownloadState.Error -> "Réessayer ($megabytes Mo)"
+                        network == NetworkKind.METERED -> "Télécharger quand même ($megabytes Mo)"
+                        else -> "Télécharger ($megabytes Mo)"
                     }
                 )
             }

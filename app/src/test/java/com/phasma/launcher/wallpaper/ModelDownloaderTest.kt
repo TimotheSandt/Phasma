@@ -110,4 +110,44 @@ class ModelDownloaderTest {
         assertEquals("previous", target.readText())
         assertFalse(File(tmp.root, "model.tflite.part").exists())
     }
+
+    private fun zipOf(vararg entries: Pair<String, ByteArray>): ByteArray {
+        val bytes = java.io.ByteArrayOutputStream()
+        java.util.zip.ZipOutputStream(bytes).use { zip ->
+            entries.forEach { (name, data) ->
+                zip.putNextEntry(java.util.zip.ZipEntry(name))
+                zip.write(data)
+                zip.closeEntry()
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    @Test
+    fun `a zipped model keeps only its entry (T-118)`() = runBlocking {
+        val zip = zipOf("m/metadata.json" to "{}".toByteArray(), "m/model.tflite" to payload)
+        serve(zip)
+        downloader.download(
+            ModelDownloader.Spec(server.url("/model.zip").toString(), zip.size.toLong(), null, "m/model.tflite", payload.size.toLong()),
+            target,
+        )
+        assertArrayEquals(payload, target.readBytes())
+        assertEquals(listOf("model.tflite"), tmp.root.list()!!.toList())
+    }
+
+    @Test
+    fun `a zip without the entry, or with another size, fails and leaves nothing`() = runBlocking {
+        val zip = zipOf("m/other.tflite" to payload)
+        serve(zip)
+        assertThrows(IOException::class.java) {
+            runBlocking { downloader.download(ModelDownloader.Spec(server.url("/a").toString(), archiveEntry = "m/model.tflite"), target) }
+        }
+        val sized = zipOf("m/model.tflite" to payload)
+        serve(sized)
+        assertThrows(IOException::class.java) {
+            runBlocking { downloader.download(ModelDownloader.Spec(server.url("/b").toString(), archiveEntry = "m/model.tflite", entrySizeBytes = 12), target) }
+        }
+        assertFalse(target.exists())
+        assertTrue(tmp.root.list()!!.isEmpty())
+    }
 }

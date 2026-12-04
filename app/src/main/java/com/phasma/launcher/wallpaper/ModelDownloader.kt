@@ -18,12 +18,14 @@ import java.io.IOException
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.security.MessageDigest
+import java.util.zip.ZipInputStream
 
 /**
  * Downloads a model file over HTTP(S) into [target], safely:
  *  - writes to `<target>.part` and atomically replaces [target] only once complete and verified
  *    (an existing model is never deleted first, so a failed replacement keeps it),
  *  - checks the expected size and, when given, the SHA-256,
+ *  - when the file is a zip (T-118), keeps only the wanted entry (CRC and size checked),
  *  - reports progress in [0, 1] (or -1 when the server gives no length),
  *  - deletes the partial file on any failure or cancellation; cancelling the coroutine cancels
  *    the HTTP call itself (blocking connect/read included) and surfaces as CancellationException.
@@ -32,10 +34,16 @@ import java.security.MessageDigest
  */
 class ModelDownloader(private val client: OkHttpClient) {
 
+    /**
+     * [expectedSizeBytes] and [sha256Hex] check the file downloaded. With [archiveEntry], that file
+     * is a zip and only this entry becomes the target (T-118), checked against [entrySizeBytes].
+     */
     data class Spec(
         val url: String,
         val expectedSizeBytes: Long? = null,
         val sha256Hex: String? = null,
+        val archiveEntry: String? = null,
+        val entrySizeBytes: Long? = null,
     )
 
     /** @throws IOException on HTTP error, size or checksum mismatch. */
@@ -50,14 +58,26 @@ class ModelDownloader(private val client: OkHttpClient) {
                 call.cancel()
             }
         }
+        val unzipped = File(target.parentFile, target.name + ".unzip")
         try {
-            withContext(Dispatchers.IO) { transfer(call, spec, part) { onProgress(it) } }
-            Files.move(
-                part.toPath(), target.toPath(),
-                StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
-            )
+            withContext(Dispatchers.IO) {
+                transfer(call, spec, part) { onProgress(it) }
+                val entry = spec.archiveEntry
+                val ready = if (entry == null) {
+                    part
+                } else {
+                    extract(part, entry, unzipped, spec.entrySizeBytes)
+                    part.delete()
+                    unzipped
+                }
+                Files.move(
+                    ready.toPath(), target.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING, StandardCopyOption.ATOMIC_MOVE,
+                )
+            }
         } catch (e: Throwable) {
             part.delete()
+            unzipped.delete()
             // An I/O error caused by cancelling the call is a cancellation, not a network failure.
             if (e !is CancellationException && !isActive) {
                 throw CancellationException("Model download cancelled").apply { initCause(e) }
@@ -65,6 +85,32 @@ class ModelDownloader(private val client: OkHttpClient) {
             throw e
         } finally {
             watcher.cancel()
+        }
+    }
+
+    /**
+     * Copies [entry] of the zip [archive] into [out]. [ZipInputStream] checks the entry's CRC as it
+     * reads; the size is checked too. A missing entry is an [IOException].
+     */
+    private suspend fun extract(archive: File, entry: String, out: File, expectedSize: Long?) {
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            while (true) {
+                val next = zip.nextEntry ?: throw IOException("No $entry in the downloaded archive")
+                if (next.name != entry) continue
+                var written = 0L
+                out.outputStream().buffered().use { sink ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = zip.read(buffer)
+                        if (read < 0) break
+                        sink.write(buffer, 0, read)
+                        written += read
+                    }
+                }
+                expectedSize?.let { if (written != it) throw IOException("Size mismatch in archive: got $written bytes, expected $it") }
+                return
+            }
         }
     }
 

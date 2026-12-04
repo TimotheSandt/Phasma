@@ -17,6 +17,7 @@ import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.ScreenStateRepository
 import com.phasma.launcher.wallpaper.DownloadState
+import com.phasma.launcher.wallpaper.DepthModel
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxPreferences
 import com.phasma.launcher.wallpaper.ParallaxSettings
@@ -33,6 +34,8 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
@@ -97,6 +100,20 @@ class SettingsViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.Eagerly, ParallaxPreferences())
 
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
+
+    /** Depth model in use (T-118); null without any. */
+    val depthModel: StateFlow<DepthModel?> = modelDownloadManager.activeModel
+
+    /** A better depth model that can be fetched (Depth Anything over MiDaS, T-118); null otherwise. */
+    val depthUpgrade: StateFlow<DepthModel?> = combine(modelDownloadManager.activeModel, modelDownloadManager.downloadState) { _, _ ->
+        modelDownloadManager.preferredModel().takeIf { modelDownloadManager.canUpgrade() }
+    }.flowOn(Dispatchers.IO).stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** Why fetching the better model failed while the other stayed in use. */
+    val depthUpgradeError: StateFlow<String?> = modelDownloadManager.upgradeError
+
+    /** Megabytes of the next model download. */
+    fun depthDownloadMegabytes(): Int = modelDownloadManager.downloadMegabytes()
 
     val screenStateCount: StateFlow<Int?> = screenStateRepository.observeAll().map { it.size }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -188,7 +205,7 @@ class SettingsViewModel @Inject constructor(
         }
     }
 
-    /** Opt-in download of the depth model (~66 MB), kept going after the screen is left. */
+    /** Opt-in download of the depth model (~106 MB, or ~66 MB for MiDaS), kept going after the screen is left. */
     fun downloadDepthModel() = modelDownloadManager.startDownload()
 
     /** One refresh round of every JSON widget, as soon as the network allows. */
