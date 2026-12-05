@@ -67,6 +67,7 @@ class WallpaperRepository @Inject constructor(
 
         private val KEY_ACTIVE_ID = intPreferencesKey("active_wallpaper_id")
         private val KEY_LOCK_SHARED = booleanPreferencesKey("wallpaper_lock_shared")
+        private val KEY_LOCK_ID = intPreferencesKey("lock_wallpaper_id")
     }
 
     fun getAll(): Flow<List<WallpaperEntity>> = wallpaperDao.getAll()
@@ -92,6 +93,19 @@ class WallpaperRepository @Inject constructor(
         .distinctUntilChanged()
         .map { path -> path?.let { decodeBounded(it, applyExif = true, maxDimension = BACKDROP_MAX_DIMENSION) } }
         .flowOn(Dispatchers.IO)
+
+    /** The lock screen's wallpaper (T-128): the home's while shared, else its own ([LockWallpaper]). */
+    val lockWallpaper: Flow<WallpaperEntity?> = combine(dataStore.data, wallpaperDao.getAll()) { prefs, wallpapers ->
+        LockWallpaper.resolve(prefs[KEY_LOCK_SHARED] ?: true, prefs[KEY_LOCK_ID], prefs[KEY_ACTIVE_ID], wallpapers)
+    }.distinctUntilChanged()
+
+    /** T-128: [wallpaperId] becomes the lock screen's own wallpaper (no longer shared with the home). */
+    suspend fun setLockWallpaper(wallpaperId: Int) {
+        dataStore.edit {
+            it[KEY_LOCK_ID] = wallpaperId
+            it[KEY_LOCK_SHARED] = false
+        }
+    }
 
     /** Whether the lock screen shares the home screen wallpaper (default: true). */
     val isLockScreenWallpaperShared: Flow<Boolean> = dataStore.data.map {

@@ -2,9 +2,12 @@ package com.phasma.launcher.settings
 
 import com.phasma.launcher.core.theme.LockLookSettings
 import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.LockLook
 import com.phasma.launcher.core.theme.AodLayout
 import android.graphics.Bitmap
 import android.util.Log
+import kotlinx.coroutines.Job
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LauncherStyle
@@ -60,7 +63,7 @@ class SettingsViewModel @Inject constructor(
     private val onboardingRestarter: OnboardingRestarter,
     private val lockLook: LockLookSettings,
     screenStateRepository: ScreenStateRepository,
-    wallpaperRepository: WallpaperRepository,
+    private val wallpaperRepository: WallpaperRepository,
 ) : ViewModel() {
 
     val theme: StateFlow<PhasmaThemeSettings> = themeSettings.settings
@@ -130,6 +133,43 @@ class SettingsViewModel @Inject constructor(
 
     fun setLockLayout(layout: LockLayout) = save { lockLook.setLockLayout(layout) }
     fun setAodLayout(layout: AodLayout) = save { lockLook.setAodLayout(layout) }
+
+    /** T-128: veil, clock size, date, pills and hint of the lock screen. */
+    val lockLookValue: StateFlow<LockLook> = lockLook.lockLook
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LockLook.DEFAULT)
+
+    fun setLockLook(look: LockLook) = save { lockLook.setLockLook(look) }
+
+    /** T-128: whether the lock screen shows the home's wallpaper, and the one it shows. */
+    val lockWallpaperShared: StateFlow<Boolean> = wallpaperRepository.isLockScreenWallpaperShared
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val lockWallpaperPath: StateFlow<String?> = wallpaperRepository.lockWallpaper.map { it?.originalImagePath }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setLockWallpaperShared(shared: Boolean) {
+        viewModelScope.launch { wallpaperRepository.setLockScreenShared(shared) }
+    }
+
+    private var lockImport: Job? = null
+
+    /**
+     * T-128: an image picked for the lock screen only. It becomes its own wallpaper; its depth
+     * layers (for « Horloge derrière le sujet ») are computed afterwards, as for the home's.
+     */
+    fun onLockWallpaperPicked(uri: Uri) {
+        lockImport?.cancel()
+        lockImport = viewModelScope.launch {
+            val entity = wallpaperRepository.importFromUri(uri) ?: return@launch
+            wallpaperRepository.setLockWallpaper(entity.id)
+            try {
+                wallpaperRepository.ensureDepthLayers(entity.id)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Lock wallpaper layers not computed", e)
+            }
+        }
+    }
 
     private val _tokens = MutableStateFlow<List<StoredToken>?>(null)
 
