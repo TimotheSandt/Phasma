@@ -349,4 +349,4 @@ Retours de Timothe : boutons cachés (dont celui qui valide un Screen State), co
 - **Conditions** : lecture provisoire, pouvoir choisir comme source de condition un widget posé sur aucun écran (météo, batterie…). Question posée pour confirmation. T-124 : sources « (sans widget) » dans la liste des conditions.
 - **Arrière-plan** : remplissage rapide sans modèle d'abord (T-122, `PyramidFill`) ; LaMa-Dilated (Apache 2.0, export Qualcomm AI Hub, zip de 170 Mo) proposé en option. AOT-GAN (57 Mo) est écarté : son export est entraîné sur des visages (CelebA-HQ).
 - **Émulateur** : proposé (environ 2 Go sur `/mnt/data`, supprimé à la fin) pour voir l'affichage sans le téléphone. En attente d'accord.
-
+- **Sélecteurs** : demandés pour « jours depuis », les dates, les heures (2026-12-05 00:17) puis « la même pour le taux de change ou d'autres trucs du genre » (01:04). T-125 couvre les réglages présents sur `dev` ; T-126 (réservé) couvrira ceux du jalon « Widgets courants » une fois sur `dev`.
