@@ -214,7 +214,7 @@ private fun BehindSubjectLayout(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            // T-129: 16 dp above the navigation bar (gestures or buttons), 48 dp from the bottom at least.
+            // T-129: 16 dp above the navigation bar or above 32 dp, the larger (48 dp from the bottom at least).
             modifier = Modifier
                 .align(Alignment.BottomCenter)
                 .fillMaxWidth()
