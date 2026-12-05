@@ -56,7 +56,8 @@ internal fun ZoneEditor(field: SettingField.Zone, values: MutableMap<String, Str
         Text(field.label, style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FilterChip(selected = chosen.isEmpty(), onClick = { values[field.key] = "" }, label = { Text("Celui du téléphone") })
-            if (chosen.isNotEmpty()) FilterChip(selected = true, onClick = {}, label = { Text(chosen.replace('_', ' ')) })
+            // A touch on the chosen zone gives it back to the phone, like « Celui du téléphone ».
+            if (chosen.isNotEmpty()) FilterChip(selected = true, onClick = { values[field.key] = "" }, label = { Text(chosen.replace('_', ' ')) })
         }
         OutlinedTextField(
             value = query,

@@ -133,21 +133,21 @@ object OfficialSettingsSpec {
     /** Message of the first invalid value of [values] for [kind], or null when they can be saved. */
     fun validate(kind: OfficialWidgetKind, values: Map<String, String>): String? {
         values[ZONE]?.takeIf { it.isNotBlank() }?.let { zone ->
-            if (runCatching { ZoneId.of(zone.trim()) }.isFailure) return "Fuseau inconnu : « ${zone.trim()} » (ex. Europe/Paris)"
+            if (runCatching { ZoneId.of(zone.trim()) }.isFailure) return "Fuseau inconnu : « ${zone.trim()} », choisissez une ville"
         }
         if (kind == OfficialWidgetKind.COUNTDOWN) {
             val target = values[TARGET].orEmpty()
-            if (target.isBlank()) return "Indiquez une date"
-            if (Countdown.parse(target, ZoneId.of("UTC")) == null) return "Date illisible : écrivez 2027-07-14 ou 14/07/2027, puis l'heure (18:30) si besoin"
+            if (target.isBlank()) return "Choisissez une date"
+            if (Countdown.parse(target, ZoneId.of("UTC")) == null) return "Date illisible : choisissez-la à nouveau"
         }
         if (kind == OfficialWidgetKind.TIMER) {
             val text = values[PRESETS].orEmpty()
             if (text.isNotBlank() && TimerState.parsePresets(text) == TimerState.DEFAULT_PRESETS &&
                 text.split(',', ';', ' ').none { it.trim().replace(',', '.').toDoubleOrNull() != null }
-            ) return "Écrivez des minutes séparées par des virgules (ex. 1, 5, 10)"
+            ) return "Durées illisibles : cochez-les à nouveau"
         }
         values[GOAL]?.takeIf { it.isNotBlank() }?.let { goal ->
-            if (goal.trim().replace(" ", "").toLongOrNull()?.takeIf { it in 1_000..100_000 } == null) return "Objectif : un nombre de pas entre 1 000 et 100 000"
+            if (goal.trim().replace(" ", "").toLongOrNull()?.takeIf { it in 1_000..100_000 } == null) return "Objectif : entre 1 000 et 100 000 pas, réglez-le à nouveau"
         }
         if (kind == OfficialWidgetKind.GITHUB_REPO && com.phasma.launcher.widgets.official.dev.GitHubParser.repo(values[REPO]) == null) {
             return "Dépôt : écrivez propriétaire/nom (ex. TimotheSandt/Phasma)"
