@@ -384,7 +384,7 @@ private fun StateForm(
             val other = StateFormLayout.entries.first { it != layout }
             TextButton(onClick = { onLayout(other) }) { Text(other.label) }
             // T-123: saving also at the top, never under a bar or the keyboard.
-            IconButton(onClick = onSave, enabled = !saving) { Icon(Icons.Filled.Check, contentDescription = "Enregistrer") }
+            IconButton(onClick = onSave, enabled = !saving) { Icon(Icons.Filled.Check, contentDescription = "Enregistrer l'état") }
         }
         when (layout) {
             StateFormLayout.RECIPE -> RecipeForm(form, errors, host, saving, Modifier.weight(1f))
