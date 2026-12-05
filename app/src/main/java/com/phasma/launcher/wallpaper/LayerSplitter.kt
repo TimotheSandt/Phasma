@@ -48,7 +48,7 @@ class LayerSplitter @Inject constructor(
             val hiddenByNearerLayers = BooleanArray(sourcePixels.size) { i -> layerOf[i] < index }
             // The front layer (and any layer nothing hides) has nothing to fill: skip the work.
             val filled = if (hiddenByNearerLayers.any { it }) {
-                inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers)
+                inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers, context = sourcePixels)
             } else {
                 pixels
             }

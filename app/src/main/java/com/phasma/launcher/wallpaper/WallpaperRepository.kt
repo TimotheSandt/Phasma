@@ -169,6 +169,19 @@ class WallpaperRepository @Inject constructor(
 
     suspend fun update(wallpaper: WallpaperEntity) = wallpaperDao.update(wallpaper)
 
+    /**
+     * Cuts [wallpaperId] into depth layers again (T-127: once LaMa is downloaded, what the nearer
+     * layers hide is rebuilt by it). The same files are written again, so the row first goes back
+     * to the plain image: the screens showing it reload the new layers.
+     */
+    suspend fun recutDepthLayers(wallpaperId: Int): WallpaperEntity? {
+        val wallpaper = wallpaperDao.getById(wallpaperId) ?: return null
+        if (!modelDownloadManager.isModelAvailable()) return wallpaper
+        wallpaperDao.update(wallpaper.copy(depthMapPath = null, layerCount = 1, layerPathsJson = encodeLayerPaths(emptyList())))
+        withContext(Dispatchers.IO) { deleteDepthOutputs(wallpaperId) }
+        return ensureDepthLayers(wallpaperId)
+    }
+
     suspend fun ensureDepthLayers(wallpaperId: Int, layerCount: Int = 3): WallpaperEntity? {
         val wallpaper = wallpaperDao.getById(wallpaperId) ?: return null
         val cachedLayers = decodeLayerPaths(wallpaper.layerPathsJson)

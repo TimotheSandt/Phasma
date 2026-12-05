@@ -57,6 +57,7 @@ import com.phasma.launcher.R
 import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.editor.ScreenStatesEditorDialog
 import com.phasma.launcher.wallpaper.DownloadState
+import com.phasma.launcher.wallpaper.LamaModel
 import com.phasma.launcher.wallpaper.ParallaxPreferences
 import com.phasma.launcher.widgets.ApiPollingManager
 
@@ -287,6 +288,43 @@ private fun HomeSection(viewModel: SettingsViewModel) {
     }
 }
 
+/**
+ * LaMa, optional (T-127): rebuilds what the nearer layers hide, with its textures, instead of the
+ * quick blend of colours. Downloaded only on a tap here (~170 MB).
+ */
+@Composable
+private fun LamaRows(viewModel: SettingsViewModel, depthReady: Boolean) {
+    val state by viewModel.lamaState.collectAsStateWithLifecycle()
+    val broken by viewModel.lamaBroken.collectAsStateWithLifecycle()
+    val recutting by viewModel.recutting.collectAsStateWithLifecycle()
+    val title = "Arrière-plan détaillé (LaMa)"
+    when (val current = state) {
+        is DownloadState.Completed -> {
+            InfoRow(title, "Installé : ce que cachent les couches proches est reconstruit sur les nouveaux fonds")
+            if (depthReady) {
+                ActionRow(
+                    "Redécouper les fonds en place",
+                    if (recutting) "Découpe en cours…" else "Refaire les couches du fond de l'accueil et du verrouillage avec LaMa",
+                    enabled = !recutting,
+                    onClick = viewModel::recutWallpapers,
+                )
+            }
+            ActionRow("Supprimer LaMa", "Libère ~${LamaModel.INSTALLED_SIZE_BYTES / 1_000_000} Mo ; le remplissage rapide revient", onClick = viewModel::removeLama)
+        }
+        is DownloadState.Downloading -> InfoRow(title, "Téléchargement… ${(current.progress * 100).toInt()} %")
+        is DownloadState.Error -> ActionRow(title, "Échec : ${current.message}. Toucher pour réessayer (~${LamaModel.DOWNLOAD_MEGABYTES} Mo)", onClick = viewModel::downloadLama)
+        is DownloadState.NotStarted -> when {
+            broken -> InfoRow(title, "LaMa n'a pas pu tourner sur ce téléphone : le remplissage rapide reste utilisé")
+            !viewModel.lamaFits() -> InfoRow(title, "Indisponible : il faut au moins 4 Go de mémoire")
+            else -> ActionRow(
+                title,
+                "Facultatif. Reconstruit ce que cachent les couches proches, avec ses textures, au lieu d'un fondu des couleurs. Toucher pour télécharger (~${LamaModel.DOWNLOAD_MEGABYTES} Mo)",
+                onClick = viewModel::downloadLama,
+            )
+        }
+    }
+}
+
 @Composable
 private fun WallpaperSection(viewModel: SettingsViewModel) {
     val depth by viewModel.depthModelState.collectAsStateWithLifecycle()
@@ -313,6 +351,7 @@ private fun WallpaperSection(viewModel: SettingsViewModel) {
         is DownloadState.Error -> ActionRow(title, "Échec : ${state.message}. Toucher pour réessayer (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
         is DownloadState.NotStarted -> ActionRow(title, "Désactivée. Toucher pour télécharger le modèle (~$megabytes Mo)", onClick = viewModel::downloadDepthModel)
     }
+    LamaRows(viewModel, depthReady = depth is DownloadState.Completed)
     SwitchRow(
         title = "Parallax",
         summary = "Les couches du fond suivent l'inclinaison du téléphone",

@@ -21,6 +21,7 @@ import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.ScreenStateRepository
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.DepthModel
+import com.phasma.launcher.wallpaper.LamaInpainter
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxPreferences
 import com.phasma.launcher.wallpaper.ParallaxSettings
@@ -38,6 +39,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -64,6 +66,7 @@ class SettingsViewModel @Inject constructor(
     private val lockLook: LockLookSettings,
     screenStateRepository: ScreenStateRepository,
     private val wallpaperRepository: WallpaperRepository,
+    private val lamaInpainter: LamaInpainter,
 ) : ViewModel() {
 
     val theme: StateFlow<PhasmaThemeSettings> = themeSettings.settings
@@ -245,6 +248,38 @@ class SettingsViewModel @Inject constructor(
 
     /** Opt-in download of the depth model (~106 MB, or ~66 MB for MiDaS), kept going after the screen is left. */
     fun downloadDepthModel() = modelDownloadManager.startDownload()
+
+    /** LaMa, optional (T-127): its download, kept going after the screen is left. */
+    val lamaState: StateFlow<DownloadState> = lamaInpainter.state
+
+    /** True when LaMa could not run on this phone (it was removed). */
+    val lamaBroken: StateFlow<Boolean> = lamaInpainter.broken
+
+    /** True when this phone has the memory LaMa needs. */
+    fun lamaFits(): Boolean = lamaInpainter.fitsThisPhone()
+
+    fun downloadLama() = lamaInpainter.startDownload()
+
+    fun removeLama() = lamaInpainter.remove()
+
+    private val _recutting = MutableStateFlow(false)
+
+    /** True while the wallpapers in use are cut again ([recutWallpapers]). */
+    val recutting: StateFlow<Boolean> = _recutting.asStateFlow()
+
+    /** Cuts the home and lock wallpapers again, so that what is hidden is rebuilt by LaMa (T-127). */
+    fun recutWallpapers() {
+        if (_recutting.value) return
+        _recutting.value = true
+        viewModelScope.launch {
+            try {
+                val ids = listOfNotNull(wallpaperRepository.activeWallpaper.first()?.id, wallpaperRepository.lockWallpaper.first()?.id)
+                ids.distinct().forEach { wallpaperRepository.recutDepthLayers(it) }
+            } finally {
+                _recutting.value = false
+            }
+        }
+    }
 
     /** One refresh round of every JSON widget, as soon as the network allows. */
     fun refreshWidgetsNow() {
