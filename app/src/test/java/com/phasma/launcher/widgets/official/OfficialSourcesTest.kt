@@ -49,6 +49,19 @@ class OfficialSourcesTest {
     }
 
     @Test
+    fun `a round reads the placed widgets and the sources in use, and drops what is no longer read`() {
+        val placed = listOf("official-battery-ab12cd34" to OfficialWidgetKind.BATTERY)
+        val condition = """{"type":"api","condition":{"widgetId":"official-weather-source","field":"rain_soon","operator":"eq","value":"oui"}}"""
+        val read = OfficialSources.toRead(placed, listOf(condition))
+        assertEquals(placed + ("official-weather-source" to OfficialWidgetKind.WEATHER), read)
+        // The battery source is no longer in a condition: its row goes; the placed battery and JSON rows stay.
+        val rows = listOf("official-battery-ab12cd34", "official-battery-source", "official-weather-source", "json-1")
+        assertEquals(listOf("official-battery-source"), OfficialSources.staleRows(rows, read))
+        // Without any condition, only the placed widget is read.
+        assertEquals(placed, OfficialSources.toRead(placed, emptyList()))
+    }
+
+    @Test
     fun `the weather source reads the current position, the others need nothing`() {
         assertEquals(WeatherPlaceSetting.Choice.Here, WeatherPlaceSetting.read(OfficialSources.settingsFor(OfficialWidgetKind.WEATHER)))
         assertEquals(emptyMap<String, String>(), OfficialSources.settingsFor(OfficialWidgetKind.BATTERY))

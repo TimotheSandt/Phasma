@@ -46,6 +46,19 @@ object OfficialSources {
 
     private val ID = Regex("official-[a-z0-9_-]+?-$SUFFIX")
 
+    /**
+     * What one refresh round reads: the [placed] official widgets (id and kind), then the sources
+     * the stored conditions ([triggerJsons]) use (revue #143: the round's choice, tested).
+     */
+    fun toRead(placed: List<Pair<String, OfficialWidgetKind>>, triggerJsons: List<String>): List<Pair<String, OfficialWidgetKind>> =
+        placed + usedBy(triggerJsons).sorted().mapNotNull { id -> OfficialWidgets.kindOfId(id)?.let { id to it } }
+
+    /** Rows of `widget_data` ([rowIds]) to remove: official ones (placed or source) no longer read. */
+    fun staleRows(rowIds: List<String>, read: List<Pair<String, OfficialWidgetKind>>): List<String> {
+        val kept = read.mapTo(HashSet()) { it.first }
+        return rowIds.filter { it.startsWith("official-") && it !in kept }
+    }
+
     /** Sources that the conditions of the states ([triggerJsons], as stored) use. */
     fun usedBy(triggerJsons: List<String>): Set<String> =
         triggerJsons.flatMapTo(HashSet()) { json -> ID.findAll(json).map { it.value }.filter(::isSource).toList() }

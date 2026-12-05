@@ -105,14 +105,10 @@ class OfficialDataRefresher @Inject constructor(
     private suspend fun round() {
         // Placed widgets, then the sources without a widget that a condition uses (T-124).
         val placed = widgetDao.getOfficialWidgets().mapNotNull { w -> OfficialWidgets.kindOf(w)?.let { w.widgetId to it } }
-        val sources = OfficialSources.usedBy(screenStateDao.getAllScreenStates().first().map { it.triggerJson })
-            .mapNotNull { id -> OfficialWidgets.kindOfId(id)?.let { id to it } }
-        val widgets = placed + sources
+        val widgets = OfficialSources.toRead(placed, screenStateDao.getAllScreenStates().first().map { it.triggerJson })
         val ids = widgets.mapTo(HashSet()) { it.first }
-        // Rows of removed official widgets, or of sources no longer used (ids keep the « official- » prefix).
-        for (row in widgetDataDao.observeAll().first()) {
-            if (row.widgetId.startsWith("official-") && row.widgetId !in ids) widgetDataDao.delete(row.widgetId)
-        }
+        // Rows of removed official widgets, or of sources no longer used.
+        OfficialSources.staleRows(widgetDataDao.observeAll().first().map { it.widgetId }, widgets).forEach { widgetDataDao.delete(it) }
         lastRun.keys.retainAll(ids)
         val now = System.currentTimeMillis()
         for ((widgetId, kind) in widgets) {
