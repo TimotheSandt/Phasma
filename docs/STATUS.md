@@ -2,6 +2,27 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-05 — fin du jalon Retours refonte (`milestone/retours-refonte`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Clone propre de `milestone/retours-refonte` (4dc855b, toutes les PR du jalon fusionnées : #140 à #144) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : 1 204 tests, 0 échec ; lint sans erreur, aucun `w:` |
+| Chaque lot | CI « Build, tests, lint » et revue Claude sur chaque PR | Vert, revue « prêt à fusionner » avant chaque fusion ; remarques triées dans un commentaire par PR |
+
+Non vérifié : tout le rendu et le comportement sur appareil (R-92 à R-96) ; aucun appareil ni émulateur disponible.
+
+## 2026-12-05 — jalon Retours refonte (`milestone/retours-refonte`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-120 page vide sans texte, T-121 parallax des pages léger et centré sur l'accueil : test d'abord rouge (`progress` par rapport à la page d'accueil, glissement léger), puis vert (`fix/t120-accueil`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `PageParallaxTest` (5 tests) et toute la suite ; lint sans erreur, aucun `w:` |
+| T-122 remplissage de l'arrière-plan en pyramide : contrat de l'ancien remplissage gardé (pixels hors masque intacts, remplis opaques, îlot atteint, couche vide laissée telle quelle), fondu au lieu de la plus proche couleur, tailles impaires sans décalage, fond de 1080 × 2400 (`fix/t122-arriere-plan`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `PyramidFillTest` (9 tests, dont le fondu centré sur une taille impaire et les bords semi-transparents) et toute la suite ; lint sans erreur, aucun `w:` |
+| T-123 boutons cachés (seul le calcul des marges est prouvé ici ; le comportement des fenêtres est à voir en R-94) : marges des éditeurs plein écran prises au plus grand, côté par côté, entre la fenêtre du dialogue et l'écran derrière (`SafeMargins`), clavier compris, sans double marge (`fix/t123-boutons`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `SafeMarginsTest` (4 tests) et toute la suite ; lint sans erreur, aucun `w:` |
+| T-124 conditions sur un widget posé sur aucun écran : une source par famille de champs, id relu comme son type, sources trouvées dans les conditions enregistrées (imbriquées aussi), météo à la position du téléphone (`fix/t124-sources`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `OfficialSourcesTest` (6 tests, dont le choix d'un tour de lecture et le nettoyage) et toute la suite ; lint sans erreur, aucun `w:` |
+| T-125 sélecteurs : heures lues dans tous les formats acceptés avant et écrites HH:mm, − / + sur la grille et dans les bornes, durées ajoutées ou retirées en minutes relues par le minuteur, dates du compte à rebours relues et écrites en ISO (`fix/t125-selecteurs`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `PickerValuesTest` (4 tests), `SettingPickersTest` (6 tests) et toute la suite ; lint sans erreur, aucun `w:` |
+
+Non vérifié : le rendu sur appareil (R-92 à R-96).
+
 ## 2026-12-04 — fin du jalon Refonte DA (`milestone/refonte-da`)
 
 | Vérification | Commande | Résultat |
