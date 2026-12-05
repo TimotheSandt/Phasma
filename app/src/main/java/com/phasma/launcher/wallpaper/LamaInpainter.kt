@@ -47,7 +47,7 @@ class LamaInpainter @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val file get() = File(context.filesDir, LamaModel.FILE_NAME)
-    private val failureCount get() = File(context.filesDir, LamaModel.FILE_NAME + ".failures")
+    private val strikes = LamaStrikes(File(context.filesDir, LamaModel.FILE_NAME + ".failures"))
 
     private val _state = MutableStateFlow<DownloadState>(DownloadState.NotStarted)
 
@@ -62,15 +62,13 @@ class LamaInpainter @Inject constructor(
     private var interpreter: Interpreter? = null
 
     init {
-        _broken.value = LamaModel.setAside(failures())
+        _broken.value = strikes.setAside()
         if (isInstalled()) _state.value = DownloadState.Completed
     }
 
-    private fun failures(): Int = failureCount.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: 0
-
     /** Gives LaMa another chance after it was set aside (settings). */
     fun retry() {
-        failureCount.delete()
+        strikes.clear()
         _broken.value = false
     }
 
@@ -138,8 +136,7 @@ class LamaInpainter @Inject constructor(
         if (!isUsable()) return null
         val crop = LamaTensors.cropAround(fill, width, height) ?: return pixels
         // Counted as a failure until it ends well: a process killed meanwhile counts too.
-        val failuresBefore = failures()
-        failureCount.writeText((failuresBefore + 1).toString())
+        val failures = strikes.begin()
         return try {
             val tflite = interpreter ?: Interpreter(
                 file,
@@ -155,12 +152,12 @@ class LamaInpainter @Inject constructor(
             val output = ByteBuffer.allocateDirect(LamaModel.SIDE * LamaModel.SIDE * 3 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
             tflite.runForMultipleInputsOutputs(inputs, mapOf(0 to output))
             val painted = FloatArray(LamaModel.SIDE * LamaModel.SIDE * 3).also { output.rewind(); output.asFloatBuffer().get(it) }
-            failureCount.delete()
+            strikes.clear()
             LamaTensors.composite(pixels, fill, width, crop, painted)
         } catch (e: Throwable) { // OutOfMemoryError included
-            Log.w(TAG, "LaMa failed (${failuresBefore + 1} in a row), using the quick fill", e)
+            Log.w(TAG, "LaMa failed ($failures in a row), using the quick fill", e)
             release()
-            _broken.value = LamaModel.setAside(failuresBefore + 1)
+            _broken.value = LamaModel.setAside(failures)
             null
         }
     }
