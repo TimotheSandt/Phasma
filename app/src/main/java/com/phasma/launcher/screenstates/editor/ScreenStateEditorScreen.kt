@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.phasma.launcher.screenstates.editor
 
 import android.Manifest
@@ -14,12 +16,12 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -62,10 +64,9 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.launcher.core.theme.FullScreenDialog
 import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import androidx.compose.material3.ExtendedFloatingActionButton
@@ -74,6 +75,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
@@ -123,48 +125,42 @@ fun ScreenStatesEditorDialog(
     // EE1 (T-114): a trial is seen on the home, so the editor gives way to it.
     LaunchedEffect(editor) { editor.trialStarted.collect { onDismiss() } }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Box(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                when (val current = page) {
-                    EditorPage.List -> StateList(
-                        states = states,
-                        activeId = activeId,
+    // T-123: margins kept clear of the bars and the keyboard even when the dialog gets no insets.
+    FullScreenDialog(onDismissRequest = onDismiss) {
+        when (val current = page) {
+            EditorPage.List -> StateList(
+                states = states,
+                activeId = activeId,
+                widgets = widgets,
+                suggestions = suggestions,
+                onNew = editor::newState,
+                onEdit = editor::edit,
+                onDelete = editor::delete,
+                onActivate = editor::activateNow,
+                onDeactivate = editor::deactivate,
+                onSuggestion = editor::openSuggestion,
+                onTry = editor::tryOut.takeIf { editor.canTry },
+                view = listView,
+                onView = viewModel::setListView,
+                onClose = onDismiss,
+            )
+            is EditorPage.Edit -> {
+                BackHandler(onBack = editor::backToList)
+                StateForm(
+                    page = current,
+                    host = FormHost(
                         widgets = widgets,
-                        suggestions = suggestions,
-                        onNew = editor::newState,
-                        onEdit = editor::edit,
-                        onDelete = editor::delete,
-                        onActivate = editor::activateNow,
-                        onDeactivate = editor::deactivate,
-                        onSuggestion = editor::openSuggestion,
-                        onTry = editor::tryOut.takeIf { editor.canTry },
-                        view = listView,
-                        onView = viewModel::setListView,
-                        onClose = onDismiss,
-                    )
-                    is EditorPage.Edit -> {
-                        BackHandler(onBack = editor::backToList)
-                        StateForm(
-                            page = current,
-                            host = FormHost(
-                                widgets = widgets,
-                                loadCalendars = viewModel::calendars,
-                                onChange = editor::update,
-                                onSaveAndTry = { editor.save(thenTry = true) }.takeIf { editor.canTry },
-                            ),
-                            layout = formLayout,
-                            onLayout = viewModel::setFormLayout,
-                            preview = { form -> StatePreview(form, theme, backdrop) },
-                            saving = saving,
-                            onSave = { editor.save() },
-                            onCancel = editor::backToList,
-                        )
-                    }
-                }
+                        loadCalendars = viewModel::calendars,
+                        onChange = editor::update,
+                        onSaveAndTry = { editor.save(thenTry = true) }.takeIf { editor.canTry },
+                    ),
+                    layout = formLayout,
+                    onLayout = viewModel::setFormLayout,
+                    preview = { form -> StatePreview(form, theme, backdrop) },
+                    saving = saving,
+                    onSave = { editor.save() },
+                    onCancel = editor::backToList,
+                )
             }
         }
     }
@@ -202,7 +198,7 @@ private fun StateList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 // EE2 (T-114): the states as a list, or laid on the day.
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { // T-123: wraps on narrow screens
                     StateListView.entries.forEach { v ->
                         FilterChip(selected = view == v, onClick = { onView(v) }, label = { Text(v.label) })
                     }
@@ -387,6 +383,8 @@ private fun StateForm(
             // EE1 or EE3 (T-114): the other layout one touch away, kept for the next time.
             val other = StateFormLayout.entries.first { it != layout }
             TextButton(onClick = { onLayout(other) }) { Text(other.label) }
+            // T-123: saving also at the top, never under a bar or the keyboard.
+            IconButton(onClick = onSave, enabled = !saving) { Icon(Icons.Filled.Check, contentDescription = "Enregistrer l'état") }
         }
         when (layout) {
             StateFormLayout.RECIPE -> RecipeForm(form, errors, host, saving, Modifier.weight(1f))
@@ -771,7 +769,7 @@ private fun ExtraConditions(
                     )
                     TextButton(onClick = { onChange(form.copy(extra = form.extra.filterIndexed { i, _ -> i != index })) }) { Text("Retirer") }
                 }
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { // T-123: wraps on narrow screens
                     ConditionKind.entries.forEach { kind ->
                         FilterChip(selected = c.kind == kind, onClick = { set(c.copy(kind = kind)) }, label = { Text(kind.label) })
                     }

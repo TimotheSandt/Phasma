@@ -345,7 +345,7 @@ Lecture retenue pour chaque point du message, à corriger si elle ne correspond 
 
 ## Q-53 — Retours du premier test de la refonte (2026-12-05, jalon Retours refonte, réponses attendues)
 Retours de Timothe : boutons cachés (dont celui qui valide un Screen State), conditions sur « un widget qui n'est pas que un écran », parallax des pages trop fort (l'arrière-plan n'est pas régénéré), « générer vite fait les images en arrière-plan », plus de « Cette page est vide », puis des sélecteurs pour les champs à format (dates, heures, « jours depuis »).
-- **Boutons cachés** : lecture provisoire, « Enregistrer » en bas de l'éditeur d'états passe sous la barre de navigation ou le clavier. Question posée : quel bouton, quelle navigation (gestes ou trois boutons).
+- **Boutons cachés** : lecture provisoire, « Enregistrer » en bas de l'éditeur d'états passe sous la barre de navigation ou le clavier. T-123 : marges des éditeurs plein écran fiabilisées, « Enregistrer » aussi en haut, puces à la ligne. Question posée : quel bouton, quelle navigation (gestes ou trois boutons).
 - **Conditions** : lecture provisoire, pouvoir choisir comme source de condition un widget posé sur aucun écran (météo, batterie…). Question posée pour confirmation.
 - **Arrière-plan** : remplissage rapide sans modèle d'abord (T-122, `PyramidFill`) ; LaMa-Dilated (Apache 2.0, export Qualcomm AI Hub, zip de 170 Mo) proposé en option. AOT-GAN (57 Mo) est écarté : son export est entraîné sur des visages (CelebA-HQ).
 - **Émulateur** : proposé (environ 2 Go sur `/mnt/data`, supprimé à la fin) pour voir l'affichage sans le téléphone. En attente d'accord.
