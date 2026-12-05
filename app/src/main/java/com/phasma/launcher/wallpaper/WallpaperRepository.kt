@@ -99,12 +99,21 @@ class WallpaperRepository @Inject constructor(
         LockWallpaper.resolve(prefs[KEY_LOCK_SHARED] ?: true, prefs[KEY_LOCK_ID], prefs[KEY_ACTIVE_ID], wallpapers)
     }.distinctUntilChanged()
 
-    /** T-128: [wallpaperId] becomes the lock screen's own wallpaper (no longer shared with the home). */
+    /**
+     * T-128: [wallpaperId] becomes the lock screen's own wallpaper (no longer shared with the home).
+     * The lock screen's previous own wallpaper is deleted, its files with it (review #148), unless
+     * the home uses it.
+     */
     suspend fun setLockWallpaper(wallpaperId: Int) {
+        var previous: Int? = null
+        var active: Int? = null
         dataStore.edit {
+            previous = it[KEY_LOCK_ID]
+            active = it[KEY_ACTIVE_ID]
             it[KEY_LOCK_ID] = wallpaperId
             it[KEY_LOCK_SHARED] = false
         }
+        previous?.takeIf { it != wallpaperId && it != active }?.let { wallpaperDao.getById(it) }?.let { delete(it) }
     }
 
     /** Whether the lock screen shares the home screen wallpaper (default: true). */

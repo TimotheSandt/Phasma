@@ -6,7 +6,7 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 
 | Vérification | Commande | Résultat |
 |---|---|---|
-| T-128 écran de verrouillage modifiable : fond à part choisi s'il existe, sinon celui de l'accueil (fond partagé, fond à part supprimé) ; réglages de l'écran relus avec leurs valeurs par défaut et bornés (voile de 0 à 80 %) (`feat/t128-verrouillage`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `LockWallpaperTest` (3 tests), `LockLookTest` (3 tests) et toute la suite (1 215 tests) ; lint sans erreur, aucun `w:` |
+| T-128 écran de verrouillage modifiable : fond à part choisi s'il existe, sinon celui de l'accueil (fond partagé, fond à part supprimé) ; réglages de l'écran relus avec leurs valeurs par défaut et bornés (voile de 0 à 80 %) (`feat/t128-verrouillage`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `LockWallpaperTest` (3 tests), `LockLookTest` (3 tests), `LockLookSettingsTest` (3 tests : rien d'enregistré, aller-retour DataStore, deux changements rapprochés gardés) et toute la suite ; lint sans erreur, aucun `w:` |
 | T-129 bords et zones sûres : grille de l'accueil à 16 dp des côtés au moins (8 avant), encoche latérale de son côté (droite à gauche compris), réserve du bas posée au-dessus de la barre de navigation ; fenêtre sans marges système qui garde ses marges d'avant, barres plus hautes qui poussent le contenu (`fix/t129-bords`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `ScreenEdgesTest` (5 tests) et toute la suite (1 215 tests) ; lint sans erreur, aucun `w:` |
 
 Non vérifié : le rendu sur appareil (R-97, R-98).
