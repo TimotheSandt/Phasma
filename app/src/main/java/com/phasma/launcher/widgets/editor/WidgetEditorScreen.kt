@@ -24,7 +24,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.safeDrawingPadding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
@@ -85,13 +84,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.zIndex
 import androidx.core.content.FileProvider
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.google.gson.JsonElement
+import com.phasma.launcher.core.theme.FullScreenDialog
 import com.phasma.launcher.widgets.ApiWidgetConfig
 import com.phasma.launcher.widgets.JsonPathExtractor
 import com.phasma.launcher.widgets.JsonWidgetContent
@@ -210,60 +208,56 @@ private fun WidgetEditorDialog(ui: WidgetEditorUi, viewModel: WidgetEditorViewMo
     val loadedAt = (ui.test as? ApiTest.Loaded)?.at
     LaunchedEffect(loadedAt) { if (loadedAt != null) tab = EditorTab.FIELDS }
 
-    Dialog(
-        onDismissRequest = viewModel::close,
-        properties = DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
-    ) {
+    // T-123: margins kept clear of the bars and the keyboard even when the dialog gets no insets.
+    FullScreenDialog(onDismissRequest = viewModel::close) {
         BackHandler(onBack = viewModel::close)
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-            Column(modifier = Modifier.fillMaxSize().safeDrawingPadding()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        if (ui.target is EditorTarget.Existing) "Modifier le widget" else "Créer un widget",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
-                    )
-                    TextButton(onClick = viewModel::close) { Text("Fermer") }
+        Column(modifier = Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    if (ui.target is EditorTarget.Existing) "Modifier le widget" else "Créer un widget",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                TextButton(onClick = viewModel::close) { Text("Fermer") }
+            }
+            TabRow(selectedTabIndex = tab.ordinal) {
+                EditorTab.entries.forEach { entry ->
+                    Tab(selected = tab == entry, onClick = { tab = entry }, text = { Text(entry.title, maxLines = 1) })
                 }
-                TabRow(selectedTabIndex = tab.ordinal) {
-                    EditorTab.entries.forEach { entry ->
-                        Tab(selected = tab == entry, onClick = { tab = entry }, text = { Text(entry.title, maxLines = 1) })
+            }
+            Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
+                if (ui.loading) {
+                    CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
+                } else {
+                    when (tab) {
+                        EditorTab.SOURCE -> SourceTab(ui, viewModel)
+                        EditorTab.FIELDS -> FieldsTab(ui, viewModel)
+                        EditorTab.LAYOUT -> LayoutTab(ui, viewModel)
+                        EditorTab.OPTIONS -> OptionsTab(ui, viewModel)
                     }
                 }
-                Box(modifier = Modifier.weight(1f).fillMaxWidth()) {
-                    if (ui.loading) {
-                        CircularProgressIndicator(modifier = Modifier.align(Alignment.Center))
-                    } else {
-                        when (tab) {
-                            EditorTab.SOURCE -> SourceTab(ui, viewModel)
-                            EditorTab.FIELDS -> FieldsTab(ui, viewModel)
-                            EditorTab.LAYOUT -> LayoutTab(ui, viewModel)
-                            EditorTab.OPTIONS -> OptionsTab(ui, viewModel)
-                        }
-                    }
-                }
-                HorizontalDivider()
-                ui.errors.forEach { error ->
-                    Text(
-                        error,
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(8.dp),
-                    horizontalArrangement = Arrangement.End,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    OutlinedButton(onClick = viewModel::export, enabled = !ui.loading) { Text("Exporter") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(onClick = viewModel::save, enabled = !ui.loading && !ui.saving) {
-                        Text(if (ui.saving) "Enregistrement…" else "Enregistrer")
-                    }
+            }
+            HorizontalDivider()
+            ui.errors.forEach { error ->
+                Text(
+                    error,
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp),
+                )
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(8.dp),
+                horizontalArrangement = Arrangement.End,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                OutlinedButton(onClick = viewModel::export, enabled = !ui.loading) { Text("Exporter") }
+                Spacer(Modifier.width(8.dp))
+                Button(onClick = viewModel::save, enabled = !ui.loading && !ui.saving) {
+                    Text(if (ui.saving) "Enregistrement…" else "Enregistrer")
                 }
             }
         }
