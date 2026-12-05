@@ -2,6 +2,14 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-05 — jalon Retours refonte (`milestone/retours-refonte`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-120 page vide sans texte, T-121 parallax des pages léger et centré sur l'accueil : test d'abord rouge (`progress` par rapport à la page d'accueil, glissement léger), puis vert (`fix/t120-accueil`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `PageParallaxTest` (5 tests) et toute la suite ; lint sans erreur, aucun `w:` |
+
+Non vérifié : le rendu sur appareil (R-92).
+
 ## 2026-12-04 — fin du jalon Refonte DA (`milestone/refonte-da`)
 
 | Vérification | Commande | Résultat |

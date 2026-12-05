@@ -205,7 +205,7 @@ fun HomeScreen(
     val pageProgress: () -> Float = remember(pagerState) {
         {
             if (!pageGlide) 0f
-            else PageParallax.progress(pagerState.currentPage + pagerState.currentPageOffsetFraction, currentAxis.pagerPageCount)
+            else PageParallax.progress(pagerState.currentPage + pagerState.currentPageOffsetFraction, currentAxis.homePagerIndex)
         }
     }
     // T-30: widgets behind a layer redraw that layer while the pages move (the pager's position is

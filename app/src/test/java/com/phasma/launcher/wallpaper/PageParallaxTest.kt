@@ -8,21 +8,33 @@ import org.junit.Test
 class PageParallaxTest {
 
     @Test
-    fun `progress runs from -1 on the first page to 1 on the last`() {
-        assertEquals(-1f, PageParallax.progress(0f, 5), 0f)
-        assertEquals(0f, PageParallax.progress(2f, 5), 0f)
-        assertEquals(1f, PageParallax.progress(4f, 5), 0f)
-        assertEquals(-0.25f, PageParallax.progress(1.5f, 5), 1e-6f)
-        // Overscroll and odd values stay in range; one page never moves.
-        assertEquals(1f, PageParallax.progress(6f, 5), 0f)
-        assertEquals(0f, PageParallax.progress(0f, 1), 0f)
-        assertEquals(0f, PageParallax.progress(Float.NaN, 3), 0f)
+    fun `the home page is the centre, where the wallpaper is as it is (T-121)`() {
+        // Home page at pager index 2: no shift there, whatever the number of pages.
+        assertEquals(0f, PageParallax.progress(2f, homeIndex = 2), 0f)
+        // One page away: half the travel; two pages or more: all of it, never beyond.
+        assertEquals(0.5f, PageParallax.progress(3f, homeIndex = 2), 1e-6f)
+        assertEquals(-0.5f, PageParallax.progress(1f, homeIndex = 2), 1e-6f)
+        assertEquals(1f, PageParallax.progress(4f, homeIndex = 2), 0f)
+        assertEquals(-1f, PageParallax.progress(-3f, homeIndex = 2), 0f)
+        assertEquals(1f, PageParallax.progress(9f, homeIndex = 2), 0f)
+        // Halfway through a swipe from home, a quarter of the travel.
+        assertEquals(0.25f, PageParallax.progress(2.5f, homeIndex = 2), 1e-6f)
+        assertEquals(0f, PageParallax.progress(Float.NaN, homeIndex = 0), 0f)
+    }
+
+    @Test
+    fun `the glide stays light (T-121)`() {
+        // A few dp for the front layer, and the layers barely move apart (what is behind the
+        // subject is only filled in, not regenerated).
+        assertTrue(PageParallax.TRAVEL_DP <= 12f)
+        val apart = PageParallax.shiftDp(1f, 0, 3, rtl = false) - PageParallax.shiftDp(1f, 2, 3, rtl = false)
+        assertTrue(kotlin.math.abs(apart) <= 6f)
     }
 
     @Test
     fun `front layer glides fastest, the deepest at its share`() {
         assertEquals(1f, PageParallax.layerFactor(0, 3), 0f)
-        assertEquals(0.65f, PageParallax.layerFactor(1, 3), 1e-6f)
+        assertEquals((1f + PageParallax.DEEPEST_SHARE) / 2, PageParallax.layerFactor(1, 3), 1e-6f)
         assertEquals(PageParallax.DEEPEST_SHARE, PageParallax.layerFactor(2, 3), 1e-6f)
         assertEquals(1f, PageParallax.layerFactor(0, 1), 0f)
         assertEquals(PageParallax.DEEPEST_SHARE, PageParallax.layerFactor(9, 3), 1e-6f)
