@@ -298,6 +298,7 @@ class HomeViewModel @Inject constructor(
                 .map { it is DownloadState.Completed }
                 .distinctUntilChanged()
             combine(wallpaperRepository.lockWallpaper, wallpaperRepository.activeWallpaper, modelReady) { lock, active, ready ->
+                // `ready` is only there to run again when the depth model arrives (review #148).
                 lock?.id?.takeIf { it != active?.id } to ready
             }
                 .distinctUntilChanged()
