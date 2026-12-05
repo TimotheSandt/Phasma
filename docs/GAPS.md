@@ -17,7 +17,7 @@ Tout stub ou TODO du code doit figurer ici. Une ligne disparaît quand le manque
 - Inférence TFLite (T-24) **jamais exécutée** : aucun modèle téléchargé ni appareil. À vérifier sur téléphone : forme du tenseur d'entrée (attendue [1,256,256,3] float32), durée CPU/GPU, repli CPU si le délégué GPU échoue.
 - Pas de test du pipeline complet : `LayerSplitter` et l'écriture des PNG dépendent de `android.graphics.Bitmap` (test instrumenté ou Robolectric requis).
 
-- Inpainting (T-26) : seul le remplissage rapide sans modèle existe (`EdgeFill`) ; les niveaux LaMa retombent dessus (Q-05). Le score `GpuBenchmark` est encore une valeur fixe (500 ms) : il n'a donc aucun effet réel aujourd'hui.
+- Inpainting (T-26) : seul le remplissage rapide sans modèle existe (`PyramidFill` depuis T-122, avant `EdgeFill`) ; les niveaux LaMa retombent dessus (Q-05). Le score `GpuBenchmark` est encore une valeur fixe (500 ms) : il n'a donc aucun effet réel aujourd'hui.
 
 ## Réseau
 - Téléchargement du modèle MiDaS : `ModelDownloader` testé, déclenché seulement depuis le menu de l'appui long (onboarding complet en T-63).

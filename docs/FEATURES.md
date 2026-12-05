@@ -45,7 +45,7 @@ Statuts : **Fait** (fichier + symbole + test ou démo avec résultat), **À prou
 | T-23 | GpuBenchmark : score persisté dans DataStore | Partiel | `GpuBenchmark.scoreToInpaintingLevel` testé (`GpuBenchmarkTest`) — la mesure elle-même est une valeur fixe (Q-05). |
 | T-24 | DepthEstimator : wrapper TFLite GPU Delegate | À prouver | `wallpaper/DepthEstimator.kt` (TFLite, GPU sinon CPU, thread dédié) ; `MidasTensorsTest` 5/5 — jamais exécuté sur un vrai modèle (R-10). |
 | T-25 | LayerSplitter : depth map → N bitmaps avec masques alpha | À prouver | `wallpaper/LayerSplitter.kt` `splitIntoLayers`, `DepthLayers.assign` ; `DepthLayersTest` 3/3. |
-| T-26 | InpaintingEngine : sélection adaptative (LaMa full / low / edge-blur) | Partiel | `InpaintingEngine` → `EdgeFill` (remplissage plus proche couleur + flou, seulement derrière les couches plus proches) ; `EdgeFillTest` 5/5 — pas de LaMa (Q-05). |
+| T-26 | InpaintingEngine : sélection adaptative (LaMa full / low / edge-blur) | Partiel | `InpaintingEngine` → `PyramidFill` depuis T-122 (remplissage en pyramide, seulement derrière les couches plus proches) ; `PyramidFillTest` 7/7 — pas de LaMa (Q-05, Q-53). |
 | T-27 | ParallaxController : accéléromètre | À prouver | `wallpaper/ParallaxController.kt` (gravité/accéléromètre, passe-bas, ±20 dp) ; `layerFactor` testé — R-10. |
 | T-28 | WallpaperRenderer : superposition des couches + parallax (graphicsLayer) | À prouver | `wallpaper/WallpaperRenderer.kt` (offset collecté, lu dans `graphicsLayer`, sur-cadrage, ordre arrière→avant) — R-10. |
 | T-29 | Cache du résultat (traitement une seule fois) | À prouver | `WallpaperRepository.ensureDepthLayers` (cache vérifié sur disque, repli sans parallax), `DepthMapCodecTest` 4/4, `WallpaperSizingTest` 4/4. |
