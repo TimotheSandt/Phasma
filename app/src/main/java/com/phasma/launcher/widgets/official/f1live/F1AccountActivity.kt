@@ -1,5 +1,6 @@
 package com.phasma.launcher.widgets.official.f1live
 
+import android.widget.FrameLayout
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.ViewCompat
 import com.phasma.launcher.core.theme.safeScreenMargins
@@ -238,10 +239,12 @@ class F1LoginActivity : ComponentActivity() {
         // First-party cookies only: the token is read from formula1.com's own cookies and storage.
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         webView = view
-        setContentView(view)
         // T-129: Android 15 draws the activity edge to edge (targetSdk 35); the page stays clear of
-        // the bars, the cut-out and the keyboard.
-        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+        // the bars, the cut-out and the keyboard. The margins go on a frame around the WebView,
+        // which would draw its page under its own padding (review #149).
+        val frame = FrameLayout(this).apply { addView(view) }
+        setContentView(frame)
+        ViewCompat.setOnApplyWindowInsetsListener(frame) { v, insets ->
             val safe = insets.getInsets(
                 WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime(),
             )
