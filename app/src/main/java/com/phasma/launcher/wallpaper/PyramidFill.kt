@@ -147,18 +147,23 @@ object PyramidFill {
             fun coord(i: Int, fineSize: Int, coarseSize: Int): Float =
                 (i + 0.5f) * coarseSize / fineSize - 0.5f
 
-            /** Level 1 from the layer: its opaque pixels outside [fillMask] count, with weight 1. */
+            /**
+             * Level 1 from the layer: its pixels outside [fillMask] count with their opacity as
+             * weight (a half-transparent edge pixel tints the blend less, revue #141).
+             */
             fun from(pixels: IntArray, width: Int, height: Int, fillMask: BooleanArray): Level {
                 val level = Level((width + 1) / 2, (height + 1) / 2)
                 for (y in 0 until height) for (x in 0 until width) {
                     val i = y * width + x
                     val p = pixels[i]
-                    if (fillMask[i] || p ushr 24 == 0) continue
+                    val alpha = p ushr 24
+                    if (fillMask[i] || alpha == 0) continue
+                    val weight = alpha / 255f
                     val j = cell(y, height, level.height) * level.width + cell(x, width, level.width)
-                    level.r[j] += (p shr 16 and 0xFF).toFloat()
-                    level.g[j] += (p shr 8 and 0xFF).toFloat()
-                    level.b[j] += (p and 0xFF).toFloat()
-                    level.w[j] += 1f
+                    level.r[j] += (p shr 16 and 0xFF) * weight
+                    level.g[j] += (p shr 8 and 0xFF) * weight
+                    level.b[j] += (p and 0xFF) * weight
+                    level.w[j] += weight
                 }
                 level.cap()
                 return level

@@ -59,6 +59,31 @@ class PyramidFillTest {
     }
 
     @Test
+    fun `on odd sizes the blend stays centred between two colours`() {
+        // 7×3, red on the left column, blue on the right one: the middle column is as red as blue,
+        // and each side mirrors the other (a 2×2 binning pulled the colours towards the left).
+        val width = 7
+        val pixels = IntArray(width * 3) { i -> when (i % width) { 0 -> red; width - 1 -> blue; else -> clear } }
+        val mask = BooleanArray(pixels.size) { i -> i % width in 1 until width - 1 }
+        val out = PyramidFill.fill(pixels, width, 3, mask)
+        for (y in 0 until 3) {
+            val row = y * width
+            assertTrue(kotlin.math.abs(redOf(out[row + 3]) - blueOf(out[row + 3])) <= 2)
+            for (x in 1..2) assertTrue(kotlin.math.abs(redOf(out[row + x]) - blueOf(out[row + width - 1 - x])) <= 2)
+        }
+    }
+
+    @Test
+    fun `half-transparent edge pixels count for their opacity only`() {
+        // A pixel at 25 % opacity weighs a quarter of an opaque one in the blend.
+        val faintBlue = 0x400000FF
+        val pixels = intArrayOf(red, faintBlue, clear)
+        val out = PyramidFill.fill(pixels, 3, 1, booleanArrayOf(false, false, true))
+        assertTrue(redOf(out[2]) > blueOf(out[2]))
+        assertEquals(faintBlue, out[1])
+    }
+
+    @Test
     fun `layer without any content, or nothing to fill, is left as is`() {
         assertArrayEquals(IntArray(4), PyramidFill.fill(IntArray(4), 2, 2, BooleanArray(4) { true }))
         val pixels = intArrayOf(red, clear, blue, clear)
@@ -75,7 +100,7 @@ class PyramidFillTest {
     }
 
     @Test
-    fun `a phone-sized layer is filled in well under a second`() {
+    fun `a phone-sized layer is filled in under 3 s`() {
         val width = 1080
         val height = 2400
         val pixels = IntArray(width * height) { i -> if ((i % width) < width / 2) red else clear }

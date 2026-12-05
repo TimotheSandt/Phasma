@@ -7,7 +7,7 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | Vérification | Commande | Résultat |
 |---|---|---|
 | T-120 page vide sans texte, T-121 parallax des pages léger et centré sur l'accueil : test d'abord rouge (`progress` par rapport à la page d'accueil, glissement léger), puis vert (`fix/t120-accueil`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `PageParallaxTest` (5 tests) et toute la suite ; lint sans erreur, aucun `w:` |
-| T-122 remplissage de l'arrière-plan en pyramide : contrat de l'ancien remplissage gardé (pixels hors masque intacts, remplis opaques, îlot atteint, couche vide laissée telle quelle), fondu au lieu de la plus proche couleur, tailles impaires sans décalage, fond de 1080 × 2400 (`fix/t122-arriere-plan`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `PyramidFillTest` (7 tests) et toute la suite ; lint sans erreur, aucun `w:` |
+| T-122 remplissage de l'arrière-plan en pyramide : contrat de l'ancien remplissage gardé (pixels hors masque intacts, remplis opaques, îlot atteint, couche vide laissée telle quelle), fondu au lieu de la plus proche couleur, tailles impaires sans décalage, fond de 1080 × 2400 (`fix/t122-arriere-plan`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `PyramidFillTest` (9 tests, dont le fondu centré sur une taille impaire et les bords semi-transparents) et toute la suite ; lint sans erreur, aucun `w:` |
 
 Non vérifié : le rendu sur appareil (R-92, R-93).
 
