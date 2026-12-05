@@ -113,7 +113,7 @@ class WallpaperRepository @Inject constructor(
             it[KEY_LOCK_ID] = wallpaperId
             it[KEY_LOCK_SHARED] = false
         }
-        previous?.takeIf { it != wallpaperId && it != active }?.let { wallpaperDao.getById(it) }?.let { delete(it) }
+        LockWallpaper.replaced(previous, wallpaperId, active)?.let { wallpaperDao.getById(it) }?.let { delete(it) }
     }
 
     /** Whether the lock screen shares the home screen wallpaper (default: true). */

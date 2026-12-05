@@ -28,4 +28,13 @@ class LockWallpaperTest {
         assertEquals(home, LockWallpaper.resolve(shared = false, lockId = 9, activeId = 1, wallpapers = all))
         assertNull(LockWallpaper.resolve(shared = false, lockId = 9, activeId = null, wallpapers = all))
     }
+
+    @Test
+    fun `a replaced own wallpaper is deleted, never the home's nor the new one`() {
+        assertEquals(2, LockWallpaper.replaced(previousId = 2, newId = 3, activeId = 1))
+        assertNull(LockWallpaper.replaced(previousId = 1, newId = 3, activeId = 1))
+        assertNull(LockWallpaper.replaced(previousId = 3, newId = 3, activeId = 1))
+        assertNull(LockWallpaper.replaced(previousId = null, newId = 3, activeId = 1))
+        assertEquals(2, LockWallpaper.replaced(previousId = 2, newId = 3, activeId = null))
+    }
 }
