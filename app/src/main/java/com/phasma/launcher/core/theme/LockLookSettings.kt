@@ -88,19 +88,24 @@ class LockLookSettings @Inject constructor(private val dataStore: DataStore<Pref
     val aodLayout: Flow<AodLayout> = dataStore.data.map { AodLayout.fromStored(it[AOD_LAYOUT]) }.distinctUntilChanged()
 
     /** T-128: the rest of the lock screen's look. */
-    val lockLook: Flow<LockLook> = dataStore.data.map {
-        LockLook(
-            veilPercent = LockLook.veilOf(it[LOCK_VEIL]),
-            clockSize = LockClockSize.fromStored(it[LOCK_CLOCK_SIZE]),
-            showDate = it[LOCK_SHOW_DATE] ?: true,
-            showPills = it[LOCK_SHOW_PILLS] ?: true,
-            showHint = it[LOCK_SHOW_HINT] ?: true,
-        )
-    }.distinctUntilChanged()
+    val lockLook: Flow<LockLook> = dataStore.data.map(::lookOf).distinctUntilChanged()
+
+    private fun lookOf(prefs: Preferences) = LockLook(
+        veilPercent = LockLook.veilOf(prefs[LOCK_VEIL]),
+        clockSize = LockClockSize.fromStored(prefs[LOCK_CLOCK_SIZE]),
+        showDate = prefs[LOCK_SHOW_DATE] ?: true,
+        showPills = prefs[LOCK_SHOW_PILLS] ?: true,
+        showHint = prefs[LOCK_SHOW_HINT] ?: true,
+    )
 
     suspend fun setLockLayout(layout: LockLayout): Boolean = write { it[LOCK_LAYOUT] = layout.name }
 
-    suspend fun setLockLook(look: LockLook): Boolean = write {
+    /**
+     * Changes the look from its stored value, read in the same write (review #148): two quick
+     * changes of two settings never undo each other.
+     */
+    suspend fun updateLockLook(change: (LockLook) -> LockLook): Boolean = write {
+        val look = change(lookOf(it))
         it[LOCK_VEIL] = look.veilPercent.coerceIn(0, LockLook.MAX_VEIL)
         it[LOCK_CLOCK_SIZE] = look.clockSize.name
         it[LOCK_SHOW_DATE] = look.showDate

@@ -138,7 +138,7 @@ class SettingsViewModel @Inject constructor(
     val lockLookValue: StateFlow<LockLook> = lockLook.lockLook
         .stateIn(viewModelScope, SharingStarted.Eagerly, LockLook.DEFAULT)
 
-    fun setLockLook(look: LockLook) = save { lockLook.setLockLook(look) }
+    fun updateLockLook(change: (LockLook) -> LockLook) = save { lockLook.updateLockLook(change) }
 
     /** T-128: whether the lock screen shows the home's wallpaper, and the one it shows. */
     val lockWallpaperShared: StateFlow<Boolean> = wallpaperRepository.isLockScreenWallpaperShared
@@ -154,20 +154,18 @@ class SettingsViewModel @Inject constructor(
 
     /**
      * T-128: an image picked for the lock screen only. It becomes its own wallpaper; its depth
-     * layers (for « Horloge derrière le sujet ») are computed afterwards, as for the home's.
+     * layers (for « Horloge derrière le sujet ») are computed by the home, as for its own
+     * (`HomeViewModel`), so that leaving the settings does not stop them (review #148).
      */
     fun onLockWallpaperPicked(uri: Uri) {
         lockImport?.cancel()
         lockImport = viewModelScope.launch {
-            val entity = wallpaperRepository.importFromUri(uri) ?: return@launch
-            wallpaperRepository.setLockWallpaper(entity.id)
-            try {
-                wallpaperRepository.ensureDepthLayers(entity.id)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Exception) {
-                Log.w(TAG, "Lock wallpaper layers not computed", e)
+            val entity = wallpaperRepository.importFromUri(uri)
+            if (entity == null) {
+                _messages.tryEmit("Image illisible : choisissez-en une autre")
+                return@launch
             }
+            wallpaperRepository.setLockWallpaper(entity.id)
         }
     }
 

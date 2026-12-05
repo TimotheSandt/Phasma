@@ -547,7 +547,7 @@ private fun LockLookSettingsRows(context: Context, viewModel: SettingsViewModel)
         value = look.veilPercent,
         range = 0..LockLook.MAX_VEIL,
         unit = "%",
-        onCommit = { viewModel.setLockLook(look.copy(veilPercent = it)) },
+        onCommit = { viewModel.updateLockLook { l -> l.copy(veilPercent = it) } },
     )
     Text(
         "Taille de l'horloge",
@@ -558,13 +558,13 @@ private fun LockLookSettingsRows(context: Context, viewModel: SettingsViewModel)
         choices = LockClockSize.entries,
         selected = look.clockSize,
         label = { it.label },
-        onSelect = { viewModel.setLockLook(look.copy(clockSize = it)) },
+        onSelect = { viewModel.updateLockLook { l -> l.copy(clockSize = it) } },
     )
-    SwitchRow("Date", null, look.showDate) { viewModel.setLockLook(look.copy(showDate = it)) }
+    SwitchRow("Date", null, look.showDate) { viewModel.updateLockLook { l -> l.copy(showDate = it) } }
     SwitchRow("Pastilles batterie, réveil et état", "Avec « Horloge derrière le sujet »", look.showPills) {
-        viewModel.setLockLook(look.copy(showPills = it))
+        viewModel.updateLockLook { l -> l.copy(showPills = it) }
     }
-    SwitchRow("« Glisser pour déverrouiller »", null, look.showHint) { viewModel.setLockLook(look.copy(showHint = it)) }
+    SwitchRow("« Glisser pour déverrouiller »", null, look.showHint) { viewModel.updateLockLook { l -> l.copy(showHint = it) } }
     ActionRow("Voir l'écran de verrouillage", "Glisser vers le haut pour revenir") {
         openSystemScreen(context, Intent(context, LockScreenActivity::class.java))
     }
