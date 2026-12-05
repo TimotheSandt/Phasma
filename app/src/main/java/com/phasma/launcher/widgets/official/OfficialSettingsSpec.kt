@@ -1,6 +1,7 @@
 package com.phasma.launcher.widgets.official
 
 import com.phasma.launcher.widgets.OfficialWidgetKind
+import com.phasma.launcher.widgets.official.health.HealthFormat
 import java.time.ZoneId
 
 /** One field of an official widget's settings dialog (T-90). */
@@ -35,6 +36,26 @@ sealed interface SettingField {
     /** Time zones picked from the list (comma-separated ids). */
     data class Zones(override val key: String, override val label: String) : SettingField
 
+    /** One time zone picked from the list; absent or empty: the phone's (T-125). */
+    data class Zone(override val key: String, override val label: String) : SettingField
+
+    /** Timer durations picked as chips (T-125), stored in minutes as [TimerState.parsePresets] reads them. */
+    data class Durations(override val key: String, override val label: String) : SettingField
+
+    /** A date and an optional time picked in calendars (T-125), stored as [Countdown.parse] reads them. */
+    data class DateTime(override val key: String, override val label: String) : SettingField
+
+    /** A whole number picked with − / + and a slider (T-125), from [min] to [max] by [step]; [default] when absent. */
+    data class Number(
+        override val key: String,
+        override val label: String,
+        val min: Long,
+        val max: Long,
+        val step: Long,
+        val default: Long,
+        val unit: String,
+    ) : SettingField
+
     /** A place found by name (Open-Meteo geocoding) or « Ma position » (T-91); keys of [WeatherPlaceSetting]. */
     data class Place(override val label: String) : SettingField {
         override val key: String get() = WeatherPlaceSetting.NAME
@@ -68,24 +89,24 @@ object OfficialSettingsSpec {
         OfficialWidgetKind.CLOCK -> listOf(
             SettingField.Toggle(SECONDS, "Afficher les secondes"),
             SettingField.Choice(DATE_LINE, "Date", listOf("long" to "Jeudi 3 décembre", "short" to "jeu. 3 déc.", "none" to "Pas de date")),
-            SettingField.Text(ZONE, "Fuseau horaire (vide : celui du téléphone)", hint = "Ex. Europe/Paris"),
+            SettingField.Zone(ZONE, "Fuseau horaire"),
         )
         OfficialWidgetKind.ANALOG_CLOCK -> listOf(
             SettingField.Toggle(SECONDS, "Trotteuse (aiguille des secondes)"),
-            SettingField.Text(ZONE, "Fuseau horaire (vide : celui du téléphone)", hint = "Ex. Asia/Tokyo"),
+            SettingField.Zone(ZONE, "Fuseau horaire"),
         )
         OfficialWidgetKind.WORLD_CLOCK -> listOf(SettingField.Zones(ZONES, "Villes (${WorldClocks.MAX_ZONES} au plus)"))
         OfficialWidgetKind.TIMER -> listOf(
-            SettingField.Text(PRESETS, "Durées proposées, en minutes", hint = "Ex. 1, 3, 5, 10, 25 (0.5 = 30 s)"),
+            SettingField.Durations(PRESETS, "Durées proposées (${SettingPickers.MAX_PRESETS} au plus)"),
         )
         OfficialWidgetKind.COUNTDOWN -> listOf(
             SettingField.Text(TITLE, "Nom", hint = "Ex. Vacances"),
-            SettingField.Text(TARGET, "Date", hint = "AAAA-MM-JJ ou JJ/MM/AAAA, heure facultative : 2027-07-14 18:30"),
+            SettingField.DateTime(TARGET, "Date"),
         )
         OfficialWidgetKind.NOTE -> listOf(SettingField.Text(TEXT, "Note", multiline = true))
         OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK -> listOf(SettingField.Place("Lieu"))
         OfficialWidgetKind.STEPS -> listOf(
-            SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"),
+            SettingField.Number(GOAL, "Objectif de pas par jour", 1_000, 100_000, 500, HealthFormat.DEFAULT_GOAL, "pas"),
             SettingField.Choice(SOURCE, "Source", listOf("auto" to "Health Connect", "sensor" to "Podomètre du téléphone")),
         )
         OfficialWidgetKind.F1_LIVE_TIMING -> listOf(
@@ -100,7 +121,7 @@ object OfficialSettingsSpec {
         OfficialWidgetKind.STACK -> WidgetStack.CANDIDATES.map { (kind, on) ->
             SettingField.Toggle(WidgetStack.keyOf(kind), kind.label, default = on)
         } + SettingField.Choice(ROTATE, "Défilement", listOf("8" to "Toutes les 8 s", "15" to "Toutes les 15 s", "0" to "Au doigt seulement"))
-        OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Text(GOAL, "Objectif de pas par jour", hint = "1 000 à 100 000 (10 000 par défaut)"))
+        OfficialWidgetKind.STEPS_WEEK -> listOf(SettingField.Number(GOAL, "Objectif de pas par jour", 1_000, 100_000, 500, HealthFormat.DEFAULT_GOAL, "pas"))
         else -> emptyList()
     }
 

@@ -68,6 +68,7 @@ import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.FullScreenDialog
 import com.phasma.launcher.core.theme.LauncherStyle
+import com.phasma.launcher.core.theme.TimeField
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
@@ -730,8 +731,9 @@ private fun ScheduleEditor(slots: List<SlotForm>, error: (FormField) -> String?,
                 }
                 error(FormField.SlotDays(index))?.let { ErrorText(it) }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    ErrorTextField("Début (HH:mm)", slot.start, { set(slot.copy(start = it)) }, error(FormField.SlotStart(index)), Modifier.weight(1f), fullWidth = false)
-                    ErrorTextField("Fin (HH:mm)", slot.end, { set(slot.copy(end = it)) }, error(FormField.SlotEnd(index)), Modifier.weight(1f), fullWidth = false)
+                    // T-125: picked on a clock face, still stored as HH:mm.
+                    TimeField("Début", slot.start, { set(slot.copy(start = it)) }, Modifier.weight(1f), error(FormField.SlotStart(index)))
+                    TimeField("Fin", slot.end, { set(slot.copy(end = it)) }, Modifier.weight(1f), error(FormField.SlotEnd(index)))
                 }
                 if (slots.size > 1) {
                     TextButton(onClick = { onSlots(slots.filterIndexed { i, _ -> i != index }) }) { Text("Retirer ce créneau") }

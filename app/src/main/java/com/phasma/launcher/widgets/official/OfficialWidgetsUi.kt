@@ -303,6 +303,10 @@ private fun SettingFieldEditor(field: SettingField, values: MutableMap<String, S
             }
         }
         is SettingField.Zones -> ZonesEditor(field, values)
+        is SettingField.Zone -> ZoneEditor(field, values)
+        is SettingField.Durations -> DurationsEditor(field, values)
+        is SettingField.DateTime -> DateTimeEditor(field, values)
+        is SettingField.Number -> NumberEditor(field, values)
         is SettingField.Place -> com.phasma.launcher.widgets.official.weather.PlaceEditor(field.label, values)
     }
 }
