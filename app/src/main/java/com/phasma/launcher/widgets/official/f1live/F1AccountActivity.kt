@@ -1,5 +1,9 @@
 package com.phasma.launcher.widgets.official.f1live
 
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.ViewCompat
+import com.phasma.launcher.core.theme.safeScreenMargins
+import androidx.compose.foundation.layout.PaddingValues
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Intent
@@ -135,7 +139,7 @@ private fun AccountScreen(viewModel: F1AccountViewModel) {
     }
     val context = androidx.compose.ui.platform.LocalContext.current
     Column(
-        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+        Modifier.fillMaxSize().padding(safeScreenMargins(PaddingValues())).verticalScroll(rememberScrollState()).padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
         Text("Compte F1 TV", style = MaterialTheme.typography.headlineSmall)
@@ -235,6 +239,15 @@ class F1LoginActivity : ComponentActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(view, false)
         webView = view
         setContentView(view)
+        // T-129: Android 15 draws the activity edge to edge (targetSdk 35); the page stays clear of
+        // the bars, the cut-out and the keyboard.
+        ViewCompat.setOnApplyWindowInsetsListener(view) { v, insets ->
+            val safe = insets.getInsets(
+                WindowInsetsCompat.Type.systemBars() or WindowInsetsCompat.Type.displayCutout() or WindowInsetsCompat.Type.ime(),
+            )
+            v.setPadding(safe.left, safe.top, safe.right, safe.bottom)
+            WindowInsetsCompat.CONSUMED
+        }
         view.loadUrl(LOGIN_URL)
         handler.postDelayed(poll, 1_500)
     }

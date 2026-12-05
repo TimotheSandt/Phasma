@@ -33,6 +33,7 @@ import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.core.theme.PhasmaIcons
 import com.phasma.launcher.core.theme.Scrim
 import com.phasma.launcher.core.theme.Spacing
+import com.phasma.launcher.core.theme.homeGridMargins
 import com.phasma.launcher.screenstates.StateButtonStyle
 import com.phasma.launcher.widgets.WidgetGrid
 import com.phasma.launcher.widgets.homeCellGuides
@@ -150,9 +151,8 @@ fun StateNamePage(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 8.dp)
-                .padding(bottom = WidgetGrid.BOTTOM_RESERVE_DP.dp)
+                // T-129: 16 dp from the sides at least, and the bottom reserve above the navigation bar.
+                .padding(homeGridMargins(WidgetGrid.BOTTOM_RESERVE_DP.dp))
                 .then(if (moving) Modifier.homeCellGuides(grid.columns, grid.rows) else Modifier),
         ) {
             val widthPx = constraints.maxWidth.toFloat()
