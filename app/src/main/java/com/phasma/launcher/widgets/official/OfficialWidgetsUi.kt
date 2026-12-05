@@ -296,7 +296,7 @@ private fun SettingFieldEditor(field: SettingField, values: MutableMap<String, S
         is SettingField.Choice -> Column {
             Text(field.label, style = MaterialTheme.typography.labelLarge)
             val current = values[field.key] ?: field.options.first().first
-            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) { // T-123: wraps
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) { // T-123: wraps
                 field.options.forEach { (value, label) ->
                     FilterChip(selected = current == value, onClick = { values[field.key] = value }, label = { Text(label, fontSize = 12.sp) })
                 }

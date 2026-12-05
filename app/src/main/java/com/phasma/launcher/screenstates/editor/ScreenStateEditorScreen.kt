@@ -199,7 +199,7 @@ private fun StateList(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 // EE2 (T-114): the states as a list, or laid on the day.
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { // T-123: wraps on narrow screens
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { // T-123: wraps on narrow screens
                     StateListView.entries.forEach { v ->
                         FilterChip(selected = view == v, onClick = { onView(v) }, label = { Text(v.label) })
                     }
@@ -771,7 +771,7 @@ private fun ExtraConditions(
                     )
                     TextButton(onClick = { onChange(form.copy(extra = form.extra.filterIndexed { i, _ -> i != index })) }) { Text("Retirer") }
                 }
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) { // T-123: wraps on narrow screens
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) { // T-123: wraps on narrow screens
                     ConditionKind.entries.forEach { kind ->
                         FilterChip(selected = c.kind == kind, onClick = { set(c.copy(kind = kind)) }, label = { Text(kind.label) })
                     }

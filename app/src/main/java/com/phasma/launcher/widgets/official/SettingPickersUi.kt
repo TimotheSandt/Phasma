@@ -54,7 +54,7 @@ internal fun ZoneEditor(field: SettingField.Zone, values: MutableMap<String, Str
     var query by remember { mutableStateOf("") }
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(field.label, style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             FilterChip(selected = chosen.isEmpty(), onClick = { values[field.key] = "" }, label = { Text("Celui du téléphone") })
             if (chosen.isNotEmpty()) FilterChip(selected = true, onClick = {}, label = { Text(chosen.replace('_', ' ')) })
         }
@@ -90,7 +90,7 @@ internal fun DurationsEditor(field: SettingField.Durations, values: MutableMap<S
     val chosen = SettingPickers.presets(values[field.key])
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(field.label, style = MaterialTheme.typography.labelLarge)
-        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             (SettingPickers.DURATIONS + chosen).distinct().sorted().forEach { seconds ->
                 FilterChip(
                     selected = seconds in chosen,
