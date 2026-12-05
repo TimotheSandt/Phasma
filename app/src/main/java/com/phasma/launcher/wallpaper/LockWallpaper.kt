@@ -12,4 +12,11 @@ object LockWallpaper {
         if (shared || lockId == null) return home
         return wallpapers.firstOrNull { it.id == lockId } ?: home
     }
+
+    /**
+     * The lock screen's previous own wallpaper to delete once [newId] replaces it (review #148):
+     * none when there was none, when it is the new one, or when the home uses it ([activeId]).
+     */
+    fun replaced(previousId: Int?, newId: Int, activeId: Int?): Int? =
+        previousId?.takeIf { it != newId && it != activeId }
 }
