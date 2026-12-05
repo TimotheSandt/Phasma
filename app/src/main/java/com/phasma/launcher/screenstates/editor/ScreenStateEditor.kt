@@ -14,6 +14,7 @@ import com.phasma.launcher.widgets.FieldValueType
 import com.phasma.launcher.widgets.OfficialWidgets
 import com.phasma.launcher.widgets.WidgetValuesCodec
 import com.phasma.launcher.widgets.official.OfficialFields
+import com.phasma.launcher.widgets.official.OfficialSources
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -88,6 +89,14 @@ class JsonWidgetCatalogSource @Inject constructor(
         for (widget in widgetDao.getOfficialWidgets()) {
             val kind = OfficialWidgets.kindOf(widget) ?: continue
             choices += WidgetChoice(widget.widgetId, kind.label, OfficialFields.fieldsFor(kind).map { FieldChoice(it.id, it.label, it.type) })
+        }
+        // T-124: the same fields without placing a widget (battery, weather here, agenda…).
+        for ((kind, label) in OfficialSources.all) {
+            choices += WidgetChoice(
+                OfficialSources.idFor(kind),
+                "$label (sans widget)",
+                OfficialFields.fieldsFor(kind).map { FieldChoice(it.id, it.label, it.type) },
+            )
         }
         return WidgetCatalog(choices.sortedBy { it.label.lowercase() }, found)
     }
