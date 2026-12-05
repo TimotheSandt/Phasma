@@ -124,6 +124,7 @@ class LamaInpainter @Inject constructor(
         interpreter?.close()
         interpreter = null
         file.delete()
+        retry() // a new download starts with a clean slate (review #150)
         _state.value = DownloadState.NotStarted
     }
 

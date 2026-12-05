@@ -43,21 +43,24 @@ class LayerSplitter @Inject constructor(
 
         val layerOf = DepthLayers.assign(width, height, depthMap, MidasTensors.OUTPUT_SIZE, layerCount)
 
-        val layers = List(layerCount) { index ->
-            val pixels = IntArray(sourcePixels.size) { i -> if (layerOf[i] == index) sourcePixels[i] else 0 }
-            val hiddenByNearerLayers = BooleanArray(sourcePixels.size) { i -> layerOf[i] < index }
-            // The front layer (and any layer nothing hides) has nothing to fill: skip the work.
-            val filled = if (hiddenByNearerLayers.any { it }) {
-                inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers, context = sourcePixels)
-            } else {
-                pixels
+        // T-127: LaMa's memory is not kept between wallpapers, even when a cut fails (review #150).
+        try {
+            List(layerCount) { index ->
+                val pixels = IntArray(sourcePixels.size) { i -> if (layerOf[i] == index) sourcePixels[i] else 0 }
+                val hiddenByNearerLayers = BooleanArray(sourcePixels.size) { i -> layerOf[i] < index }
+                // The front layer (and any layer nothing hides) has nothing to fill: skip the work.
+                val filled = if (hiddenByNearerLayers.any { it }) {
+                    inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers, context = sourcePixels)
+                } else {
+                    pixels
+                }
+                Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
+                    setPixels(filled, 0, width, 0, 0, width, height)
+                }
             }
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-                setPixels(filled, 0, width, 0, 0, width, height)
-            }
+        } finally {
+            inpaintingEngine.release()
         }
-        inpaintingEngine.release() // T-127: LaMa's memory is not kept between wallpapers
-        layers
     }
 }
 
