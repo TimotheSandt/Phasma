@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import com.phasma.launcher.core.theme.motionEnter
 import com.phasma.launcher.core.theme.motionPress
 import com.phasma.launcher.core.theme.PhasmaIcons
+import com.phasma.launcher.core.theme.homeGridMargins
 import com.phasma.launcher.launcher.categories.AppIconImage
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -31,14 +32,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.statusBars
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
@@ -277,9 +275,8 @@ fun HomeAppsGrid(
         BoxWithConstraints(
             modifier = Modifier
                 .fillMaxSize()
-                .windowInsetsPadding(WindowInsets.statusBars)
-                .padding(horizontal = 8.dp)
-                .padding(bottom = WidgetGrid.BOTTOM_RESERVE_DP.dp)
+                // T-129: 16 dp from the sides at least, and the bottom reserve above the navigation bar.
+                .padding(homeGridMargins(WidgetGrid.BOTTOM_RESERVE_DP.dp))
                 .onGloballyPositioned { gridBounds = it.boundsInRoot() }
                 .then(if (editing) Modifier.homeCellGuides(grid.columns, grid.rows) else Modifier),
         ) {
@@ -761,8 +758,8 @@ private fun HomeIndexPage(pinned: List<PinnedApp>, actions: HomeAppActions, modi
     Column(
         modifier = modifier
             .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.statusBars)
-            .padding(start = 24.dp, end = 24.dp, top = 24.dp, bottom = WidgetGrid.BOTTOM_RESERVE_DP.dp)
+            .padding(homeGridMargins(WidgetGrid.BOTTOM_RESERVE_DP.dp))
+            .padding(start = 8.dp, end = 8.dp, top = 24.dp)
             .pointerInput(Unit) { detectTapGestures(onLongPress = { onLongPress() }) }
             .semantics { onLongClick(label = "Modifier l'accueil") { onLongPress(); true } },
     ) {

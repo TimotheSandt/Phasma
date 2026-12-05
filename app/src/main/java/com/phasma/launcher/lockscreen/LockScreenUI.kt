@@ -1,5 +1,7 @@
 package com.phasma.launcher.lockscreen
 
+import com.phasma.launcher.core.theme.safeScreenMargins
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.ui.text.TextStyle
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.foundation.background
@@ -130,7 +132,8 @@ fun LockScreenUI(
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .padding(32.dp),
+                // T-129: clear of the bars and the cut-out, 32 dp at least (overlay windows get no insets).
+                .padding(safeScreenMargins(PaddingValues(32.dp))),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {
@@ -185,7 +188,8 @@ private fun BehindSubjectLayout(
     Box(Modifier.fillMaxSize()) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
-            modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
+            // T-129: under the status bar and the cut-out, 72 dp from the top at least.
+            modifier = Modifier.fillMaxWidth().padding(safeScreenMargins(PaddingValues(top = 48.dp))).padding(top = 24.dp),
         ) {
             if (look.showDate) Text(dateFormat.format(Date(now)), fontSize = 18.sp, color = Color.White.copy(alpha = 0.9f))
             Text(
@@ -210,7 +214,12 @@ private fun BehindSubjectLayout(
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
+            // T-129: 16 dp above the navigation bar or above 32 dp, the larger (48 dp from the bottom at least).
+            modifier = Modifier
+                .align(Alignment.BottomCenter)
+                .fillMaxWidth()
+                .padding(safeScreenMargins(PaddingValues(start = 24.dp, end = 24.dp, bottom = 32.dp)))
+                .padding(bottom = 16.dp),
         ) {
             val pills = if (look.showPills) rememberLockPills(screenState?.name) else emptyList()
             if (pills.isNotEmpty()) {

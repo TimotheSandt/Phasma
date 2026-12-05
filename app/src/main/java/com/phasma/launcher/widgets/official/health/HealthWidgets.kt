@@ -1,5 +1,7 @@
 package com.phasma.launcher.widgets.official.health
 
+import com.phasma.launcher.core.theme.safeScreenMargins
+import androidx.compose.foundation.layout.PaddingValues
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import android.Manifest
 import android.content.Intent
@@ -328,7 +330,7 @@ class HealthPrivacyActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         setContent {
             MaterialTheme {
-                Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.fillMaxSize().padding(safeScreenMargins(PaddingValues())).verticalScroll(rememberScrollState()).padding(24.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     Text("PHASMA et vos données de santé", style = MaterialTheme.typography.headlineSmall)
                     Text(
                         "PHASMA lit seulement vos pas, la distance, les calories actives, la fréquence cardiaque et le sommeil, " +
