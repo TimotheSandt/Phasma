@@ -1,5 +1,6 @@
 package com.phasma.launcher.screenstates.editor
 
+import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.DisplayMode
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import com.phasma.launcher.screenstates.ApiCondition
@@ -119,6 +120,8 @@ data class ScreenStateForm(
     /** Colour of the state (name page, buttons, T-82); null keeps [base]'s, or the default for a new state. */
     val accentColor: Long? = null,
     val lockScreenOnSuspend: LockScreenSuspendBehavior = LockScreenSuspendBehavior.REVERT_TO_DEFAULT,
+    /** Look of the launcher while the state is shown (T-110); null: the global style. */
+    val launcherStyle: LauncherStyle? = null,
     val base: ScreenState? = null,
     val invalidTrigger: String? = null,
 )
@@ -152,6 +155,7 @@ object ScreenStateForms {
             displayMode = state.displayMode,
             lockScreenOnSuspend = state.lockScreenOnSuspend,
             accentColor = state.accentColor,
+            launcherStyle = state.launcherStyle,
             base = state,
         )
         val trigger = state.trigger
@@ -275,6 +279,7 @@ object ScreenStateForms {
                 displayMode = form.displayMode,
                 lockScreenOnSuspend = form.lockScreenOnSuspend,
                 accentColor = form.accentColor ?: base.accentColor,
+                launcherStyle = form.launcherStyle,
                 // Kept in the order of the widget list, the order the home shows them.
                 widgetIds = widgets.map { it.widgetId }.filter { it in form.widgetIds },
             ),

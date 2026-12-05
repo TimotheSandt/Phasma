@@ -72,6 +72,12 @@ import com.phasma.launcher.settings.BottomZoneIndicator
 val LocalHideAppLabels = compositionLocalOf { false }
 
 /**
+ * Layout of the home pages (T-113): [HomeLayout.INDEX] draws the apps as big words. Edit mode
+ * always gets the grid, where apps and widgets are moved.
+ */
+val LocalHomeLayout = compositionLocalOf { HomeLayout.DEFAULT }
+
+/**
  * One action of the edit bar: icon, label (shown under the icon and read by TalkBack), action.
  * With [menu], a tap opens these entries instead (label to action), e.g. the wallpaper and the
  * 3D depth download.
@@ -151,8 +157,8 @@ private fun EditBarButton(action: HomeEditAction) {
                 .padding(horizontal = 10.dp, vertical = 4.dp)
                 .widthIn(min = 64.dp),
         ) {
-            Icon(action.icon, contentDescription = null, tint = theme.contentColor)
-            Text(action.description, color = theme.contentColor, fontSize = 12.sp, maxLines = 1)
+            Icon(action.icon, contentDescription = null, tint = theme.surfaceContent)
+            Text(action.description, color = theme.surfaceContent, fontSize = 12.sp, maxLines = 1)
         }
         DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
             action.menu.forEach { (label, run) ->
@@ -172,8 +178,8 @@ private fun GlassButton(icon: ImageVector, label: String, onClick: () -> Unit, m
                 .padding(horizontal = 20.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            Icon(icon, contentDescription = null, tint = iconTint ?: LocalLauncherTheme.current.contentColor)
-            Text(label, color = LocalLauncherTheme.current.contentColor, modifier = Modifier.padding(start = 8.dp))
+            Icon(icon, contentDescription = null, tint = iconTint ?: LocalLauncherTheme.current.surfaceContent)
+            Text(label, color = LocalLauncherTheme.current.surfaceContent, modifier = Modifier.padding(start = 8.dp))
         }
     }
 }

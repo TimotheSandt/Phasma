@@ -31,11 +31,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -55,9 +55,10 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LocalLauncherTheme
+import com.phasma.launcher.core.theme.WidgetCardStyle
+import com.phasma.launcher.core.theme.LauncherSurface
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import com.phasma.launcher.core.theme.Motion
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.widgets.OfficialWidgetKind
@@ -89,9 +90,12 @@ class OfficialWidgetsViewModel @Inject constructor(private val store: OfficialSe
     }
 }
 
-// Colours on the wallpaper (UI audit, `PhasmaTokens.OnWallpaper`): one scale for every official widget.
-internal val WidgetText = Color.White
-internal val WidgetMuted = Color.White.copy(alpha = OnWallpaper.SECONDARY)
+// Colours on the widget card (UI audit, `PhasmaTokens.OnWallpaper`): one scale for every official
+// widget, light on the dark cards, dark on the light cards of "Instrument" (T-109).
+internal val WidgetText: Color
+    @Composable @ReadOnlyComposable get() = LocalLauncherTheme.current.cardContent
+internal val WidgetMuted: Color
+    @Composable @ReadOnlyComposable get() = LocalLauncherTheme.current.cardMuted
 internal val WidgetAccent = Color(0xFF80CBC4)
 
 /**
@@ -141,20 +145,32 @@ internal fun OfficialCard(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val theme = LocalLauncherTheme.current
-    val shape = theme.tileShape
-    val border = theme.cardBorder
-    Surface(
-        // Veil and hairline shared by every card on the wallpaper (UI audit, second pass, T-105);
-        // a flat dark grey card in "Matrice" (T-106).
-        modifier = modifier.fillMaxSize().then(if (border != null) Modifier.border(1.dp, border, shape) else Modifier),
-        color = theme.cardColor,
-        shape = shape,
+    // Veil and hairline shared by every card on the wallpaper (UI audit, second pass, T-105), in
+    // the look chosen for the widgets (T-112): solid card, glass (wallpaper blurred behind),
+    // module (frame and accent mark) or flat (a light veil only).
+    LauncherSurface(
+        modifier = modifier.fillMaxSize(),
+        shape = theme.tileShape,
+        blur = theme.widgetStyle == WidgetCardStyle.GLASS,
+        container = theme::widgetCardColor,
+        border = theme.widgetCardBorder,
+        dots = null,
+        contentColor = theme.cardContent,
     ) {
         Box(
             Modifier
                 .fillMaxSize()
                 .then(if (onClick != null) Modifier.clickable(role = Role.Button, onClickLabel = clickLabel, onClick = onClick) else Modifier),
         ) {
+            if (theme.widgetStyle == WidgetCardStyle.MODULE) {
+                Box(
+                    Modifier
+                        .align(Alignment.TopStart)
+                        .padding(start = 12.dp, top = 6.dp)
+                        .size(width = 14.dp, height = 3.dp)
+                        .background(theme.accent, androidx.compose.foundation.shape.RoundedCornerShape(2.dp)),
+                )
+            }
             content()
             if (onSettings != null) {
                 // 40 dp of touch area for a 16 dp gear (T-105: easier to hit, still discreet).
@@ -265,7 +281,14 @@ private fun SettingFieldEditor(field: SettingField, values: MutableMap<String, S
         )
         is SettingField.Toggle -> Row(verticalAlignment = Alignment.CenterVertically) {
             Text(field.label, modifier = Modifier.weight(1f))
-            Switch(checked = values[field.key] == "true", onCheckedChange = { if (it) values[field.key] = "true" else values.remove(field.key) })
+            Switch(
+                checked = field.isOn(values),
+                onCheckedChange = { on ->
+                    val next = field.set(values, on)
+                    values.remove(field.key)
+                    next[field.key]?.let { values[field.key] = it }
+                },
+            )
         }
         is SettingField.Choice -> Column {
             Text(field.label, style = MaterialTheme.typography.labelLarge)

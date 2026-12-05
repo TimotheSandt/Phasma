@@ -5,6 +5,7 @@ import com.google.gson.JsonParser
 import com.phasma.launcher.core.data.entity.DisplayMode
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import com.phasma.launcher.core.data.entity.ScreenStateEntity
+import com.phasma.launcher.core.theme.LauncherStyle
 
 /**
  * A Screen State as the engine sees it (T-51): the Room row with its trigger and widget list read.
@@ -25,6 +26,8 @@ data class ScreenState(
     val lockScreenOnSuspend: LockScreenSuspendBehavior = LockScreenSuspendBehavior.REVERT_TO_DEFAULT,
     val widgetIds: List<String> = emptyList(),
     val pagesJson: String = "[]",
+    /** Look of the launcher while the state is shown (T-110); null: the global style of the settings. */
+    val launcherStyle: LauncherStyle? = null,
 ) {
     fun toEntity(): ScreenStateEntity = ScreenStateEntity(
         id = id,
@@ -37,6 +40,7 @@ data class ScreenState(
         widgetsJson = JsonArrayOfStrings.encode(widgetIds),
         displayMode = displayMode,
         priority = priority,
+        launcherStyle = launcherStyle?.name,
     )
 
     companion object {
@@ -51,6 +55,8 @@ data class ScreenState(
             lockScreenOnSuspend = entity.lockScreenOnSuspend,
             widgetIds = JsonArrayOfStrings.decode(entity.widgetsJson),
             pagesJson = entity.pagesJson,
+            // An unknown name (style removed later) falls back to the global style.
+            launcherStyle = LauncherStyle.entries.firstOrNull { it.name == entity.launcherStyle },
         )
     }
 }

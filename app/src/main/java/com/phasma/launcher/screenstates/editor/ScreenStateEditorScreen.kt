@@ -35,7 +35,10 @@ import androidx.compose.material3.Checkbox
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.PrimaryTabRow
+import androidx.compose.material3.Tab
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -63,6 +66,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.launcher.core.theme.LauncherStyle
 import com.phasma.launcher.core.data.entity.LockScreenSuspendBehavior
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilledTonalButton
@@ -105,6 +109,10 @@ fun ScreenStatesEditorDialog(
     val suggestions by editor.suggestions.collectAsStateWithLifecycle()
     val page by editor.page.collectAsStateWithLifecycle()
     val saving by editor.saving.collectAsStateWithLifecycle()
+    val formLayout by viewModel.formLayout.collectAsStateWithLifecycle()
+    val listView by viewModel.listView.collectAsStateWithLifecycle()
+    val theme by viewModel.theme.collectAsStateWithLifecycle()
+    val backdrop by viewModel.backdrop.collectAsStateWithLifecycle()
     val context = LocalContext.current
 
     LaunchedEffect(viewModel) {
@@ -112,6 +120,8 @@ fun ScreenStatesEditorDialog(
         editor.refreshWidgets()
         editor.messages.collect { Toast.makeText(context, it, Toast.LENGTH_SHORT).show() }
     }
+    // EE1 (T-114): a trial is seen on the home, so the editor gives way to it.
+    LaunchedEffect(editor) { editor.trialStarted.collect { onDismiss() } }
 
     Dialog(
         onDismissRequest = onDismiss,
@@ -131,17 +141,26 @@ fun ScreenStatesEditorDialog(
                         onActivate = editor::activateNow,
                         onDeactivate = editor::deactivate,
                         onSuggestion = editor::openSuggestion,
+                        onTry = editor::tryOut.takeIf { editor.canTry },
+                        view = listView,
+                        onView = viewModel::setListView,
                         onClose = onDismiss,
                     )
                     is EditorPage.Edit -> {
                         BackHandler(onBack = editor::backToList)
                         StateForm(
                             page = current,
-                            widgets = widgets,
-                            loadCalendars = viewModel::calendars,
+                            host = FormHost(
+                                widgets = widgets,
+                                loadCalendars = viewModel::calendars,
+                                onChange = editor::update,
+                                onSaveAndTry = { editor.save(thenTry = true) }.takeIf { editor.canTry },
+                            ),
+                            layout = formLayout,
+                            onLayout = viewModel::setFormLayout,
+                            preview = { form -> StatePreview(form, theme, backdrop) },
                             saving = saving,
-                            onChange = editor::update,
-                            onSave = editor::save,
+                            onSave = { editor.save() },
                             onCancel = editor::backToList,
                         )
                     }
@@ -163,6 +182,9 @@ private fun StateList(
     onActivate: (ScreenState) -> Unit,
     onDeactivate: () -> Unit,
     onSuggestion: (TriggerSuggestion) -> Unit,
+    onTry: ((ScreenState) -> Unit)?,
+    view: StateListView,
+    onView: (StateListView) -> Unit,
     onClose: () -> Unit,
 ) {
     var toDelete by remember { mutableStateOf<ScreenState?>(null) }
@@ -179,6 +201,12 @@ private fun StateList(
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
+                // EE2 (T-114): the states as a list, or laid on the day.
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    StateListView.entries.forEach { v ->
+                        FilterChip(selected = view == v, onClick = { onView(v) }, label = { Text(v.label) })
+                    }
+                }
                 suggestions.forEach { suggestion ->
                     Card(
                         modifier = Modifier.fillMaxWidth(),
@@ -206,7 +234,9 @@ private fun StateList(
                         )
                     }
                 }
-                states.forEach { state ->
+                if (view == StateListView.DAY && states.isNotEmpty()) {
+                    DayView(states, activeId, onEdit)
+                } else states.forEach { state ->
                     StateCard(
                         state = state,
                         active = state.id == activeId,
@@ -214,6 +244,7 @@ private fun StateList(
                         onEdit = { onEdit(state) },
                         onActivate = { onActivate(state) },
                         onDeactivate = onDeactivate,
+                        onTry = onTry?.let { { it(state) } },
                         onDelete = { toDelete = state },
                     )
                 }
@@ -266,6 +297,7 @@ private fun StateCard(
     onEdit: () -> Unit,
     onActivate: () -> Unit,
     onDeactivate: () -> Unit,
+    onTry: (() -> Unit)?,
     onDelete: () -> Unit,
 ) {
     var menu by remember { mutableStateOf(false) }
@@ -293,6 +325,9 @@ private fun StateCard(
                     IconButton(onClick = { menu = true }) { Icon(Icons.Filled.MoreVert, contentDescription = "Actions de ${state.name}") }
                     DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                         DropdownMenuItem(text = { Text("Modifier") }, leadingIcon = { Icon(Icons.Filled.Edit, null) }, onClick = { menu = false; onEdit() })
+                        if (onTry != null && !active) {
+                            DropdownMenuItem(text = { Text("Essayer 30 s") }, leadingIcon = { Icon(Icons.Filled.PlayArrow, null) }, onClick = { menu = false; onTry() })
+                        }
                         DropdownMenuItem(
                             text = { Text("Supprimer", color = MaterialTheme.colorScheme.error) },
                             leadingIcon = { Icon(Icons.Filled.Delete, null, tint = MaterialTheme.colorScheme.error) },
@@ -321,120 +356,261 @@ private fun StatusChip(text: String, color: Color) {
     )
 }
 
+/** What the form needs from the editor besides its page, grouped to keep the signatures short. */
+private class FormHost(
+    val widgets: List<WidgetChoice>,
+    val loadCalendars: suspend () -> List<CalendarInfo>,
+    val onChange: (ScreenStateForm) -> Unit,
+    /** Null when no trial can be started (EE1). */
+    val onSaveAndTry: (() -> Unit)?,
+)
+
 @Composable
 private fun StateForm(
     page: EditorPage.Edit,
-    widgets: List<WidgetChoice>,
-    loadCalendars: suspend () -> List<CalendarInfo>,
+    host: FormHost,
+    layout: StateFormLayout,
+    onLayout: (StateFormLayout) -> Unit,
+    preview: @Composable (ScreenStateForm) -> Unit,
     saving: Boolean,
-    onChange: (ScreenStateForm) -> Unit,
     onSave: () -> Unit,
     onCancel: () -> Unit,
 ) {
     val form = page.form
     val errors = page.errors
     Column(Modifier.fillMaxSize()) {
-    EditorTopBar(
-        title = if (page.isNew) "Nouvel état" else "Modifier « ${form.base?.name ?: form.name} »",
-        onClose = onCancel,
-        closeLabel = "Annuler",
-    )
+        EditorTopBar(
+            title = if (page.isNew) "Nouvel état" else "Modifier « ${form.base?.name ?: form.name} »",
+            onClose = onCancel,
+            closeLabel = "Annuler",
+        ) {
+            // EE1 or EE3 (T-114): the other layout one touch away, kept for the next time.
+            val other = StateFormLayout.entries.first { it != layout }
+            TextButton(onClick = { onLayout(other) }) { Text(other.label) }
+        }
+        when (layout) {
+            StateFormLayout.RECIPE -> RecipeForm(form, errors, host, saving, Modifier.weight(1f))
+            StateFormLayout.PREVIEW -> PreviewForm(form, errors, host, saving, preview, Modifier.weight(1f))
+        }
+        // Always visible (P2-10): no scrolling down to save.
+        Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+            ) {
+                OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Annuler") }
+                Button(onClick = onSave, enabled = !saving, modifier = Modifier.weight(1f)) { Text(if (saving) "Enregistrement…" else "Enregistrer") }
+            }
+        }
+    }
+}
+
+/**
+ * EE1 (T-114): the state as a recipe. « Quand… » holds the conditions, as cards joined by ET / OU;
+ * « Alors… » what the state changes; at the end, a 30 s trial.
+ */
+@Composable
+private fun RecipeForm(form: ScreenStateForm, errors: Map<FormField, String>, host: FormHost, saving: Boolean, modifier: Modifier) {
     Column(
-        modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+        modifier = modifier.verticalScroll(rememberScrollState()).padding(horizontal = 16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (errors.isNotEmpty()) {
-            Text(
-                "Corrigez ${errors.size} point(s) signalé(s) en rouge.",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodyMedium,
-            )
-        }
-        form.invalidTrigger?.let {
-            Text(
-                "Le déclencheur enregistré est illisible ($it) : choisissez-en un, il sera remplacé à l'enregistrement.",
-                color = MaterialTheme.colorScheme.error,
-                style = MaterialTheme.typography.bodySmall,
-            )
-        }
-
-        FormCard("Nom et couleur", "La couleur sert à son nom et à ses boutons.") {
-            ErrorTextField(
-                label = "Nom",
-                value = form.name,
-                onValueChange = { onChange(form.copy(name = it)) },
-                error = errors[FormField.Name],
-            )
-            val color = form.accentColor ?: form.base?.accentColor ?: ScreenState(id = "", name = "").accentColor
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
-                STATE_COLORS.forEach { (value, label) ->
-                    ColorSwatch(value, label, selected = value == color) { onChange(form.copy(accentColor = value)) }
-                }
-            }
-        }
-
-        FormCard("Quand s'active-t-il ?", TRIGGER_HELP.getValue(form.kind)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
-                TriggerKind.entries.forEach { kind ->
-                    FilterChip(selected = form.kind == kind, onClick = { onChange(form.copy(kind = kind)) }, label = { Text(kind.label) })
-                }
-            }
-            if (form.kind == TriggerKind.API || form.kind == TriggerKind.COMBINED) {
-                ConditionEditor(
-                    form.primary(ConditionKind.WIDGET), widgets,
-                    errors[FormField.Widget], errors[FormField.Field], errors[FormField.Value],
-                ) { onChange(form.withPrimary(it)) }
-            }
-            if (form.kind == TriggerKind.SCHEDULE || form.kind == TriggerKind.COMBINED) {
-                ScheduleEditor(form.slots, errors::get) { onChange(form.copy(slots = it)) }
-            }
-            if (form.kind == TriggerKind.CALENDAR) {
-                CalendarTriggerEditor(form.primary(ConditionKind.CALENDAR), errors[FormField.CalendarLead], loadCalendars) { onChange(form.withPrimary(it)) }
-            }
-            if (form.kind != TriggerKind.MANUAL) {
-                ExtraConditions(form, widgets, errors, loadCalendars, onChange)
-            }
-        }
-
-        FormCard("Priorité", "Quand plusieurs états sont prêts en même temps, le plus prioritaire s'affiche.") {
-            ErrorTextField(
-                label = "Priorité (${ScreenStateForms.MIN_PRIORITY} à ${ScreenStateForms.MAX_PRIORITY})",
-                value = form.priority,
-                onValueChange = { onChange(form.copy(priority = it)) },
-                error = errors[FormField.Priority],
-                keyboardType = KeyboardType.Number,
-            )
-        }
-        errors[FormField.DisplayMode]?.let { ErrorText(it) }
-
-        FormCard("Écran verrouillé quand l'état est suspendu", null) {
-            RadioRow("Garder cet état", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.KEEP_SCREEN_STATE) {
-                onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.KEEP_SCREEN_STATE))
-            }
-            RadioRow("Revenir à l'état par défaut", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.REVERT_TO_DEFAULT) {
-                onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.REVERT_TO_DEFAULT))
-            }
-        }
-
-        Text(
-            "Widgets et apps : activez l'état, puis modifiez sa page comme une page d'accueil (appui long). " +
-                "Les widgets s'y mettent à jour à leur propre rythme.",
-            style = MaterialTheme.typography.bodySmall,
-        )
-
+        FormProblems(form, errors)
+        NameSection(form, errors, host.onChange)
+        RecipeHeader("Quand…")
+        TriggerSection(form, errors, host)
+        RecipeHeader("Alors…")
+        StyleSection(form, host.onChange)
+        PrioritySection(form, errors, host.onChange)
+        LockSection(form, host.onChange)
+        WidgetsNote()
+        TryButton(host, saving)
         Spacer(Modifier.height(8.dp))
     }
-    // Always visible (P2-10): no scrolling down to save.
-    Surface(tonalElevation = 3.dp, shadowElevation = 8.dp) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 12.dp),
+}
+
+/** Tabs of the live preview layout (EE3), in the order of the mock-up. */
+private enum class PreviewTab(val label: String) { RULES("Règles"), STYLE("Style"), COLORS("Couleurs"), WIDGETS("Widgets") }
+
+/**
+ * EE3 (T-114): the state is set while seeing it. The home in the state's look stays at the top
+ * (the [preview]); the settings are in tabs under it. A save refused for a field opens its tab.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun PreviewForm(
+    form: ScreenStateForm,
+    errors: Map<FormField, String>,
+    host: FormHost,
+    saving: Boolean,
+    preview: @Composable (ScreenStateForm) -> Unit,
+    modifier: Modifier,
+) {
+    var tab by rememberSaveable { mutableStateOf(PreviewTab.RULES) }
+    LaunchedEffect(errors) {
+        if (errors.isNotEmpty()) tab = if (errors.keys.all { it == FormField.Name }) PreviewTab.COLORS else PreviewTab.RULES
+    }
+    Column(modifier) {
+        Box(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) { preview(form) }
+        PrimaryTabRow(selectedTabIndex = tab.ordinal) {
+            PreviewTab.entries.forEach { t ->
+                Tab(selected = tab == t, onClick = { tab = t }, text = { Text(t.label) })
+            }
+        }
+        Column(
+            modifier = Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            OutlinedButton(onClick = onCancel, modifier = Modifier.weight(1f)) { Text("Annuler") }
-            Button(onClick = onSave, enabled = !saving, modifier = Modifier.weight(1f)) { Text(if (saving) "Enregistrement…" else "Enregistrer") }
+            FormProblems(form, errors)
+            when (tab) {
+                PreviewTab.RULES -> {
+                    TriggerSection(form, errors, host)
+                    PrioritySection(form, errors, host.onChange)
+                    LockSection(form, host.onChange)
+                }
+                PreviewTab.STYLE -> StyleSection(form, host.onChange)
+                PreviewTab.COLORS -> NameSection(form, errors, host.onChange)
+                PreviewTab.WIDGETS -> {
+                    WidgetsNote()
+                    TryButton(host, saving)
+                }
+            }
         }
     }
+}
+
+@Composable
+private fun RecipeHeader(text: String) {
+    Text(text, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 4.dp))
+}
+
+@Composable
+private fun FormProblems(form: ScreenStateForm, errors: Map<FormField, String>) {
+    if (errors.isNotEmpty()) {
+        Text(
+            "Corrigez ${errors.size} point(s) signalé(s) en rouge.",
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodyMedium,
+        )
     }
+    form.invalidTrigger?.let {
+        Text(
+            "Le déclencheur enregistré est illisible ($it) : choisissez-en un, il sera remplacé à l'enregistrement.",
+            color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
+        )
+    }
+}
+
+@Composable
+private fun NameSection(form: ScreenStateForm, errors: Map<FormField, String>, onChange: (ScreenStateForm) -> Unit) {
+    FormCard("Nom et couleur", "La couleur sert à son nom et à ses boutons.") {
+        ErrorTextField(
+            label = "Nom",
+            value = form.name,
+            onValueChange = { onChange(form.copy(name = it)) },
+            error = errors[FormField.Name],
+        )
+        val color = form.shownColor()
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 8.dp)) {
+            STATE_COLORS.forEach { (value, label) ->
+                ColorSwatch(value, label, selected = value == color) { onChange(form.copy(accentColor = value)) }
+            }
+        }
+    }
+}
+
+/** Colour the state will have: the chosen one, else the stored one, else the default. */
+internal fun ScreenStateForm.shownColor(): Long = accentColor ?: base?.accentColor ?: ScreenState(id = "", name = "").accentColor
+
+@Composable
+private fun StyleSection(form: ScreenStateForm, onChange: (ScreenStateForm) -> Unit) {
+    FormCard("Style de l'interface", "Le style du launcher pendant que l'état s'affiche ; « Style global » garde celui des réglages.") {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            FilterChip(selected = form.launcherStyle == null, onClick = { onChange(form.copy(launcherStyle = null)) }, label = { Text("Style global") })
+            LauncherStyle.entries.forEach { style ->
+                FilterChip(selected = form.launcherStyle == style, onClick = { onChange(form.copy(launcherStyle = style)) }, label = { Text(style.label) })
+            }
+        }
+    }
+}
+
+@Composable
+private fun TriggerSection(form: ScreenStateForm, errors: Map<FormField, String>, host: FormHost) {
+    val onChange = host.onChange
+    FormCard("Quand s'active-t-il ?", TRIGGER_HELP.getValue(form.kind)) {
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.horizontalScroll(rememberScrollState())) {
+            TriggerKind.entries.forEach { kind ->
+                FilterChip(selected = form.kind == kind, onClick = { onChange(form.copy(kind = kind)) }, label = { Text(kind.label) })
+            }
+        }
+        if (form.kind == TriggerKind.API || form.kind == TriggerKind.COMBINED) {
+            ConditionEditor(
+                form.primary(ConditionKind.WIDGET), host.widgets,
+                errors[FormField.Widget], errors[FormField.Field], errors[FormField.Value],
+            ) { onChange(form.withPrimary(it)) }
+        }
+        if (form.kind == TriggerKind.SCHEDULE || form.kind == TriggerKind.COMBINED) {
+            ScheduleEditor(form.slots, errors::get) { onChange(form.copy(slots = it)) }
+        }
+        if (form.kind == TriggerKind.CALENDAR) {
+            CalendarTriggerEditor(form.primary(ConditionKind.CALENDAR), errors[FormField.CalendarLead], host.loadCalendars) { onChange(form.withPrimary(it)) }
+        }
+    }
+    if (form.kind != TriggerKind.MANUAL) {
+        ExtraConditions(form, host.widgets, errors, host.loadCalendars, onChange)
+    }
+}
+
+@Composable
+private fun PrioritySection(form: ScreenStateForm, errors: Map<FormField, String>, onChange: (ScreenStateForm) -> Unit) {
+    FormCard("Priorité", "Quand plusieurs états sont prêts en même temps, le plus prioritaire s'affiche.") {
+        ErrorTextField(
+            label = "Priorité (${ScreenStateForms.MIN_PRIORITY} à ${ScreenStateForms.MAX_PRIORITY})",
+            value = form.priority,
+            onValueChange = { onChange(form.copy(priority = it)) },
+            error = errors[FormField.Priority],
+            keyboardType = KeyboardType.Number,
+        )
+    }
+    errors[FormField.DisplayMode]?.let { ErrorText(it) }
+}
+
+@Composable
+private fun LockSection(form: ScreenStateForm, onChange: (ScreenStateForm) -> Unit) {
+    FormCard("Écran verrouillé quand l'état est suspendu", null) {
+        RadioRow("Garder cet état", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.KEEP_SCREEN_STATE) {
+            onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.KEEP_SCREEN_STATE))
+        }
+        RadioRow("Revenir à l'état par défaut", selected = form.lockScreenOnSuspend == LockScreenSuspendBehavior.REVERT_TO_DEFAULT) {
+            onChange(form.copy(lockScreenOnSuspend = LockScreenSuspendBehavior.REVERT_TO_DEFAULT))
+        }
+    }
+}
+
+@Composable
+private fun WidgetsNote() {
+    Text(
+        "Widgets et apps : activez l'état, puis modifiez sa page comme une page d'accueil (appui long). " +
+            "Les widgets s'y mettent à jour à leur propre rythme.",
+        style = MaterialTheme.typography.bodySmall,
+    )
+}
+
+/** « Enregistrer et essayer 30 s » (EE1): saves, closes the editor and shows the state for 30 s. */
+@Composable
+private fun TryButton(host: FormHost, saving: Boolean) {
+    val onTry = host.onSaveAndTry ?: return
+    FilledTonalButton(onClick = onTry, enabled = !saving, modifier = Modifier.fillMaxWidth()) {
+        Icon(Icons.Filled.PlayArrow, contentDescription = null)
+        Spacer(Modifier.width(8.dp))
+        Text("Enregistrer et essayer 30 s")
+    }
+    Text(
+        "L'éditeur se ferme, l'état s'affiche 30 secondes, puis l'écran d'avant revient.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 /** The first condition's fields as a [ConditionForm], to share the editors with the added ones. */
@@ -581,15 +757,9 @@ private fun ExtraConditions(
     loadCalendars: suspend () -> List<CalendarInfo>,
     onChange: (ScreenStateForm) -> Unit,
 ) {
-    if (form.extra.isNotEmpty()) {
-        HorizontalDivider(Modifier.padding(vertical = 4.dp))
-        Text("Combiner les conditions", style = MaterialTheme.typography.labelLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = form.allConditions, onClick = { onChange(form.copy(allConditions = true)) }, label = { Text("Toutes (ET)") })
-            FilterChip(selected = !form.allConditions, onClick = { onChange(form.copy(allConditions = false)) }, label = { Text("Au moins une (OU)") })
-        }
-    }
     form.extra.forEachIndexed { index, c ->
+        // EE1 (T-114): the cards are joined by ET / OU; one choice for the whole state.
+        AndOrConnector(form.allConditions) { onChange(form.copy(allConditions = it)) }
         fun set(updated: ConditionForm) = onChange(form.copy(extra = form.extra.toMutableList().also { it[index] = updated }))
         Card(modifier = Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceVariant)) {
             Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -616,6 +786,21 @@ private fun ExtraConditions(
         }
     }
     OutlinedButton(onClick = { onChange(form.copy(extra = form.extra + ConditionForm())) }) { Text("+ Ajouter une condition") }
+}
+
+/** ET / OU between two condition cards (T-114, EE1): every condition, or at least one. */
+@Composable
+private fun AndOrConnector(all: Boolean, onChange: (Boolean) -> Unit) {
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Box(Modifier.width(24.dp).height(1.dp).background(MaterialTheme.colorScheme.outline))
+        FilterChip(selected = all, onClick = { onChange(true) }, label = { Text("ET") })
+        FilterChip(selected = !all, onClick = { onChange(false) }, label = { Text("OU") })
+        Box(Modifier.width(24.dp).height(1.dp).background(MaterialTheme.colorScheme.outline))
+    }
 }
 
 /** One part of the form (T-82): a card with its [title] and a line of [help]. */

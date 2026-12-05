@@ -1,5 +1,8 @@
 package com.phasma.launcher.aod
 
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.foundation.Image
 import androidx.compose.ui.text.TextStyle
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import android.text.format.DateFormat
@@ -40,7 +43,7 @@ private val DimColor = Color(0xFF8A8A8A)
  * The whole column moves by [rememberBurnInShift] (T-61) in its draw layer.
  */
 @Composable
-fun AodMinimalScreen(widgets: AodWidgets, modifier: Modifier = Modifier) {
+fun AodMinimalScreen(widgets: AodWidgets, modifier: Modifier = Modifier, contours: ImageBitmap? = null) {
     val shift = rememberBurnInShift()
     Box(
         modifier = modifier
@@ -48,6 +51,10 @@ fun AodMinimalScreen(widgets: AodWidgets, modifier: Modifier = Modifier) {
             .background(Color.Black),
         contentAlignment = Alignment.Center,
     ) {
+        // VE2 (T-115): only the borders of the wallpaper's layers, dim and fine, shifted with the rest.
+        contours?.let {
+            Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().burnInShift(shift))
+        }
         Column(
             modifier = Modifier.burnInShift(shift),
             horizontalAlignment = Alignment.CenterHorizontally,
@@ -87,7 +94,7 @@ private fun AodClock() {
         text = AodTimeFormat.time(now, zone, locale, DateFormat.is24HourFormat(context)),
         fontSize = 96.sp,
         // Dot font (T-106): medium dots, few pixels lit; otherwise thin strokes, as before.
-        style = LocalLauncherTheme.current.let { if (it.dotFont) it.displayStyle.copy(fontWeight = FontWeight.Medium) else TextStyle(fontWeight = FontWeight.Thin) },
+        style = LocalLauncherTheme.current.let { if (it.dotFont) it.displayStyle.copy(fontWeight = FontWeight.Medium) else if (it.hasDisplayFace) it.displayStyle else TextStyle(fontWeight = FontWeight.Thin) },
         color = ClockColor,
     )
     Text(

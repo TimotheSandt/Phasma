@@ -405,6 +405,13 @@ class HomeAppsRepository @Inject constructor(
 
     suspend fun setHideAppLabels(hide: Boolean) = settings.setHideAppLabels(hide)
 
+    /** Layout of the app drawer (T-113). */
+    val drawerLayout: Flow<DrawerLayout> = settings.drawerLayout
+
+    /** Layout of the home pages and of an open folder (T-113). */
+    val homeLayout: Flow<HomeLayout> = settings.homeLayout
+    val folderLayout: Flow<FolderLayout> = settings.folderLayout
+
     /**
      * Page "+" (R-26): one more empty home page at the end, up to [HomeAppGrid.MAX_PAGES]
      * ([AddPageResult.LimitReached] when already at the maximum). The count is read and raised under [WidgetPlacementLock]: two

@@ -405,8 +405,39 @@ class MigrationsTest {
     @Test
     fun `chain 1 to 8 ends on the exported v8 schema`() {
         val migrated = createFromSchema(1)
-        Migrations.ALL.forEach { migrated.run(it) }
+        Migrations.ALL.filter { it.endVersion <= 8 }.forEach { migrated.run(it) }
         val expected = createFromSchema(8)
+
+        assertEquals(expected.tables(), migrated.tables())
+        for (table in expected.tables()) {
+            assertEquals("columns of $table", expected.columns(table), migrated.columns(table))
+            assertEquals("indices of $table", expected.indices(table), migrated.indices(table))
+        }
+    }
+
+    @Test
+    fun `migration 8 to 9 keeps every screen state with the global style`() {
+        val db = createFromSchema(8)
+        db.createStatement().use { st ->
+            st.execute(
+                "INSERT INTO screen_states (id, name, wallpaperId, lockScreenOnSuspend, accentColor, triggerJson, pagesJson, " +
+                    "widgetsJson, displayMode, priority) VALUES ('sport', 'Sport', 0, 'REVERT_TO_DEFAULT', 4290479868, '{}', " +
+                    "'[]', '[]', 'FULL_REPLACE', 3)",
+            )
+        }
+
+        db.run(Migrations.MIGRATION_8_9)
+
+        assertEquals(listOf(listOf("sport", "Sport", "3", null)), db.query("SELECT id, name, priority, launcherStyle FROM screen_states"))
+        db.createStatement().use { st -> st.execute("UPDATE screen_states SET launcherStyle = 'STRATA' WHERE id = 'sport'") }
+        assertEquals(listOf(listOf("STRATA")), db.query("SELECT launcherStyle FROM screen_states"))
+    }
+
+    @Test
+    fun `chain 1 to 9 ends on the exported v9 schema`() {
+        val migrated = createFromSchema(1)
+        Migrations.ALL.forEach { migrated.run(it) }
+        val expected = createFromSchema(9)
 
         assertEquals(expected.tables(), migrated.tables())
         for (table in expected.tables()) {

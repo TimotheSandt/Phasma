@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- PHASMA logo M2, one colour (themed icons, Android 13+). Source: docs/design/logo/phasma-m2-icone.svg (tile of 100 drawn at 0.6 in the 66 dp safe zone). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <group
+        android:scaleX="0.6"
+        android:scaleY="0.6"
+        android:translateX="24"
+        android:translateY="24">
+        <group>
+            <!-- The P goes behind the ridge, with a thin gap above it. -->
+            <clip-path android:pathData="M-40,-40 L140,-40 L140,83.1 L140,83.1 L100,71.5 L62,60.5 L40,73.5 L24,67.5 L0,79.5 L-40,99.5 Z" />
+            <group android:translateY="-4">
+                <path
+                    android:pathData="M26,90 V12 H50 a22,22 0 0,1 0,44 H26"
+                    android:strokeColor="#FFFFFF"
+                    android:strokeWidth="6"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round" />
+                <path
+                    android:pathData="M36,80 V22 H50 a12,12 0 0,1 0,24 H36"
+                    android:strokeColor="#FFFFFF"
+                    android:strokeWidth="6"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeAlpha="0.72" />
+                <path
+                    android:pathData="M46,70 V32 H50 a2,2 0 0,1 0,4 H46"
+                    android:strokeColor="#FFFFFF"
+                    android:strokeWidth="6"
+                    android:strokeLineCap="round"
+                    android:strokeLineJoin="round"
+                    android:strokeAlpha="0.45" />
+            </group>
+        </group>
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M-40,102 L0,82 L24,70 L40,76 L62,63 L100,74 L140,85.6 L140,140 L-40,140 Z" />
+    </group>
+</vector>

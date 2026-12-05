@@ -303,10 +303,11 @@ private fun PhasmaWidgetsTab(
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxSize(),
             ) {
+                // T-115 (SW1): each widget with its live preview, at the size it takes on the home.
                 items(OfficialWidgetKind.entries.filter { it.category == selected.category }, key = { "official-${it.id}" }) { kind ->
-                    PickerRow(
-                        title = kind.label,
-                        lines = listOf(kind.description, kind.sizes.first().let { (w, h) -> "$w × $h" }),
+                    OfficialPreviewRow(
+                        kind = kind,
+                        tile = Modifier.pickerTile(LocalLauncherTheme.current, MaterialTheme.colorScheme),
                         onClick = { chooseOfficial(kind, null) },
                         onFavorite = { onFavorite(FavoriteTemplates.official(kind)) },
                     )
@@ -620,14 +621,15 @@ private fun AppIcon(icon: ImageBitmap?, modifier: Modifier) {
 }
 
 /**
- * Tile of the picker in the launcher theme (T-71): its rounding, and for the glass style a
- * lighter fill with a thin border (the picker window itself stays opaque).
+ * Tile of the picker in the launcher theme (T-71): its rounding, and for the glass styles (and
+ * "Spectre", T-109) a lighter fill with a thin border (the picker window itself stays opaque).
  */
 internal fun Modifier.pickerTile(theme: LauncherThemeValues, colors: ColorScheme): Modifier =
     when (theme.style) {
         LauncherStyle.MATRIX -> clip(theme.tileShape).background(colors.surfaceVariant).dotGrid(LauncherThemeValues.MATRIX_DOTS)
-        LauncherStyle.OPAQUE -> clip(theme.tileShape).background(colors.surfaceVariant)
-        LauncherStyle.GLASSY -> clip(theme.tileShape)
+        LauncherStyle.OPAQUE, LauncherStyle.STRATA, LauncherStyle.INSTRUMENT, LauncherStyle.INDEX ->
+            clip(theme.tileShape).background(colors.surfaceVariant)
+        LauncherStyle.GLASSY, LauncherStyle.SPECTRE -> clip(theme.tileShape)
             .background(colors.surfaceVariant.copy(alpha = 0.55f))
             .border(1.dp, colors.outlineVariant, theme.tileShape)
     }

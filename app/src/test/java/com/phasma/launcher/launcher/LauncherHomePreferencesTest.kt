@@ -56,4 +56,32 @@ class LauncherHomePreferencesTest {
         assertFalse(preferences.setPageTransition("SPIN"))
         assertEquals(PageTransition.DEPTH, transitions.transition.first())
     }
+
+    @Test
+    fun `the drawer layout is the tiles until changed, then saved`() = runBlocking {
+        // T-113: TI1 by default, TI2 and TI3 on choice, unknown ids refused.
+        assertEquals(DrawerLayout.TILES.name, preferences.drawerLayout.first())
+        assertEquals(listOf("TILES", "ALPHABET", "SEARCH"), preferences.drawerLayoutChoices.map { it.id })
+        assertTrue(preferences.setDrawerLayout("ALPHABET"))
+        assertEquals(DrawerLayout.ALPHABET, homePageSettings.drawerLayout.first())
+        assertFalse(preferences.setDrawerLayout("SPIRAL"))
+        assertEquals("ALPHABET", preferences.drawerLayout.first())
+        assertEquals(DrawerLayout.TILES, DrawerLayout.fromStored("SPIRAL"))
+    }
+
+    @Test
+    fun `home and folder layouts are the grid and the card until changed`() = runBlocking {
+        // T-113: AC1 and DO1 by default; AC3 and DO2 on choice.
+        assertEquals("GRID", preferences.homeLayout.first())
+        assertEquals("CARD", preferences.folderLayout.first())
+        assertEquals(listOf("GRID", "INDEX"), preferences.homeLayoutChoices.map { it.id })
+        assertEquals(listOf("CARD", "FULL_SCREEN"), preferences.folderLayoutChoices.map { it.id })
+        assertTrue(preferences.setHomeLayout("INDEX"))
+        assertTrue(preferences.setFolderLayout("FULL_SCREEN"))
+        assertEquals(HomeLayout.INDEX, homePageSettings.homeLayout.first())
+        assertEquals(FolderLayout.FULL_SCREEN, homePageSettings.folderLayout.first())
+        assertFalse(preferences.setHomeLayout("STACKS"))
+        assertFalse(preferences.setFolderLayout("SHEET"))
+        assertEquals("INDEX", preferences.homeLayout.first())
+    }
 }

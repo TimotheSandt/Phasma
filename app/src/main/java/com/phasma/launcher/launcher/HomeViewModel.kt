@@ -11,7 +11,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import com.phasma.launcher.core.theme.supportsRealBlur
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
-import com.phasma.launcher.core.theme.LauncherStyle
+import com.phasma.launcher.core.theme.WidgetCardStyle
 import com.phasma.launcher.core.data.entity.WallpaperEntity
 import com.phasma.launcher.lockscreen.LockScreenManager
 import com.phasma.launcher.screenstates.NavigationEngine
@@ -19,6 +19,7 @@ import com.phasma.launcher.settings.BottomZoneIndicator
 import com.phasma.launcher.settings.BottomZoneIndicatorSettings
 import com.phasma.launcher.screenstates.ScreenState
 import com.phasma.launcher.screenstates.ScreenStateManager
+import com.phasma.launcher.screenstates.StateTrial
 import com.phasma.launcher.screenstates.ScrollRequest
 import com.phasma.launcher.screenstates.StatePageStore
 import com.phasma.launcher.screenstates.StatePages
@@ -74,6 +75,7 @@ class HomeViewModel @Inject constructor(
     private val homeAppsRepository: HomeAppsRepository,
     private val pageTransitionSettings: PageTransitionSettings,
     private val screenStateManager: ScreenStateManager,
+    private val stateTrial: StateTrial,
     private val navigationEngine: NavigationEngine,
     private val dockSettings: DockSettings,
     private val favoritePages: FavoritePageFiller,
@@ -94,7 +96,8 @@ class HomeViewModel @Inject constructor(
      */
     @OptIn(ExperimentalCoroutinesApi::class)
     val backdrop: StateFlow<Bitmap?> = themeSettings.settings
-        .map { it.style == LauncherStyle.GLASSY && supportsRealBlur }
+        .combine(screenStateManager.activeState) { settings, state -> settings.forState(state?.launcherStyle) } // T-110
+        .map { (it.style.blurs || it.effectiveWidgetStyle == WidgetCardStyle.GLASS) && supportsRealBlur } // T-112: glass widgets
         .distinctUntilChanged()
         .flatMapLatest { blurred -> if (blurred) wallpaperRepository.activeBackdrop else flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, null)
@@ -103,8 +106,11 @@ class HomeViewModel @Inject constructor(
     val bottomZoneIndicator: StateFlow<BottomZoneIndicator> = bottomZoneIndicatorSettings.mode
         .stateIn(viewModelScope, SharingStarted.Eagerly, BottomZoneIndicator.DEFAULT)
 
-    /** MiDaS model download (T-22): drives the "3D depth" menu entry and progress bar. */
+    /** Depth model download (T-22, T-118): drives the "3D depth" menu entry and progress bar. */
     val depthModelState: StateFlow<DownloadState> = modelDownloadManager.downloadState
+
+    /** Megabytes of the depth model this phone downloads (Depth Anything or MiDaS, T-118). */
+    val depthMegabytes: Int by lazy { modelDownloadManager.downloadMegabytes() }
 
     private val _apps = MutableStateFlow<List<AppInfo>>(emptyList())
     val apps: StateFlow<List<AppInfo>> = _apps.asStateFlow()
@@ -138,6 +144,16 @@ class HomeViewModel @Inject constructor(
     val hideAppLabels: StateFlow<Boolean> = homeAppsRepository.hideAppLabels
         .stateIn(viewModelScope, SharingStarted.Eagerly, false)
 
+    /** Layout of the app drawer (T-113, TI1 to TI3). */
+    val drawerLayout: StateFlow<DrawerLayout> = homeAppsRepository.drawerLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, DrawerLayout.DEFAULT)
+
+    /** Layout of the home pages and of an open folder (T-113, AC1 / AC3, DO1 / DO2). */
+    val homeLayout: StateFlow<HomeLayout> = homeAppsRepository.homeLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, HomeLayout.DEFAULT)
+    val folderLayout: StateFlow<FolderLayout> = homeAppsRepository.folderLayout
+        .stateIn(viewModelScope, SharingStarted.Eagerly, FolderLayout.DEFAULT)
+
     private val _pageDeletePrompt = MutableStateFlow<PageDeletePrompt?>(null)
 
     /** Confirmation shown before deleting a page that holds apps (R-26); null when none. */
@@ -159,6 +175,14 @@ class HomeViewModel @Inject constructor(
         .map { states -> states.mapNotNull { s -> StatePages.decode(s.pagesJson).namePage?.let { s.id to it } }.toMap() }
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
+    /** Id of the Screen State on a 30 s trial (T-114, EE1), null when none. */
+    val trialStateId: StateFlow<String?> = stateTrial.trying
+
+    /** Ends the trial now: what was shown before comes back. */
+    fun stopTrial() {
+        viewModelScope.launch { stateTrial.stop() }
+    }
 
     /** Active Screen State, null = the Default State is shown. */
     val activeScreenState: StateFlow<ScreenState?> = screenStateManager.activeState
@@ -284,7 +308,7 @@ class HomeViewModel @Inject constructor(
     }
 
     /**
-     * Download the MiDaS model (~66 MB) — only on an explicit user action, never automatically.
+     * Download the depth model (~106 MB, ~66 MB for MiDaS) — only on an explicit user action, never automatically.
      * Progress and errors are reported through [depthModelState]; calling it again retries.
      */
     fun onDownloadDepthModel() {

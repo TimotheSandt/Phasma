@@ -1,8 +1,5 @@
 package com.phasma.launcher.launcher.categories
 
-import androidx.compose.ui.graphics.BlendMode
-import androidx.compose.ui.graphics.ColorFilter
-import com.phasma.launcher.launcher.MonochromeIcons
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
@@ -235,7 +232,7 @@ private fun CategoryTile(
         Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(bottom = Spacing.s)) {
             Text(
                 category.name,
-                color = theme.contentColor,
+                color = theme.surfaceContent,
                 fontSize = 15.sp,
                 fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
@@ -244,7 +241,7 @@ private fun CategoryTile(
             )
             Text(
                 "${apps.size}",
-                color = theme.contentColor.copy(alpha = OnWallpaper.TERTIARY),
+                color = theme.surfaceContent.copy(alpha = OnWallpaper.TERTIARY),
                 fontSize = 12.sp,
                 maxLines = 1,
                 modifier = Modifier.padding(start = Spacing.xs),
@@ -332,7 +329,7 @@ private fun RestCell(rest: List<AppInfo>, tile: CategoryTileLayout.Tile, onOpen:
     BoxWithConstraints(
         modifier = modifier
             .clip(RoundedCornerShape(Radius.s))
-            .background(theme.contentColor.copy(alpha = 0.10f))
+            .background(theme.surfaceContent.copy(alpha = 0.10f))
             .clickable(role = Role.Button, onClickLabel = "Ouvrir la catégorie", onClick = onOpen)
             .padding(Spacing.xs),
     ) {
@@ -363,37 +360,9 @@ private fun PlusSlot(count: Int, sizeDp: Float) {
         modifier = Modifier
             .size(sizeDp.dp)
             .clip(CircleShape)
-            .background(theme.contentColor.copy(alpha = 0.2f)),
+            .background(theme.surfaceContent.copy(alpha = 0.2f)),
     ) {
-        Text("+$count", color = theme.contentColor, fontSize = (sizeDp * 0.38f).coerceAtLeast(7f).sp, maxLines = 1)
-    }
-}
-
-/** Icon of [app] at [size]; a grey square when it has none. */
-@Composable
-fun AppIconImage(app: AppInfo, size: Dp, modifier: Modifier = Modifier) {
-    val bitmap = app.icon
-    val glyph = app.monoIcon
-    // T-107: monochrome icons when the theme asks for them (MonochromeIcons).
-    when (MonochromeIcons.look(LocalLauncherTheme.current.monochromeIcons, glyph != null, bitmap != null)) {
-        MonochromeIcons.Look.GLYPH -> Box(modifier.size(size).clip(CircleShape).background(MonochromeIcons.DISC)) {
-            Image(
-                bitmap = glyph!!,
-                contentDescription = null,
-                contentScale = ContentScale.Fit,
-                colorFilter = ColorFilter.tint(MonochromeIcons.GLYPH_COLOR, BlendMode.SrcIn),
-                modifier = Modifier.matchParentSize(),
-            )
-        }
-        MonochromeIcons.Look.GRAYSCALE -> Image(
-            bitmap = bitmap!!,
-            contentDescription = null,
-            contentScale = ContentScale.Fit,
-            colorFilter = MonochromeIcons.GRAYSCALE_FILTER,
-            modifier = modifier.size(size),
-        )
-        MonochromeIcons.Look.ORIGINAL -> Image(bitmap = bitmap!!, contentDescription = null, contentScale = ContentScale.Fit, modifier = modifier.size(size))
-        MonochromeIcons.Look.NONE -> Box(modifier.size(size).background(Color.Gray, RoundedCornerShape(size / 6)))
+        Text("+$count", color = theme.surfaceContent, fontSize = (sizeDp * 0.38f).coerceAtLeast(7f).sp, maxLines = 1)
     }
 }
 
@@ -410,7 +379,7 @@ private fun AddCategoryTile(onClick: () -> Unit) {
             .clickable(role = Role.Button, onClickLabel = "Nouvelle catégorie", onClick = onClick)
             .semantics { contentDescription = "Nouvelle catégorie" },
     ) {
-        Icon(Icons.Filled.Add, contentDescription = null, tint = theme.contentColor, modifier = Modifier.size(32.dp))
+        Icon(Icons.Filled.Add, contentDescription = null, tint = theme.surfaceContent, modifier = Modifier.size(32.dp))
     }
 }
 
