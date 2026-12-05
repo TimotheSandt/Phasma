@@ -3,7 +3,6 @@ package com.phasma.launcher.wallpaper
 import android.app.ActivityManager
 import android.content.Context
 import android.util.Log
-import com.phasma.launcher.BuildConfig
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -28,8 +27,10 @@ import javax.inject.Singleton
  * [InpaintingEngine] to rebuild what nearer layers hide. Without it, or when it cannot run here,
  * the quick [PyramidFill] does the job as before.
  *
- * A run that does not come back (the process killed for memory) leaves its attempt mark: the
- * model is then given up for this version of the app, its file removed, and the settings say so.
+ * A run counts as a failure until it ends well, so that a process killed in the middle counts
+ * too. After [LamaModel.STRIKES] failures in a row LaMa is set aside: its file stays, the
+ * settings say so and offer to try again (review #150: a launcher is often killed for other
+ * reasons, and 170 MB are not downloaded again for that).
  */
 @Singleton
 class LamaInpainter @Inject constructor(
@@ -46,8 +47,7 @@ class LamaInpainter @Inject constructor(
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private val file get() = File(context.filesDir, LamaModel.FILE_NAME)
-    private val brokenMark get() = File(context.filesDir, LamaModel.FILE_NAME + ".broken")
-    private val attemptMark get() = File(context.filesDir, LamaModel.FILE_NAME + ".attempt")
+    private val failureCount get() = File(context.filesDir, LamaModel.FILE_NAME + ".failures")
 
     private val _state = MutableStateFlow<DownloadState>(DownloadState.NotStarted)
 
@@ -56,16 +56,29 @@ class LamaInpainter @Inject constructor(
 
     private val _broken = MutableStateFlow(false)
 
-    /** True when LaMa could not run on this phone with this version of the app. */
+    /** True when LaMa failed [LamaModel.STRIKES] times in a row: set aside until [retry]. */
     val broken: StateFlow<Boolean> = _broken.asStateFlow()
 
     private var interpreter: Interpreter? = null
 
     init {
-        // A run that never came back (process killed): give the model up.
-        if (attemptMark.exists()) giveUp("previous run did not finish")
-        _broken.value = brokenMark.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() == BuildConfig.VERSION_CODE
+        _broken.value = LamaModel.setAside(failures())
         if (isInstalled()) _state.value = DownloadState.Completed
+    }
+
+    private fun failures(): Int = failureCount.takeIf { it.exists() }?.readText()?.trim()?.toIntOrNull() ?: 0
+
+    /** Gives LaMa another chance after it was set aside (settings). */
+    fun retry() {
+        failureCount.delete()
+        _broken.value = false
+    }
+
+    /** Frees the model's memory (about 0.6 GB) once a wallpaper is cut (review #150). */
+    @Synchronized
+    fun release() {
+        interpreter?.close()
+        interpreter = null
     }
 
     /** True when this phone has the memory LaMa needs (otherwise the settings do not offer it). */
@@ -93,8 +106,7 @@ class LamaInpainter @Inject constructor(
                     downloader.download(LamaModel.download, file) { progress ->
                         if (progress >= 0f) _state.value = DownloadState.Downloading(progress)
                     }
-                    brokenMark.delete()
-                    _broken.value = false
+                    retry()
                     _state.value = DownloadState.Completed
                 } catch (e: CancellationException) {
                     _state.value = DownloadState.NotStarted
@@ -124,7 +136,9 @@ class LamaInpainter @Inject constructor(
     fun inpaint(pixels: IntArray, contextPixels: IntArray, width: Int, height: Int, fill: BooleanArray): IntArray? {
         if (!isUsable()) return null
         val crop = LamaTensors.cropAround(fill, width, height) ?: return pixels
-        attemptMark.writeText(BuildConfig.VERSION_CODE.toString())
+        // Counted as a failure until it ends well: a process killed meanwhile counts too.
+        val failuresBefore = failures()
+        failureCount.writeText((failuresBefore + 1).toString())
         return try {
             val tflite = interpreter ?: Interpreter(
                 file,
@@ -140,23 +154,13 @@ class LamaInpainter @Inject constructor(
             val output = ByteBuffer.allocateDirect(LamaModel.SIDE * LamaModel.SIDE * 3 * Float.SIZE_BYTES).order(ByteOrder.nativeOrder())
             tflite.runForMultipleInputsOutputs(inputs, mapOf(0 to output))
             val painted = FloatArray(LamaModel.SIDE * LamaModel.SIDE * 3).also { output.rewind(); output.asFloatBuffer().get(it) }
-            attemptMark.delete()
+            failureCount.delete()
             LamaTensors.composite(pixels, fill, width, crop, painted)
         } catch (e: Throwable) { // OutOfMemoryError included
-            Log.w(TAG, "LaMa failed, using the quick fill", e)
-            giveUp(e.message ?: e.javaClass.simpleName)
+            Log.w(TAG, "LaMa failed (${failuresBefore + 1} in a row), using the quick fill", e)
+            release()
+            _broken.value = LamaModel.setAside(failuresBefore + 1)
             null
         }
-    }
-
-    private fun giveUp(reason: String) {
-        Log.w(TAG, "LaMa given up on this phone: $reason")
-        interpreter?.close()
-        interpreter = null
-        attemptMark.delete()
-        brokenMark.writeText(BuildConfig.VERSION_CODE.toString())
-        file.delete()
-        _broken.value = true
-        _state.value = DownloadState.NotStarted
     }
 }

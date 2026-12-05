@@ -300,8 +300,12 @@ private fun LamaRows(viewModel: SettingsViewModel, depthReady: Boolean) {
     val title = "Arrière-plan détaillé (LaMa)"
     when (val current = state) {
         is DownloadState.Completed -> {
-            InfoRow(title, "Installé : ce que cachent les couches proches est reconstruit sur les nouveaux fonds")
-            if (depthReady) {
+            if (broken) {
+                ActionRow(title, "A échoué deux fois de suite : le remplissage rapide le remplace. Toucher pour réessayer", onClick = viewModel::retryLama)
+            } else {
+                InfoRow(title, "Installé : ce que cachent les couches proches est reconstruit sur les nouveaux fonds")
+            }
+            if (depthReady && !broken) {
                 ActionRow(
                     "Redécouper les fonds en place",
                     if (recutting) "Découpe en cours…" else "Refaire les couches du fond de l'accueil et du verrouillage avec LaMa",
@@ -314,7 +318,6 @@ private fun LamaRows(viewModel: SettingsViewModel, depthReady: Boolean) {
         is DownloadState.Downloading -> InfoRow(title, "Téléchargement… ${(current.progress * 100).toInt()} %")
         is DownloadState.Error -> ActionRow(title, "Échec : ${current.message}. Toucher pour réessayer (~${LamaModel.DOWNLOAD_MEGABYTES} Mo)", onClick = viewModel::downloadLama)
         is DownloadState.NotStarted -> when {
-            broken -> InfoRow(title, "LaMa n'a pas pu tourner sur ce téléphone : le remplissage rapide reste utilisé")
             !viewModel.lamaFits() -> InfoRow(title, "Indisponible : il faut au moins 4 Go de mémoire")
             else -> ActionRow(
                 title,

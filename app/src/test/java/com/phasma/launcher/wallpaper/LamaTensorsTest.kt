@@ -67,4 +67,11 @@ class LamaTensorsTest {
         assertTrue((out[0] and 0xFF) < 0x40)
         assertTrue((out[1] and 0xFF) > 0xC0)
     }
+
+    @Test
+    fun `LaMa is set aside only after two failures in a row`() {
+        assertTrue(!LamaModel.setAside(0))
+        assertTrue(!LamaModel.setAside(1))
+        assertTrue(LamaModel.setAside(2))
+    }
 }

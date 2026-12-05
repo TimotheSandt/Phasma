@@ -8,19 +8,18 @@ import javax.inject.Singleton
  * Inpainting quality level, determined by GpuBenchmark.
  */
 enum class InpaintingLevel {
-    HIGH,     // LaMa TFLite full quality (score < 200ms)
-    LOW,      // LaMa TFLite low resolution (score 200-800ms)
-    EDGE_BLUR // Simple edge fill + blur fallback (score > 800ms)
+    HIGH,     // planned: LaMa full resolution (score < 200ms)
+    LOW,      // planned: LaMa low resolution (score 200-800ms)
+    EDGE_BLUR // quick fill (score > 800ms)
 }
 
 /**
  * Fills the parts of a depth layer hidden by nearer layers (T-26).
  * Quality is adaptive based on device GPU capabilities.
  *
- * Thresholds (GpuBenchmark score for 256x256 render):
- *  - < 200ms  → LaMa TFLite full quality
- *  - 200-800ms → LaMa TFLite low resolution
- *  - > 800ms  → Edge fill + blur (fast, less precise)
+ * Thresholds planned by the spec (GpuBenchmark score for 256x256 render): < 200ms LaMa full
+ * quality, 200-800ms LaMa low resolution, > 800ms quick fill. Not applied yet (Q-05): the level
+ * is only logged, and an installed LaMa works at 512 × 512 whatever the level.
  *
  * LaMa (T-127) is optional: once the user downloads it from the settings ([LamaInpainter]), it
  * rebuilds the hidden parts from the whole image, whatever the level; without it, or when it
@@ -53,4 +52,7 @@ class InpaintingEngine @Inject constructor(
      */
     fun inpaint(pixels: IntArray, width: Int, height: Int, fillMask: BooleanArray, context: IntArray = pixels): IntArray =
         lama.inpaint(pixels, context, width, height, fillMask) ?: PyramidFill.fill(pixels, width, height, fillMask)
+
+    /** A wallpaper is cut: the model's memory is freed until the next one. */
+    fun release() = lama.release()
 }

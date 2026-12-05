@@ -37,6 +37,12 @@ object LamaModel {
         entrySizeBytes = INSTALLED_SIZE_BYTES,
     )
 
+    /** Failures in a row, with no success in between, before LaMa is set aside (review #150). */
+    const val STRIKES = 2
+
+    /** True when LaMa, after [failuresInARow] failures in a row, is set aside until the user retries. */
+    fun setAside(failuresInARow: Int): Boolean = failuresInARow >= STRIKES
+
     /** True when this phone has the memory to run it. */
     fun fits(totalMemoryBytes: Long, lowRamDevice: Boolean): Boolean =
         !lowRamDevice && totalMemoryBytes >= MIN_MEMORY_BYTES

@@ -262,7 +262,7 @@ class SettingsViewModel @Inject constructor(
     /** LaMa, optional (T-127): its download, kept going after the screen is left. */
     val lamaState: StateFlow<DownloadState> = lamaInpainter.state
 
-    /** True when LaMa could not run on this phone (it was removed). */
+    /** True when LaMa failed twice in a row and is set aside until [retryLama]. */
     val lamaBroken: StateFlow<Boolean> = lamaInpainter.broken
 
     /** True when this phone has the memory LaMa needs. */
@@ -271,6 +271,8 @@ class SettingsViewModel @Inject constructor(
     fun downloadLama() = lamaInpainter.startDownload()
 
     fun removeLama() = lamaInpainter.remove()
+
+    fun retryLama() = lamaInpainter.retry()
 
     private val _recutting = MutableStateFlow(false)
 
