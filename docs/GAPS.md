@@ -376,5 +376,9 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - T-124 : lecture provisoire de « un widget qui n'est pas que un écran » (une source de condition sans widget posé), à confirmer (Q-53). Le compte à rebours et le dépôt GitHub restent liés à un widget posé : ils ont besoin d'un réglage (date, dépôt). La météo d'une source suit la position du téléphone (permission de localisation). Rendu non vu (R-95).
 - T-125 : restent à taper le pilote F1 (code ou numéro) et le dépôt GitHub (propriétaire/nom), faute de liste locale ; les champs du jalon « Widgets courants » (« Jours depuis », durées du Focus, forfait, compteurs, devises du taux de change, cryptomonnaies ; demandé par Timothe le 2026-12-05) attendent qu'il soit sur `dev` (T-126 réservé). Rendu non vu (R-96).
 - T-125 (revue #144) : le cadran de `TimePickerDialog` peut dépasser la hauteur d'un petit écran en paysage (repli `TimeInput` à prévoir si R-96 le montre) ; la puce du fuseau choisi le retire au toucher, sans icône de suppression.
+<<<<<<< HEAD
 - T-128 : le fond à part est découpé en couches au moment où il est choisi, avec le modèle de profondeur déjà en place (sans lui, il reste plat) ; aucun réglage de cadrage propre à l'écran de verrouillage. Rendu non vu (R-97).
 - T-129 : les cellules de la grille sont un peu plus étroites (16 dp de marge au lieu de 8) et plus basses avec une barre à trois boutons ; les positions enregistrées ne bougent pas. La fenêtre superposée du verrouillage peut ne pas recevoir les marges système : ses marges d'avant restent le minimum. Rendu non vu (R-98).
+=======
+- T-128 : le fond à part est découpé en couches par l'accueil (`HomeViewModel`), comme celui de l'accueil, dès que le modèle de profondeur est en place (sans lui, il reste plat) ; aucun réglage de cadrage propre à l'écran de verrouillage. Rendu non vu (R-97).
+>>>>>>> feat/t128-verrouillage

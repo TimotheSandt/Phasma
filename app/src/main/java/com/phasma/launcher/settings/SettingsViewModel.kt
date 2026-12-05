@@ -6,7 +6,6 @@ import com.phasma.launcher.core.theme.LockLook
 import com.phasma.launcher.core.theme.AodLayout
 import android.graphics.Bitmap
 import android.util.Log
-import kotlinx.coroutines.Job
 import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
@@ -30,6 +29,7 @@ import com.phasma.launcher.widgets.TokenRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -43,6 +43,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /**
@@ -150,22 +152,30 @@ class SettingsViewModel @Inject constructor(
         viewModelScope.launch { wallpaperRepository.setLockScreenShared(shared) }
     }
 
-    private var lockImport: Job? = null
+    /** Picks for the lock screen, one import at a time; only the latest is kept (review #148). */
+    private val lockImportLock = Mutex()
+    private var lockPicks = 0
 
     /**
      * T-128: an image picked for the lock screen only. It becomes its own wallpaper; its depth
      * layers (for « Horloge derrière le sujet ») are computed by the home, as for its own
      * (`HomeViewModel`), so that leaving the settings does not stop them (review #148).
+     * Not cancellable once started: an image copied is always either used or deleted.
      */
     fun onLockWallpaperPicked(uri: Uri) {
-        lockImport?.cancel()
-        lockImport = viewModelScope.launch {
-            val entity = wallpaperRepository.importFromUri(uri)
-            if (entity == null) {
-                _messages.tryEmit("Image illisible : choisissez-en une autre")
-                return@launch
+        val pick = ++lockPicks
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                lockImportLock.withLock {
+                    if (pick != lockPicks) return@withLock // a newer pick came meanwhile
+                    val entity = wallpaperRepository.importFromUri(uri)
+                    when {
+                        entity == null -> _messages.tryEmit("Image illisible : choisissez-en une autre")
+                        pick != lockPicks -> wallpaperRepository.delete(entity)
+                        else -> wallpaperRepository.setLockWallpaper(entity.id)
+                    }
+                }
             }
-            wallpaperRepository.setLockWallpaper(entity.id)
         }
     }
 
