@@ -290,6 +290,19 @@ class HomeViewModel @Inject constructor(
                     _activeWallpaperLayers.value = wallpaperRepository.loadLayerBitmaps(resolved)
                 }
         }
+
+        // T-128: the lock screen's own wallpaper is cut into layers here too, outside the settings
+        // (leaving them does not stop it, review #148). Not while it is the home's: done above.
+        viewModelScope.launch {
+            val modelReady = modelDownloadManager.downloadState
+                .map { it is DownloadState.Completed }
+                .distinctUntilChanged()
+            combine(wallpaperRepository.lockWallpaper, wallpaperRepository.activeWallpaper, modelReady) { lock, active, ready ->
+                lock?.id?.takeIf { it != active?.id } to ready
+            }
+                .distinctUntilChanged()
+                .collectLatest { (id, _) -> id?.let { wallpaperRepository.ensureDepthLayers(it) } }
+        }
     }
 
     /**

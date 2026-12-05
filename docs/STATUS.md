@@ -2,6 +2,14 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-05 — jalon Retours refonte 2 (`milestone/retours-refonte-2`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| T-128 écran de verrouillage modifiable : fond à part choisi s'il existe, sinon celui de l'accueil (fond partagé, fond à part supprimé) ; fond à part remplacé supprimé, jamais celui de l'accueil ni le nouveau ; réglages de l'écran relus avec leurs valeurs par défaut et bornés (voile de 0 à 80 %) (`feat/t128-verrouillage`) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : `LockWallpaperTest` (4 tests), `LockLookTest` (3 tests), `LockLookSettingsTest` (3 tests : rien d'enregistré, aller-retour DataStore, deux changements rapprochés gardés) et toute la suite ; lint sans erreur, aucun `w:` |
+
+Non vérifié : le rendu sur appareil (R-97).
+
 ## 2026-12-05 — fin du jalon Retours refonte (`milestone/retours-refonte`)
 
 | Vérification | Commande | Résultat |

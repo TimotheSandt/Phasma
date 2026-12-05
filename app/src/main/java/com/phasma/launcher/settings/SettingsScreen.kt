@@ -2,6 +2,12 @@ package com.phasma.launcher.settings
 
 import com.phasma.launcher.core.theme.HomeMirror
 import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.lockscreen.LockScreenActivity
+import com.phasma.launcher.core.theme.LockClockSize
+import com.phasma.launcher.core.theme.LockLook
+import java.io.File
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.activity.compose.rememberLauncherForActivityResult
 import com.phasma.launcher.core.theme.AodLayout
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -485,6 +491,7 @@ private fun LockAndAodSection(context: Context, viewModel: SettingsViewModel) {
         summary = { it.summary },
         onSelect = viewModel::setLockLayout,
     )
+    LockLookSettingsRows(context, viewModel)
     ActionRow(
         title = "Économiseur d'écran (AOD)",
         summary = "Réglages Android : choisir « PHASMA AOD » et quand il démarre",
@@ -505,6 +512,62 @@ private fun LockAndAodSection(context: Context, viewModel: SettingsViewModel) {
         summary = { it.summary },
         onSelect = viewModel::setAodLayout,
     )
+}
+
+/**
+ * T-128 (Timothe's test of 2026-12-05: « il faut pouvoir modifier la page de verrouillage aussi,
+ * avoir un fond d'écran différent et tout »): its own wallpaper, the veil, the clock's size, the
+ * date, the pills, the hint, and a button to see it.
+ */
+@Composable
+private fun LockLookSettingsRows(context: Context, viewModel: SettingsViewModel) {
+    val shared by viewModel.lockWallpaperShared.collectAsStateWithLifecycle()
+    val path by viewModel.lockWallpaperPath.collectAsStateWithLifecycle()
+    val look by viewModel.lockLookValue.collectAsStateWithLifecycle()
+    val picker = rememberLauncherForActivityResult(ActivityResultContracts.GetContent()) { uri: Uri? ->
+        uri?.let(viewModel::onLockWallpaperPicked)
+    }
+    Text(
+        "Fond d'écran du verrouillage",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = listOf(true, false),
+        selected = shared,
+        label = { if (it) "Le même que l'accueil" else "Un fond à part" },
+        summary = { if (it) null else path?.let { p -> "Image : ${File(p).name}" } ?: "Aucune image choisie : celui de l'accueil en attendant" },
+        onSelect = viewModel::setLockWallpaperShared,
+    )
+    if (!shared) {
+        ActionRow("Choisir l'image du verrouillage", "Dans la galerie ; découpée en couches comme celle de l'accueil") { picker.launch("image/*") }
+    }
+    IntSliderRow(
+        title = "Assombrissement du fond",
+        value = look.veilPercent,
+        range = 0..LockLook.MAX_VEIL,
+        unit = "%",
+        onCommit = { viewModel.updateLockLook { l -> l.copy(veilPercent = it) } },
+    )
+    Text(
+        "Taille de l'horloge",
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 8.dp),
+    )
+    RadioGroup(
+        choices = LockClockSize.entries,
+        selected = look.clockSize,
+        label = { it.label },
+        onSelect = { viewModel.updateLockLook { l -> l.copy(clockSize = it) } },
+    )
+    SwitchRow("Date", null, look.showDate) { viewModel.updateLockLook { l -> l.copy(showDate = it) } }
+    SwitchRow("Pastilles batterie, réveil et état", "Avec « Horloge derrière le sujet »", look.showPills) {
+        viewModel.updateLockLook { l -> l.copy(showPills = it) }
+    }
+    SwitchRow("« Glisser pour déverrouiller »", null, look.showHint) { viewModel.updateLockLook { l -> l.copy(showHint = it) } }
+    ActionRow("Voir l'écran de verrouillage", "Glisser vers le haut pour revenir") {
+        openSystemScreen(context, Intent(context, LockScreenActivity::class.java))
+    }
 }
 
 @Composable

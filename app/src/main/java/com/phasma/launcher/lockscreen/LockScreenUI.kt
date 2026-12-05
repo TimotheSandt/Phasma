@@ -4,6 +4,7 @@ import androidx.compose.ui.text.TextStyle
 import com.phasma.launcher.core.theme.LocalLauncherTheme
 import androidx.compose.foundation.background
 import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.LockLook
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.Row
@@ -65,6 +66,8 @@ fun LockScreenUI(
     layout: LockLayout = LockLayout.DEFAULT,
     /** The nearest layer of the wallpaper, drawn over the clock in [LockLayout.BEHIND_SUBJECT]. */
     subject: ImageBitmap? = null,
+    /** T-128: veil, clock size, date, pills and hint, as set in the settings. */
+    look: LockLook = LockLook.DEFAULT,
 ) {
     // Live clock — ticks every second
     var currentTime by remember { mutableLongStateOf(System.currentTimeMillis()) }
@@ -112,14 +115,14 @@ fun LockScreenUI(
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = WALLPAPER_VEIL))
+                    .background(Color.Black.copy(alpha = look.veil))
             )
         } else {
             Box(modifier = Modifier.fillMaxSize().background(Color.Black))
         }
 
         if (layout == LockLayout.BEHIND_SUBJECT) {
-            BehindSubjectLayout(currentTime, timeFormat, dateFormat, subject, screenState)
+            BehindSubjectLayout(currentTime, timeFormat, dateFormat, subject, screenState, look)
             return@Box
         }
 
@@ -133,28 +136,32 @@ fun LockScreenUI(
         ) {
             Text(
                 text = timeFormat.format(Date(currentTime)),
-                fontSize = 72.sp,
+                fontSize = 72.sp * look.clockSize.scale,
                 // Dot font (T-106), else thin strokes as before.
                 style = LocalLauncherTheme.current.let { if (it.hasDisplayFace) it.displayStyle else TextStyle(fontWeight = FontWeight.Thin) },
                 color = Color.White,
             )
 
-            Text(
-                text = dateFormat.format(Date(currentTime)),
-                fontSize = 18.sp,
-                color = Color.White.copy(alpha = 0.8f),
-                modifier = Modifier.padding(top = 8.dp),
-            )
+            if (look.showDate) {
+                Text(
+                    text = dateFormat.format(Date(currentTime)),
+                    fontSize = 18.sp,
+                    color = Color.White.copy(alpha = 0.8f),
+                    modifier = Modifier.padding(top = 8.dp),
+                )
+            }
 
             // Active (or kept) Screen State: its name and compact widgets (T-49).
             screenState?.let { LockScreenStateBlock(it, Modifier.padding(top = 24.dp)) }
 
-            Text(
-                text = stringResource(R.string.swipe_to_unlock),
-                fontSize = 14.sp,
-                color = Color.White.copy(alpha = 0.5f),
-                modifier = Modifier.padding(top = 48.dp),
-            )
+            if (look.showHint) {
+                Text(
+                    text = stringResource(R.string.swipe_to_unlock),
+                    fontSize = 14.sp,
+                    color = Color.White.copy(alpha = 0.5f),
+                    modifier = Modifier.padding(top = 48.dp),
+                )
+            }
         }
     }
 }
@@ -171,30 +178,32 @@ private fun BehindSubjectLayout(
     dateFormat: SimpleDateFormat,
     subject: ImageBitmap?,
     screenState: LockScreenStateDisplay?,
+    look: LockLook,
 ) {
     val theme = LocalLauncherTheme.current
+    val clock = 120.sp * look.clockSize.scale
     Box(Modifier.fillMaxSize()) {
         Column(
             horizontalAlignment = Alignment.CenterHorizontally,
             modifier = Modifier.fillMaxWidth().padding(top = 72.dp),
         ) {
-            Text(dateFormat.format(Date(now)), fontSize = 18.sp, color = Color.White.copy(alpha = 0.9f))
+            if (look.showDate) Text(dateFormat.format(Date(now)), fontSize = 18.sp, color = Color.White.copy(alpha = 0.9f))
             Text(
                 text = timeFormat.format(Date(now)),
-                fontSize = 120.sp,
-                lineHeight = 120.sp,
+                fontSize = clock,
+                lineHeight = clock,
                 style = if (theme.hasDisplayFace) theme.displayStyle else TextStyle(fontWeight = FontWeight.Bold),
                 color = Color.White,
             )
         }
         // Same crop as the wallpaper under it: the subject lands exactly on itself, under the same
-        // 40 % veil as the wallpaper (tinted only where the subject is opaque).
+        // veil as the wallpaper (tinted only where the subject is opaque).
         subject?.let {
             Image(
                 it,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                colorFilter = ColorFilter.tint(Color.Black.copy(alpha = WALLPAPER_VEIL), BlendMode.SrcAtop),
+                colorFilter = ColorFilter.tint(Color.Black.copy(alpha = look.veil), BlendMode.SrcAtop),
                 modifier = Modifier.fillMaxSize(),
             )
         }
@@ -203,7 +212,7 @@ private fun BehindSubjectLayout(
             verticalArrangement = Arrangement.spacedBy(12.dp),
             modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(bottom = 48.dp, start = 24.dp, end = 24.dp),
         ) {
-            val pills = rememberLockPills(screenState?.name)
+            val pills = if (look.showPills) rememberLockPills(screenState?.name) else emptyList()
             if (pills.isNotEmpty()) {
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     pills.forEach { pill ->
@@ -220,7 +229,7 @@ private fun BehindSubjectLayout(
                 }
             }
             screenState?.takeIf { it.widgets.isNotEmpty() }?.let { LockScreenStateBlock(it) }
-            Text(stringResource(R.string.swipe_to_unlock), fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
+            if (look.showHint) Text(stringResource(R.string.swipe_to_unlock), fontSize = 14.sp, color = Color.White.copy(alpha = 0.6f))
         }
     }
 }
@@ -249,6 +258,3 @@ private fun LockScreenStateBlock(state: LockScreenStateDisplay, modifier: Modifi
         }
     }
 }
-
-/** Black veil over the wallpaper (and the subject drawn on top of it) for a readable clock. */
-private const val WALLPAPER_VEIL = 0.4f
