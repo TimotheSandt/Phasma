@@ -2,6 +2,15 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-05 — fin du jalon Retours refonte (`milestone/retours-refonte`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Clone propre de `milestone/retours-refonte` (4dc855b, toutes les PR du jalon fusionnées : #140 à #144) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : 1 204 tests, 0 échec ; lint sans erreur, aucun `w:` |
+| Chaque lot | CI « Build, tests, lint » et revue Claude sur chaque PR | Vert, revue « prêt à fusionner » avant chaque fusion ; remarques triées dans un commentaire par PR |
+
+Non vérifié : tout le rendu et le comportement sur appareil (R-92 à R-96) ; aucun appareil ni émulateur disponible.
+
 ## 2026-12-05 — jalon Retours refonte (`milestone/retours-refonte`)
 
 | Vérification | Commande | Résultat |
