@@ -307,6 +307,8 @@ private fun SettingFieldEditor(field: SettingField, values: MutableMap<String, S
         is SettingField.Durations -> DurationsEditor(field, values)
         is SettingField.DateTime -> DateTimeEditor(field, values)
         is SettingField.Number -> NumberEditor(field, values)
+        is SettingField.Picks -> PicksEditor(field, values)
+        is SettingField.Names -> NamesEditor(field, values)
         is SettingField.Place -> com.phasma.launcher.widgets.official.weather.PlaceEditor(field.label, values)
     }
 }

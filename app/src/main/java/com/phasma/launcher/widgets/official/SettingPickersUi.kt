@@ -115,7 +115,7 @@ internal fun DateTimeEditor(field: SettingField.DateTime, values: MutableMap<Str
         OutlinedButton(onClick = { pickDate = true }, modifier = Modifier.fillMaxWidth()) {
             Text(current?.let { (d, t) -> SettingPickers.describeDateTime(d, t) } ?: "Choisir une date")
         }
-        if (current != null) {
+        if (current != null && field.withTime) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = { pickTime = true }) { Text(if (current.second == null) "Ajouter une heure" else "Changer l'heure") }
                 if (current.second != null) {
@@ -156,15 +156,26 @@ internal fun DateTimeEditor(field: SettingField.DateTime, values: MutableMap<Str
     }
 }
 
-/** A whole number with − / + and a slider. */
+/** A whole number with − / + and a slider; with [SettingField.Number.none], a chip for « no value ». */
 @Composable
 internal fun NumberEditor(field: SettingField.Number, values: MutableMap<String, String>) {
-    val value = values[field.key]?.trim()?.replace(" ", "")?.toLongOrNull()?.coerceIn(field.min, field.max) ?: field.default
+    val stored = values[field.key]?.trim()?.takeIf { it.isNotEmpty() }
+    // A value typed before T-126 (`2,5` Go) reads as the nearest whole number.
+    val read = stored?.replace(" ", "")?.replace(',', '.')?.toDoubleOrNull()?.let { Math.round(it) }
+    val value = read?.coerceIn(field.min, field.max) ?: field.default
+    val empty = field.none != null && read == null
     fun set(next: Long) {
         values[field.key] = next.toString()
     }
     Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Text(field.label, style = MaterialTheme.typography.labelLarge)
+        if (field.none != null) {
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                FilterChip(selected = empty, onClick = { values.remove(field.key) }, label = { Text(field.none) })
+                FilterChip(selected = !empty, onClick = { if (empty) set(value) }, label = { Text("Choisir") })
+            }
+        }
+        if (empty) return@Column
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             FilledTonalIconButton(
                 onClick = { set(PickerValues.stepNumber(value, -1, field.min, field.max, field.step)) },
@@ -189,5 +200,58 @@ internal fun NumberEditor(field: SettingField.Number, values: MutableMap<String,
             onValueChange = { v -> set(field.min + Math.round((v - field.min) / field.step) * field.step) },
             valueRange = field.min.toFloat()..field.max.toFloat(),
         )
+    }
+}
+
+/** Some options as chips, in the order picked ([SettingPickers.togglePick]). */
+@Composable
+internal fun PicksEditor(field: SettingField.Picks, values: MutableMap<String, String>) {
+    val chosen = SettingPickers.picks(values[field.key], field.options)
+        .ifEmpty { if (field.max == 1) listOf(field.options.first().first) else emptyList() }
+    val labels = field.options.toMap()
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(field.label, style = MaterialTheme.typography.labelLarge)
+        FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            // A pick typed before T-126 and not offered stays shown, so it can be removed.
+            (field.options.map { it.first } + chosen).distinct().forEach { value ->
+                val picked = value in chosen
+                FilterChip(
+                    selected = picked,
+                    enabled = picked || field.max == 1 || chosen.size < field.max,
+                    onClick = { values[field.key] = SettingPickers.togglePick(values[field.key], value, field.max, field.options) },
+                    label = { Text(labels[value] ?: value) },
+                )
+            }
+        }
+    }
+}
+
+/** Names typed one per row, [SettingField.Names.max] at most. */
+@Composable
+internal fun NamesEditor(field: SettingField.Names, values: MutableMap<String, String>) {
+    var rows by remember { mutableStateOf(SettingPickers.names(values[field.key]).take(field.max).ifEmpty { listOf("") }) }
+    fun update(next: List<String>) {
+        rows = next
+        values[field.key] = SettingPickers.writeNames(next)
+    }
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Text(field.label, style = MaterialTheme.typography.labelLarge)
+        rows.forEachIndexed { index, row ->
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                OutlinedTextField(
+                    value = row,
+                    onValueChange = { text -> update(rows.toMutableList().also { it[index] = text.replace(Regex("[,;\n]"), " ") }) },
+                    placeholder = { Text(field.placeholder) },
+                    singleLine = true,
+                    modifier = Modifier.weight(1f),
+                )
+                if (rows.size > 1) {
+                    TextButton(onClick = { update(rows.filterIndexed { i, _ -> i != index }) }) { Text("Retirer") }
+                }
+            }
+        }
+        if (rows.size < field.max) {
+            TextButton(onClick = { rows = rows + "" }) { Text("Ajouter") }
+        }
     }
 }

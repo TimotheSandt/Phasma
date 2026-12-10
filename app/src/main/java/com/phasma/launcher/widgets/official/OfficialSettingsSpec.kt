@@ -42,10 +42,16 @@ sealed interface SettingField {
     /** Timer durations picked as chips (T-125), stored in minutes as [TimerState.parsePresets] reads them. */
     data class Durations(override val key: String, override val label: String) : SettingField
 
-    /** A date and an optional time picked in calendars (T-125), stored as [Countdown.parse] reads them. */
-    data class DateTime(override val key: String, override val label: String) : SettingField
+    /**
+     * A date and an optional time picked in calendars (T-125), stored as [Countdown.parse] reads
+     * them; a date alone without [withTime] (T-126).
+     */
+    data class DateTime(override val key: String, override val label: String, val withTime: Boolean = true) : SettingField
 
-    /** A whole number picked with − / + and a slider (T-125), from [min] to [max] by [step]; [default] when absent. */
+    /**
+     * A whole number picked with − / + and a slider (T-125), from [min] to [max] by [step]; [default]
+     * when absent. With [none], absent means no value (« Sans limite »), offered as a chip (T-126).
+     */
     data class Number(
         override val key: String,
         override val label: String,
@@ -54,7 +60,18 @@ sealed interface SettingField {
         val step: Long,
         val default: Long,
         val unit: String,
+        val none: String? = null,
     ) : SettingField
+
+    /**
+     * Some of [options] (value to label) picked as chips (T-126), stored comma-separated in the
+     * order picked, as [SettingPickers.picks] reads them; [max] at most, and with one, a touch
+     * replaces the pick.
+     */
+    data class Picks(override val key: String, override val label: String, val options: List<Pair<String, String>>, val max: Int) : SettingField
+
+    /** Short names typed one per line (T-126), [max] at most, stored comma-separated ([SettingPickers.writeNames]). */
+    data class Names(override val key: String, override val label: String, val max: Int, val placeholder: String) : SettingField
 
     /** A place found by name (Open-Meteo geocoding) or « Ma position » (T-91); keys of [WeatherPlaceSetting]. */
     data class Place(override val label: String) : SettingField {
@@ -159,15 +176,15 @@ object OfficialSettingsSpec {
             SettingField.Toggle(SHOW_DAY, "Jour", default = true),
         )
         OfficialWidgetKind.FOCUS -> listOf(
-            SettingField.Text(FOCUS_WORK, "Travail, en minutes", hint = "1 à 180 (25 par défaut)"),
-            SettingField.Text(FOCUS_BREAK, "Pause, en minutes", hint = "1 à 180 (5 par défaut)"),
+            SettingField.Number(FOCUS_WORK, "Travail", 1, 180, 1, com.phasma.launcher.widgets.official.common.FocusState.DEFAULT_WORK.toLong(), "min"),
+            SettingField.Number(FOCUS_BREAK, "Pause", 1, 180, 1, com.phasma.launcher.widgets.official.common.FocusState.DEFAULT_BREAK.toLong(), "min"),
         )
         OfficialWidgetKind.BREATH -> listOf(
             SettingField.Choice(PATTERN, "Respiration", com.phasma.launcher.widgets.official.common.BreathPattern.entries.map { it.name to it.label }),
         )
         OfficialWidgetKind.MOBILE_DATA -> listOf(
-            SettingField.Text(DATA_LIMIT, "Forfait, en Go", hint = "Vide : sans limite (ex. 20 ou 2,5)"),
-            SettingField.Text(DATA_DAY, "Jour de renouvellement", hint = "1 à 28 (1 par défaut)"),
+            SettingField.Number(DATA_LIMIT, "Forfait", 1, 500, 1, 20, "Go", none = "Sans limite"),
+            SettingField.Number(DATA_DAY, "Jour de renouvellement", 1, 28, 1, 1, "du mois"),
         )
         OfficialWidgetKind.PHOTO -> listOf(
             SettingField.Choice(PHOTO_PERIOD, "Changer de photo", com.phasma.launcher.widgets.official.common.PhotoRotation.Period.entries.map { it.name to it.label }),
@@ -179,24 +196,24 @@ object OfficialSettingsSpec {
             SettingField.Choice(SEARCH_ENGINE, "Moteur de recherche", com.phasma.launcher.widgets.official.common.SearchEngine.entries.map { it.name to it.label }),
         )
         OfficialWidgetKind.HABITS -> listOf(
-            SettingField.Text(HABITS, "Habitudes", hint = "Quatre au plus, séparées par des virgules : Sport, Lecture, Eau"),
+            SettingField.Names(HABITS, "Habitudes", com.phasma.launcher.widgets.official.common.HabitLog.MAX_HABITS, "Ex. Sport"),
         )
         OfficialWidgetKind.COUNTER -> listOf(
             SettingField.Text(TITLE, "Nom", hint = "Ex. Verres d'eau"),
-            SettingField.Text(COUNTER_GOAL, "Objectif", hint = "Facultatif, ex. 8"),
-            SettingField.Text(COUNTER_STEP, "Pas", hint = "1 par défaut"),
+            SettingField.Number(COUNTER_GOAL, "Objectif", 1, 1_000, 1, 8, "", none = "Sans objectif"),
+            SettingField.Number(COUNTER_STEP, "Pas", 1, 100, 1, 1, ""),
             SettingField.Toggle(COUNTER_DAILY, "Remettre à zéro chaque jour", default = true),
         )
         OfficialWidgetKind.DAYS_SINCE -> listOf(
             SettingField.Text(TITLE, "Depuis quoi", hint = "Ex. Sans cigarette"),
-            SettingField.Text(TARGET, "Date de départ", hint = "AAAA-MM-JJ ou JJ/MM/AAAA"),
+            SettingField.DateTime(TARGET, "Date de départ", withTime = false),
         )
         OfficialWidgetKind.EXCHANGE -> listOf(
-            SettingField.Text(FX_FROM, "Monnaie de départ", hint = "Code à trois lettres, EUR par défaut"),
-            SettingField.Text(FX_TO, "Monnaies à afficher", hint = "Quatre au plus : USD, GBP, CHF, JPY"),
+            SettingField.Picks(FX_FROM, "Monnaie de départ", com.phasma.launcher.widgets.official.common.Rates.CURRENCIES, max = 1),
+            SettingField.Picks(FX_TO, "Monnaies à afficher (quatre au plus)", com.phasma.launcher.widgets.official.common.Rates.CURRENCIES, max = 4),
         )
         OfficialWidgetKind.CRYPTO -> listOf(
-            SettingField.Text(CRYPTO_COINS, "Cryptomonnaies", hint = "Noms CoinGecko, cinq au plus : bitcoin, ethereum, solana"),
+            SettingField.Picks(CRYPTO_COINS, "Cryptomonnaies (cinq au plus)", com.phasma.launcher.widgets.official.common.CryptoPrices.COINS, max = 5),
             SettingField.Choice(CRYPTO_CURRENCY, "Prix en", listOf("eur" to "Euros", "usd" to "Dollars")),
         )
         OfficialWidgetKind.RSS -> listOf(
@@ -246,14 +263,14 @@ object OfficialSettingsSpec {
         if (kind == OfficialWidgetKind.FOCUS) {
             for (key in listOf(FOCUS_WORK, FOCUS_BREAK)) {
                 val text = values[key]?.trim().orEmpty()
-                if (text.isNotEmpty() && text.toIntOrNull()?.takeIf { it in 1..180 } == null) return "Durées : un nombre de minutes entre 1 et 180"
+                if (text.isNotEmpty() && text.toIntOrNull()?.takeIf { it in 1..180 } == null) return "Durées : entre 1 et 180 minutes, réglez-les à nouveau"
             }
         }
         if (kind == OfficialWidgetKind.MOBILE_DATA) {
             val limit = values[DATA_LIMIT]?.trim().orEmpty()
-            if (limit.isNotEmpty() && com.phasma.launcher.widgets.official.common.MobileData.limitBytes(limit) == null) return "Forfait : un nombre de Go (ex. 20 ou 2,5)"
+            if (limit.isNotEmpty() && com.phasma.launcher.widgets.official.common.MobileData.limitBytes(limit) == null) return "Forfait illisible : réglez-le à nouveau"
             val day = values[DATA_DAY]?.trim().orEmpty()
-            if (day.isNotEmpty() && day.toIntOrNull()?.takeIf { it in 1..28 } == null) return "Renouvellement : un jour entre 1 et 28"
+            if (day.isNotEmpty() && day.toIntOrNull()?.takeIf { it in 1..28 } == null) return "Renouvellement : un jour entre 1 et 28, réglez-le à nouveau"
         }
         if (kind == OfficialWidgetKind.HABITS && com.phasma.launcher.widgets.official.common.HabitLog.names(values[HABITS]).isEmpty()) {
             return "Nommez au moins une habitude"
@@ -261,24 +278,24 @@ object OfficialSettingsSpec {
         if (kind == OfficialWidgetKind.COUNTER) {
             for (key in listOf(COUNTER_GOAL, COUNTER_STEP)) {
                 val text = values[key]?.trim().orEmpty()
-                if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CounterState.number(text, null) == null) return "Objectif et pas : un nombre entre 1 et 100 000"
+                if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CounterState.number(text, null) == null) return "Objectif et pas illisibles : réglez-les à nouveau"
             }
         }
         if (kind == OfficialWidgetKind.DAYS_SINCE) {
             val target = values[TARGET].orEmpty()
-            if (target.isBlank()) return "Indiquez une date"
-            val date = Countdown.parse(target, ZoneId.of("UTC"))?.at?.toLocalDate() ?: return "Date illisible : écrivez 2026-01-01 ou 01/01/2026"
-            if (date.isAfter(java.time.LocalDate.now().plusDays(1))) return "La date de départ est dans le futur"
+            if (target.isBlank()) return "Choisissez une date"
+            val date = Countdown.parse(target, ZoneId.of("UTC"))?.at?.toLocalDate() ?: return "Date illisible : choisissez-la à nouveau"
+            if (date.isAfter(java.time.LocalDate.now().plusDays(1))) return "La date de départ est dans le futur : choisissez-en une autre"
         }
         if (kind == OfficialWidgetKind.EXCHANGE) {
             for (key in listOf(FX_FROM, FX_TO)) {
                 val text = values[key]?.trim().orEmpty()
-                if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.Rates.codes(text).isEmpty()) return "Monnaies : des codes à trois lettres (EUR, USD…)"
+                if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.Rates.codes(text).isEmpty()) return "Monnaies illisibles : choisissez-les à nouveau"
             }
         }
         if (kind == OfficialWidgetKind.CRYPTO) {
             val text = values[CRYPTO_COINS]?.trim().orEmpty()
-            if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CryptoPrices.ids(text).isEmpty()) return "Cryptomonnaies : leurs noms CoinGecko (bitcoin, ethereum…)"
+            if (text.isNotEmpty() && com.phasma.launcher.widgets.official.common.CryptoPrices.ids(text).isEmpty()) return "Cryptomonnaies illisibles : choisissez-les à nouveau"
         }
         if (kind == OfficialWidgetKind.LED_BOARD && values[LED_TEXT].orEmpty().trim().length > com.phasma.launcher.widgets.official.common.LedText.MAX_LENGTH) {
             return "Texte : ${com.phasma.launcher.widgets.official.common.LedText.MAX_LENGTH} caractères au plus"

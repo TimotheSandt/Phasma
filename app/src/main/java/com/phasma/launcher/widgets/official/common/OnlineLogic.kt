@@ -105,6 +105,21 @@ object Rates {
         return (values.last() - first) / first * 100
     }
 
+    /**
+     * The currencies Frankfurter publishes (its `currencies` list, checked on 2026-12-10), code to
+     * French name, for the pickers of the settings (T-126). The euro first: the default base.
+     */
+    val CURRENCIES: List<Pair<String, String>> = listOf(
+        "EUR" to "euro", "USD" to "dollar américain", "GBP" to "livre sterling", "CHF" to "franc suisse",
+        "JPY" to "yen", "CAD" to "dollar canadien", "AUD" to "dollar australien", "NZD" to "dollar néo-zélandais",
+        "CNY" to "yuan", "HKD" to "dollar de Hong Kong", "SGD" to "dollar de Singapour", "KRW" to "won",
+        "INR" to "roupie indienne", "IDR" to "roupie indonésienne", "MYR" to "ringgit", "PHP" to "peso philippin",
+        "THB" to "baht", "SEK" to "couronne suédoise", "NOK" to "couronne norvégienne", "DKK" to "couronne danoise",
+        "ISK" to "couronne islandaise", "CZK" to "couronne tchèque", "PLN" to "zloty", "HUF" to "forint",
+        "RON" to "leu roumain", "TRY" to "livre turque", "ILS" to "shekel", "ZAR" to "rand",
+        "BRL" to "réal brésilien", "MXN" to "peso mexicain",
+    ).map { (code, name) -> code to "$code · $name" }
+
     /** Currency codes of a setting (`USD, gbp`), upper case, three letters, at most four. */
     fun codes(text: String?): List<String> =
         text.orEmpty().split(',', ' ', ';').map { it.trim().uppercase(Locale.ROOT) }.filter { it.matches(Regex("[A-Z]{3}")) }.distinct().take(4)
@@ -133,6 +148,16 @@ object CryptoPrices {
             Coin(id, price, c.num("${currency}_24h_change"))
         }
     }
+
+    /** Coins offered by the settings' picker (T-126): CoinGecko id to name, ids checked on 2026-12-10. */
+    val COINS: List<Pair<String, String>> = listOf(
+        "bitcoin" to "Bitcoin", "ethereum" to "Ethereum", "solana" to "Solana", "binancecoin" to "BNB",
+        "ripple" to "XRP", "cardano" to "Cardano", "dogecoin" to "Dogecoin", "tron" to "TRON",
+        "avalanche-2" to "Avalanche", "the-open-network" to "Toncoin", "chainlink" to "Chainlink",
+        "polkadot" to "Polkadot", "litecoin" to "Litecoin", "bitcoin-cash" to "Bitcoin Cash",
+        "stellar" to "Stellar", "monero" to "Monero", "near" to "NEAR", "shiba-inu" to "Shiba Inu",
+        "tether" to "Tether (USDT)", "usd-coin" to "USD Coin",
+    )
 
     /** CoinGecko ids of a setting (`bitcoin, ethereum`), at most five. */
     fun ids(text: String?): List<String> =
