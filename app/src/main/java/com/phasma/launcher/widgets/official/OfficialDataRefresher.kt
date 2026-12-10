@@ -6,6 +6,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.util.Log
 import com.phasma.launcher.core.calendar.CalendarRepository
+import com.phasma.launcher.core.data.dao.ScreenStateDao
 import com.phasma.launcher.core.data.dao.WidgetDao
 import com.phasma.launcher.core.data.dao.WidgetDataDao
 import com.phasma.launcher.core.data.entity.WidgetDataEntity
@@ -89,13 +90,15 @@ object OfficialRefreshCadence {
  * conditions (the evaluator reads that table, as for JSON widgets). Runs in the app process, one
  * round a minute; each widget at its own cadence ([OfficialRefreshCadence]); local reads (battery,
  * calendar, schedule) are cheap, network reads reuse the widgets' clients and their caches. Rows
- * of official widgets that no longer exist are removed.
+ * of official widgets that no longer exist are removed. The sources placed on no page
+ * ([OfficialSources], T-124) are read only while a state's condition uses them.
  */
 @Singleton
 class OfficialDataRefresher @Inject constructor(
     @ApplicationContext private val context: Context,
     private val widgetDao: WidgetDao,
     private val widgetDataDao: WidgetDataDao,
+    private val screenStateDao: ScreenStateDao,
     private val settings: OfficialSettingsStore,
     private val weather: OpenMeteoClient,
     private val location: DeviceLocation,
@@ -130,24 +133,24 @@ class OfficialDataRefresher @Inject constructor(
     }
 
     private suspend fun round() {
-        val widgets = widgetDao.getOfficialWidgets()
-        val ids = widgets.mapTo(HashSet()) { it.widgetId }
-        // Rows of removed official widgets (ids keep the « official- » prefix).
-        for (row in widgetDataDao.observeAll().first()) {
-            if (row.widgetId.startsWith("official-") && row.widgetId !in ids) widgetDataDao.delete(row.widgetId)
-        }
+        // Placed widgets, then the sources without a widget that a condition uses (T-124).
+        val placed = widgetDao.getOfficialWidgets().mapNotNull { w -> OfficialWidgets.kindOf(w)?.let { w.widgetId to it } }
+        val widgets = OfficialSources.toRead(placed, screenStateDao.getAllScreenStates().first().map { it.triggerJson })
+        val ids = widgets.mapTo(HashSet()) { it.first }
+        // Rows of removed official widgets, or of sources no longer used.
+        OfficialSources.staleRows(widgetDataDao.observeAll().first().map { it.widgetId }, widgets).forEach { widgetDataDao.delete(it) }
         lastRun.keys.retainAll(ids)
         val now = System.currentTimeMillis()
-        for (widget in widgets) {
-            val kind = OfficialWidgets.kindOf(widget) ?: continue
-            if (OfficialFields.fieldsFor(kind).isEmpty() || !OfficialRefreshCadence.due(kind, lastRun[widget.widgetId], now)) continue
-            lastRun[widget.widgetId] = now
-            val previous = widgetDataDao.get(widget.widgetId) ?: WidgetDataEntity(widget.widgetId)
+        for ((widgetId, kind) in widgets) {
+            if (OfficialFields.fieldsFor(kind).isEmpty() || !OfficialRefreshCadence.due(kind, lastRun[widgetId], now)) continue
+            lastRun[widgetId] = now
+            val previous = widgetDataDao.get(widgetId) ?: WidgetDataEntity(widgetId)
             // On a failed or empty read the last values stay while they are recent, then are cleared.
             val stale = OfficialRefreshCadence.expired(kind, previous.fetchedAt, now)
             val failedValues = if (stale) EMPTY else previous.valuesJson
             val next = try {
-                val values = values(kind, settings.observe(widget.widgetId).first())
+                val own = if (OfficialSources.isSource(widgetId)) OfficialSources.settingsFor(kind) else settings.observe(widgetId).first()
+                val values = values(kind, own)
                 if (values == null) previous.copy(valuesJson = failedValues, lastAttemptAt = now)
                 else previous.copy(valuesJson = WidgetValuesCodec.encode(values), fetchedAt = now, lastAttemptAt = now, lastError = null)
             } catch (e: CancellationException) {

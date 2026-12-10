@@ -85,7 +85,6 @@ import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.onClick
 import androidx.compose.ui.semantics.onLongClick
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
@@ -104,8 +103,6 @@ import com.phasma.launcher.core.theme.ItemActionButton
 import com.phasma.launcher.core.theme.ItemActionDivider
 import com.phasma.launcher.core.theme.OnWallpaper
 import com.phasma.launcher.core.theme.LocalLauncherTheme
-import com.phasma.launcher.core.theme.Scrim
-import com.phasma.launcher.core.theme.Spacing
 import com.phasma.launcher.core.theme.selectionOutline
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -288,9 +285,7 @@ fun HomeAppsGrid(
         ) {
             val cellWidth = maxWidth / grid.columns
             val cellHeight = maxHeight / grid.rows
-            if (pinned.isEmpty() && layout.placed.keys.none { !WidgetGrid.isAppKey(it) }) {
-                EmptyPageHint(Modifier.align(Alignment.Center))
-            }
+            // T-120: an empty page stays empty, with no « Cette page est vide » over the wallpaper.
             HomeWidgetLayer(
                 widgets = SystemWidgetPlacement.drawable(widgets),
                 layout = layout,
@@ -352,21 +347,6 @@ fun HomeAppsGrid(
         }
         overlay?.invoke(this, widgets.isNotEmpty())
     }
-}
-
-@Composable
-private fun EmptyPageHint(modifier: Modifier = Modifier) {
-    Text(
-        "Cette page est vide.\nGlissez vers le haut pour voir vos apps, puis appui long sur une app " +
-            "et glissez-la vers un bord de l'écran pour la poser ici.",
-        color = Color.White.copy(alpha = 0.9f),
-        fontSize = 13.sp,
-        textAlign = TextAlign.Center,
-        modifier = modifier
-            .padding(Spacing.xl)
-            .background(Color.Black.copy(alpha = Scrim.HINT), LocalLauncherTheme.current.shape)
-            .padding(Spacing.l),
-    )
 }
 
 /** Pinned apps with no room left on the grid (e.g. after the v4 migration on a short screen): listed to move or remove them. */

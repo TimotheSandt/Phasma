@@ -1,3 +1,5 @@
+@file:OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+
 package com.phasma.launcher.widgets.official
 
 import android.content.ActivityNotFoundException
@@ -10,6 +12,7 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -293,13 +296,17 @@ private fun SettingFieldEditor(field: SettingField, values: MutableMap<String, S
         is SettingField.Choice -> Column {
             Text(field.label, style = MaterialTheme.typography.labelLarge)
             val current = values[field.key] ?: field.options.first().first
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp), modifier = Modifier.fillMaxWidth()) { // T-123: wraps
                 field.options.forEach { (value, label) ->
                     FilterChip(selected = current == value, onClick = { values[field.key] = value }, label = { Text(label, fontSize = 12.sp) })
                 }
             }
         }
         is SettingField.Zones -> ZonesEditor(field, values)
+        is SettingField.Zone -> ZoneEditor(field, values)
+        is SettingField.Durations -> DurationsEditor(field, values)
+        is SettingField.DateTime -> DateTimeEditor(field, values)
+        is SettingField.Number -> NumberEditor(field, values)
         is SettingField.Place -> com.phasma.launcher.widgets.official.weather.PlaceEditor(field.label, values)
     }
 }

@@ -396,8 +396,8 @@ object ScreenStateForms {
             val start = parseTime(slot.start)
             val end = parseTime(slot.end)
             if (slot.days.isEmpty()) errors[FormField.SlotDays(index)] = "Choisissez au moins un jour"
-            if (start == null) errors[FormField.SlotStart(index)] = "Heure de début au format HH:mm (ex. 13:30)"
-            if (end == null) errors[FormField.SlotEnd(index)] = "Heure de fin au format HH:mm (ex. 16:00)"
+            if (start == null) errors[FormField.SlotStart(index)] = "Choisissez l'heure de début"
+            if (end == null) errors[FormField.SlotEnd(index)] = "Choisissez l'heure de fin"
             if (slot.days.isNotEmpty() && start != null && end != null) result += TimeSlot(slot.days, start, end)
         }
         return if (result.size == slots.size) Schedule(result) else null
