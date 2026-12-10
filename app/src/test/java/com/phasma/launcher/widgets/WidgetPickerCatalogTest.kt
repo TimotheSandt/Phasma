@@ -138,7 +138,7 @@ class WidgetPickerCatalogTest {
     @Test
     fun `PHASMA tab search finds widgets by name, description or category (T-105)`() {
         // The widget stack (T-113) holds the weather: its description names it.
-        assertEquals(listOf(OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK, OfficialWidgetKind.STACK), PhasmaPickerSections.search("METEO"))
+        assertEquals(listOf(OfficialWidgetKind.WEATHER, OfficialWidgetKind.WEATHER_WEEK, OfficialWidgetKind.SUN, OfficialWidgetKind.AIR, OfficialWidgetKind.STACK), PhasmaPickerSections.search("METEO"))
         assertTrue(PhasmaPickerSections.search("pas").contains(OfficialWidgetKind.STEPS))
         assertTrue(PhasmaPickerSections.search("f1 direct").all { it.category == OfficialCategory.F1 })
         assertEquals(emptyList<OfficialWidgetKind>(), PhasmaPickerSections.search("  "))
