@@ -48,12 +48,28 @@
     <!-- T-93 : widgets agenda et condition « Agenda » des Screen States (lecture seule). -->
     <uses-permission android:name="android.permission.READ_CALENDAR" />
 
+    <!-- T-133 : widget « Contacts favoris » (lecture seule, demandée depuis le widget). -->
+    <uses-permission android:name="android.permission.READ_CONTACTS" />
+
     <!-- Query installed packages (app drawer) -->
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES"
         tools:ignore="QueryAllPackagesPermission" />
 
     <!-- "Désinstaller" on a home app opens the system uninstall dialog (ACTION_DELETE, T-69) -->
     <uses-permission android:name="android.permission.REQUEST_DELETE_PACKAGES" />
+
+    <!-- « Réglages rapides » (T-131) : Ne pas déranger et sonnerie silencieuse (accès accordé par
+         l'utilisateur dans les réglages), rotation automatique (« modifier les paramètres système »). -->
+    <uses-permission android:name="android.permission.ACCESS_NOTIFICATION_POLICY" />
+    <uses-permission
+        android:name="android.permission.WRITE_SETTINGS"
+        tools:ignore="ProtectedPermissions" />
+
+    <!-- Usage du téléphone (T-132) : temps d'écran, apps du jour, données mobiles. Accès accordé par
+         l'utilisateur dans « Accès aux données d'utilisation ». -->
+    <uses-permission
+        android:name="android.permission.PACKAGE_USAGE_STATS"
+        tools:ignore="ProtectedPermissions" />
 
     <!-- SDK widgets (T-39): makes packages exposing the SDK service visible on API 30+, even if
          QUERY_ALL_PACKAGES is dropped later. Action: widgets/sdk/SdkWidgetContract.kt -->
@@ -169,6 +185,18 @@
         </receiver>
 
         <!-- ==================== AOD / DREAM SERVICE ==================== -->
+
+        <!-- « Lecture en cours » (T-133) : écouteur vide, seul moyen de lire les sessions médias ;
+             activé par l'utilisateur dans « Accès aux notifications ». -->
+        <service
+            android:name=".widgets.official.common.MediaListenerService"
+            android:exported="true"
+            android:label="@string/media_listener_label"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
 
         <service
             android:name=".aod.CustomDreamService"

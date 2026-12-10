@@ -1,0 +1,220 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Nouveaux widgets PHASMA</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Doto:wght@600;800&family=Space+Mono:wght@400;700&family=Inter:wght@400;500;600&display=swap">
+<style>
+/* VOICE everyday: a product preview, calm and exact
+   IDEA the launcher's own home screen, one phone per lot, widgets on the 4-column grid
+   PICTURE each phone filled with its widgets in the "Matrice" style, sample data, a few alive
+   COLOUR night wallpaper, near-black dotted cards, white ink, grey, one red accent
+   TYPE Doto (dot matrix) for figures, Space Mono for captions, Inter for the page
+   LAYOUT lot text and fields on the left, the phone on the right; stacked under 760px */
+:root{color-scheme:dark;--bg:#07080a;--ink:#f2f2f2;--mute:#9b9b9b;--soft:#5c5c5c;--red:#e8372c;--card:rgba(21,21,21,.93);--line:#1f2124}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:64px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}
+header.band{padding-bottom:12px;max-width:1240px;margin:0 auto}
+h1{font:600 clamp(32px,5vw,48px)/1.05 Inter,sans-serif;letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+.lede{color:var(--mute);max-width:64ch;margin:0}
+nav{display:flex;flex-wrap:wrap;gap:8px;margin-top:20px}
+nav a{text-decoration:none;font-size:14px;padding:8px 14px;border-radius:999px;background:#141518;color:#d8d8d8}
+nav a:hover,nav a:focus-visible{background:#22242a;outline:none}
+.lot{max-width:1240px;margin:0 auto;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,400px);gap:clamp(20px,4vw,56px);align-items:start;border-top:1px solid var(--line)}
+.lot h2{font:600 30px/1.1 Inter,sans-serif;letter-spacing:-.02em;margin:0 0 6px}
+.lot>div>p{color:var(--mute);margin:0 0 18px;max-width:60ch}
+.spec{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.spec li{background:#0e0f12;border-radius:14px;padding:12px 14px}
+.spec b{font-weight:600}
+.spec .sz{color:var(--soft);font-size:13px;margin-left:6px;white-space:nowrap}
+.spec .d{color:var(--mute);font-size:14px;margin:2px 0 6px}
+.chips{display:flex;flex-wrap:wrap;gap:6px}
+.chips span{font-size:13px;padding:2px 9px;border-radius:999px;background:#1a1416;color:#f1b3ad;border:1px solid #3a1f1d}
+.chips em{font-style:normal;color:var(--soft);font-size:13px}
+.phone{position:sticky;top:16px;border-radius:38px;padding:14px;background:#111214;box-shadow:0 0 0 1px #24262b,0 30px 60px -30px #000}
+.screen{container-type:inline-size;border-radius:28px;padding:44px 12px 18px;position:relative;overflow:hidden;
+ background:radial-gradient(120% 60% at 20% 0%,#2a2f3a 0%,transparent 60%),linear-gradient(180deg,#151821 0%,#0b0c10 55%,#050506 100%)}
+.screen::before{content:"";position:absolute;inset:auto -10% 0 -10%;height:45%;background:radial-gradient(70% 90% at 30% 100%,#1b1f27 0%,transparent 70%),radial-gradient(60% 70% at 85% 100%,#14171d 0%,transparent 70%);pointer-events:none}
+.status{position:absolute;top:14px;left:22px;right:22px;display:flex;justify-content:space-between;font:12px "Space Mono",monospace;color:#cfcfcf}
+.grid{position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));grid-auto-rows:calc((100cqw - 30px) / 4);gap:10px;grid-auto-flow:row dense}
+.w{position:relative;border-radius:20px;background:var(--card);background-image:radial-gradient(rgba(255,255,255,.07) 1px,transparent 1.3px);background-size:7px 7px;padding:10px 12px;overflow:hidden;display:flex;flex-direction:column;color:var(--ink)}
+.w2x1{grid-column:span 2}.w2x2{grid-column:span 2;grid-row:span 2}.w4x1{grid-column:span 4}.w4x2{grid-column:span 4;grid-row:span 2}.w4x3{grid-column:span 4;grid-row:span 3}.w2x3{grid-column:span 2;grid-row:span 3}
+.cap{font:700 9.5px/1.3 "Space Mono",monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.dot{font-family:Doto,"Space Mono",monospace;font-weight:800;line-height:.95}
+.m{color:var(--mute);font-size:11.5px;line-height:1.35}
+.red{color:var(--red)}
+.row{display:flex;align-items:center;gap:8px}
+.sp{justify-content:space-between}
+.grow{flex:1}
+.bar{height:5px;border-radius:3px;background:#2a2a2a;overflow:hidden}.bar i{display:block;height:100%;background:#eee}
+.btn{font:700 10px "Space Mono",monospace;text-transform:uppercase;border:0;border-radius:999px;padding:6px 10px;background:#f2f2f2;color:#111;cursor:pointer}
+.btn.o{background:transparent;color:#eee;box-shadow:inset 0 0 0 1px #555}
+.btn:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.dots{display:grid;gap:3px}
+.dots i{aspect-ratio:1;border-radius:50%;background:#2c2c2c}.dots i.on{background:#eaeaea}.dots i.now{background:var(--red)}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:2px 0;text-align:center;font-size:11px;flex:1;align-content:space-between}
+.cal b{font:700 9px "Space Mono",monospace;color:var(--soft)}
+.cal span{padding:2px 0}.cal .t{background:var(--red);border-radius:50%;color:#fff;font-weight:600}.cal .h{color:var(--red)}.cal .x{color:#3c3c3c}
+.tog{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;flex:1}
+.tog button{border:0;border-radius:16px;background:#262626;color:#ddd;display:grid;place-items:center;gap:2px;font:10px Inter,sans-serif;cursor:pointer;padding:4px}
+.tog button.on{background:#f2f2f2;color:#111}
+.tog svg{width:20px;height:20px}
+.led{background:#050505;background-image:radial-gradient(rgba(255,255,255,.05) 1px,transparent 1.3px);background-size:6px 6px;justify-content:center;overflow:hidden}
+.led span{white-space:nowrap;font:800 30px Doto,monospace;color:#ff4a3d;text-shadow:0 0 10px #ff2d2088;display:inline-block;animation:scroll 11s linear infinite}
+@keyframes scroll{from{transform:translateX(100cqw)}to{transform:translateX(-100%)}}
+.lung{width:62px;height:62px;border-radius:50%;background:radial-gradient(circle,#fff 0 30%,#bbb 31% 100%);transform:scale(.45);transition:transform 1s linear}
+.art{border-radius:12px;background:linear-gradient(135deg,#e8372c,#5a1410 60%,#111)}
+canvas{display:block;width:100%;height:100%}
+footer{max-width:1240px;margin:0 auto;color:var(--soft);font-size:14px;border-top:1px solid var(--line)}
+@media (max-width:760px){.lot{grid-template-columns:minmax(0,1fr)}.phone{position:static;max-width:400px;width:100%;margin:0 auto;order:-1}}
+@media (prefers-reduced-motion:reduce){.led span{animation:none;transform:none}.lung{transition:none}}
+</style>
+</head>
+<body>
+<header class="band">
+<h1>Les 31 nouveaux widgets</h1>
+<p class="lede">Aperçu du jalon « Widgets courants », dans le style Matrice avec la carte pleine. Chaque téléphone montre un lot. À côté, la liste des valeurs que chaque widget publie pour les conditions de Screen State. Toutes les données sont des exemples.</p>
+<nav id="nav"></nav>
+</header>
+<main id="lots"></main>
+<footer class="band">Sur le téléphone, ces widgets suivent le style choisi dans les réglages : Strates, Spectre, Instrument, Index ou Matrice, avec une carte pleine, en verre, en module ou à plat. Les widgets d'usage, de lecture en cours et de contacts demandent une autorisation au premier ajout.</footer>
+<script>
+{
+const ic={
+ torch:'<path d="M8 2h8l-1 6H9z M9 8h6l-1 12h-4z" fill="currentColor"/>',
+ moon:'<path d="M15 3a8 8 0 1 0 6 13A9 9 0 0 1 15 3z" fill="currentColor"/>',
+ bell:'<path d="M6 16V11a6 6 0 0 1 12 0v5l2 2H4zM10 20h4" stroke="currentColor" stroke-width="2" fill="none"/>',
+ wifi:'<path d="M2 9a15 15 0 0 1 20 0M5 13a10 10 0 0 1 14 0M8.5 16.5a5 5 0 0 1 7 0" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/><circle cx="12" cy="20" r="1.6" fill="currentColor"/>',
+ net:'<path d="M4 20V14M9 20V10M14 20V7M19 20V3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>',
+ bt:'<path d="M7 7l10 10-5 4V3l5 4L7 17" stroke="currentColor" stroke-width="2" fill="none" stroke-linejoin="round"/>',
+ rot:'<path d="M20 12a8 8 0 1 1-3-6.2M20 4v4h-4" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/>',
+ plane:'<path d="M2 14l8-3V5a2 2 0 0 1 4 0v6l8 3v2l-8-2v4l2 2v1l-4-1-4 1v-1l2-2v-4l-8 2z" fill="currentColor"/>',
+ play:'<path d="M8 5v14l11-7z" fill="currentColor"/>',
+ prev:'<path d="M6 5h2v14H6zM20 5v14L9 12z" fill="currentColor"/>',
+ next:'<path d="M16 5h2v14h-2zM4 5v14l11-7z" fill="currentColor"/>',
+ search:'<circle cx="10.5" cy="10.5" r="6.5" stroke="currentColor" stroke-width="2.2" fill="none"/><path d="M15.5 15.5L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/>',
+ mic:'<rect x="9" y="3" width="6" height="11" rx="3" fill="currentColor"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3" stroke="currentColor" stroke-width="2" fill="none"/>'
+};
+const svg=(n,s=20)=>`<svg viewBox="0 0 24 24" width="${s}" height="${s}" aria-hidden="true">${ic[n]}</svg>`;
+const dotsRow=(n,filled,cols,now)=>`<div class="dots" style="grid-template-columns:repeat(${cols},minmax(0,1fr))">${Array.from({length:n},(_,i)=>`<i class="${i<filled?'on':''}${i===now?' now':''}"></i>`).join('')}</div>`;
+
+/* Sample calendar: December 2026, today the 4th, holiday the 25th. */
+const cal=(()=>{const lead=1,len=31,today=4;let h='<b>L</b><b>M</b><b>M</b><b>J</b><b>V</b><b>S</b><b>D</b>';for(let i=0;i<lead;i++)h+='<span class="x">30</span>';for(let d=1;d<=len;d++)h+=`<span class="${d===today?'t':d===25?'h':''}">${d}</span>`;for(let i=(lead+len)%7?7-(lead+len)%7:0;i>0;i--)h+='<span class="x">·</span>';return h})();
+
+const LOTS=[
+{id:'temps',n:'Temps et date',p:'Sept widgets sans réseau. Le soleil se calcule sur le téléphone à partir de la ville ou de la position.',w:[
+ {n:'Date',s:'2x2',d:'La feuille du jour, avec la semaine et le prochain jour férié.',f:['Jour de la semaine','Week-end','Jour férié','Nom du férié','Jour du mois','Mois'],h:`<div class="cap">Vendredi · S49</div><div class="dot" style="font-size:64px;margin:6px 0 2px">04</div><div style="font-size:15px">décembre</div><div class="m grow" style="display:flex;align-items:end">Noël dans 21 jours</div>`},
+ {n:'Focus (Pomodoro)',s:'2x2',d:'25 min de travail puis 5 de pause. L\'horloge du téléphone sonne la fin.',f:['Focus en cours','Phase (travail, pause, arrêt)','Minutes restantes','Séances du jour'],h:`<div class="row sp"><span class="cap">Travail</span><span class="cap red">●●○○</span></div><div class="dot" id="focus" style="font-size:44px;margin:auto 0 4px">18:42</div><div class="bar"><i id="focusBar" style="width:25%;background:var(--red)"></i></div><div class="row" style="margin-top:8px"><button class="btn">Pause</button><button class="btn o">Arrêt</button></div>`},
+ {n:'Calendrier du mois',s:'4x3',d:'Le mois en grille. Aujourd\'hui en rouge, les jours fériés marqués.',f:['(aucune : la date est dans le widget Date)'],h:`<div class="row sp" style="margin-bottom:6px"><span style="font-weight:600">Décembre 2026</span><span class="cap">1 férié</span></div><div class="cal">${cal}</div>`},
+ {n:'Progression',s:'4x2',d:'Ce qui est déjà passé de l\'année, du mois, de la semaine et du jour, en points.',f:['Année (%)','Jour (%)','Numéro de semaine'],h:`<div id="prog" style="display:grid;gap:7px;flex:1;align-content:center"></div>`},
+ {n:'Horloge en mots',s:'2x2',d:'L\'heure écrite en toutes lettres, à cinq minutes près.',f:['(aucune)'],h:`<div class="cap">Il est</div><div id="words" style="font-size:19px;line-height:1.2;margin-top:6px;font-weight:500">dix heures et quart</div>`},
+ {n:'Respiration',s:'2x2',d:'Une respiration guidée : carré, 4-7-8 ou cohérence cardiaque.',f:['(aucune)'],h:`<div class="cap">Carré 4-4-4-4</div><div style="flex:1;display:grid;place-items:center"><div class="lung" id="lung"></div></div><div class="row sp"><span id="breathWord" style="font-size:14px">Inspirez</span><span class="dot" id="breathN" style="font-size:20px">4</span></div>`},
+ {n:'Soleil',s:'4x2',d:'Lever, coucher, heure dorée et durée du jour, sans réseau.',f:['Il fait jour','Heure dorée','Minutes avant le coucher','Minutes avant le lever'],h:`<div class="row sp"><span class="cap">Paris</span><span class="cap">8 h 29 de jour</span></div><svg viewBox="0 0 300 70" style="width:100%;flex:1" aria-label="Course du soleil"><path d="M10 62 Q150 -24 290 62" stroke="#3a3a3a" stroke-width="2" fill="none" stroke-dasharray="2 5"/><path d="M10 62 Q80 10 118 18" stroke="#eee" stroke-width="2.4" fill="none"/><circle cx="118" cy="18" r="7" fill="#e8372c"/><line x1="0" y1="62" x2="300" y2="62" stroke="#333"/></svg><div class="row sp"><span><span class="dot" style="font-size:22px">08:31</span><span class="m"> lever</span></span><span class="m">Coucher dans 4 h 20</span><span><span class="dot" style="font-size:22px">16:54</span><span class="m"> coucher</span></span></div>`}
+]},
+{id:'appareil',n:'Appareil',p:'Ce que le téléphone sait de lui-même, et les réglages qu\'on touche le plus.',w:[
+ {n:'Appareil',s:'2x2',d:'Stockage, mémoire vive et temps depuis le dernier démarrage.',f:['Stockage libre (Go)','Stockage utilisé (%)','Mémoire utilisée (%)','Heures depuis le démarrage'],h:`<div class="cap">Stockage</div><div><span class="dot" style="font-size:34px">71</span><span class="m"> Go libres</span></div><div class="bar" style="margin:4px 0 10px"><i style="width:72%"></i></div><div class="cap">Mémoire</div><div class="bar" style="margin-top:4px"><i style="width:58%"></i></div><div class="m" style="margin-top:auto">Allumé depuis 3 j 4 h</div>`},
+ {n:'Connexion',s:'2x2',d:'Wi-Fi, données mobiles, VPN, mode avion, réseau limité.',f:['Connecté','Type (Wi-Fi, mobile, aucun)','Réseau limité','VPN actif','Mode avion'],h:`<div class="cap">Réseau</div><div class="row" style="margin:8px 0">${svg('wifi',30)}<span style="font-size:18px;font-weight:600">Wi-Fi</span></div><div class="m">Non limité · VPN coupé</div><div class="m" style="margin-top:auto">Mode avion : non</div>`},
+ {n:'Réglages rapides',s:'4x2',d:'Lampe, Ne pas déranger et sonnerie dans le widget ; Wi-Fi, Internet et Bluetooth ouvrent le panneau d\'Android.',f:['Lampe allumée','Ne pas déranger','Sonnerie (normale, vibreur, silencieux)'],h:`<div class="tog" id="tog"><button class="on">${svg('torch')}Lampe</button><button>${svg('moon')}Ne pas déranger</button><button>${svg('bell')}Sonnerie</button><button class="on">${svg('wifi')}Wi-Fi</button><button>${svg('net')}Internet</button><button>${svg('bt')}Bluetooth</button><button>${svg('rot')}Rotation</button><button>${svg('plane')}Avion</button></div>`},
+ {n:'Boussole',s:'2x2',d:'Le cap du téléphone, au magnétomètre.',f:['Direction (N, NE, E…)','Cap en degrés'],h:`<svg viewBox="0 0 100 100" style="width:100%;flex:1" aria-label="Boussole, nord-est 42 degrés"><circle cx="50" cy="50" r="44" fill="none" stroke="#333" stroke-width="1.5"/>${Array.from({length:36},(_,i)=>{const a=i*10*Math.PI/180,r1=i%9?40:36;return `<line x1="${50+r1*Math.sin(a)}" y1="${50-r1*Math.cos(a)}" x2="${50+44*Math.sin(a)}" y2="${50-44*Math.cos(a)}" stroke="${i%9?'#555':'#ddd'}" stroke-width="${i%9?1:2}"/>`}).join('')}<text x="50" y="22" text-anchor="middle" fill="#e8372c" font-size="11" font-family="Space Mono" font-weight="700">N</text><g transform="rotate(42 50 50)"><path d="M50 16 L56 50 L50 54 L44 50Z" fill="#e8372c"/><path d="M50 84 L56 50 L50 46 L44 50Z" fill="#888"/></g><text x="50" y="96" text-anchor="middle" fill="#ddd" font-size="9" font-family="Space Mono">NE 42°</text></svg>`}
+]},
+{id:'usage',n:'Usage du téléphone',p:'Demande l\'accès aux données d\'utilisation, une fois, dans les réglages d\'Android.',w:[
+ {n:'Temps d\'écran',s:'4x2',d:'Le temps passé aujourd\'hui, les apps en tête, les déverrouillages et le temps sans le téléphone.',f:['Minutes d\'écran','App la plus utilisée','Déverrouillages','Minutes depuis le dernier usage'],h:`<div class="row sp"><span><span class="dot" style="font-size:36px">3h12</span><span class="m"> aujourd'hui</span></span><span class="m" style="text-align:right">41 déverrouillages<br>posé depuis 12 min</span></div><div style="display:grid;gap:6px;margin-top:auto">${[['Firefox',72],['Messages',38],['YouTube',31]].map(([a,m])=>`<div class="row"><span style="width:70px;font-size:12px">${a}</span><div class="bar grow"><i style="width:${m}%"></i></div><span class="m" style="width:44px;text-align:right">${m} min</span></div>`).join('')}</div>`},
+ {n:'Données mobiles',s:'2x2',d:'Données mobiles du jour et du mois, contre un forfait à saisir.',f:['Mo aujourd\'hui','Go ce mois','Forfait utilisé (%)'],h:`<div class="cap">Ce mois</div><div><span class="dot" style="font-size:38px">7.4</span><span class="m"> / 20 Go</span></div><div class="bar" style="margin:6px 0"><i style="width:37%"></i></div><div class="m" style="margin-top:auto">Aujourd'hui : 312 Mo</div>`},
+ {n:'Apps du moment',s:'2x2',d:'Les apps que vous ouvrez le plus à cette heure-ci, sur sept jours.',f:['(aucune)'],h:`<div class="cap">Vers 10 h</div><div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1;margin-top:8px">${['Agenda','Mail','Slack','Notes'].map((a,i)=>`<div style="display:grid;place-items:center;gap:2px"><div style="width:34px;height:34px;border-radius:50%;background:${['#e8372c','#ddd','#777','#444'][i]}"></div><span class="m">${a}</span></div>`).join('')}</div>`}
+]},
+{id:'medias',n:'Médias et personnes',p:'La musique, les photos, les proches et la recherche, à portée de pouce.',w:[
+ {n:'Lecture en cours',s:'4x2',d:'Titre, artiste, pochette et commandes de l\'app qui joue (accès aux notifications).',f:['Musique en cours','Titre','Artiste','App'],h:`<div class="row" style="flex:1"><div class="art" style="width:76px;height:76px;flex:none"></div><div class="grow"><div class="cap">Spotify</div><div style="font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">Titre en cours</div><div class="m">Artiste · Album</div><div class="bar" style="margin-top:8px"><i style="width:44%"></i></div></div></div><div class="row" style="justify-content:center;gap:28px">${svg('prev',22)}<span style="width:40px;height:40px;border-radius:50%;background:#f2f2f2;color:#111;display:grid;place-items:center">${svg('play',22)}</span>${svg('next',22)}</div>`},
+ {n:'Photo',s:'2x2',d:'Un cadre qui fait défiler les photos que vous avez choisies.',f:['(aucune)'],h:`<svg viewBox="0 0 100 100" preserveAspectRatio="xMidYMid slice" style="position:absolute;inset:0;width:100%;height:100%" aria-label="Photo d'exemple"><defs><linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f08a5d"/><stop offset="1" stop-color="#2b1e3a"/></linearGradient></defs><rect width="100" height="100" fill="url(#sky)"/><circle cx="66" cy="44" r="12" fill="#ffd4a0"/><path d="M0 70 L25 48 L45 66 L65 44 L100 72 V100 H0Z" fill="#1c1626"/><path d="M0 84 L30 70 L60 82 L100 74 V100 H0Z" fill="#0d0a12"/></svg><span class="cap" style="position:relative;margin-top:auto;color:#eee">Été 2026 · 3/24</span>`},
+ {n:'Contacts favoris',s:'2x2',d:'Vos contacts favoris : un appui appelle, un appui long écrit.',f:['(aucune)'],h:`<div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;flex:1">${['Maman','Léa','Hugo','Sam'].map((a,i)=>`<div style="display:grid;place-items:center;gap:2px"><div class="dot" style="width:38px;height:38px;border-radius:50%;background:${i?'#2a2a2a':'#e8372c'};display:grid;place-items:center;font-size:18px">${a[0]}</div><span class="m">${a}</span></div>`).join('')}</div>`},
+ {n:'Recherche',s:'4x1',d:'Une barre de recherche : le web, ou les apps du téléphone.',f:['(aucune)'],h:`<div class="row" style="height:100%;background:#262626;border-radius:999px;padding:0 14px;margin:-2px -4px">${svg('search',18)}<span class="m grow" style="font-size:14px">Rechercher</span>${svg('mic',18)}</div>`}
+]},
+{id:'productivite',n:'Productivité',p:'Des listes que l\'on coche dans le widget, sans ouvrir d\'app.',w:[
+ {n:'Liste de tâches',s:'2x2',d:'Une liste à cocher directement dans le widget.',f:['Tâches restantes','Tout est fait'],h:`<div class="row sp"><span class="cap">Aujourd'hui</span><span class="cap red">2/4</span></div><div id="todo" style="display:grid;gap:5px;margin-top:6px;font-size:12.5px"></div>`},
+ {n:'Habitudes',s:'2x2',d:'Des habitudes du jour et leur série de jours.',f:['Habitudes faites','Toutes faites','Plus longue série (jours)'],h:`${[['Lire',6,1],['Sport',3,0],['Eau',12,1]].map(([a,s,d])=>`<div class="row sp" style="margin-bottom:7px"><span style="font-size:13px">${a}</span><span class="m">${s} j</span><span style="width:16px;height:16px;border-radius:50%;${d?'background:#f2f2f2':'box-shadow:inset 0 0 0 1.5px #666'}"></span></div>`).join('')}${dotsRow(14,10,14,13)}`},
+ {n:'Compteur',s:'2x1',d:'Verres d\'eau, cafés… remis à zéro chaque jour si vous voulez.',f:['Valeur du compteur'],h:`<div class="row sp" style="height:100%"><span><span class="cap">Eau</span><br><span class="dot" id="cnt" style="font-size:30px">5</span><span class="m"> / 8</span></span><button class="btn" id="cntBtn" aria-label="Ajouter un verre">+1</button></div>`},
+ {n:'Jours depuis',s:'2x1',d:'Le nombre de jours depuis une date.',f:['Jours écoulés'],h:`<div class="cap">Sans cigarette</div><div style="margin-top:auto"><span class="dot" style="font-size:30px">127</span><span class="m"> jours</span></div>`},
+ {n:'Journée en cadran',s:'2x2',d:'L\'agenda du jour sur un cadran de 24 heures, l\'aiguille sur maintenant.',f:['(celles du widget Agenda)'],h:`<svg viewBox="0 0 100 100" style="width:100%;flex:1" aria-label="Journée en cadran"><circle cx="50" cy="50" r="40" fill="none" stroke="#2a2a2a" stroke-width="10"/>${[[9,10.5,'#e8372c'],[12.5,13.5,'#ddd'],[15,17,'#888']].map(([a,b,c])=>{const p=t=>{const r=(t/24)*2*Math.PI;return[50+40*Math.sin(r),50-40*Math.cos(r)]};const[x1,y1]=p(a),[x2,y2]=p(b);return `<path d="M${x1} ${y1} A40 40 0 0 1 ${x2} ${y2}" stroke="${c}" stroke-width="10" fill="none"/>`}).join('')}<line x1="50" y1="50" x2="${50+34*Math.sin(10.25/24*2*Math.PI)}" y2="${50-34*Math.cos(10.25/24*2*Math.PI)}" stroke="#fff" stroke-width="2"/><circle cx="50" cy="50" r="3" fill="#fff"/><text x="50" y="71" text-anchor="middle" fill="#999" font-size="8" font-family="Space Mono">Réunion 9 h</text></svg>`}
+]},
+{id:'en-ligne',n:'En ligne, sans compte',p:'Des sources ouvertes et gratuites : Open-Meteo, la BCE via Frankfurter, CoinGecko, Wikipédia et le flux RSS de votre choix.',w:[
+ {n:'Air et UV',s:'2x2',d:'Indice européen de qualité de l\'air, particules, pollens et UV (Open-Meteo).',f:['Indice de qualité de l\'air','Niveau (bon, moyen…)','Indice UV','PM2,5 (µg/m³)'],h:`<div class="cap">Air · Paris</div><div><span class="dot" style="font-size:44px">32</span><span style="font-size:14px"> moyen</span></div><div style="height:6px;border-radius:3px;background:linear-gradient(90deg,#50f0e6,#50ccaa,#f0e641,#ff5050,#960032);position:relative;margin:6px 0"><i style="position:absolute;left:32%;top:-3px;width:3px;height:12px;background:#fff;border-radius:2px"></i></div><div class="row sp m" style="margin-top:auto"><span>UV 1 faible</span><span>PM2,5 : 9</span></div>`},
+ {n:'Taux de change',s:'2x1',d:'Le cours du jour de la Banque centrale européenne.',f:['Taux'],h:`<div class="cap">1 EUR</div><div style="margin-top:auto"><span class="dot" style="font-size:28px">1.0842</span><span class="m"> USD ▲0,3 %</span></div>`},
+ {n:'Cryptomonnaie',s:'2x1',d:'Le cours d\'une cryptomonnaie et sa variation sur 24 h.',f:['Cours','Variation 24 h (%)'],h:`<div class="cap">Bitcoin</div><div style="margin-top:auto"><span class="dot" style="font-size:24px">87 412 €</span><span class="m red"> ▼1,2 %</span></div>`},
+ {n:'Fil d\'actualités',s:'4x2',d:'Les derniers titres d\'un flux RSS ou Atom au choix.',f:['Dernier titre','Titres de moins d\'une heure'],h:`<div class="cap">Votre flux · il y a 8 min</div><div style="display:grid;gap:7px;margin-top:8px;font-size:13px">${['Premier titre du flux, sur deux lignes au plus pour rester lisible','Deuxième titre du flux','Troisième titre du flux'].map((t,i)=>`<div style="${i?'color:#bdbdbd':'font-weight:600'};overflow:hidden;display:-webkit-box;-webkit-line-clamp:${i?1:2};-webkit-box-orient:vertical">${t}</div>`).join('')}</div>`},
+ {n:'Wikipédia',s:'4x2',d:'L\'article du jour, ou ce qui s\'est passé ce jour-là.',f:['(aucune)'],h:`<div class="row sp"><span class="cap">Ce jour-là · 4 décembre</span><span class="cap">W</span></div><div style="font-size:14px;margin-top:8px;line-height:1.35">Un événement historique tiré du flux « Ce jour-là » de Wikipédia, avec son année.</div><div class="m" style="margin-top:auto">Toucher pour lire l'article</div>`}
+]},
+{id:'amuser',n:'Pour s\'amuser',p:'Trois widgets en plus, dans l\'esprit des écrans à points.',w:[
+ {n:'Panneau LED',s:'4x1',d:'Votre texte qui défile en points lumineux.',f:['(aucune)'],h:`<span>BONJOUR TIMOTHE ✦ PHASMA ✦ </span>`,cls:'led'},
+ {n:'Dé et pile ou face',s:'2x2',d:'Un dé ou une pièce : touchez pour lancer.',f:['Dernier tirage'],h:`<div class="cap">Touchez pour lancer</div><button id="die" aria-label="Lancer le dé" style="flex:1;border:0;background:none;cursor:pointer;display:grid;place-items:center;padding:0"><svg viewBox="0 0 60 60" width="64" height="64"><rect x="3" y="3" width="54" height="54" rx="12" fill="#f2f2f2"/><g id="pips" fill="#111"></g></svg></button>`},
+ {n:'Serpent',s:'2x2',d:'Le jeu du serpent, en points, dans le widget.',f:['Meilleur score'],h:`<div class="row sp"><span class="cap">Score <span id="score">0</span></span><span class="cap">Record 42</span></div><div style="flex:1;margin-top:4px"><canvas id="snake" aria-label="Jeu du serpent"></canvas></div>`}
+]}
+];
+
+const esc=t=>t.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+document.getElementById('nav').innerHTML=LOTS.map(l=>`<a href="#${l.id}">${esc(l.n)} · ${l.w.length}</a>`).join('');
+document.getElementById('lots').innerHTML=LOTS.map(l=>`<section class="lot band" id="${l.id}"><div><h2>${esc(l.n)}</h2><p>${esc(l.p)}</p><ul class="spec">${l.w.map(w=>`<li><b>${esc(w.n)}</b><span class="sz">${w.s.replace('x',' × ')}</span><div class="d">${esc(w.d)}</div><div class="chips">${w.f.map(f=>f.startsWith('(')?`<em>${esc(f)}</em>`:`<span>${esc(f)}</span>`).join('')}</div></li>`).join('')}</ul></div><div class="phone" aria-label="Écran d'accueil : ${esc(l.n)}"><div class="screen"><div class="status"><span id="clk-${l.id}">10:15</span><span>5G ▮▮▮ 82 %</span></div><div class="grid">${l.w.map(w=>`<div class="w w${w.s} ${w.cls||''}" title="${esc(w.n)}">${w.h}</div>`).join('')}</div></div></div></section>`).join('');
+
+const reduce=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const hours=['minuit','une heure','deux heures','trois heures','quatre heures','cinq heures','six heures','sept heures','huit heures','neuf heures','dix heures','onze heures','midi'];
+const hn=h=>{h%=24;return h===0?hours[0]:h===12?hours[12]:hours[h>12?h-12:h]};
+const words=d=>{let m=Math.floor((d.getMinutes()+2)/5)*5,h=d.getHours();if(m===60){m=0;h++}const z=h%12===0;return({0:hn(h),5:hn(h)+' cinq',10:hn(h)+' dix',15:hn(h)+' et quart',20:hn(h)+' vingt',25:hn(h)+' vingt-cinq',30:hn(h)+(z?' et demi':' et demie'),35:hn(h+1)+' moins vingt-cinq',40:hn(h+1)+' moins vingt',45:hn(h+1)+' moins le quart',50:hn(h+1)+' moins dix',55:hn(h+1)+' moins cinq'})[m]};
+const pad=n=>String(n).padStart(2,'0');
+function tick(){
+ const d=new Date();
+ document.getElementById('words').textContent=words(d);
+ document.querySelectorAll('[id^=clk-]').forEach(e=>e.textContent=pad(d.getHours())+':'+pad(d.getMinutes()));
+ const y0=new Date(d.getFullYear(),0,1),y1=new Date(d.getFullYear()+1,0,1),day=(d-new Date(d.getFullYear(),d.getMonth(),d.getDate()))/864e5;
+ const dim=new Date(d.getFullYear(),d.getMonth()+1,0).getDate(),wd=(d.getDay()+6)%7;
+ const rows=[['Année',(d-y0)/(y1-y0),52],['Mois',(d.getDate()-1+day)/dim,dim],['Semaine',(wd+day)/7,7],['Jour',day,24]];
+ document.getElementById('prog').innerHTML=rows.map(([n,f,c])=>`<div class="row"><span class="cap" style="width:58px">${n}</span><div class="grow">${dotsRow(c,Math.floor(f*c),c,Math.floor(f*c))}</div><span class="m" style="width:34px;text-align:right">${Math.floor(f*100)} %</span></div>`).join('');
+}
+tick();setInterval(tick,30000);
+
+let left=18*60+42;
+setInterval(()=>{left=left>0?left-1:25*60;document.getElementById('focus').textContent=pad(Math.floor(left/60))+':'+pad(left%60);document.getElementById('focusBar').style.width=(100-left/(25*60)*100)+'%'},1000);
+
+const steps=[['Inspirez',4],['Retenez',4],['Expirez',4],['Retenez',4]];
+let bt=0;
+const lung=document.getElementById('lung'),bw=document.getElementById('breathWord'),bn=document.getElementById('breathN');
+setInterval(()=>{let t=bt%16,i=0;while(t>=steps[i][1]){t-=steps[i][1];i++}const[w,s]=steps[i];bw.textContent=w;bn.textContent=s-t;if(!reduce)lung.style.transform=`scale(${w==='Inspirez'?.45+.55*(t+1)/s:w==='Expirez'?1-.55*(t+1)/s:i===1?1:.45})`;bt++},1000);
+
+document.getElementById('tog').addEventListener('click',e=>{const b=e.target.closest('button');if(b)b.classList.toggle('on')});
+
+const todo=[['Rappeler le garage',1],['Courses',0],['Relire la PR',1],['Arroser les plantes',0]];
+const drawTodo=()=>{document.getElementById('todo').innerHTML=todo.map(([t,d],i)=>`<label class="row" style="gap:7px;cursor:pointer;${d?'color:#777;text-decoration:line-through':''}"><input type="checkbox" data-i="${i}" ${d?'checked':''} style="accent-color:#e8372c;width:15px;height:15px;margin:0"> ${esc(t)}</label>`).join('')};
+drawTodo();
+document.getElementById('todo').addEventListener('change',e=>{todo[e.target.dataset.i][1]=e.target.checked?1:0;drawTodo()});
+
+let cnt=5;document.getElementById('cntBtn').addEventListener('click',()=>{cnt++;document.getElementById('cnt').textContent=cnt});
+
+const PIPS={1:[[30,30]],2:[[18,18],[42,42]],3:[[16,16],[30,30],[44,44]],4:[[18,18],[42,18],[18,42],[42,42]],5:[[17,17],[43,17],[30,30],[17,43],[43,43]],6:[[18,16],[42,16],[18,30],[42,30],[18,44],[42,44]]};
+const roll=()=>{const n=1+Math.floor(Math.random()*6);document.getElementById('pips').innerHTML=PIPS[n].map(([x,y])=>`<circle cx="${x}" cy="${y}" r="5.5"/>`).join('')};
+roll();document.getElementById('die').addEventListener('click',roll);
+
+const cv=document.getElementById('snake'),cx=cv.getContext('2d');
+const N=14;let snake=[[4,7],[3,7],[2,7]],dir=[1,0],food=[10,7],score=0;
+function step(){
+ const h=snake[0],fx=food[0]-h[0],fy=food[1]-h[1];
+ const opts=[[1,0],[-1,0],[0,1],[0,-1]].filter(d=>!(d[0]===-dir[0]&&d[1]===-dir[1])).filter(d=>{const nx=(h[0]+d[0]+N)%N,ny=(h[1]+d[1]+N)%N;return !snake.some(s=>s[0]===nx&&s[1]===ny)});
+ opts.sort((a,b)=>(Math.abs(fx-a[0])+Math.abs(fy-a[1]))-(Math.abs(fx-b[0])+Math.abs(fy-b[1])));
+ dir=opts[0]||dir;const n=[(h[0]+dir[0]+N)%N,(h[1]+dir[1]+N)%N];snake.unshift(n);
+ if(n[0]===food[0]&&n[1]===food[1]){score++;document.getElementById('score').textContent=score;do{food=[Math.floor(Math.random()*N),Math.floor(Math.random()*N)]}while(snake.some(s=>s[0]===food[0]&&s[1]===food[1]));if(snake.length>40)snake.length=3}else snake.pop();
+ draw();
+}
+function draw(){
+ const r=cv.getBoundingClientRect(),dpr=devicePixelRatio||1;cv.width=r.width*dpr;cv.height=r.height*dpr;
+ const c=Math.min(cv.width,cv.height)/N,ox=(cv.width-c*N)/2,oy=(cv.height-c*N)/2;cx.clearRect(0,0,cv.width,cv.height);
+ for(let x=0;x<N;x++)for(let y=0;y<N;y++){cx.fillStyle='#232323';cx.beginPath();cx.arc(ox+(x+.5)*c,oy+(y+.5)*c,c*.18,0,7);cx.fill()}
+ snake.forEach((s,i)=>{cx.fillStyle=i?'#e6e6e6':'#fff';cx.beginPath();cx.arc(ox+(s[0]+.5)*c,oy+(s[1]+.5)*c,c*.42,0,7);cx.fill()});
+ cx.fillStyle='#e8372c';cx.beginPath();cx.arc(ox+(food[0]+.5)*c,oy+(food[1]+.5)*c,c*.42,0,7);cx.fill();
+}
+const ro=new ResizeObserver(draw);ro.observe(cv);
+if(!reduce)setInterval(step,220);else draw();
+}
+</script>
+</body>
+</html>

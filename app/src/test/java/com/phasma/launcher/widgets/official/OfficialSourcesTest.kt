@@ -30,7 +30,13 @@ class OfficialSourcesTest {
 
     @Test
     fun `every family of fields that needs no setting has a source`() {
-        val needSetting = setOf(OfficialWidgetKind.COUNTDOWN, OfficialWidgetKind.GITHUB_REPO)
+        val needSetting = setOf(
+            OfficialWidgetKind.COUNTDOWN, OfficialWidgetKind.GITHUB_REPO,
+            // Widgets courants: a setting first (date, feed, pair, coins, text) or one widget's own state.
+            OfficialWidgetKind.DAYS_SINCE, OfficialWidgetKind.RSS, OfficialWidgetKind.EXCHANGE, OfficialWidgetKind.CRYPTO,
+            OfficialWidgetKind.LED_BOARD, OfficialWidgetKind.FOCUS, OfficialWidgetKind.TODO, OfficialWidgetKind.HABITS,
+            OfficialWidgetKind.COUNTER, OfficialWidgetKind.DICE, OfficialWidgetKind.SNAKE,
+        )
         val covered = OfficialSources.all.map { OfficialFields.fieldsFor(it.first) }
         for (kind in OfficialWidgetKind.entries) {
             val fields = OfficialFields.fieldsFor(kind)
@@ -62,8 +68,10 @@ class OfficialSourcesTest {
     }
 
     @Test
-    fun `the weather source reads the current position, the others need nothing`() {
+    fun `the weather, sun and air sources read the current position, the others need nothing`() {
         assertEquals(WeatherPlaceSetting.Choice.Here, WeatherPlaceSetting.read(OfficialSources.settingsFor(OfficialWidgetKind.WEATHER)))
+        assertEquals(WeatherPlaceSetting.Choice.Here, WeatherPlaceSetting.read(OfficialSources.settingsFor(OfficialWidgetKind.SUN)))
+        assertEquals(WeatherPlaceSetting.Choice.Here, WeatherPlaceSetting.read(OfficialSources.settingsFor(OfficialWidgetKind.AIR)))
         assertEquals(emptyMap<String, String>(), OfficialSources.settingsFor(OfficialWidgetKind.BATTERY))
     }
 }
