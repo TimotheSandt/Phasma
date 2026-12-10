@@ -43,21 +43,14 @@ class LayerSplitter @Inject constructor(
 
         val layerOf = DepthLayers.assign(width, height, depthMap, MidasTensors.OUTPUT_SIZE, layerCount)
 
-        val layers = List(layerCount) { index ->
-            val pixels = IntArray(sourcePixels.size) { i -> if (layerOf[i] == index) sourcePixels[i] else 0 }
-            val hiddenByNearerLayers = BooleanArray(sourcePixels.size) { i -> layerOf[i] < index }
-            // The front layer (and any layer nothing hides) has nothing to fill: skip the work.
-            val filled = if (hiddenByNearerLayers.any { it }) {
-                inpaintingEngine.inpaint(pixels, width, height, hiddenByNearerLayers, context = sourcePixels)
-            } else {
-                pixels
-            }
-            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply {
-                setPixels(filled, 0, width, 0, 0, width, height)
-            }
+        DepthLayers.fillLayers(
+            sourcePixels, layerOf, layerCount,
+            fill = { pixels, hidden -> inpaintingEngine.inpaint(pixels, width, height, hidden, context = sourcePixels) },
+            release = inpaintingEngine::release,
+        ) { pixels ->
+            // One layer at a time: its pixels are dropped once in its bitmap.
+            Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888).apply { setPixels(pixels, 0, width, 0, 0, width, height) }
         }
-        inpaintingEngine.release() // T-127: LaMa's memory is not kept between wallpapers
-        layers
     }
 }
 
@@ -81,5 +74,28 @@ object DepthLayers {
             }
         }
         return layerOf
+    }
+
+    /**
+     * The pixels of each layer ([layerOf], front to back), filled by [fill] only where nearer
+     * layers hide them; the front layer, and any layer nothing hides, is left as it is. Each
+     * layer goes through [toLayer] before the next is made. [release] runs once at the end, even when a fill fails (T-127, review #150: LaMa's memory
+     * is not kept between wallpapers).
+     */
+    fun <T> fillLayers(
+        sourcePixels: IntArray,
+        layerOf: IntArray,
+        layerCount: Int,
+        fill: (pixels: IntArray, hidden: BooleanArray) -> IntArray,
+        release: () -> Unit,
+        toLayer: (IntArray) -> T,
+    ): List<T> = try {
+        List(layerCount) { index ->
+            val pixels = IntArray(sourcePixels.size) { i -> if (layerOf[i] == index) sourcePixels[i] else 0 }
+            val hiddenByNearerLayers = BooleanArray(sourcePixels.size) { i -> layerOf[i] < index }
+            toLayer(if (hiddenByNearerLayers.any { it }) fill(pixels, hiddenByNearerLayers) else pixels)
+        }
+    } finally {
+        release()
     }
 }
