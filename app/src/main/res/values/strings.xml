@@ -1,6 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="app_name">PHASMA</string>
+    <string name="media_listener_label">PHASMA · lecture en cours</string>
     <string name="lock_screen_notification_title">PHASMA Lock Screen</string>
     <string name="lock_screen_notification_text">Lock screen actif</string>
     <string name="device_admin_description">Permet a PHASMA de remplacer completement l\'ecran de verrouillage systeme.</string>
