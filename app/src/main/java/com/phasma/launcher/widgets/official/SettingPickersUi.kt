@@ -25,12 +25,15 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
@@ -209,11 +212,13 @@ internal fun PicksEditor(field: SettingField.Picks, values: MutableMap<String, S
     val chosen = SettingPickers.picks(values[field.key], field.options)
         .ifEmpty { if (field.max == 1) listOf(field.options.first().first) else emptyList() }
     val labels = field.options.toMap()
+    var expanded by remember { mutableStateOf(false) }
+    val shown = SettingPickers.visibleOptions(field.options, chosen, expanded)
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
         Text(field.label, style = MaterialTheme.typography.labelLarge)
         FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             // A pick typed before T-126 and not offered stays shown, so it can be removed.
-            (field.options.map { it.first } + chosen).distinct().forEach { value ->
+            shown.forEach { value ->
                 val picked = value in chosen
                 FilterChip(
                     selected = picked,
@@ -223,6 +228,11 @@ internal fun PicksEditor(field: SettingField.Picks, values: MutableMap<String, S
                 )
             }
         }
+        if (field.options.size > shown.size || expanded) {
+            TextButton(onClick = { expanded = !expanded }) {
+                Text(if (expanded) "Moins de choix" else "Voir les ${field.options.size}")
+            }
+        }
     }
 }
 
@@ -230,6 +240,12 @@ internal fun PicksEditor(field: SettingField.Picks, values: MutableMap<String, S
 @Composable
 internal fun NamesEditor(field: SettingField.Names, values: MutableMap<String, String>) {
     var rows by remember { mutableStateOf(SettingPickers.names(values[field.key]).take(field.max).ifEmpty { listOf("") }) }
+    // « Ajouter » moves the typing to the new row (recette du 2026-12-29: it stayed in the first one).
+    val focus = remember { List(field.max) { FocusRequester() } }
+    var added by remember { mutableStateOf(0) }
+    LaunchedEffect(added) {
+        if (added > 0) focus[rows.lastIndex].requestFocus()
+    }
     fun update(next: List<String>) {
         rows = next
         values[field.key] = SettingPickers.writeNames(next)
@@ -243,7 +259,7 @@ internal fun NamesEditor(field: SettingField.Names, values: MutableMap<String, S
                     onValueChange = { text -> update(rows.toMutableList().also { it[index] = text.replace(Regex("[,;\n]"), " ") }) },
                     placeholder = { Text(field.placeholder) },
                     singleLine = true,
-                    modifier = Modifier.weight(1f),
+                    modifier = Modifier.weight(1f).focusRequester(focus[index]),
                 )
                 if (rows.size > 1) {
                     TextButton(onClick = { update(rows.filterIndexed { i, _ -> i != index }) }) { Text("Retirer") }
@@ -251,7 +267,10 @@ internal fun NamesEditor(field: SettingField.Names, values: MutableMap<String, S
             }
         }
         if (rows.size < field.max) {
-            TextButton(onClick = { rows = rows + "" }) { Text("Ajouter") }
+            TextButton(onClick = {
+                rows = rows + ""
+                added++
+            }) { Text("Ajouter") }
         }
     }
 }
