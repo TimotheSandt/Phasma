@@ -84,6 +84,25 @@ object SettingPickers {
         return next.joinToString(", ")
     }
 
+    /** The whole number [stored] reads as: one typed before T-126 (`2,5` Go) rounds to the nearest. */
+    fun readNumber(stored: String?): Long? =
+        stored?.replace(" ", "")?.replace(',', '.')?.toDoubleOrNull()?.let { Math.round(it) }
+
+    /**
+     * What to store for [stored] so that it is what the picker shows (review #159): rounded and
+     * within bounds, null for « no value » (the [SettingField.Number.none] chip), the default when
+     * unreadable and there is no such chip. Null [stored] stays null.
+     */
+    fun storedNumber(stored: String?, field: SettingField.Number): String? {
+        if (stored == null) return null
+        val read = readNumber(stored)
+        return when {
+            read != null -> read.coerceIn(field.min, field.max).toString()
+            field.none != null -> null
+            else -> field.default.toString()
+        }
+    }
+
     /** Options a long list of chips shows before « Voir les N » (recette du 2026-12-29). */
     const val SHOWN_OPTIONS = 6
 

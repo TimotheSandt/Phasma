@@ -2,6 +2,7 @@ package com.phasma.launcher.wallpaper
 
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -42,5 +43,12 @@ class LamaStrikesTest {
         folder.root.resolve("lama.tflite.failures").writeText("??")
         assertEquals(0, strikes().count())
         assertEquals(1, strikes().begin())
+    }
+
+    @Test
+    fun `a failure that cannot be written gives no count, so LaMa does not run`() {
+        // The parent is a file: nothing can be written there (a full disk does the same, review #159).
+        val parent = folder.newFile("not-a-folder")
+        assertNull(LamaStrikes(parent.resolve("lama.tflite.failures")).begin())
     }
 }
