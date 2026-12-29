@@ -1,5 +1,6 @@
 package com.phasma.launcher.aod
 
+import com.phasma.launcher.core.theme.ScreenEdges
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.foundation.Image
@@ -56,7 +57,8 @@ fun AodMinimalScreen(widgets: AodWidgets, modifier: Modifier = Modifier, contour
             Image(it, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize().burnInShift(shift))
         }
         Column(
-            modifier = Modifier.burnInShift(shift),
+            // T-129: 32 dp from the sides at least, with room for the burn-in shift.
+            modifier = Modifier.padding(horizontal = ScreenEdges.SIDE * 2).burnInShift(shift),
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center,
         ) {

@@ -55,7 +55,7 @@ import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ColorScheme
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import com.phasma.launcher.core.theme.FullScreenDialog
 import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
@@ -79,8 +79,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.LauncherStyle
@@ -134,58 +132,54 @@ fun WidgetPickerDialog(
     var favoriteCandidate by remember { mutableStateOf<FavoriteTemplate?>(null) }
     val onFavorite: (FavoriteTemplate) -> Unit = { favoriteCandidate = it }
 
-    Dialog(
-        onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false),
-    ) {
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
-            val tabs = WidgetPickerTab.visible
-            val pagerState = rememberPagerState(pageCount = { tabs.size })
-            val scope = rememberCoroutineScope()
-            Column(Modifier.fillMaxSize()) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = "Ajouter un widget",
-                        style = MaterialTheme.typography.titleLarge,
-                        modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+    // T-129: over the whole screen, its tabs under the status bar and its lists above the navigation bar.
+    FullScreenDialog(onDismissRequest = onDismiss, color = MaterialTheme.colorScheme.surface) {
+        val tabs = WidgetPickerTab.visible
+        val pagerState = rememberPagerState(pageCount = { tabs.size })
+        val scope = rememberCoroutineScope()
+        Column(Modifier.fillMaxSize()) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = "Ajouter un widget",
+                    style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.weight(1f).padding(horizontal = 8.dp),
+                )
+                TextButton(onClick = onDismiss) { Text("Fermer") }
+            }
+            TabRow(selectedTabIndex = pagerState.currentPage) {
+                tabs.forEachIndexed { index, tab ->
+                    Tab(
+                        selected = pagerState.currentPage == index,
+                        onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
+                        text = { Text(tab.title) },
                     )
-                    TextButton(onClick = onDismiss) { Text("Fermer") }
                 }
-                TabRow(selectedTabIndex = pagerState.currentPage) {
-                    tabs.forEachIndexed { index, tab ->
-                        Tab(
-                            selected = pagerState.currentPage == index,
-                            onClick = { scope.launch { pagerState.animateScrollToPage(index) } },
-                            text = { Text(tab.title) },
-                        )
-                    }
-                }
-                HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
-                    when (tabs[page]) {
-                        WidgetPickerTab.PHASMA -> PhasmaWidgetsTab(jsonWidgets, actions, onFavorite)
-                        WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onChoose, onFavorite)
-                        WidgetPickerTab.FAVORITES -> FavoritesTab(
-                            groups = groups,
-                            actions = FavoritesTabActions(
-                                onAdd = { entry ->
-                                    chooseFavorite(entry, catalog, onChoose, actions) {
-                                        Toast.makeText(context, it, Toast.LENGTH_LONG).show()
-                                    }
-                                },
-                                onCreateGroup = favoritesViewModel::createGroup,
-                                onRename = favoritesViewModel::rename,
-                                onDelete = favoritesViewModel::deleteGroup,
-                                onMove = favoritesViewModel::moveWidget,
-                                onRemove = favoritesViewModel::removeWidget,
-                                onCreatePage = actions.onCreatePageFromGroup,
-                            ),
-                        )
-                        // Not in WidgetPickerTab.visible (docs/GAPS.md): never composed.
-                        WidgetPickerTab.EXTRA -> Unit
-                    }
+            }
+            HorizontalPager(state = pagerState, modifier = Modifier.weight(1f)) { page ->
+                when (tabs[page]) {
+                    WidgetPickerTab.PHASMA -> PhasmaWidgetsTab(jsonWidgets, actions, onFavorite)
+                    WidgetPickerTab.SYSTEM -> SystemWidgetsTab(catalog, viewModel, onChoose, onFavorite)
+                    WidgetPickerTab.FAVORITES -> FavoritesTab(
+                        groups = groups,
+                        actions = FavoritesTabActions(
+                            onAdd = { entry ->
+                                chooseFavorite(entry, catalog, onChoose, actions) {
+                                    Toast.makeText(context, it, Toast.LENGTH_LONG).show()
+                                }
+                            },
+                            onCreateGroup = favoritesViewModel::createGroup,
+                            onRename = favoritesViewModel::rename,
+                            onDelete = favoritesViewModel::deleteGroup,
+                            onMove = favoritesViewModel::moveWidget,
+                            onRemove = favoritesViewModel::removeWidget,
+                            onCreatePage = actions.onCreatePageFromGroup,
+                        ),
+                    )
+                    // Not in WidgetPickerTab.visible (docs/GAPS.md): never composed.
+                    WidgetPickerTab.EXTRA -> Unit
                 }
             }
         }

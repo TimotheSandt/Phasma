@@ -55,6 +55,9 @@ class WallpaperRepository @Inject constructor(
         /** Longest side, in px, of any bitmap decoded for depth processing or display. */
         const val MAX_DECODE_DIMENSION = 2048
 
+        /** Layers a wallpaper is cut into unless it already has its own count. */
+        const val DEFAULT_LAYER_COUNT = 3
+
         /** Longest side, in px, of the copy blurred behind glass surfaces ([activeBackdrop]): a blur needs no detail. */
         const val BACKDROP_MAX_DIMENSION = 512
 
@@ -67,6 +70,7 @@ class WallpaperRepository @Inject constructor(
 
         private val KEY_ACTIVE_ID = intPreferencesKey("active_wallpaper_id")
         private val KEY_LOCK_SHARED = booleanPreferencesKey("wallpaper_lock_shared")
+        private val KEY_LOCK_ID = intPreferencesKey("lock_wallpaper_id")
     }
 
     fun getAll(): Flow<List<WallpaperEntity>> = wallpaperDao.getAll()
@@ -92,6 +96,28 @@ class WallpaperRepository @Inject constructor(
         .distinctUntilChanged()
         .map { path -> path?.let { decodeBounded(it, applyExif = true, maxDimension = BACKDROP_MAX_DIMENSION) } }
         .flowOn(Dispatchers.IO)
+
+    /** The lock screen's wallpaper (T-128): the home's while shared, else its own ([LockWallpaper]). */
+    val lockWallpaper: Flow<WallpaperEntity?> = combine(dataStore.data, wallpaperDao.getAll()) { prefs, wallpapers ->
+        LockWallpaper.resolve(prefs[KEY_LOCK_SHARED] ?: true, prefs[KEY_LOCK_ID], prefs[KEY_ACTIVE_ID], wallpapers)
+    }.distinctUntilChanged()
+
+    /**
+     * T-128: [wallpaperId] becomes the lock screen's own wallpaper (no longer shared with the home).
+     * The lock screen's previous own wallpaper is deleted, its files with it (review #148), unless
+     * the home uses it.
+     */
+    suspend fun setLockWallpaper(wallpaperId: Int) {
+        var previous: Int? = null
+        var active: Int? = null
+        dataStore.edit {
+            previous = it[KEY_LOCK_ID]
+            active = it[KEY_ACTIVE_ID]
+            it[KEY_LOCK_ID] = wallpaperId
+            it[KEY_LOCK_SHARED] = false
+        }
+        LockWallpaper.replaced(previous, wallpaperId, active)?.let { wallpaperDao.getById(it) }?.let { delete(it) }
+    }
 
     /** Whether the lock screen shares the home screen wallpaper (default: true). */
     val isLockScreenWallpaperShared: Flow<Boolean> = dataStore.data.map {
@@ -146,10 +172,26 @@ class WallpaperRepository @Inject constructor(
 
     suspend fun update(wallpaper: WallpaperEntity) = wallpaperDao.update(wallpaper)
 
-    suspend fun ensureDepthLayers(wallpaperId: Int, layerCount: Int = 3): WallpaperEntity? {
+    /**
+     * Cuts [wallpaperId] into depth layers again (T-127: once LaMa is downloaded, what the nearer
+     * layers hide is rebuilt by it), with as many layers as before. The new layers go to new files
+     * (review #150): the row and the old files change only once they are all written, so a failure
+     * or a cancellation keeps the layers in place, and the screens reload the new ones.
+     */
+    suspend fun recutDepthLayers(wallpaperId: Int): WallpaperEntity? {
+        val wallpaper = wallpaperDao.getById(wallpaperId) ?: return null
+        val count = wallpaper.layerCount.takeIf { it > 1 } ?: DEFAULT_LAYER_COUNT
+        return ensureDepthLayers(wallpaperId, count, recutTag = DepthOutputs.recutTag(System.currentTimeMillis()))
+    }
+
+    /**
+     * Cuts [wallpaperId] into [layerCount] depth layers unless usable ones are there. With
+     * [recutTag] ([recutDepthLayers]), cuts it again anyway into files named with that tag.
+     */
+    suspend fun ensureDepthLayers(wallpaperId: Int, layerCount: Int = DEFAULT_LAYER_COUNT, recutTag: String? = null): WallpaperEntity? {
         val wallpaper = wallpaperDao.getById(wallpaperId) ?: return null
         val cachedLayers = decodeLayerPaths(wallpaper.layerPathsJson)
-        val cacheIsUsable = wallpaper.layerCount > 1 &&
+        val cacheIsUsable = recutTag == null && wallpaper.layerCount > 1 &&
             cachedLayers.size == wallpaper.layerCount &&
             withContext(Dispatchers.IO) { cachedLayers.all(::isDecodableImage) }
         if (cacheIsUsable) return wallpaper
@@ -182,15 +224,15 @@ class WallpaperRepository @Inject constructor(
                 layerSplitter.splitIntoLayers(sourceBitmap, depthMap, layerCount)
             }
             withContext(Dispatchers.IO) {
-                writeDepthOutputs(wallpaper.id, depthMap, layerBitmaps)
+                writeDepthOutputs(wallpaper.id, depthMap, layerBitmaps, recutTag.orEmpty())
             }
         } catch (e: CancellationException) {
             // Outputs written but never recorded in Room would be orphaned: remove them first.
-            withContext(NonCancellable + Dispatchers.IO) { deleteDepthOutputs(wallpaper.id) }
+            withContext(NonCancellable + Dispatchers.IO) { deleteDepthOutputs(wallpaper.id, recutTag) }
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Depth layer generation failed for wallpaper ${wallpaper.id}", e)
-            withContext(Dispatchers.IO) { deleteDepthOutputs(wallpaper.id) }
+            withContext(Dispatchers.IO) { deleteDepthOutputs(wallpaper.id, recutTag) }
             return wallpaper
         }
 
@@ -206,30 +248,43 @@ class WallpaperRepository @Inject constructor(
             // The row may already be committed: only clean up if it does not reference the outputs.
             withContext(NonCancellable + Dispatchers.IO) {
                 if (wallpaperDao.getById(wallpaper.id)?.layerPathsJson != updated.layerPathsJson) {
-                    deleteDepthOutputs(wallpaper.id)
+                    deleteDepthOutputs(wallpaper.id, recutTag)
+                } else if (recutTag != null) {
+                    deleteReplaced(wallpaper, updated)
                 }
             }
             throw e
         } catch (e: Exception) {
             Log.w(TAG, "Depth layer publication failed for wallpaper ${wallpaper.id}", e)
-            withContext(Dispatchers.IO) { deleteDepthOutputs(wallpaper.id) }
+            withContext(Dispatchers.IO) { deleteDepthOutputs(wallpaper.id, recutTag) }
             return wallpaper
         }
+        // A recut is published: the previous layers are no longer referenced.
+        if (recutTag != null) withContext(NonCancellable + Dispatchers.IO) { deleteReplaced(wallpaper, updated) }
         return updated
+    }
+
+    /** Files of [old] that [new] no longer uses (after a recut). */
+    private fun deleteReplaced(old: WallpaperEntity, new: WallpaperEntity) {
+        DepthOutputs.replaced(
+            listOfNotNull(old.depthMapPath) + decodeLayerPaths(old.layerPathsJson),
+            listOfNotNull(new.depthMapPath) + decodeLayerPaths(new.layerPathsJson),
+        ).forEach { File(it).delete() }
     }
 
     private fun writeDepthOutputs(
         wallpaperId: Int,
         depthMap: FloatArray,
         layerBitmaps: List<Bitmap>,
+        tag: String = "",
     ): Pair<File, List<String>> {
         val dir = File(context.filesDir, "wallpapers").also { it.mkdirs() }
-        val depthMapFile = File(dir, "depth_$wallpaperId.bin")
+        val depthMapFile = File(dir, DepthOutputs.depthName(wallpaperId, tag))
         depthMapFile.outputStream().buffered().use { output ->
             DepthMapCodec.write(depthMap, output)
         }
         val layerPaths = layerBitmaps.mapIndexed { index, bitmap ->
-            val file = File(dir, "wallpaper_${wallpaperId}_layer_$index.png")
+            val file = File(dir, DepthOutputs.layerName(wallpaperId, index, tag))
             val written = file.outputStream().use { output ->
                 bitmap.compress(Bitmap.CompressFormat.PNG, 100, output)
             }
@@ -261,11 +316,10 @@ class WallpaperRepository @Inject constructor(
         }
     }
 
-    private fun deleteDepthOutputs(wallpaperId: Int) {
+    /** Depth outputs of [wallpaperId]: all of them, or with [tag] only those of that recut. */
+    private fun deleteDepthOutputs(wallpaperId: Int, tag: String? = null) {
         val dir = File(context.filesDir, "wallpapers")
-        File(dir, "depth_$wallpaperId.bin").delete()
-        dir.listFiles { file -> file.name.startsWith("wallpaper_${wallpaperId}_layer_") }
-            ?.forEach(File::delete)
+        dir.listFiles { file -> DepthOutputs.belongsTo(file.name, wallpaperId, tag) }?.forEach(File::delete)
     }
 
     /** Cheap check (header only) that a cached layer file still exists and is a readable image. */

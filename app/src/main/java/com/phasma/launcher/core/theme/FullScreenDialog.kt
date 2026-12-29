@@ -14,6 +14,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.LayoutDirection
@@ -30,7 +31,11 @@ import androidx.compose.ui.window.DialogProperties
  * side, of the dialog's own insets (the keyboard among them) and those of the screen behind it.
  */
 @Composable
-fun FullScreenDialog(onDismissRequest: () -> Unit, content: @Composable BoxScope.() -> Unit) {
+fun FullScreenDialog(
+    onDismissRequest: () -> Unit,
+    color: Color = MaterialTheme.colorScheme.background,
+    content: @Composable BoxScope.() -> Unit,
+) {
     // Read in the activity, before the dialog window exists: its insets are known there.
     val outer = WindowInsets.safeDrawing.asPaddingValues()
     Dialog(
@@ -39,7 +44,7 @@ fun FullScreenDialog(onDismissRequest: () -> Unit, content: @Composable BoxScope
     ) {
         val inner = WindowInsets.safeDrawing.asPaddingValues()
         val direction = LocalLayoutDirection.current
-        Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+        Surface(modifier = Modifier.fillMaxSize(), color = color) {
             Box(modifier = Modifier.fillMaxSize().padding(SafeMargins.larger(outer, inner, direction)), content = content)
         }
     }
