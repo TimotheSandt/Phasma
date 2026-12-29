@@ -84,7 +84,7 @@ object SettingPickers {
         return next.joinToString(", ")
     }
 
-    /** Options a long list of chips shows before « Voir toutes » (recette du 2026-12-29). */
+    /** Options a long list of chips shows before « Voir les N » (recette du 2026-12-29). */
     const val SHOWN_OPTIONS = 6
 
     /**
