@@ -2,6 +2,12 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-29 — revue de code par Revuo
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Revue par l'app GitHub `revuo-ia` (choix de Timothe) ; `.github/workflows/claude-review.yml` retiré (jeton expiré, en échec depuis le 2026-12-17) | `gh pr view 153 --json reviews --jq '[.reviews[] \| select(.author.login=="revuo-ia")] \| length'` | `1` : Revuo a revu #153 ; ses revues de #156, #157 et #155 sont sur les PR |
+
 ## 2026-12-29 — fin du jalon Retours refonte 2 (`milestone/retours-refonte-2`)
 
 | Vérification | Commande | Résultat |
