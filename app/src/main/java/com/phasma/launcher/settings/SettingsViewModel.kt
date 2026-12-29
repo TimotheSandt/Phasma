@@ -2,9 +2,11 @@ package com.phasma.launcher.settings
 
 import com.phasma.launcher.core.theme.LockLookSettings
 import com.phasma.launcher.core.theme.LockLayout
+import com.phasma.launcher.core.theme.LockLook
 import com.phasma.launcher.core.theme.AodLayout
 import android.graphics.Bitmap
 import android.util.Log
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.phasma.launcher.core.theme.LauncherStyle
@@ -18,6 +20,7 @@ import com.phasma.launcher.lockscreen.LockScreenMode
 import com.phasma.launcher.screenstates.ScreenStateRepository
 import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.DepthModel
+import com.phasma.launcher.wallpaper.LamaInpainter
 import com.phasma.launcher.wallpaper.ModelDownloadManager
 import com.phasma.launcher.wallpaper.ParallaxPreferences
 import com.phasma.launcher.wallpaper.ParallaxSettings
@@ -27,6 +30,7 @@ import com.phasma.launcher.widgets.TokenRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
@@ -35,11 +39,14 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.Mutex
 import javax.inject.Inject
 
 /**
@@ -60,7 +67,8 @@ class SettingsViewModel @Inject constructor(
     private val onboardingRestarter: OnboardingRestarter,
     private val lockLook: LockLookSettings,
     screenStateRepository: ScreenStateRepository,
-    wallpaperRepository: WallpaperRepository,
+    private val wallpaperRepository: WallpaperRepository,
+    private val lamaInpainter: LamaInpainter,
 ) : ViewModel() {
 
     val theme: StateFlow<PhasmaThemeSettings> = themeSettings.settings
@@ -130,6 +138,49 @@ class SettingsViewModel @Inject constructor(
 
     fun setLockLayout(layout: LockLayout) = save { lockLook.setLockLayout(layout) }
     fun setAodLayout(layout: AodLayout) = save { lockLook.setAodLayout(layout) }
+
+    /** T-128: veil, clock size, date, pills and hint of the lock screen. */
+    val lockLookValue: StateFlow<LockLook> = lockLook.lockLook
+        .stateIn(viewModelScope, SharingStarted.Eagerly, LockLook.DEFAULT)
+
+    fun updateLockLook(change: (LockLook) -> LockLook) = save { lockLook.updateLockLook(change) }
+
+    /** T-128: whether the lock screen shows the home's wallpaper, and the one it shows. */
+    val lockWallpaperShared: StateFlow<Boolean> = wallpaperRepository.isLockScreenWallpaperShared
+        .stateIn(viewModelScope, SharingStarted.Eagerly, true)
+    val lockWallpaperPath: StateFlow<String?> = wallpaperRepository.lockWallpaper.map { it?.originalImagePath }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    fun setLockWallpaperShared(shared: Boolean) {
+        viewModelScope.launch { wallpaperRepository.setLockScreenShared(shared) }
+    }
+
+    /** Picks for the lock screen, one import at a time; only the latest is kept (review #148). */
+    private val lockImportLock = Mutex()
+    private var lockPicks = 0
+
+    /**
+     * T-128: an image picked for the lock screen only. It becomes its own wallpaper; its depth
+     * layers (for « Horloge derrière le sujet ») are computed by the home, as for its own
+     * (`HomeViewModel`), so that leaving the settings does not stop them (review #148).
+     * Not cancellable once started: an image copied is always either used or deleted.
+     */
+    fun onLockWallpaperPicked(uri: Uri) {
+        val pick = ++lockPicks
+        viewModelScope.launch {
+            withContext(NonCancellable) {
+                lockImportLock.withLock {
+                    if (pick != lockPicks) return@withLock // a newer pick came meanwhile
+                    val entity = wallpaperRepository.importFromUri(uri)
+                    when {
+                        entity == null -> _messages.tryEmit("Image illisible : choisissez-en une autre")
+                        pick != lockPicks -> wallpaperRepository.delete(entity)
+                        else -> wallpaperRepository.setLockWallpaper(entity.id)
+                    }
+                }
+            }
+        }
+    }
 
     private val _tokens = MutableStateFlow<List<StoredToken>?>(null)
 
@@ -207,6 +258,40 @@ class SettingsViewModel @Inject constructor(
 
     /** Opt-in download of the depth model (~106 MB, or ~66 MB for MiDaS), kept going after the screen is left. */
     fun downloadDepthModel() = modelDownloadManager.startDownload()
+
+    /** LaMa, optional (T-127): its download, kept going after the screen is left. */
+    val lamaState: StateFlow<DownloadState> = lamaInpainter.state
+
+    /** True when LaMa failed twice in a row and is set aside until [retryLama]. */
+    val lamaBroken: StateFlow<Boolean> = lamaInpainter.broken
+
+    /** True when this phone has the memory LaMa needs. */
+    fun lamaFits(): Boolean = lamaInpainter.fitsThisPhone()
+
+    fun downloadLama() = lamaInpainter.startDownload()
+
+    fun removeLama() = lamaInpainter.remove()
+
+    fun retryLama() = lamaInpainter.retry()
+
+    private val _recutting = MutableStateFlow(false)
+
+    /** True while the wallpapers in use are cut again ([recutWallpapers]). */
+    val recutting: StateFlow<Boolean> = _recutting.asStateFlow()
+
+    /** Cuts the home and lock wallpapers again, so that what is hidden is rebuilt by LaMa (T-127). */
+    fun recutWallpapers() {
+        if (_recutting.value) return
+        _recutting.value = true
+        viewModelScope.launch {
+            try {
+                val ids = listOfNotNull(wallpaperRepository.activeWallpaper.first()?.id, wallpaperRepository.lockWallpaper.first()?.id)
+                ids.distinct().forEach { wallpaperRepository.recutDepthLayers(it) }
+            } finally {
+                _recutting.value = false
+            }
+        }
+    }
 
     /** One refresh round of every JSON widget, as soon as the network allows. */
     fun refreshWidgetsNow() {
