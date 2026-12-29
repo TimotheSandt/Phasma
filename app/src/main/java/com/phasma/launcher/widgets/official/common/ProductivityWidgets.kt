@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.text.BasicTextField
@@ -185,7 +186,7 @@ internal fun HabitsWidget(handle: OfficialSettingsHandle, onSettings: () -> Unit
                                 .then(if (on) Modifier.background(if (back == 0) accent else WidgetText) else Modifier.border(1.dp, WidgetMuted.copy(alpha = 0.6f), CircleShape)),
                         )
                     }
-                    Text("${HabitLog.streak(days, today)} j", color = WidgetMuted, fontSize = 10.sp, textAlign = TextAlign.End, modifier = Modifier.padding(start = 6.dp).size(width = 26.dp, height = 14.dp))
+                    Text("${HabitLog.streak(days, today)} j", color = WidgetMuted, fontSize = 10.sp, textAlign = TextAlign.End, modifier = Modifier.padding(start = 6.dp).width(26.dp))
                 }
             }
         }
