@@ -2,6 +2,12 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-29 — revue de code par Revuo
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Revue par l'app GitHub `revuo-ia` (choix de Timothe) ; `.github/workflows/claude-review.yml` retiré (jeton expiré, en échec depuis le 2026-12-17) | `gh pr view 153 --json reviews --jq '[.reviews[] \| select(.author.login=="revuo-ia")] \| length'` | `1` : Revuo a revu #153 ; ses revues de #156, #157 et #155 sont sur les PR |
+
 ## 2026-12-29 — fin du jalon Retours refonte 2 (`milestone/retours-refonte-2`)
 
 | Vérification | Commande | Résultat |
@@ -30,7 +36,6 @@ Non vérifié : un vrai téléphone (R-97 à R-99, R-120 ; l'émulateur n'a vu q
 |---|---|---|
 | Clone propre de `milestone/retours-refonte` (4dc855b, toutes les PR du jalon fusionnées : #140 à #144) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : 1 204 tests, 0 échec ; lint sans erreur, aucun `w:` |
 | Chaque lot | CI « Build, tests, lint » et revue Claude sur chaque PR | Vert, revue « prêt à fusionner » avant chaque fusion ; remarques triées dans un commentaire par PR |
-| Revue de code par Revuo (2026-12-29) | App GitHub `revuo-ia` (choix de Timothe), déjà active sur les PR du dépôt (revue de `revuo-ia[bot]` sur #153) ; `.github/workflows/claude-review.yml` retiré (jeton expiré) | Fait |
 
 Non vérifié : tout le rendu et le comportement sur appareil (R-92 à R-96) ; aucun appareil ni émulateur disponible.
 
