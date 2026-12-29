@@ -143,6 +143,8 @@ class WidgetPickersTest {
         assertEquals("20", SettingPickers.storedNumber(" 20 ", limit))
         // Unreadable with a « none » chip: the chip is shown, so nothing is stored.
         assertNull(SettingPickers.storedNumber("beaucoup", limit))
+        assertNull(SettingPickers.storedNumber("NaN", limit))
+        assertNull(SettingPickers.storedNumber("Infinity", limit))
         assertNull(SettingPickers.storedNumber(null, limit))
         // Without one, the default is shown, so the default is stored.
         val step = SettingField.Number("step", "Pas", 1, 100, 1, 1, "")

@@ -86,7 +86,7 @@ object SettingPickers {
 
     /** The whole number [stored] reads as: one typed before T-126 (`2,5` Go) rounds to the nearest. */
     fun readNumber(stored: String?): Long? =
-        stored?.replace(" ", "")?.replace(',', '.')?.toDoubleOrNull()?.let { Math.round(it) }
+        stored?.replace(" ", "")?.replace(',', '.')?.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { Math.round(it) }
 
     /**
      * What to store for [stored] so that it is what the picker shows (review #159): rounded and

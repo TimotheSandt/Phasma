@@ -51,4 +51,13 @@ class LamaStrikesTest {
         val parent = folder.newFile("not-a-folder")
         assertNull(LamaStrikes(parent.resolve("lama.tflite.failures")).begin())
     }
+
+    @Test
+    fun `a count is written whole, through a file renamed in place`() {
+        val strikes = strikes()
+        strikes.begin()
+        assertEquals(2, strikes.begin())
+        // Review #160: no half-written file can read as 0, and no temporary file is left behind.
+        assertEquals(listOf("lama.tflite.failures"), folder.root.list()!!.sorted())
+    }
 }
