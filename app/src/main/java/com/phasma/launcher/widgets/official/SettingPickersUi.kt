@@ -164,7 +164,15 @@ internal fun DateTimeEditor(field: SettingField.DateTime, values: MutableMap<Str
 internal fun NumberEditor(field: SettingField.Number, values: MutableMap<String, String>) {
     val stored = values[field.key]?.trim()?.takeIf { it.isNotEmpty() }
     // A value typed before T-126 (`2,5` Go) reads as the nearest whole number.
-    val read = stored?.replace(" ", "")?.replace(',', '.')?.toDoubleOrNull()?.let { Math.round(it) }
+    val read = SettingPickers.readNumber(stored)
+    // ...and is stored as shown, so that saving keeps what the picker shows (review #159).
+    LaunchedEffect(field.key) {
+        val raw = values[field.key]?.trim()?.takeIf { it.isNotEmpty() }
+        val shown = SettingPickers.storedNumber(raw, field)
+        if (raw != null && shown != raw) {
+            if (shown == null) values.remove(field.key) else values[field.key] = shown
+        }
+    }
     val value = read?.coerceIn(field.min, field.max) ?: field.default
     val empty = field.none != null && read == null
     fun set(next: Long) {

@@ -136,7 +136,7 @@ class LamaInpainter @Inject constructor(
         if (!isUsable()) return null
         val crop = LamaTensors.cropAround(fill, width, height) ?: return pixels
         // Counted as a failure until it ends well: a process killed meanwhile counts too.
-        val failures = strikes.begin()
+        val failures = strikes.begin() ?: return null
         return try {
             val tflite = interpreter ?: Interpreter(
                 file,

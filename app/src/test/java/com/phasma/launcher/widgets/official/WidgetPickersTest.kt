@@ -133,4 +133,22 @@ class WidgetPickersTest {
         val few = listOf("a" to "A", "b" to "B")
         assertEquals(listOf("a", "b"), SettingPickers.visibleOptions(few, emptyList(), expanded = false))
     }
+
+    @Test
+    fun `a number typed before is stored as the picker shows it`() {
+        val limit = SettingField.Number("limit", "Forfait", 1, 500, 1, 20, "Go", none = "Sans limite")
+        // Review #159: the picker showed 3 Go while the widget kept 2,5.
+        assertEquals("3", SettingPickers.storedNumber("2,5", limit))
+        assertEquals("500", SettingPickers.storedNumber("600", limit))
+        assertEquals("20", SettingPickers.storedNumber(" 20 ", limit))
+        // Unreadable with a « none » chip: the chip is shown, so nothing is stored.
+        assertNull(SettingPickers.storedNumber("beaucoup", limit))
+        assertNull(SettingPickers.storedNumber("NaN", limit))
+        assertNull(SettingPickers.storedNumber("Infinity", limit))
+        assertNull(SettingPickers.storedNumber(null, limit))
+        // Without one, the default is shown, so the default is stored.
+        val step = SettingField.Number("step", "Pas", 1, 100, 1, 1, "")
+        assertEquals("1", SettingPickers.storedNumber("x", step))
+        assertNull(SettingPickers.storedNumber(null, step))
+    }
 }
