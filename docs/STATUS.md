@@ -2,6 +2,16 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-29 — fin du jalon Retours refonte 2 (`milestone/retours-refonte-2`)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Clone propre de `chore/fin-retours-refonte-2` (953c0d8 : le jalon avec #148 à #151, #153, #156, #157, et la version 0.14.0) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug` | BUILD SUCCESSFUL : 1 296 tests, 0 échec ; lint sans erreur, aucun `w:` |
+| Chaque lot | CI « Build, tests, lint » et revue sur chaque PR (revue Claude jusqu'à #153, Revuo pour #156 et #157) | Vert avant chaque fusion ; remarques triées dans un commentaire par PR |
+| APK du jalon sur émulateur Android 15 (Pixel 7) | `adb install -r app/build/outputs/apk/debug/app-debug.apk` | Accueil, verrouillage, Taux de change, Données mobiles, Jours depuis, Habitudes vus à l'écran ; détail et défauts corrigés : ligne « Recette sur émulateur » de la section du 2026-12-05 ci-dessous |
+
+Non vérifié : un vrai téléphone (R-97 à R-99, R-120) ; LaMa jamais lancé.
+
 ## 2026-12-05 — jalon Retours refonte 2 (`milestone/retours-refonte-2`)
 
 | Vérification | Commande | Résultat |
