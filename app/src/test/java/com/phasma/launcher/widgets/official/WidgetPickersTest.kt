@@ -119,4 +119,18 @@ class WidgetPickersTest {
         val text = SettingPickers.writeDateTime(java.time.LocalDate.of(2026, 1, 1), null)
         assertNull(OfficialSettingsSpec.validate(OfficialWidgetKind.DAYS_SINCE, mapOf(OfficialSettingsSpec.TARGET to text)))
     }
+
+    @Test
+    fun `a long list shows its first options and the picks, the rest on demand`() {
+        // Seen on the emulator (2026-12-29): 30 currencies, one chip a line, twice over.
+        val shown = SettingPickers.visibleOptions(Rates.CURRENCIES, listOf("MXN"), expanded = false)
+        assertEquals(listOf("EUR", "USD", "GBP", "CHF", "JPY", "CAD", "MXN"), shown)
+        assertEquals(Rates.CURRENCIES.map { it.first }, SettingPickers.visibleOptions(Rates.CURRENCIES, listOf("MXN"), expanded = true))
+        // A pick typed before and not offered is shown too, so it can be removed.
+        assertEquals(listOf("bitcoin", "ethereum", "solana", "binancecoin", "ripple", "cardano", "pepe"),
+            SettingPickers.visibleOptions(CryptoPrices.COINS, listOf("pepe", "bitcoin"), expanded = false))
+        // A short list is shown whole.
+        val few = listOf("a" to "A", "b" to "B")
+        assertEquals(listOf("a", "b"), SettingPickers.visibleOptions(few, emptyList(), expanded = false))
+    }
 }

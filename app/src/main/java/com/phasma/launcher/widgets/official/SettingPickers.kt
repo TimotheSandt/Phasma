@@ -84,6 +84,19 @@ object SettingPickers {
         return next.joinToString(", ")
     }
 
+    /** Options a long list of chips shows before « Voir toutes » (recette du 2026-12-29). */
+    const val SHOWN_OPTIONS = 6
+
+    /**
+     * Values of the chips to show: every option when [expanded] or when the list is short, else
+     * the first [SHOWN_OPTIONS] and the [chosen] ones (one typed before and not offered too).
+     */
+    fun visibleOptions(options: List<Pair<String, String>>, chosen: List<String>, expanded: Boolean): List<String> {
+        val all = options.map { it.first }
+        val first = if (expanded || all.size <= SHOWN_OPTIONS + 2) all else all.take(SHOWN_OPTIONS) + chosen.filter { it in all }
+        return (first + chosen.filter { it !in all }).distinct()
+    }
+
     /** Names of [text] (commas, semicolons or lines), trimmed, the empty ones left out. */
     fun names(text: String?): List<String> =
         text.orEmpty().split(',', ';', '\n').map { it.trim() }.filter { it.isNotEmpty() }
