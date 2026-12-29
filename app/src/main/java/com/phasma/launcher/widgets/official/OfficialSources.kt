@@ -14,7 +14,9 @@ object OfficialSources {
 
     /**
      * One source per family of fields, with its name in the condition editor. Left out: the
-     * kinds whose fields need a setting first (a countdown's date, a repository's name).
+     * kinds whose fields need a setting first (a countdown's date, a repository's name, a feed's
+     * address, a currency pair) or belong to one placed widget (its tasks, habits, counter,
+     * Focus, dice, game).
      */
     val all: List<Pair<OfficialWidgetKind, String>> = listOf(
         OfficialWidgetKind.BATTERY to "Batterie",
@@ -27,7 +29,22 @@ object OfficialSources {
         OfficialWidgetKind.F1_DRIVERS to "Formule 1 : pilotes",
         OfficialWidgetKind.F1_TEAMS to "Formule 1 : écuries",
         OfficialWidgetKind.GITHUB_INBOX to "GitHub : à traiter",
+        OfficialWidgetKind.DATE to "Date et jours fériés",
+        OfficialWidgetKind.PROGRESS to "Avancée du jour et de l'année",
+        OfficialWidgetKind.SUN to "Soleil ici",
+        OfficialWidgetKind.AIR to "Qualité de l'air ici",
+        OfficialWidgetKind.DEVICE_INFO to "Téléphone : stockage et mémoire",
+        OfficialWidgetKind.CONNECTION to "Connexion",
+        OfficialWidgetKind.QUICK_SETTINGS to "Réglages rapides",
+        OfficialWidgetKind.COMPASS to "Boussole",
+        OfficialWidgetKind.SCREEN_TIME to "Temps d'écran",
+        OfficialWidgetKind.MOBILE_DATA to "Données mobiles",
+        OfficialWidgetKind.TOP_APPS to "App la plus utilisée",
+        OfficialWidgetKind.NOW_PLAYING to "Musique en lecture",
     )
+
+    /** Kinds read at the current position: their source sets it, like the weather's. */
+    private val HERE = setOf(OfficialWidgetKind.WEATHER, OfficialWidgetKind.SUN, OfficialWidgetKind.AIR)
 
     private const val SUFFIX = "source"
 
@@ -40,9 +57,9 @@ object OfficialSources {
         return widgetId == idFor(kind) && all.any { it.first == kind }
     }
 
-    /** Settings a source reads with: the weather of the current position; nothing for the others. */
+    /** Settings a source reads with: the current position for weather, sun and air; nothing for the others. */
     fun settingsFor(kind: OfficialWidgetKind): Map<String, String> =
-        if (kind == OfficialWidgetKind.WEATHER) WeatherPlaceSetting.write(WeatherPlaceSetting.Choice.Here) else emptyMap()
+        if (kind in HERE) WeatherPlaceSetting.write(WeatherPlaceSetting.Choice.Here) else emptyMap()
 
     private val ID = Regex("official-[a-z0-9_-]+?-$SUFFIX")
 

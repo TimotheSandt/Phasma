@@ -93,7 +93,7 @@ object OfficialFields {
             OfficialField("open_prs", "PR ouvertes", FieldValueType.Number("")),
         )
         OfficialWidgetKind.COUNTDOWN -> listOf(OfficialField("days_left", "Jours restants", FieldValueType.Number("j")))
-        else -> emptyList()
+        else -> com.phasma.launcher.widgets.official.common.CommonFields.fieldsFor(kind)
     }
 
     fun weather(f: Forecast, now: LocalDateTime): Map<String, String> = buildMap {
