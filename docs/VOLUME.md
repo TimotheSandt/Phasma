@@ -52,6 +52,7 @@ Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme u
 | Shizuku 13.6.0, UserService | Oui | Oui |
 | Secours sans UserService (`app_process`) | Oui, par Shizuku | Oui, par adb |
 | « Tout remettre » rend l'appop ; arrêt forcé de l'appli arrête le service | Arrêt forcé vérifié | Appop vérifié |
+| APK signé par la CI, Shizuku arrêté | Non essayé | S'ouvre et explique comment relancer Shizuku |
 
 Sur Android 17, les essais de sorties ont été faits en autorisant à la main `CONTROL_AUDIO` à l'exemplaire en arrière-plan, qui n'a pas de service de premier plan.
 
