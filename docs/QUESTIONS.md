@@ -358,3 +358,6 @@ Retours de Timothe : boutons cachés (dont celui qui valide un Screen State), co
 - **Internet** : l'appli seule n'a pas la permission INTERNET ; PHASMA l'a déjà pour ses widgets, la contrainte ne peut y porter que sur le code de `:volume`.
 - **Licence** : aucun code de yume-chan/VolumeManager (GPL-2.0) n'est repris. En reprendre obligerait à publier PHASMA sous GPL-2.0 dès qu'un APK serait distribué.
 - **Sons simultanés** : la piste TAKE_AUDIO_FOCUS sur « ignore » fait échouer la demande de focus de l'appli. Un arbitre du focus (politique audio externe) est proposé à la place, à valider par R-121.
+
+**Consigne de Timothe du 2026-12-31 sur les styles** : le panneau doit ressembler à celui d'Android, donner accès à tous les réglages de base du son, et reprendre les styles de PHASMA (dans l'appli seule aussi). D'abord un wireframe qu'il modifie et commente : https://claude.ai/artifact/VAgKbcFrLwbmSmbczjRcFj . Rien n'est codé avant son retour ; la 0.3.0 sert de base, ses thèmes propres (Sombre, Clair, Matrice, Système) seront remplacés.
+À trancher dans le wireframe : colonnes (A) ou lignes (B). À vérifier sur son téléphone : sous-titres instantanés, son spatial, changement de sortie générale, contrôle du bruit.
