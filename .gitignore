@@ -12,3 +12,6 @@ local.properties
 /app/release
 *.apk
 *.aab
+/volume/build
+/volume-app/build
+/volume-api-cachees/build
