@@ -62,6 +62,14 @@ Lecture des journaux du téléphone :
 - La première sonde mettait ses deux sons dans le même canal ; la capture échouait parce que le service gardait l'identité de l'appli appelante. Les deux sont corrigés en 0.0.3.
 - Pendant « Règle pour B seulement », Android avait bien mis `primary output` sur le haut-parleur et `deep_buffer` en Bluetooth. Hypothèse, pas prouvée : la couche matérielle ramène tout sur une seule sortie. La sonde 0.0.3 doit trancher.
 
+### Deuxième rapport (0.0.3, le même jour)
+A = Deezer, B = son de test, enceinte JBL Flip 5.
+- **Le téléphone sait jouer sur le haut-parleur et en Bluetooth à la fois** (mesure et oreille), par le canal rapide comme par celui des appels, la musique restant sur `deep_buffer`.
+- TAKE_AUDIO_FOCUS ignoré : B ne joue aucun son.
+- Règles, affinité et capture : sans effet, mais l'essai était faussé. `dumpsys media.audio_policy` montre 13 captures laissées par OpenDesk (`LOOP_BACK` sur MEDIA, GAME et UNKNOWN). Android retient la première règle qui convient, dans l'ordre d'arrivée (`AudioPolicyMixCollection::getOutputForAttr`) : les nôtres n'étaient jamais atteintes. L'arbitre du focus était aussi coupé.
+- Deux règles de rendu ou l'affinité ne peuvent pas marcher sur ce téléphone : `registerPolicyMixes` attache les deux au premier canal ouvert, le même pour les deux. Il faut une seule règle, pour l'appli qui quitte la sortie par défaut.
+- Un service de la 0.0.1 tournait encore deux heures après : depuis la 0.1.1, il s'arrête avec l'appli (`IServiceAudio.attacher`).
+
 ## Essais sur émulateur (2026-12-31)
 Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme une appli de musique. Émulateurs Google Android 15 (AE3A.240806.043) et Android 17 (CE2A.260420.051). Sans Bluetooth : la deuxième sortie est la sortie « téléphonie » de l'émulateur. Personne n'a écouté : ce sont les états rapportés par Android.
 

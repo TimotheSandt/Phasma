@@ -1,5 +1,6 @@
 package com.phasma.volume
 
+import com.phasma.volume.diagnostic.capturesConcurrentes
 import com.phasma.volume.diagnostic.decrireCanaux
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -23,6 +24,24 @@ class CanauxTest {
     @Test
     fun `seuls les canaux qui jouent sont gardes, sans adresse`() {
         assertEquals("primary output vers SPEAKER, deep_buffer vers BLUETOOTH_A2DP", decrireCanaux(rapport))
+    }
+
+    @Test
+    fun `captures d'autres applis, vues sur le Nothing Phone (3a)`() {
+        val melanges = """
+             Audio Policy Mix:
+              Audio Policy Mix 1 (0xb400007c51dbc630):
+              - mix type: MIX_TYPE_PLAYERS
+              - Route Flags: MIX_ROUTE_FLAG_LOOP_BACK
+              Audio Policy Mix 2 (0xb400007c51dbc1d0):
+              - mix type: MIX_TYPE_PLAYERS
+              - Route Flags: MIX_ROUTE_FLAG_RENDER|MIX_ROUTE_FLAG_LOOP_BACK
+              Audio Policy Mix 3 (0xb400007c51db8e30):
+              - mix type: MIX_TYPE_PLAYERS
+              - Route Flags: MIX_ROUTE_FLAG_LOOP_BACK
+        """.trimIndent()
+        assertEquals(2, capturesConcurrentes(melanges))
+        assertEquals(0, capturesConcurrentes(rapport))
     }
 
     @Test

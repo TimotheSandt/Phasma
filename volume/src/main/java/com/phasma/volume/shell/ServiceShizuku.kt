@@ -2,6 +2,7 @@ package com.phasma.volume.shell
 
 import android.os.Binder
 import android.os.Handler
+import android.os.IBinder
 import android.os.Looper
 import com.phasma.volume.IServiceAudio
 import java.util.concurrent.FutureTask
@@ -27,6 +28,11 @@ class ServiceShizuku : IServiceAudio.Stub() {
         } finally {
             Binder.restoreCallingIdentity(appelant)
         }
+    }
+
+    // Shizuku ne l'arrête pas toujours : après une mise à jour, un ancien service restait actif.
+    override fun attacher(client: IBinder) {
+        client.linkToDeath({ service.finir() }, 0)
     }
 
     override fun destroy() {

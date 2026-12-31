@@ -22,3 +22,21 @@ fun decrireCanaux(rapport: String): String {
     }
     return canaux.joinToString()
 }
+
+private val MELANGE = Regex("""^\s*Audio Policy Mix \d+ """)
+private val DRAPEAUX = Regex("""^\s*- Route Flags: (\S+)""")
+
+/**
+ * Nombre de captures posées par d'autres applis qui détournent le son des lecteurs. Android s'arrête
+ * à la première règle qui convient, dans l'ordre d'arrivée : celles-ci passent donc avant les nôtres.
+ * Une capture qui laisse aussi entendre le son (RENDER) ne gêne pas. À compter avant de poser une règle.
+ */
+fun capturesConcurrentes(rapport: String): Int {
+    var dansMelange = false
+    return rapport.lineSequence().count { ligne ->
+        if (MELANGE.containsMatchIn(ligne)) dansMelange = true
+        val drapeaux = if (dansMelange) DRAPEAUX.find(ligne)?.groupValues?.get(1) else null
+        if (drapeaux != null) dansMelange = false
+        drapeaux == "MIX_ROUTE_FLAG_LOOP_BACK"
+    }
+}

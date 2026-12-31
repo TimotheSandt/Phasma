@@ -130,7 +130,11 @@ class ConnexionShizuku(private val contexte: Context) {
             if (e is TimeoutException) throw IllegalStateException("le UserService n'a pas démarré en $DELAI_SERVICE_S s")
             throw e.cause ?: e
         }
+        // Gardé par le lien : Android prévient le service quand ce processus disparaît.
+        val presence = Binder()
+        service.attacher(presence)
         return object : Lien {
+            @Suppress("unused") private val vie = presence
             override val nom = "UserService de Shizuku"
             override fun executer(commande: JSONObject): Reponse = try {
                 Reponse(JSONObject(service.executer(commande.toString())))
@@ -169,7 +173,7 @@ class ConnexionShizuku(private val contexte: Context) {
 
     private companion object {
         const val PAQUET = "moe.shizuku.privileged.api"
-        const val VERSION_SERVICE = 2
+        const val VERSION_SERVICE = 3
         const val DELAI_SERVICE_S = 10L
         const val RECLAMATION_MS = 2_000L
     }

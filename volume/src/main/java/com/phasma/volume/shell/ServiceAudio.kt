@@ -12,6 +12,7 @@ import android.os.Process
 import android.os.SystemClock
 import com.phasma.volume.diagnostic.SonJoue
 import com.phasma.volume.diagnostic.Surveillance
+import com.phasma.volume.diagnostic.capturesConcurrentes
 import com.phasma.volume.diagnostic.decrireCanaux
 import org.json.JSONArray
 import org.json.JSONObject
@@ -112,9 +113,9 @@ internal class ServiceAudio(private val contexte: Context) {
                 val apres = focus.modeAppop(uid, paquet)
                 check(apres == c.getInt("mode")) { "TAKE_AUDIO_FOCUS relu à $apres au lieu de ${c.getInt("mode")}" }
             }
-            "sortie_uid" -> routage.parUid(regles(c))
-            "sortie_affinite" -> routage.parAffinite(regles(c), sortie(c.getInt("defaut")))
-            "sortie_capture" -> regles(c).single().let { (uid, s) -> routage.parCapture(uid, s) }
+            "sortie_uid" -> avecConcurrence(r) { routage.parUid(regles(c)) }
+            "sortie_affinite" -> avecConcurrence(r) { routage.parAffinite(regles(c), sortie(c.getInt("defaut"))) }
+            "sortie_capture" -> avecConcurrence(r) { regles(c).single().let { (uid, s) -> routage.parCapture(uid, s) } }
             "sortie_fin" -> routage.arreter()
             "relais" -> r.put("relais", routage.etatRelais() ?: JSONObject.NULL)
             "journal_shizuku" -> r.put("journal", commande("logcat", "-d", "-v", "tag", "-s", "ShizukuServiceStarter:W").trim().takeLast(1500))
@@ -141,6 +142,13 @@ internal class ServiceAudio(private val contexte: Context) {
     }
 
     private fun entiers(t: JSONArray?): Set<Int> = t?.let { (0 until it.length()).mapTo(HashSet(), it::getInt) }.orEmpty()
+
+    /** Pose une règle de sortie, en signalant les captures d'autres applis qui l'empêcheraient d'agir. */
+    private fun avecConcurrence(r: JSONObject, poser: () -> Unit) {
+        routage.arreter()
+        r.put("concurrentes", capturesConcurrentes(commande("dumpsys", "media.audio_policy")))
+        poser()
+    }
 
     private fun regles(c: JSONObject): List<Pair<Int, AudioDeviceInfo>> {
         val t = c.getJSONArray("regles")

@@ -6,4 +6,7 @@ interface IServiceAudio {
     void destroy() = 16777114;
 
     String executer(String commande) = 1;
+
+    /** Lie la vie du service à celle de l'appli : quand [client] meurt, tout est rendu et il s'arrête. */
+    void attacher(IBinder client) = 2;
 }

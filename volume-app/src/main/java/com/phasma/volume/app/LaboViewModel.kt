@@ -190,6 +190,9 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
                 val hp = sortie(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
                 val bt = bluetooth()
                 if (hp == null || bt == null) return dire("Aucune enceinte Bluetooth connectée pour le son.")
+                if (_etat.value.methodeEnsemble == null) {
+                    return dire("Lance d'abord l'arbitre du focus (partie 2) : sans lui, ${a.nom} et ${b.nom} se coupent.")
+                }
                 activerSortie(essai, a, b, hp, bt)
             }
         }
@@ -197,6 +200,18 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
         if (!r.ok) {
             _etat.update { it.copy(enCours = null) }
             return noter(essai, r.enEchec("Android a refusé la méthode"))
+        }
+        val concurrentes = r.json.optInt("concurrentes")
+        if (concurrentes > 0) {
+            commande("sortie_fin")
+            _etat.update { it.copy(enCours = null) }
+            return noter(
+                essai,
+                Resultat(
+                    Constat.INDETERMINE,
+                    "essai impossible : $concurrentes capture(s) audio d'une autre appli passent avant la règle. Redémarre le téléphone pour les effacer, puis relance Shizuku.",
+                ),
+            )
         }
         commande("surveillance_debut")
         _etat.update { it.copy(enCours = essai, resultats = it.resultats - essai) }
