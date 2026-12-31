@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
+import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -51,10 +52,14 @@ class ServicePanneau : AccessibilityService() {
         if (evenement.repeatCount > 0) return tenue == code
         if (!prendreTouche(situation())) return false
         val sens = if (code == KeyEvent.KEYCODE_VOLUME_UP) 1 else -1
-        // Android a refusé le changement : on lui laisse la touche, donc son propre panneau.
-        if (!moteur.cran(sens)) return false
+        // Panneau impossible à afficher, ou changement refusé par Android : on lui laisse la touche,
+        // donc son propre panneau. Une touche ne doit jamais rester sans effet.
+        if (!montrer()) return false
+        if (!moteur.cran(sens)) {
+            fermer()
+            return false
+        }
         tenue = code
-        montrer()
         fil.postDelayed({ repeter(code, sens) }, AVANT_REPETITION_MS)
         return true
     }
@@ -88,10 +93,11 @@ class ServicePanneau : AccessibilityService() {
         fil.postDelayed(fermeture, DUREE_MS)
     }
 
+    /** Renvoie faux si la fenêtre n'a pas pu s'ouvrir. */
     @SuppressLint("ClickableViewAccessibility")
-    private fun montrer() {
+    private fun montrer(): Boolean {
         prolonger()
-        if (vue != null) return
+        if (vue != null) return true
         // Écran verrouillé : pas de nom d'appli visible par n'importe qui.
         val verrouille = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val porteur = ProprietaireVue()
@@ -119,10 +125,18 @@ class ServicePanneau : AccessibilityService() {
                 WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
             PixelFormat.TRANSLUCENT,
         ).apply { gravity = Gravity.END or Gravity.CENTER_VERTICAL }
-        fenetres.addView(v, params)
+        try {
+            fenetres.addView(v, params)
+        } catch (e: WindowManager.BadTokenException) {
+            // Vu juste après une mise à jour : le service est rattaché avant que sa fenêtre soit permise.
+            Log.w("ServicePanneau", "fenêtre refusée, touche laissée à Android", e)
+            porteur.detruire()
+            return false
+        }
         vue = v
         proprietaire = porteur
         moteur.panneauOuvert = true
+        return true
     }
 
     private fun fermer() {
