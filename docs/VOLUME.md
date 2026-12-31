@@ -3,12 +3,21 @@
 Demande de Timothe du 2026-12-31 (T-140 à T-144) : volume par appli, plusieurs applis ensemble, une sortie par appli, un panneau à la place de celui d'Android, des styles. À la fois dans PHASMA et dans une appli seule. Téléphone visé : Nothing Phone (3a), Android 17, Nothing OS 5, sans root.
 
 ## Structure
-- `:volume` : code commun, sans dépendance vers PHASMA. `shell/` tourne avec les droits du compte shell, `lien/` y accède par Shizuku, `diagnostic/` est de la logique pure testée sur la JVM.
-- `:volume-app` : l'appli seule (`com.phasma.volume`), sans permission INTERNET. À l'étape 0, son seul écran est le test.
+- `:volume` : code commun, sans dépendance vers PHASMA. `shell/` tourne avec les droits du compte shell, `lien/` y accède par Shizuku, `moteur/` garde les réglages et la connexion, `panneau/` est le service d'accessibilité et le panneau, `reglages/` l'écran de réglages, `diagnostic/` la logique pure testée sur la JVM.
+- `:volume-app` : l'appli seule (`com.phasma.volume`), sans permission INTERNET : l'écran commun `EcranVolume`, plus le diagnostic de l'étape 0.
 - `:volume-api-cachees` : signatures vides de classes cachées d'Android, pour la compilation seulement.
-- PHASMA (`:app`) ne dépend pas encore de `:volume` : ce sera l'étape 1.
+- PHASMA (`:app`) montre le même `EcranVolume` dans Réglages > Son par application.
 
 Aucun code de yume-chan/VolumeManager (GPL-2.0) n'est repris : seul son README a été lu.
+
+## Étapes 1 et 2 : comment ça marche
+- **Touches** : `ServicePanneau` prend volume + et − écran allumé, hors appel, sonnerie et alarme (`prendreTouche`). Sinon, ou si Android refuse le changement, la touche reste à Android.
+- **Panneau** : fenêtre `TYPE_ACCESSIBILITY_OVERLAY`, fermée après 3 s ou au toucher dehors. Téléphone verrouillé par code : volume général seulement, sans nom d'appli.
+- **Volumes** : `MoteurVolume` les mémorise par paquet ; le service shell les réapplique à chaque nouveau lecteur (`VolumesParAppli`).
+- **Sons simultanés** : `ArbitreFocus`, coupé par défaut. Une appli peut rester « seule ». Les appels et le guidage mettent toujours les autres en pause.
+- **Au repos** : aucune boucle ; tout part d'une touche ou d'un événement d'Android. Consommation non mesurée.
+- **Sans Shizuku** : volume général seulement, avec une phrase qui dit quoi faire.
+- **PHASMA et l'appli seule installées ensemble** : n'activer le service d'accessibilité que dans l'une des deux, sinon les deux se disputent les touches.
 
 ## Installer l'appli de test
 1. Installer `phasma-volume-etape0.apk`, l'ouvrir, toucher « Installer Shizuku » et confirmer (la première fois, Android demande d'autoriser l'appli à installer des applis). L'APK officiel 13.6.0 est inclus, non modifié : téléchargé au build et vérifié par son empreinte SHA-256 (`telechargerShizuku`), jamais versionné. Sa licence Apache 2.0 est jointe.
@@ -72,5 +81,20 @@ Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme u
 | APK signé par la CI, Shizuku arrêté | Non essayé | S'ouvre et explique comment relancer Shizuku |
 
 Sur Android 17, les essais de sorties ont été faits en autorisant à la main `CONTROL_AUDIO` à l'exemplaire en arrière-plan, qui n'a pas de service de premier plan.
+
+### Étapes 1 et 2, émulateur Android 15 (2026-12-31)
+Touches envoyées par `sendevent` (vrai clavier), Shizuku 13.6.0.
+
+| Essai | Résultat |
+|---|---|
+| Volume + : panneau PHASMA à la place de celui d'Android ; appui long : répétition jusqu'à 0 | Oui |
+| Icône d'une appli : muet (`clientVolume`) ; curseur : 46 %, gardé après arrêt et retrouvé | Oui |
+| Fermeture après 3 s et au toucher dehors | Oui |
+| Écran éteint, téléphone qui sonne : la touche reste à Android | Oui |
+| Verrouillé par code : volume général seulement | Oui |
+| Deux applis ensemble ; un appel entrant arrête l'autre son | Oui ; la reprise après l'appel n'est testée qu'en logique pure |
+| Arrêt forcé : Android reprend le focus ; au retour du service, l'arbitre revient sans ouvrir l'appli | Oui |
+
+Non essayés : alarme, plein écran, Android 17, PHASMA sur téléphone.
 
 **Supposé, pas vérifié** : tout ce qui dépend du Nothing Phone (3a), donc le Bluetooth et le haut-parleur en même temps, Nothing OS 5, Deezer et Instagram, les appels pendant que l'arbitre est actif (testé en logique pure seulement).
