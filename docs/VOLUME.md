@@ -11,11 +11,11 @@ Demande de Timothe du 2026-12-31 (T-140 à T-144) : volume par appli, plusieurs 
 Aucun code de yume-chan/VolumeManager (GPL-2.0) n'est repris : seul son README a été lu.
 
 ## Installer l'appli de test
-1. Installer Shizuku depuis sa page officielle : <https://github.com/RikkaApps/Shizuku/releases> (13.6.0) ou le Play Store.
+1. Installer `phasma-volume-etape0.apk`, l'ouvrir, toucher « Installer Shizuku » et confirmer (la première fois, Android demande d'autoriser l'appli à installer des applis). L'APK officiel 13.6.0 est inclus, non modifié : téléchargé au build et vérifié par son empreinte SHA-256 (`telechargerShizuku`), jamais versionné. Sa licence Apache 2.0 est jointe.
 2. Activer les options pour les développeurs : Paramètres > À propos du téléphone, toucher sept fois le numéro de version.
 3. Dans les options pour les développeurs, activer « Débogage sans fil » (téléphone en Wi-Fi).
 4. Dans Shizuku, « Démarrer via le débogage sans fil » : « Association », puis dans les réglages « Associer l'appareil avec un code » et taper le code dans la notification de Shizuku, puis « Démarrer ».
-5. Installer `phasma-volume-etape0.apk`, l'ouvrir, toucher « Autoriser », puis « Toujours autoriser ».
+5. Revenir dans l'appli de test, toucher « Autoriser », puis « Toujours autoriser ».
 
 Après chaque redémarrage du téléphone, refaire « Démarrer » dans Shizuku.
 

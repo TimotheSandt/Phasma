@@ -18,6 +18,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
@@ -60,7 +61,16 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         rafraichir()
+        viewModelScope.launch {
+            InstallationShizuku.resultat.filterNotNull().collect {
+                InstallationShizuku.lu()
+                dire(it)
+                rafraichir()
+            }
+        }
     }
+
+    fun installerShizuku() = travail { InstallationShizuku.installer(getApplication()) }
 
     override fun onCleared() {
         suivi.close()

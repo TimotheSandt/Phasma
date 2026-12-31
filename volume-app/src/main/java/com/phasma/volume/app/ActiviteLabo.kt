@@ -55,7 +55,7 @@ class ActiviteLabo : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = darkColorScheme()) {
                 val etat by modele.etat.collectAsStateWithLifecycle()
-                EcranLabo(etat, modele, ::copier, ::partager)
+                EcranLabo(etat, modele, ::copier, ::partager, ::ouvrirShizuku)
             }
         }
     }
@@ -63,6 +63,10 @@ class ActiviteLabo : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         modele.rafraichir()
+    }
+
+    private fun ouvrirShizuku() {
+        packageManager.getLaunchIntentForPackage(InstallationShizuku.PAQUET)?.let(::startActivity)
     }
 
     private fun copier() {
@@ -76,7 +80,7 @@ class ActiviteLabo : ComponentActivity() {
 }
 
 @Composable
-private fun EcranLabo(e: EtatLabo, m: LaboViewModel, copier: () -> Unit, partager: () -> Unit) {
+private fun EcranLabo(e: EtatLabo, m: LaboViewModel, copier: () -> Unit, partager: () -> Unit, ouvrirShizuku: () -> Unit) {
     val bandeau = remember { SnackbarHostState() }
     LaunchedEffect(e.message) {
         e.message?.let {
@@ -95,7 +99,7 @@ private fun EcranLabo(e: EtatLabo, m: LaboViewModel, copier: () -> Unit, partage
                 Text("Étape 0 : que permet ce téléphone ?", style = MaterialTheme.typography.headlineSmall)
                 if (e.occupe) LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
             }
-            item { CarteConnexion(e, m) }
+            item { CarteConnexion(e, m, ouvrirShizuku) }
             item { CarteSon(e, m) }
             if (e.lien != null) {
                 item { CarteApplis(e, m) }
@@ -127,11 +131,11 @@ private fun EcranLabo(e: EtatLabo, m: LaboViewModel, copier: () -> Unit, partage
 }
 
 @Composable
-private fun CarteConnexion(e: EtatLabo, m: LaboViewModel) = Cadre("Shizuku") {
+private fun CarteConnexion(e: EtatLabo, m: LaboViewModel, ouvrirShizuku: () -> Unit) = Cadre("Shizuku") {
     Text(
         when {
             e.lien != null -> "Connecté (${e.lien})."
-            e.shizuku == EtatShizuku.PAS_INSTALLE -> "Shizuku n'est pas installé : installe-le, démarre-le, puis reviens ici."
+            e.shizuku == EtatShizuku.PAS_INSTALLE -> "Shizuku n'est pas installé. Son APK officiel (13.6.0) est inclus ici : touche Installer, puis confirme."
             e.shizuku == EtatShizuku.PAS_LANCE -> "Shizuku n'est pas actif : ouvre-le et touche Démarrer (à refaire après chaque redémarrage du téléphone)."
             e.shizuku == EtatShizuku.PAS_AUTORISE -> "Shizuku est actif, mais n'a pas encore autorisé cette appli."
             else -> "Connexion en cours, jusqu'à 30 secondes…"
@@ -140,6 +144,8 @@ private fun CarteConnexion(e: EtatLabo, m: LaboViewModel) = Cadre("Shizuku") {
     e.erreurLien?.takeIf { e.lien == null }?.let { Text(it, color = MaterialTheme.colorScheme.error) }
     e.telephone.forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
     Boutons {
+        if (e.shizuku == EtatShizuku.PAS_INSTALLE) Button({ m.installerShizuku() }, enabled = !e.occupe) { Text("Installer Shizuku") }
+        if (e.shizuku == EtatShizuku.PAS_LANCE) Button(ouvrirShizuku) { Text("Ouvrir Shizuku") }
         if (e.lien == null && e.shizuku == EtatShizuku.PAS_AUTORISE) Button(m::autoriser) { Text("Autoriser") }
         if (e.lien == null) OutlinedButton({ m.rafraichir() }, enabled = !e.occupe) { Text("Réessayer") }
         if (e.lien != null) OutlinedButton({ m.toutRemettre() }, enabled = !e.occupe) { Text("Tout remettre par défaut") }

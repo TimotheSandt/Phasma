@@ -1,3 +1,6 @@
+import java.net.URI
+import java.security.MessageDigest
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
@@ -12,8 +15,8 @@ android {
         applicationId = "com.phasma.volume"
         minSdk = 26
         targetSdk = 35
-        versionCode = 1
-        versionName = "0.0.1-etape0"
+        versionCode = 2
+        versionName = "0.0.2-etape0"
         manifestPlaceholders["nomAppli"] = "@string/nom_appli"
     }
 
@@ -59,6 +62,33 @@ android {
     buildFeatures {
         compose = true
     }
+}
+
+/**
+ * Télécharge au build l'APK officiel de Shizuku, sans le modifier, et vérifie son empreinte. Il est
+ * embarqué dans l'appli (qui n'a pas accès à Internet) mais jamais versionné dans le dépôt.
+ */
+abstract class TelechargerShizuku : DefaultTask() {
+    @get:Input abstract val adresse: Property<String>
+    @get:Input abstract val empreinte: Property<String>
+    @get:OutputDirectory abstract val dossier: DirectoryProperty
+
+    @TaskAction
+    fun telecharger() {
+        val octets = URI(adresse.get()).toURL().openStream().use { it.readBytes() }
+        val lue = MessageDigest.getInstance("SHA-256").digest(octets).joinToString("") { "%02x".format(it) }
+        check(lue == empreinte.get()) { "APK de Shizuku inattendu : SHA-256 $lue" }
+        dossier.get().file("shizuku.apk").asFile.writeBytes(octets)
+    }
+}
+
+val telechargerShizuku = tasks.register<TelechargerShizuku>("telechargerShizuku") {
+    adresse = "https://github.com/RikkaApps/Shizuku/releases/download/v13.6.0/shizuku-v13.6.0.r1086.2650830c-release.apk"
+    empreinte = "6e273ab0e991c4e79bc8b1bbb9b9dd739ccac1a8712a541a214078886b7b790f"
+}
+
+androidComponents {
+    onVariants { it.sources.assets?.addGeneratedSourceDirectory(telechargerShizuku, TelechargerShizuku::dossier) }
 }
 
 dependencies {
