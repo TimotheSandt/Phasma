@@ -48,13 +48,13 @@ jobs:
           PHASMA_KEYSTORE_PASSWORD: ${{ secrets.PHASMA_KEYSTORE_PASSWORD }}
           PHASMA_KEY_ALIAS: ${{ secrets.PHASMA_KEY_ALIAS }}
           PHASMA_KEY_PASSWORD: ${{ secrets.PHASMA_KEY_PASSWORD }}
-        run: ./gradlew :app:assembleDebug --console=plain
+        run: ./gradlew :app:assembleDebug :volume-app:assembleDebug --console=plain
 
       - name: Unit tests
-        run: ./gradlew :app:test --console=plain
+        run: ./gradlew :app:test :volume:test --console=plain
 
       - name: Lint
-        run: ./gradlew :app:lintDebug --console=plain
+        run: ./gradlew :app:lintDebug :volume:lintDebug :volume-app:lintDebug --console=plain
 
       - name: Instrumented tests (compile only)
         # Compiles app/src/androidTest so a broken instrumented test shows up; running them needs
@@ -71,6 +71,15 @@ jobs:
         with:
           name: phasma-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: PHASMA Volume APK
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: phasma-volume-debug-apk
+          path: volume-app/build/outputs/apk/debug/volume-app-debug.apk
           retention-days: 14
           if-no-files-found: ignore
 
