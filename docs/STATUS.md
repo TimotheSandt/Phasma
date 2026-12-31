@@ -11,8 +11,9 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | R-121 sur le Nothing Phone (3a), Android 17 (rapport de Timothe) | Appli de test 0.0.1 | Volume par appli et deux applis ensemble : MARCHE. Deux sorties : MARCHE au troisième rapport, avec une règle unique (`docs/VOLUME.md`) |
 | Étapes 1 et 2 (T-141, T-142) sur émulateurs Android 15 et 17 | Touches par `sendevent`, `dumpsys audio`, captures | Panneau, volumes mémorisés, muet, verrouillage, sonnerie, deux applis ensemble : détail dans `docs/VOLUME.md` |
 | Étapes 3 et 4 (T-143, T-144) sur émulateur Android 15 | `dumpsys audio`, captures | Sortie par appli, styles et aperçu : détail dans `docs/VOLUME.md` |
+| 0.2.0 sur le Nothing Phone (3a), retour de Timothe : « ok ca fonctionne » | Étapes d'essai de R-124 | Sortie par appli confirmée dans l'ensemble, sans détail étape par étape |
 
-Non vérifié : une appli tierce envoyée sur une autre sortie (R-124), les appels pendant que l'arbitre du focus est actif.
+Non confirmé un par un : la reconnexion de l'enceinte (R-124), le plein écran (R-122), les appels pendant que l'arbitre du focus est actif.
 
 ## 2026-12-29 — revue de code par Revuo
 
