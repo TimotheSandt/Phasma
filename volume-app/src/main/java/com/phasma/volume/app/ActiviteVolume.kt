@@ -35,7 +35,7 @@ class ActiviteVolume : ComponentActivity() {
                 val installation by InstallationShizuku.resultat.collectAsStateWithLifecycle()
                 Scaffold { marges ->
                     Column(
-                        Modifier.verticalScroll(rememberScrollState()).padding(marges).padding(16.dp),
+                        Modifier.padding(marges).verticalScroll(rememberScrollState()).padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Text("PHASMA Volume", style = MaterialTheme.typography.headlineMedium)

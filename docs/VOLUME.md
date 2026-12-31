@@ -81,6 +81,13 @@ A = Deezer, B = son de test, enceinte JBL Flip 5.
 - Effet de bord attendu : le canal rapide suit la règle, donc les sons courts d'autres applis aussi (vu avec OpenDesk au premier rapport).
 - Émulateur Android 15, avec la sortie « téléphonie » comptée comme Bluetooth pour l'essai : l'appli change de sortie en cours de lecture, revient avec « Auto », et retrouve sa sortie après l'arrêt brutal de PHASMA Volume.
 
+## Étape 4 : les styles
+- `StylePanneau` : thème (Sombre, Clair, Matrice, couleurs du téléphone), couleur, disposition en lignes ou en colonnes, curseur fin ou barre pleine, arrondi, côté, hauteur, taille, opacité, animation, durée. Valeurs bornées, lues champ par champ.
+- `EditeurStyle` : l'aperçu est le vrai `PanneauVolume` avec de fausses applis, et reste visible pendant qu'on règle. « Voir en vrai » ouvre le panneau lui-même.
+- « Supprimer les animations » d'Android coupe aussi celles du panneau. « Tout remettre par défaut » ne touche pas au style, qui a son propre bouton.
+- `CadrePanneau` : sans lui, Android limitait la fenêtre à 320 dp et écrasait un panneau agrandi.
+- Émulateur Android 15 : Matrice en colonnes en bas à gauche avec zoom ; Clair, bleu, barres, 120 %, 70 % d'opacité, en haut au centre, 6 s ; style par défaut. Barre glissée, fermeture au toucher dehors.
+
 ## Essais sur émulateur (2026-12-31)
 Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme une appli de musique. Émulateurs Google Android 15 (AE3A.240806.043) et Android 17 (CE2A.260420.051). Sans Bluetooth : la deuxième sortie est la sortie « téléphonie » de l'émulateur. Personne n'a écouté : ce sont les états rapportés par Android.
 

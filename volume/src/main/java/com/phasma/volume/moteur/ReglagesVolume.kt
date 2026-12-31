@@ -3,6 +3,7 @@ package com.phasma.volume.moteur
 import android.content.Context
 import androidx.core.content.edit
 import com.phasma.volume.diagnostic.GenreSortie
+import com.phasma.volume.style.StylePanneau
 import org.json.JSONObject
 
 /** Réglage mémorisé d'une appli. */
@@ -67,7 +68,11 @@ internal class MemoireReglages(contexte: Context) {
     fun lire(): ReglagesVolume = ReglagesVolume.depuisJson(prefs.getString(CLE, null))
     fun ecrire(r: ReglagesVolume) = prefs.edit { putString(CLE, r.versJson()) }
 
+    fun lireStyle(): StylePanneau = StylePanneau.depuisJson(prefs.getString(CLE_STYLE, null))
+    fun ecrireStyle(s: StylePanneau) = prefs.edit { putString(CLE_STYLE, s.versJson()) }
+
     private companion object {
         const val CLE = "reglages"
+        const val CLE_STYLE = "style"
     }
 }

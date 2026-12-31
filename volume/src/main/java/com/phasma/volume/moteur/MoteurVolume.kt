@@ -19,6 +19,7 @@ import com.phasma.volume.lien.ConnexionShizuku
 import com.phasma.volume.lien.EtatShizuku
 import com.phasma.volume.lien.Lien
 import com.phasma.volume.lien.Reponse
+import com.phasma.volume.style.StylePanneau
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -47,6 +48,7 @@ data class EtatVolume(
     val sorties: List<SortieDispo> = emptyList(),
     /** Pourquoi un choix de sortie n'est pas respecté, en une phrase. */
     val avisSorties: String? = null,
+    val style: StylePanneau = StylePanneau(),
     val erreur: String? = null,
 )
 
@@ -65,7 +67,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
     @Volatile private var lien: Lien? = null
     @Volatile private var derniereRelance = -RELANCE_MS
 
-    private val _etat = MutableStateFlow(EtatVolume(reglages = memoire.lire()))
+    private val _etat = MutableStateFlow(EtatVolume(reglages = memoire.lire(), style = memoire.lireStyle()))
     val etat: StateFlow<EtatVolume> = _etat.asStateFlow()
 
     init {
@@ -76,7 +78,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
             object : AudioManager.AudioPlaybackCallback() {
                 override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
                     // Sans connexion, un son qui démarre est aussi l'occasion de retrouver Shizuku.
-                    if (panneauOuvert || lien == null) rafraichir()
+                    if (listeVisible || lien == null) rafraichir()
                 }
             },
             Handler(Looper.getMainLooper()),
@@ -92,7 +94,16 @@ class MoteurVolume private constructor(private val contexte: Context) {
         rafraichir()
     }
 
-    /** Vrai tant qu'un écran montre la liste : elle n'est tenue à jour qu'à ce moment-là. */
+    /** Pareil pour l'écran de réglages, que le panneau peut recouvrir puis quitter. */
+    @Volatile var reglagesOuverts = false
+        set(v) {
+            field = v
+            if (v) rafraichir()
+        }
+
+    private val listeVisible get() = panneauOuvert || reglagesOuverts
+
+    /** Vrai tant que le panneau est affiché : la liste n'est tenue à jour que quand on la voit. */
     @Volatile var panneauOuvert = false
         set(v) {
             field = v
@@ -105,7 +116,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
         if (shizuku == EtatShizuku.PAS_LANCE) connexion.reclamer()
         if (lien == null && shizuku == EtatShizuku.PRET) connecter() else envoyerSorties()
         relireGeneral()
-        if (panneauOuvert && lien != null) relireApplis()
+        if (listeVisible && lien != null) relireApplis()
     }
 
     fun autoriser() {
@@ -152,6 +163,14 @@ class MoteurVolume private constructor(private val contexte: Context) {
             if (apres.sortie != avant.sortie) envoyerSorties()
         }
     }
+
+    fun changerStyle(changement: (StylePanneau) -> StylePanneau) {
+        _etat.update { it.copy(style = changement(it.style).borne()) }
+        memoire.ecrireStyle(_etat.value.style)
+    }
+
+    /** Posé par le service d'accessibilité : montre le vrai panneau, avec le style en cours. */
+    @Volatile var surApercu: (() -> Unit)? = null
 
     fun activerPanneau(actif: Boolean) = enregistrer { it.copy(panneauActif = actif) }
 

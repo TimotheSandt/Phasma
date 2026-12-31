@@ -10,6 +10,7 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | Volume par appli, deux applis ensemble, deux sorties, sur émulateurs Android 15 et 17 | Commandes JSON envoyées à `com.phasma.volume.shell.Main` par adb, puis écran de l'appli avec Shizuku 13.6.0 | Détail et limites : `docs/VOLUME.md`, « Essais sur émulateur » |
 | R-121 sur le Nothing Phone (3a), Android 17 (rapport de Timothe) | Appli de test 0.0.1 | Volume par appli et deux applis ensemble : MARCHE. Deux sorties : MARCHE au troisième rapport, avec une règle unique (`docs/VOLUME.md`) |
 | Étapes 1 et 2 (T-141, T-142) sur émulateurs Android 15 et 17 | Touches par `sendevent`, `dumpsys audio`, captures | Panneau, volumes mémorisés, muet, verrouillage, sonnerie, deux applis ensemble : détail dans `docs/VOLUME.md` |
+| Étapes 3 et 4 (T-143, T-144) sur émulateur Android 15 | `dumpsys audio`, captures | Sortie par appli, styles et aperçu : détail dans `docs/VOLUME.md` |
 
 Non vérifié : une appli tierce envoyée sur une autre sortie (R-124), les appels pendant que l'arbitre du focus est actif.
 

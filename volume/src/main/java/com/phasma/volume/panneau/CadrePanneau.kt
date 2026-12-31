@@ -1,0 +1,27 @@
+package com.phasma.volume.panneau
+
+import android.annotation.SuppressLint
+import android.content.Context
+import android.view.MotionEvent
+import android.widget.FrameLayout
+
+/** Racine de la fenêtre du panneau. */
+@SuppressLint("ViewConstructor")
+internal class CadrePanneau(contexte: Context, private val surToucher: (dehors: Boolean) -> Unit) : FrameLayout(contexte) {
+
+    /**
+     * Android propose d'abord 320 dp aux fenêtres qui s'adaptent à leur contenu, et n'essaie plus
+     * large que si la vue se dit à l'étroit. Compose ne le dit pas : un panneau agrandi serait écrasé.
+     */
+    override fun onMeasure(largeur: Int, hauteur: Int) {
+        super.onMeasure(largeur, hauteur)
+        if (MeasureSpec.getMode(largeur) == MeasureSpec.AT_MOST && measuredWidth >= MeasureSpec.getSize(largeur)) {
+            setMeasuredDimension(measuredWidth or MEASURED_STATE_TOO_SMALL, measuredHeight)
+        }
+    }
+
+    override fun dispatchTouchEvent(evenement: MotionEvent): Boolean {
+        surToucher(evenement.actionMasked == MotionEvent.ACTION_OUTSIDE)
+        return super.dispatchTouchEvent(evenement)
+    }
+}

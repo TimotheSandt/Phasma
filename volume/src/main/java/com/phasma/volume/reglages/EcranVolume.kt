@@ -51,8 +51,8 @@ fun EcranVolume(installerShizuku: () -> Unit, modifier: Modifier = Modifier) {
 
     LifecycleResumeEffect(moteur) {
         serviceActif = panneauAutorise(contexte)
-        moteur.panneauOuvert = true
-        onPauseOrDispose { moteur.panneauOuvert = false }
+        moteur.reglagesOuverts = true
+        onPauseOrDispose { moteur.reglagesOuverts = false }
     }
 
     Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -71,6 +71,7 @@ fun EcranVolume(installerShizuku: () -> Unit, modifier: Modifier = Modifier) {
                 Interrupteur("Utiliser ce panneau", "Coupé : les touches ouvrent celui d'Android.", e.reglages.panneauActif, moteur::activerPanneau)
             }
         }
+        CarteStyle(e, moteur, peutEssayer = serviceActif)
         Carte("Sons simultanés") {
             Interrupteur(
                 "Laisser plusieurs applis jouer ensemble",
@@ -149,7 +150,7 @@ private fun CarteApplis(e: EtatVolume, moteur: MoteurVolume) = Carte("Applis qui
 }
 
 @Composable
-private fun Interrupteur(titre: String, detail: String, actif: Boolean, changer: (Boolean) -> Unit) = Row(
+internal fun Interrupteur(titre: String, detail: String, actif: Boolean, changer: (Boolean) -> Unit) = Row(
     Modifier.fillMaxWidth().toggleable(actif, role = Role.Switch, onValueChange = changer).padding(vertical = 4.dp),
     verticalAlignment = Alignment.CenterVertically,
     horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -162,7 +163,7 @@ private fun Interrupteur(titre: String, detail: String, actif: Boolean, changer:
 }
 
 @Composable
-private fun Carte(titre: String, contenu: @Composable ColumnScope.() -> Unit) = Surface(
+internal fun Carte(titre: String, contenu: @Composable ColumnScope.() -> Unit) = Surface(
     Modifier.fillMaxWidth(),
     shape = RoundedCornerShape(20.dp),
     color = MaterialTheme.colorScheme.surfaceContainerHigh,
