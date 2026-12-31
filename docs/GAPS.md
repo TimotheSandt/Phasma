@@ -400,7 +400,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 
 ## Volume (`:volume`, `:volume-app`)
 
-- T-140 : sortie par appli non validée sur le Nothing Phone (3a) : le matériel en est capable, la règle par appli reste à essayer sans les captures d'OpenDesk (R-121). Une capture d'une autre appli peut toujours la bloquer ; 0.1.1 le signale ; volume par appli et sons simultanés validés.
+- T-143 : jamais essayé avec une appli tierce sur le haut-parleur (R-124). Une capture posée avant par une autre appli (OpenDesk) bloque la règle ; le panneau le signale sans pouvoir l'empêcher. Une seule sortie en plus de l'habituelle. Pas de réglage du niveau propre à la deuxième sortie dans le panneau.
 - T-142 : `ArbitreFocus` a vu une sonnerie sur émulateur, jamais un guidage ; la reprise après un appel n'est testée que sur la JVM (R-123).
 - T-141 : sur l'écran de verrouillage de PHASMA sans code Android, le panneau montre aussi les applis (Android ne le dit pas verrouillé).
 - T-141 : consommation au repos non mesurée. Après un redémarrage, les réglages par appli et les sons simultanés ne reviennent qu'une fois Shizuku relancé, au premier son ou au premier appui sur volume.

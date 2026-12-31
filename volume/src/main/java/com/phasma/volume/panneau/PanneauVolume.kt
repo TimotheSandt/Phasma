@@ -7,6 +7,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -16,6 +18,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Slider
 import androidx.compose.material3.Surface
@@ -35,6 +38,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.volume.diagnostic.GenreSortie
+import com.phasma.volume.diagnostic.SortieDispo
 import com.phasma.volume.lien.EtatShizuku
 import com.phasma.volume.moteur.AppliSon
 import com.phasma.volume.moteur.EtatVolume
@@ -81,10 +86,10 @@ internal fun PanneauVolume(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         e.applis.forEach { a ->
-                            LigneAppli(a, e.reglages.pour(a.paquet)) { changement -> surGeste(); moteur.regler(a.paquet, changement) }
+                            LigneAppli(a, e.reglages.pour(a.paquet), e.sorties) { changement -> surGeste(); moteur.regler(a.paquet, changement) }
                         }
                     }
-                    phraseShizuku(e)?.let {
+                    (phraseShizuku(e) ?: e.avisSorties)?.let {
                         Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -97,9 +102,9 @@ internal fun PanneauVolume(
     }
 }
 
-/** Icône (toucher = muet), nom, curseur. */
+/** Icône (toucher = muet), nom, curseur, et sortie quand il y en a plusieurs. */
 @Composable
-internal fun LigneAppli(appli: AppliSon, reglage: ReglageAppli, changer: ((ReglageAppli) -> ReglageAppli) -> Unit) {
+internal fun LigneAppli(appli: AppliSon, reglage: ReglageAppli, sorties: List<SortieDispo>, changer: ((ReglageAppli) -> ReglageAppli) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         Icone(appli.icone, reglage.muet, if (reglage.muet) "Rendre le son à ${appli.nom}" else "Couper ${appli.nom}") {
             changer { it.copy(muet = !it.muet) }
@@ -117,9 +122,21 @@ internal fun LigneAppli(appli: AppliSon, reglage: ReglageAppli, changer: ((Regla
                 onValueChange = { v -> changer { it.copy(volume = v, muet = false) } },
                 modifier = Modifier.semantics { contentDescription = "Volume de ${appli.nom}" },
             )
+            if (sorties.size >= 2) ChoixSortie(reglage.sortie, sorties) { s -> changer { it.copy(sortie = s) } }
         }
     }
 }
+
+/** « Auto » suit Android ; un choix dont la sortie est débranchée reste mémorisé. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun ChoixSortie(choisie: GenreSortie?, sorties: List<SortieDispo>, choisir: (GenreSortie?) -> Unit) =
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        FilterChip(choisie == null, { choisir(null) }, { Text("Auto") })
+        sorties.forEach { s ->
+            FilterChip(choisie == s.genre, { choisir(s.genre) }, { Text(s.nom, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+        }
+    }
 
 @Composable
 private fun Icone(image: Bitmap?, attenuee: Boolean, action: String, surClic: () -> Unit) = Box(

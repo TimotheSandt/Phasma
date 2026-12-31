@@ -1,5 +1,6 @@
 package com.phasma.volume
 
+import com.phasma.volume.diagnostic.GenreSortie
 import com.phasma.volume.moteur.ReglageAppli
 import com.phasma.volume.moteur.ReglagesVolume
 import com.phasma.volume.panneau.Situation
@@ -14,8 +15,14 @@ class ReglagesVolumeTest {
     fun `aller et retour en JSON`() {
         val r = ReglagesVolume(panneauActif = false, sonsSimultanes = true)
             .avec("deezer", ReglageAppli(volume = 0.4f))
-            .avec("instagram", ReglageAppli(muet = true, exclusive = true))
+            .avec("instagram", ReglageAppli(muet = true, exclusive = true, sortie = GenreSortie.TELEPHONE))
         assertEquals(r, ReglagesVolume.depuisJson(r.versJson()))
+    }
+
+    @Test
+    fun `reglages ecrits par la version 0_1, sans sortie`() {
+        val ancien = """{"panneau":true,"simultanes":true,"applis":{"deezer":{"volume":0.5,"muet":false,"exclusive":false}}}"""
+        assertEquals(ReglageAppli(volume = 0.5f), ReglagesVolume.depuisJson(ancien).pour("deezer"))
     }
 
     @Test

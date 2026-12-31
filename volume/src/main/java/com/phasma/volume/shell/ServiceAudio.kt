@@ -28,6 +28,9 @@ internal class ServiceAudio(private val contexte: Context) {
     private val arbitre = ArbitreFocus(contexte, audio)
     private val routage = Routage(contexte, audio)
 
+    /** Captures d'autres applis passées avant notre règle de sortie, au dernier compte. */
+    private var concurrentes = 0
+
     private val verrou = Any()
     private var surveillance = Surveillance()
     private var erreurSurveillance: String? = null
@@ -112,6 +115,17 @@ internal class ServiceAudio(private val contexte: Context) {
                 focus.modeAppop(uid, paquet, c.getInt("mode"))
                 val apres = focus.modeAppop(uid, paquet)
                 check(apres == c.getInt("mode")) { "TAKE_AUDIO_FOCUS relu à $apres au lieu de ${c.getInt("mode")}" }
+            }
+            "sorties" -> {
+                val uids = entiers(c.getJSONArray("uids"))
+                if (uids.isEmpty()) {
+                    routage.arreter()
+                    concurrentes = 0
+                } else if (routage.exception(sortie(c.getInt("sortie")), uids) || concurrentes > 0) {
+                    // Une capture arrivée après la règle ne la gêne pas : inutile de recompter à chaque fois.
+                    concurrentes = capturesConcurrentes(commande("dumpsys", "media.audio_policy"))
+                }
+                r.put("concurrentes", concurrentes)
             }
             "sortie_uid" -> avecConcurrence(r) { routage.parUid(regles(c)) }
             "sortie_affinite" -> avecConcurrence(r) { routage.parAffinite(regles(c), sortie(c.getInt("defaut"))) }

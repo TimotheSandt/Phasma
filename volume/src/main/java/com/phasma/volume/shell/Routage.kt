@@ -23,6 +23,19 @@ internal class Routage(private val contexte: Context, private val audio: AudioMa
 
     fun sorties(): List<AudioDeviceInfo> = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).toList()
 
+    private var enPlace: Pair<Int, Set<Int>>? = null
+
+    /**
+     * Toutes les applis de [uids] sortent sur [sortie], par une règle unique. Sans effet si la même
+     * règle est déjà posée : la reposer couperait brièvement le son. Renvoie vrai si elle a changé.
+     */
+    fun exception(sortie: AudioDeviceInfo, uids: Set<Int>): Boolean {
+        if (enPlace == sortie.id to uids) return false
+        remplacer { enregistrer(listOf(melange(regleUid(*uids.toIntArray()), RENDER, sortie))) }
+        enPlace = sortie.id to uids
+        return true
+    }
+
     /** Une règle « cet uid sort ici » par couple ; les autres applis ne sont pas touchées. */
     fun parUid(regles: List<Pair<Int, AudioDeviceInfo>>) = remplacer {
         enregistrer(regles.map { (uid, sortie) -> melange(regleUid(uid), RENDER, sortie) })
@@ -82,6 +95,7 @@ internal class Routage(private val contexte: Context, private val audio: AudioMa
         relais = null
         politique?.let { Reflexion.appeler(audio, "unregisterAudioPolicy", it) }
         politique = null
+        enPlace = null
     }
 
     private fun enregistrer(melanges: List<Any>): Any {
@@ -96,9 +110,9 @@ internal class Routage(private val contexte: Context, private val audio: AudioMa
         return p
     }
 
-    private fun regleUid(uid: Int): Any {
+    private fun regleUid(vararg uids: Int): Any {
         val b = constructeurRegle()
-        Reflexion.appeler(b, "addMixRule", REGLE_UID, Integer.valueOf(uid))
+        uids.forEach { Reflexion.appeler(b, "addMixRule", REGLE_UID, Integer.valueOf(it)) }
         return Reflexion.appeler(b, "build")!!
     }
 

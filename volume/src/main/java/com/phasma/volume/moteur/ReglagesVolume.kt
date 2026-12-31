@@ -2,6 +2,7 @@ package com.phasma.volume.moteur
 
 import android.content.Context
 import androidx.core.content.edit
+import com.phasma.volume.diagnostic.GenreSortie
 import org.json.JSONObject
 
 /** Réglage mémorisé d'une appli. */
@@ -11,6 +12,8 @@ data class ReglageAppli(
     val muet: Boolean = false,
     /** Coupe les autres applis et se fait couper, même quand les sons simultanés sont activés. */
     val exclusive: Boolean = false,
+    /** Sortie choisie ; null : celle qu'Android utilise d'habitude. */
+    val sortie: GenreSortie? = null,
 ) {
     val volumeEffectif: Float get() = if (muet) 0f else volume
     val parDefaut: Boolean get() = this == ReglageAppli()
@@ -32,7 +35,7 @@ data class ReglagesVolume(
         .put("simultanes", sonsSimultanes)
         .put("applis", JSONObject().also { o ->
             applis.forEach { (paquet, r) ->
-                o.put(paquet, JSONObject().put("volume", r.volume.toDouble()).put("muet", r.muet).put("exclusive", r.exclusive))
+                o.put(paquet, JSONObject().put("volume", r.volume.toDouble()).put("muet", r.muet).put("exclusive", r.exclusive).put("sortie", r.sortie?.name ?: JSONObject.NULL))
             }
         })
         .toString()
@@ -47,7 +50,11 @@ data class ReglagesVolume(
                 o.getBoolean("simultanes"),
                 a.keys().asSequence().associateWith { p ->
                     val r = a.getJSONObject(p)
-                    ReglageAppli(r.getDouble("volume").toFloat().coerceIn(0f, 1f), r.getBoolean("muet"), r.getBoolean("exclusive"))
+                    ReglageAppli(
+                        r.getDouble("volume").toFloat().coerceIn(0f, 1f), r.getBoolean("muet"), r.getBoolean("exclusive"),
+                        // Absente des réglages écrits par la 0.1.
+                        GenreSortie.entries.firstOrNull { it.name == r.optString("sortie") },
+                    )
                 },
             )
         }.getOrDefault(ReglagesVolume())

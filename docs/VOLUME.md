@@ -70,6 +70,17 @@ A = Deezer, B = son de test, enceinte JBL Flip 5.
 - Deux règles de rendu ou l'affinité ne peuvent pas marcher sur ce téléphone : `registerPolicyMixes` attache les deux au premier canal ouvert, le même pour les deux. Il faut une seule règle, pour l'appli qui quitte la sortie par défaut.
 - Un service de la 0.0.1 tournait encore deux heures après : depuis la 0.1.1, il s'arrête avec l'appli (`IServiceAudio.attacher`).
 
+### Troisième rapport (0.1.0, téléphone redémarré, sans OpenDesk)
+- **« Règle pour B seulement » : marche** (14,3 s séparées, mesure et oreille). Deezer sur la JBL (`deep_buffer`), son de test sur le haut-parleur (`primary output`).
+- **« Capture de B » : marche** aussi (5,4 s, mesure et oreille).
+- Deux règles : tout sur l'enceinte. Affinité : tout sur le téléphone. Conforme à l'analyse ci-dessus.
+
+## Étape 3 : la sortie par appli
+- `planifierSorties` (logique pure) ne garde que les applis dont le choix diffère de la sortie habituelle, et une seule sortie en plus de celle-ci ; `Routage.exception` pose une règle unique pour toutes.
+- Le genre de sortie est mémorisé (téléphone, Bluetooth, filaire, USB), pas l'appareil. La règle est recalculée à chaque branchement ou débranchement.
+- Effet de bord attendu : le canal rapide suit la règle, donc les sons courts d'autres applis aussi (vu avec OpenDesk au premier rapport).
+- Émulateur Android 15, avec la sortie « téléphonie » comptée comme Bluetooth pour l'essai : l'appli change de sortie en cours de lecture, revient avec « Auto », et retrouve sa sortie après l'arrêt brutal de PHASMA Volume.
+
 ## Essais sur émulateur (2026-12-31)
 Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme une appli de musique. Émulateurs Google Android 15 (AE3A.240806.043) et Android 17 (CE2A.260420.051). Sans Bluetooth : la deuxième sortie est la sortie « téléphonie » de l'émulateur. Personne n'a écouté : ce sont les états rapportés par Android.
 

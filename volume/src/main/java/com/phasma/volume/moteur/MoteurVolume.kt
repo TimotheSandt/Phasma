@@ -2,12 +2,19 @@ package com.phasma.volume.moteur
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.media.AudioAttributes
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.media.AudioPlaybackConfiguration
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import androidx.core.graphics.drawable.toBitmap
+import com.phasma.volume.diagnostic.GenreSortie
+import com.phasma.volume.diagnostic.SortieDispo
+import com.phasma.volume.diagnostic.planifierSorties
 import com.phasma.volume.lien.ConnexionShizuku
 import com.phasma.volume.lien.EtatShizuku
 import com.phasma.volume.lien.Lien
@@ -36,6 +43,10 @@ data class EtatVolume(
     /** Applis qui jouent en ce moment. */
     val applis: List<AppliSon> = emptyList(),
     val reglages: ReglagesVolume = ReglagesVolume(),
+    /** Sorties branchées ; un choix n'a de sens qu'à partir de deux. */
+    val sorties: List<SortieDispo> = emptyList(),
+    /** Pourquoi un choix de sortie n'est pas respecté, en une phrase. */
+    val avisSorties: String? = null,
     val erreur: String? = null,
 )
 
@@ -70,6 +81,13 @@ class MoteurVolume private constructor(private val contexte: Context) {
             },
             Handler(Looper.getMainLooper()),
         )
+        audio.registerAudioDeviceCallback(
+            object : AudioDeviceCallback() {
+                override fun onAudioDevicesAdded(ajoutees: Array<out AudioDeviceInfo>?) = surSorties()
+                override fun onAudioDevicesRemoved(retirees: Array<out AudioDeviceInfo>?) = surSorties()
+            },
+            Handler(Looper.getMainLooper()),
+        )
         relireGeneral()
         rafraichir()
     }
@@ -85,7 +103,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
         val shizuku = connexion.etat()
         _etat.update { it.copy(shizuku = shizuku) }
         if (shizuku == EtatShizuku.PAS_LANCE) connexion.reclamer()
-        if (lien == null && shizuku == EtatShizuku.PRET) connecter()
+        if (lien == null && shizuku == EtatShizuku.PRET) connecter() else envoyerSorties()
         relireGeneral()
         if (panneauOuvert && lien != null) relireApplis()
     }
@@ -131,6 +149,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
         travail {
             if (apres.volumeEffectif != avant.volumeEffectif) envoyerVolumes()
             if (apres.exclusive != avant.exclusive) envoyerFocus()
+            if (apres.sortie != avant.sortie) envoyerSorties()
         }
     }
 
@@ -150,7 +169,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
             surFin(
                 when {
                     r == null -> "Réglages effacés. Sans Shizuku, rien d'autre n'était modifié."
-                    r.ok -> "Tout est remis par défaut."
+                    r.ok -> "Tout est remis par défaut.".also { _etat.update { e -> e.copy(avisSorties = null) } }
                     else -> "Réglages effacés, mais Android a répondu : ${r.erreur}"
                 },
             )
@@ -170,6 +189,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
             _etat.update { it.copy(connecte = true, erreur = null) }
             envoyerVolumes()
             envoyerFocus()
+            envoyerSorties()
         } catch (e: Exception) {
             lien = null
             _etat.update { it.copy(connecte = false, erreur = "${e.javaClass.simpleName}: ${e.message}") }
@@ -204,6 +224,45 @@ class MoteurVolume private constructor(private val contexte: Context) {
         val exclusives = JSONArray()
         r.applis.filterValues { it.exclusive }.keys.forEach { p -> uid(p)?.let(exclusives::put) }
         executer("focus_arbitre", "exclusives" to exclusives)
+    }
+
+    // --- Sorties
+
+    private fun surSorties() = travail {
+        relireGeneral()
+        envoyerSorties()
+    }
+
+    private fun sortiesBranchees(): List<SortieDispo> = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
+        .mapNotNull { d -> genre(d.type)?.let { SortieDispo(d.id, it, if (it == GenreSortie.TELEPHONE) "Téléphone" else d.productName.toString()) } }
+        .distinctBy { it.genre }
+        .sortedBy { it.genre }
+
+    /** Où va la musique sans règle de notre part. */
+    private fun sortieHabituelle(branchees: List<SortieDispo>): GenreSortie {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val musique = AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build()
+            audio.getAudioDevicesForAttributes(musique).firstNotNullOfOrNull { genre(it.type) }?.let { return it }
+        }
+        return ORDRE_ANDROID.firstOrNull { g -> branchees.any { it.genre == g } } ?: GenreSortie.TELEPHONE
+    }
+
+    private fun envoyerSorties() {
+        val branchees = sortiesBranchees()
+        val voulues = _etat.value.reglages.applis.mapNotNull { (paquet, r) -> r.sortie?.let { s -> uid(paquet)?.to(s) } }.toMap()
+        val plan = planifierSorties(voulues, branchees, sortieHabituelle(branchees))
+        val r = lien?.let {
+            executer("sorties", "uids" to JSONArray(plan.uids), "sortie" to (plan.sortie?.id ?: 0))
+        }
+        val avis = when {
+            r == null || plan.sortie == null -> null
+            !r.ok -> "Android a refusé la sortie choisie : ${r.erreur}"
+            r.json.optInt("concurrentes") > 0 ->
+                "Une autre appli capture le son du téléphone et peut bloquer le choix de sortie. Si c'est le cas, ferme-la ou redémarre le téléphone."
+            plan.refuses.isNotEmpty() -> "Une seule sortie en plus de l'habituelle à la fois : ${plan.sortie.nom} est utilisée."
+            else -> null
+        }
+        _etat.update { it.copy(sorties = branchees, avisSorties = avis) }
     }
 
     private fun relireApplis() {
@@ -243,6 +302,17 @@ class MoteurVolume private constructor(private val contexte: Context) {
         private const val FLUX = AudioManager.STREAM_MUSIC
         private const val ICONE = 96
         private const val RELANCE_MS = 10_000L
+
+        /** Priorité d'Android entre les sorties, avant Android 13 où il ne la dit pas. */
+        private val ORDRE_ANDROID = listOf(GenreSortie.BLUETOOTH, GenreSortie.USB, GenreSortie.FILAIRE)
+
+        private fun genre(type: Int): GenreSortie? = when (type) {
+            AudioDeviceInfo.TYPE_BUILTIN_SPEAKER -> GenreSortie.TELEPHONE
+            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, 26 /* BLE_HEADSET */, 27 /* BLE_SPEAKER */ -> GenreSortie.BLUETOOTH
+            AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> GenreSortie.FILAIRE
+            AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> GenreSortie.USB
+            else -> null
+        }
 
         @Volatile private var instance: MoteurVolume? = null
 

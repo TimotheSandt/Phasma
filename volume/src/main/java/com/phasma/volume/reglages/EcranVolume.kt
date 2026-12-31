@@ -126,12 +126,20 @@ private fun CarteApplis(e: EtatVolume, moteur: MoteurVolume) = Carte("Applis qui
     }
     e.applis.forEach { a ->
         val r = e.reglages.pour(a.paquet)
-        LigneAppli(a, r) { changement -> moteur.regler(a.paquet, changement) }
+        LigneAppli(a, r, e.sorties) { changement -> moteur.regler(a.paquet, changement) }
         if (e.reglages.sonsSimultanes) {
             Interrupteur("${a.nom} joue seule", "Elle coupe les autres et se fait couper, comme sans PHASMA.", r.exclusive) { oui ->
                 moteur.regler(a.paquet) { it.copy(exclusive = oui) }
             }
         }
+    }
+    e.avisSorties?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    if (e.reglages.applis.values.any { it.sortie != null }) {
+        Text(
+            "Pendant qu'une appli est envoyée ailleurs, les sons très courts (touches, certains jeux) peuvent la suivre. " +
+                "Chaque sortie garde son propre niveau général.",
+            style = MaterialTheme.typography.bodySmall,
+        )
     }
     val autres = e.reglages.applis.filterKeys { p -> e.applis.none { it.paquet == p } }
     if (autres.isNotEmpty()) {
