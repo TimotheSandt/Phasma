@@ -43,6 +43,7 @@ enum class SettingsGroup(val title: String) {
     WIDGETS("Widgets et comptes"),
     STATES("Screen States"),
     LOCK("Verrouillage et AOD"),
+    SOUND("Son par application"),
     ABOUT("À propos"),
 }
 
@@ -99,6 +100,7 @@ internal fun SettingsGroup.icon(): ImageVector = when (this) {
     SettingsGroup.WIDGETS -> PhasmaIcons.Widgets
     SettingsGroup.STATES -> PhasmaIcons.Layers
     SettingsGroup.LOCK -> Icons.Filled.Lock
+    SettingsGroup.SOUND -> PhasmaIcons.Sound
     SettingsGroup.ABOUT -> Icons.Filled.Info
 }
 

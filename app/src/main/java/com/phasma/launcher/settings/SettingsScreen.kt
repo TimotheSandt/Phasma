@@ -60,6 +60,7 @@ import com.phasma.launcher.wallpaper.DownloadState
 import com.phasma.launcher.wallpaper.LamaModel
 import com.phasma.launcher.wallpaper.ParallaxPreferences
 import com.phasma.launcher.widgets.ApiPollingManager
+import com.phasma.volume.reglages.EcranVolume
 
 /**
  * Settings screen (T-64): Apparence (theme, T-71), Accueil, Fond d'écran, Widgets, Screen States,
@@ -142,6 +143,11 @@ fun SettingsScreen(
                         }
                         SettingsGroup.STATES -> ScreenStatesSection(viewModel)
                         SettingsGroup.LOCK -> LockAndAodSection(context, viewModel)
+                        // Shared with the standalone PHASMA Volume app (T-141, docs/VOLUME.md).
+                        SettingsGroup.SOUND -> EcranVolume(
+                            installerShizuku = { openWebPage(context, SHIZUKU_URL) },
+                            modifier = Modifier.padding(16.dp),
+                        )
                         SettingsGroup.ABOUT -> AboutSection(context, viewModel)
                         SettingsGroup.APPEARANCE -> Unit
                     }
@@ -149,6 +155,13 @@ fun SettingsScreen(
             }
         }
     }
+}
+
+private const val SHIZUKU_URL = "https://github.com/RikkaApps/Shizuku/releases/tag/v13.6.0"
+
+private fun openWebPage(context: Context, url: String) {
+    runCatching { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+        .onFailure { Toast.makeText(context, "Aucun navigateur pour ouvrir $url", Toast.LENGTH_LONG).show() }
 }
 
 /** What each group shows on the first page (RE1), from the settings as they are now. */
@@ -177,6 +190,7 @@ private fun rememberGroupSummaries(theme: com.phasma.launcher.core.theme.PhasmaT
         SettingsGroup.WIDGETS to SettingsSummaries.widgets(tokens?.size),
         SettingsGroup.STATES to SettingsSummaries.states(count),
         SettingsGroup.LOCK to SettingsSummaries.lock(mode, lockLayout, aodLayout),
+        SettingsGroup.SOUND to "Panneau de volume, volume par appli, sons simultanés",
         SettingsGroup.ABOUT to "Version ${BuildConfig.VERSION_NAME}, licences, relancer l'accueil",
     )
 }

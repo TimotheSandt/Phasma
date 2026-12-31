@@ -13,9 +13,9 @@ import org.junit.Test
 class SettingsSummariesTest {
 
     @Test
-    fun `six groups then about, in the order of the screen`() {
+    fun `seven groups then about, in the order of the screen`() {
         assertEquals(
-            listOf("Apparence", "Accueil", "Fond d'écran", "Widgets et comptes", "Screen States", "Verrouillage et AOD", "À propos"),
+            listOf("Apparence", "Accueil", "Fond d'écran", "Widgets et comptes", "Screen States", "Verrouillage et AOD", "Son par application", "À propos"),
             SettingsGroup.entries.map { it.title },
         )
     }

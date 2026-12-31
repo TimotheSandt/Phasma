@@ -80,6 +80,9 @@ android {
 }
 
 dependencies {
+    // Son par application (T-141), code commun avec l'appli seule :volume-app
+    implementation(project(":volume"))
+
     // AndroidX Core
     implementation(libs.androidx.core.ktx)
     implementation(libs.androidx.lifecycle.runtime.ktx)

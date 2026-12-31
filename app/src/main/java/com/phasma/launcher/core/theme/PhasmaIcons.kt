@@ -22,6 +22,17 @@ object PhasmaIcons {
         }
     }
 
+    /** Three level bars: sound per app. */
+    val Sound: ImageVector by lazy {
+        materialIcon(name = "Phasma.Sound") {
+            materialPath {
+                moveTo(4f, 9f); lineTo(8f, 9f); lineTo(8f, 15f); lineTo(4f, 15f); close()
+                moveTo(10f, 4f); lineTo(14f, 4f); lineTo(14f, 20f); lineTo(10f, 20f); close()
+                moveTo(16f, 7f); lineTo(20f, 7f); lineTo(20f, 17f); lineTo(16f, 17f); close()
+            }
+        }
+    }
+
     /** Landscape in a frame (sky cut out, mountains filled): wallpaper. */
     val Wallpaper: ImageVector by lazy {
         materialIcon(name = "Phasma.Wallpaper") {
