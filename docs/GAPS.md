@@ -397,3 +397,10 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - Revue de #130 (T-133), à reprendre plus tard : la pochette n'est pas réduite avant l'affichage ; deux morceaux de même titre à la suite gardent la première pochette (clé « app|titre ») ; les sessions média sont relues chaque seconde au lieu d'écouter `addOnActiveSessionsChangedListener`.
 - Revue de #132 (T-135), à reprendre plus tard : l'adresse du fil RSS peut viser le réseau local (IP privée, localhost) ; les redirections https vers https restent suivies. Risque faible : l'adresse vient de l'utilisateur et le fil n'est montré qu'à lui.
 - Revue de #138 (T-135), à reprendre plus tard : `OnlineClient.get` ne regroupe pas deux demandes simultanées de la même adresse (deux appels, gênant pour le quota de CoinGecko ; un `Deferred` par clé réglerait ça) ; au-delà de 40 entrées, le cache est vidé d'un coup au lieu d'oublier la plus ancienne. Corrigé dans le même tri : tout fil qui contient une DTD est refusé avant l'analyse (`FeedParser.parse`, test `a DTD is refused before parsing`), même si le parseur d'Android ignore `disallow-doctype-decl`. Revue de #138 (dernière passe) : la recherche de `<!DOCTYPE` refuse aussi un fil où ce texte n'apparaît que dans un CDATA ou un commentaire ; un test fixant ce cas reste à écrire.
+
+## Volume (`:volume`, `:volume-app`)
+
+- T-140 : rien n'a tourné sur un téléphone (R-121) ; le Bluetooth n'a jamais été essayé, l'émulateur n'en a pas.
+- T-140 : `ArbitreFocus` n'a jamais vu un vrai appel, une alarme ou un guidage (`TableFocusTest` seulement). À essayer avant de le garder dans l'étape 2.
+- T-140 : le secours `app_process` passe par `Shizuku.newProcess`, privée dans l'API 13 et annoncée supprimée dans l'API 14.
+- T-140 : les textes de l'écran de test sont en dur dans le code ; l'écran sera remplacé à l'étape 1.

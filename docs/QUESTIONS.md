@@ -351,3 +351,10 @@ Retours de Timothe : boutons cachés (dont celui qui valide un Screen State), co
 - **Arrière-plan** : remplissage rapide sans modèle d'abord (T-122, `PyramidFill`) ; LaMa-Dilated (Apache 2.0, export Qualcomm AI Hub, zip de 170 Mo) proposé en option. AOT-GAN (57 Mo) est écarté : son export est entraîné sur des visages (CelebA-HQ).
 - **Émulateur** : proposé (environ 2 Go sur `/mnt/data`, supprimé à la fin) pour voir l'affichage sans le téléphone. En attente d'accord.
 - **Sélecteurs** : demandés pour « jours depuis », les dates, les heures (2026-12-05 00:17) puis « la même pour le taux de change ou d'autres trucs du genre » (01:04). T-125 couvre les réglages présents sur `dev` ; T-126 couvre ceux du jalon « Widgets courants » (fusionné dans `dev` le 2026-12-10) ; restent du texte libre les noms, l'adresse RSS, le texte LED, le pilote F1 et le dépôt GitHub.
+
+## Q-65 — Contrôle du son par application : structure et méthode (2026-12-31, à confirmer)
+- **Demande** : « inclus dans PHASMA mais je veux aussi l'avoir seul hors de phasma ».
+- **Lecture retenue** : un code commun (`:volume`), une appli seule (`:volume-app`, `com.phasma.volume`), et PHASMA qui l'utilise à partir de l'étape 1. Le dépôt n'est donc plus à module Gradle unique.
+- **Internet** : l'appli seule n'a pas la permission INTERNET ; PHASMA l'a déjà pour ses widgets, la contrainte ne peut y porter que sur le code de `:volume`.
+- **Licence** : aucun code de yume-chan/VolumeManager (GPL-2.0) n'est repris. En reprendre obligerait à publier PHASMA sous GPL-2.0 dès qu'un APK serait distribué.
+- **Sons simultanés** : la piste TAKE_AUDIO_FOCUS sur « ignore » fait échouer la demande de focus de l'appli. Un arbitre du focus (politique audio externe) est proposé à la place, à valider par R-121.

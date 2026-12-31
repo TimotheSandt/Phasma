@@ -33,7 +33,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Architecture
 
-The app is a single-module Android project (`app/`) using **Jetpack Compose + Hilt + Room + DataStore**. All dependencies are declared in `gradle/libs.versions.toml` (version catalog). Room schemas are exported to `app/schemas/` for migration tracking.
+The launcher lives in `app/`; per-app sound control lives in `volume/`, `volume-app/` and `volume-api-cachees/` (see `docs/VOLUME.md`), which `app/` does not use yet. `app/` uses **Jetpack Compose + Hilt + Room + DataStore**. All dependencies are declared in `gradle/libs.versions.toml` (version catalog). Room schemas are exported to `app/schemas/` for migration tracking.
 
 ### Module dependency graph
 

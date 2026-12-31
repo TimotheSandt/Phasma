@@ -2,6 +2,15 @@
 
 Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. Le reste est dans `GAPS.md`.
 
+## 2026-12-31 — Volume, étape 0 : appli de test (T-140)
+
+| Vérification | Commande | Résultat |
+|---|---|---|
+| Modules `:volume` et `:volume-app` | `./gradlew :volume:testDebugUnitTest :volume-app:assembleDebug :volume:lintDebug :volume-app:lintDebug` | 14 tests, 0 échec ; lint sans erreur |
+| Volume par appli, deux applis ensemble, deux sorties, sur émulateurs Android 15 et 17 | Commandes JSON envoyées à `com.phasma.volume.shell.Main` par adb, puis écran de l'appli avec Shizuku 13.6.0 | Détail et limites : `docs/VOLUME.md`, « Essais sur émulateur » |
+
+Non vérifié : le Nothing Phone (3a) (R-121), le Bluetooth, une écoute réelle.
+
 ## 2026-12-29 — revue de code par Revuo
 
 | Vérification | Commande | Résultat |
@@ -243,7 +252,7 @@ Aucune fonctionnalité n'est encore prouvée sur appareil : aucun appareil n'ét
 
 | Vérification | Commande | Résultat |
 |---|---|---|
-| Indicateur, transitions, zones, préférence | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 313 tests, 0 échec, dont `PageIndicatorMathTest` 5, `PageTransitionTest` 6, `GestureZoneHandlerTest` 5, `PageTransitionSettingsTest` 3 (DataStore réel) ; aucun avertissement Kotlin ; lint 0 erreur. UI non vérifiée sur appareil (R-23) ; menu Screen State absent (GAPS, T-47) |
+| Indicateur, transitions, zones, préférence | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --console=plain` | BUILD SUCCESSFUL ; 314 tests, 0 échec, dont `PageIndicatorMathTest` 5, `PageTransitionTest` 6, `GestureZoneHandlerTest` 5, `PageTransitionSettingsTest` 3 (DataStore réel) ; aucun avertissement Kotlin ; lint 0 erreur. UI non vérifiée sur appareil (R-23) ; menu Screen State absent (GAPS, T-47) |
 | Revue CodeRabbit #39 (Fondu en RTL, échec d'écriture DataStore) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 316 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Test rouge en commit séparé : `PageTransitionTest` (translation du Fondu non inversée en RTL). `PageTransitionSettingsTest` : une écriture qui échoue renvoie `false` sans exception (message « Transition non enregistrée » côté `HomeViewModel`), une annulation est relancée. RTL non vérifié sur appareil |
 | Fusion de `milestone/v0.5` (#40, widgets entre les couches) | `./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease --console=plain --rerun-tasks` | BUILD SUCCESSFUL ; 328 tests, 0 échec ; aucun avertissement Kotlin ; lint 0 erreur. Conflit de `HomeScreen.kt` résolu en gardant `depthScene` et `pageTransition` ; interaction Profondeur × widgets derrière une couche notée dans GAPS |
 
