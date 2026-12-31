@@ -2,23 +2,28 @@ package com.phasma.volume.diagnostic
 
 /**
  * Règles d'un arbitre du focus audio qui laisse plusieurs applis jouer ensemble. Logique pure.
- *  - Demande durable (musique, vidéo) : accordée, personne d'autre n'est prévenu.
+ *  - Demande durable (musique, vidéo) : accordée ; les autres continuent, sauf si l'une des deux est
+ *    « exclusive » (réglage par appli) : elle coupe et se fait couper, comme Android d'origine.
  *  - Demande passagère (appel, sonnerie, guidage, message vocal) : accordée, et les autres sont mis
  *    en pause ou baissés comme d'habitude, puis reprennent quand elle se termine.
  */
 class TableFocus<T> {
-    private data class Demande<T>(val client: String, val info: T, val gain: Int)
+    private data class Demande<T>(val client: String, val info: T, val gain: Int, val exclusif: Boolean)
 
     data class Avis<T>(val destinataire: T, val changement: Int)
 
     private val demandes = LinkedHashMap<String, Demande<T>>()
 
     /** Enregistre la demande et renvoie les avis à envoyer aux autres applis. */
-    fun demander(client: String, info: T, gain: Int): List<Avis<T>> {
+    fun demander(client: String, info: T, gain: Int, exclusif: Boolean = false): List<Avis<T>> {
         // Un client qui redemande remplace sa demande : une pause qu'il causait doit être levée.
         val leves = retirer(client)
-        demandes[client] = Demande(client, info, gain)
-        val perte = perte(gain) ?: return leves
+        val nouvelle = Demande(client, info, gain, exclusif)
+        val coupes = if (passagere(gain)) emptyList() else demandes.values.filter { !passagere(it.gain) && (exclusif || it.exclusif) }
+        // Une perte définitive retire l'appli de la liste, comme le fait Android.
+        coupes.forEach { demandes.remove(it.client) }
+        demandes[client] = nouvelle
+        val perte = perte(gain) ?: return leves.filter { a -> coupes.none { it.info == a.destinataire } } + coupes.map { Avis(it.info, PERTE) }
         // Déjà en pause à cause d'une autre demande passagère : inutile de prévenir deux fois.
         val dejaPrevenus = demandes.values.any { it.client != client && passagere(it.gain) } && leves.isEmpty()
         return if (dejaPrevenus) emptyList() else durables(sauf = client).map { Avis(it, perte) }
@@ -46,6 +51,7 @@ class TableFocus<T> {
         const val GAIN_PASSAGER = 2
         const val GAIN_PASSAGER_BAISSE = 3
         const val GAIN_PASSAGER_EXCLUSIF = 4
+        const val PERTE = -1
         const val PERTE_PASSAGERE = -2
         const val PERTE_BAISSE = -3
     }

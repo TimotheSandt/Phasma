@@ -129,7 +129,7 @@ class ConnexionShizuku(private val contexte: Context) {
 
     private companion object {
         const val PAQUET = "moe.shizuku.privileged.api"
-        const val VERSION_SERVICE = 1
+        const val VERSION_SERVICE = 2
         const val DELAI_SERVICE_S = 10L
     }
 }

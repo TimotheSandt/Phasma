@@ -14,6 +14,8 @@ import com.phasma.volume.diagnostic.TableFocus
 internal class ArbitreFocus(private val contexte: Context, private val audio: AudioManager) {
     private val table = TableFocus<AudioFocusInfo>()
     private var politique: Any? = null
+    /** Uids qui gardent le comportement d'origine : couper les autres et se faire couper. */
+    @Volatile private var exclusives: Set<Int> = emptySet()
     @Volatile var erreur: String? = null
         private set
 
@@ -21,7 +23,7 @@ internal class ArbitreFocus(private val contexte: Context, private val audio: Au
     private val ecoute = object : AudioPolicy.AudioPolicyFocusListener() {
         override fun onAudioFocusRequest(afi: AudioFocusInfo, requestResult: Int) = proteger {
             Reflexion.appeler(audio, "setFocusRequestResult", afi, AudioManager.AUDIOFOCUS_REQUEST_GRANTED, politique)
-            envoyer(table.demander(afi.clientId, afi, afi.gainRequest))
+            envoyer(table.demander(afi.clientId, afi, afi.gainRequest, afi.clientUid in exclusives))
         }
 
         override fun onAudioFocusAbandon(afi: AudioFocusInfo) = proteger { envoyer(table.retirer(afi.clientId)) }
@@ -29,7 +31,8 @@ internal class ArbitreFocus(private val contexte: Context, private val audio: Au
 
     val actif: Boolean get() = politique != null
 
-    fun demarrer() {
+    fun demarrer(exclusives: Set<Int> = emptySet()) {
+        this.exclusives = exclusives
         if (actif) return
         val constructeur = Class.forName("android.media.audiopolicy.AudioPolicy\$Builder")
             .getConstructor(Context::class.java).newInstance(contexte)

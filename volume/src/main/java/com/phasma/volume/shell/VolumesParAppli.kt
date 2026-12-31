@@ -30,8 +30,24 @@ internal class VolumesParAppli(private val audio: AudioManager, private val fil:
             suiviActif = true
         }
         val lecteurs = Lecteur.tous(audio).filter { it.uid == uid }
-        lecteurs.forEach { it.regler(volume); dejaRegles += it.piid }
+        lecteurs.forEach { l ->
+            // Un lecteur peut se fermer entre la liste et le réglage : ce n'est pas une erreur.
+            val refus = runCatching { l.regler(volume) }.exceptionOrNull()
+            if (refus == null) dejaRegles += l.piid else if (refus !is IllegalStateException) throw refus
+        }
         return lecteurs.size
+    }
+
+    /** Remplace tous les volumes voulus : ce qui n'y est plus revient à 100 %. */
+    @Synchronized
+    fun definir(nouveaux: Map<Int, Float>) {
+        val rendus = voulus.keys - nouveaux.keys
+        val changes = nouveaux.filter { (uid, v) -> voulus[uid] != v }
+        voulus.keys.removeAll(rendus)
+        if (rendus.isNotEmpty()) {
+            Lecteur.tous(audio).filter { it.uid in rendus }.forEach { runCatching { it.regler(1f) }; dejaRegles -= it.piid }
+        }
+        changes.forEach { (uid, v) -> regler(uid, v) }
     }
 
     fun derniereErreur(): String? = erreurReapplication

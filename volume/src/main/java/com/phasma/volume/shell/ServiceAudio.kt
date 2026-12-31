@@ -2,6 +2,7 @@ package com.phasma.volume.shell
 
 import android.content.Context
 import android.content.pm.PackageManager
+import android.media.AudioAttributes
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
@@ -35,11 +36,14 @@ internal class ServiceAudio(private val contexte: Context) {
 
     /** Canaux matériels et leur sortie, relevés une fois pendant que deux applis jouent. */
     private var canaux: String? = null
-    @Volatile private var actif = true
 
-    init {
-        thread(name = "surveillance", isDaemon = true) {
-            while (actif) {
+    /** Relevés réguliers, pour l'écran de diagnostic seulement : rien ne tourne au repos. */
+    @Volatile private var releves: Thread? = null
+
+    private fun demarrerReleves() {
+        if (releves?.isAlive == true) return
+        releves = thread(name = "surveillance", isDaemon = true) {
+            while (releves === Thread.currentThread()) {
                 try {
                     val (audibles, muets) = Lecteur.tous(audio)
                         .filter { it.enLecture && it.uid >= Process.FIRST_APPLICATION_UID }
@@ -79,14 +83,21 @@ internal class ServiceAudio(private val contexte: Context) {
             "lecteurs" -> r.put("lecteurs", Lecteur.tous(audio).json())
             "volume" -> r.put("touches", volumes.regler(c.getInt("uid"), c.getDouble("volume").toFloat()))
             "volumes_fin" -> volumes.toutRemettre()
-            "surveillance_debut" -> synchronized(verrou) { surveillance = Surveillance(); erreurSurveillance = null; raisonsMuet.clear(); canaux = null }
+            "surveillance_debut" -> {
+                synchronized(verrou) { surveillance = Surveillance(); erreurSurveillance = null; raisonsMuet.clear(); canaux = null }
+                demarrerReleves()
+            }
+            "surveillance_fin" -> releves = null
+            "en_lecture" -> enLecture(r)
+            "volumes" -> volumes.definir(volumesVoulus(c))
+            "general" -> audio.setStreamVolume(AudioManager.STREAM_MUSIC, c.getInt("index"), 0)
             "surveillance" -> releve(c, r)
             "focus_multi" -> {
                 val voulu = c.getBoolean("actif")
                 r.put("avant", focus.multiActif())
                 check(focus.multi(voulu)) { "setMultiAudioFocusEnabled($voulu) n'a pas pris : la relecture donne ${!voulu}" }
             }
-            "focus_arbitre" -> arbitre.demarrer()
+            "focus_arbitre" -> arbitre.demarrer(entiers(c.optJSONArray("exclusives")))
             "focus_arbitre_fin" -> arbitre.arreter()
             "focus_isoler" -> check(focus.isoler(c.getInt("uid"))) {
                 "enterFocusIsolation a renvoyé null : fonction désactivée dans cette version, ou refusée"
@@ -111,6 +122,25 @@ internal class ServiceAudio(private val contexte: Context) {
             else -> throw IllegalArgumentException("commande inconnue : $nom")
         }
     }
+
+    /** Applis qui jouent un son de contenu : ni notification, ni alarme, ni voix d'appel. */
+    private fun enLecture(r: JSONObject) {
+        val applis = JSONArray()
+        Lecteur.tous(audio)
+            .filter { it.enLecture && it.uid >= Process.FIRST_APPLICATION_UID && it.usage in USAGES_CONTENU }
+            .map { it.uid }.distinct()
+            .forEach { uid ->
+                applis.put(JSONObject().put("uid", uid).put("paquets", JSONArray(contexte.packageManager.getPackagesForUid(uid)?.toList().orEmpty())))
+            }
+        r.put("applis", applis)
+    }
+
+    private fun volumesVoulus(c: JSONObject): Map<Int, Float> {
+        val t = c.getJSONArray("applis")
+        return (0 until t.length()).associate { i -> t.getJSONObject(i).let { it.getInt("uid") to it.getDouble("volume").toFloat() } }
+    }
+
+    private fun entiers(t: JSONArray?): Set<Int> = t?.let { (0 until it.length()).mapTo(HashSet(), it::getInt) }.orEmpty()
 
     private fun regles(c: JSONObject): List<Pair<Int, AudioDeviceInfo>> {
         val t = c.getJSONArray("regles")
@@ -170,7 +200,7 @@ internal class ServiceAudio(private val contexte: Context) {
     }
 
     fun finir(): Nothing {
-        actif = false
+        releves = null
         runCatching { toutAnnuler() }
         exitProcess(0)
     }
@@ -186,6 +216,7 @@ internal class ServiceAudio(private val contexte: Context) {
 
     private companion object {
         const val PAS_MS = 400L
+        val USAGES_CONTENU = setOf(AudioAttributes.USAGE_UNKNOWN, AudioAttributes.USAGE_MEDIA, AudioAttributes.USAGE_GAME, AudioAttributes.USAGE_ASSISTANT)
         const val AVANT_CANAUX_MS = 1_500L
 val JOURNAL_AUDIO = Regex("^[WEF]/((Audio|APM|AS\\.|MediaFocus)[^:]*:|Binder *: .*Exception)")
         val ADRESSE = Regex("(?:[0-9A-Fa-f]{2}:){4}([0-9A-Fa-f]{2}:[0-9A-Fa-f]{2})")

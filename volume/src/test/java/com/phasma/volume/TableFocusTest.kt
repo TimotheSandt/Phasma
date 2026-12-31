@@ -5,6 +5,7 @@ import com.phasma.volume.diagnostic.TableFocus.Avis
 import com.phasma.volume.diagnostic.TableFocus.Companion.GAIN
 import com.phasma.volume.diagnostic.TableFocus.Companion.GAIN_PASSAGER
 import com.phasma.volume.diagnostic.TableFocus.Companion.GAIN_PASSAGER_BAISSE
+import com.phasma.volume.diagnostic.TableFocus.Companion.PERTE
 import com.phasma.volume.diagnostic.TableFocus.Companion.PERTE_BAISSE
 import com.phasma.volume.diagnostic.TableFocus.Companion.PERTE_PASSAGERE
 import org.junit.Assert.assertEquals
@@ -58,5 +59,25 @@ class TableFocusTest {
     @Test
     fun `client inconnu`() {
         assertEquals(rien, table.retirer("x"))
+    }
+
+    @Test
+    fun `une appli exclusive coupe les autres et se fait couper`() {
+        table.demander("a", "Deezer", GAIN)
+        table.demander("b", "Instagram", GAIN)
+        assertEquals(
+            listOf(Avis("Deezer", PERTE), Avis("Instagram", PERTE)),
+            table.demander("c", "Podcasts", GAIN, exclusif = true),
+        )
+        assertEquals(listOf(Avis("Podcasts", PERTE)), table.demander("a", "Deezer", GAIN))
+        // Podcasts a perdu le focus pour de bon : un appel ne le concerne plus.
+        assertEquals(listOf(Avis("Deezer", PERTE_PASSAGERE)), table.demander("appel", "Téléphone", GAIN_PASSAGER))
+    }
+
+    @Test
+    fun `une exclusive n'est pas coupee par un appel mais mise en pause`() {
+        table.demander("c", "Podcasts", GAIN, exclusif = true)
+        assertEquals(listOf(Avis("Podcasts", PERTE_PASSAGERE)), table.demander("appel", "Téléphone", GAIN_PASSAGER))
+        assertEquals(listOf(Avis("Podcasts", GAIN)), table.retirer("appel"))
     }
 }

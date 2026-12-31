@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="volume_service_nom">Panneau de volume PHASMA</string>
+    <string name="volume_service_description">Remplace le panneau de volume d\'Android par celui de PHASMA. Il n\'utilise que les touches de volume, ne lit pas l\'écran et n\'envoie rien.</string>
+</resources>

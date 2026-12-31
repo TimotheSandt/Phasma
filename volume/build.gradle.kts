@@ -1,12 +1,13 @@
 plugins {
     alias(libs.plugins.android.library)
     alias(libs.plugins.kotlin.android)
+    alias(libs.plugins.kotlin.compose)
 }
 
 // Code commun du contrôle du son par application : utilisé par l'appli seule (:volume-app) et,
 // à partir de l'étape 1, par PHASMA (:app). Il ne dépend d'aucun des deux.
 android {
-    namespace = "com.phasma.volume.commun"
+    namespace = "com.phasma.volume"
     compileSdk = 35
 
     defaultConfig {
@@ -25,11 +26,20 @@ android {
 
     buildFeatures {
         aidl = true
+        compose = true
     }
 }
 
 dependencies {
     compileOnly(project(":volume-api-cachees"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(platform(libs.compose.bom))
+    implementation(libs.compose.ui)
+    implementation(libs.compose.foundation)
+    implementation(libs.compose.material3)
     implementation(libs.shizuku.api)
     implementation(libs.shizuku.provider)
 

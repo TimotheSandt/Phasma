@@ -14,8 +14,11 @@
         android:theme="@style/Theme.PhasmaVolume">
         <activity
             android:name=".ActiviteLabo"
-            android:exported="true"
-            android:launchMode="singleTask">
+            android:exported="false"
+            android:launchMode="singleTask" />
+        <activity
+            android:name=".ActiviteVolume"
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />

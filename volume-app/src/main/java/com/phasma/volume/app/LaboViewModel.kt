@@ -303,6 +303,7 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
         try {
             val nouveau = withContext(Dispatchers.IO) { connexion.connecter(::surPerte) }
             lien = nouveau
+            commande("surveillance_debut")
             val etat = commande("etat")
             val j = etat.json
             val droits = j.optJSONObject("droits")
