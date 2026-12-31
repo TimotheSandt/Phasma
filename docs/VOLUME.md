@@ -36,6 +36,23 @@ adb shell 'P=$(pm path moe.shizuku.privileged.api); $(dirname ${P#package:})/lib
 | Sortie par appli | Règle par uid ou affinité ; il faut une sortie matérielle ouverte pour chaque appareil : c'est là que tout dépend du fabricant | `AudioPolicyManager.registerPolicyMixes` |
 | Appli en arrière-plan | Android 17 rend muette une appli qui joue sans service de premier plan (`opControlAudio`) | `AudioPlaybackConfiguration.MUTED_BY_OP_CONTROL_AUDIO` |
 
+## Résultats sur le Nothing Phone (3a) (2026-12-31, rapport de Timothe)
+Android 17, Nothing OS C5.0-261106-1007, Shizuku 13.6.0 (UserService), écouteurs Nothing Ear (a), A = Prime Video, B = OpenDesk.
+
+| Essai | Résultat |
+|---|---|
+| Volume d'une seule appli | **Marche** (mesure et oreille) |
+| Arbitre du focus PHASMA | **Marche** : 9 s ensemble (mesure et oreille) |
+| Multi-focus d'Android, isolement par uid | Refusés, avec les mêmes erreurs que sur l'émulateur Android 17 |
+| Règle pour B seulement | Android annonce deux sorties pendant 22,7 s, mais **tout s'entend dans les écouteurs** |
+| Une règle pour chacune, affinité | Les deux finissent en Bluetooth |
+| Sonde matérielle, capture | Essais faussés, voir ci-dessous |
+
+Lecture des journaux du téléphone :
+- Le haut-parleur et le Bluetooth sont servis par le même module audio (`primary`), par des canaux différents : `primary output` (rapide), `deep_buffer` (musique), `voip_rx` (appels). Deux sons sur le même canal ne peuvent pas se séparer.
+- La première sonde mettait ses deux sons dans le même canal ; la capture échouait parce que le service gardait l'identité de l'appli appelante. Les deux sont corrigés en 0.0.3.
+- Pendant « Règle pour B seulement », Android avait bien mis `primary output` sur le haut-parleur et `deep_buffer` en Bluetooth. Hypothèse, pas prouvée : la couche matérielle ramène tout sur une seule sortie. La sonde 0.0.3 doit trancher.
+
 ## Essais sur émulateur (2026-12-31)
 Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme une appli de musique. Émulateurs Google Android 15 (AE3A.240806.043) et Android 17 (CE2A.260420.051). Sans Bluetooth : la deuxième sortie est la sortie « téléphonie » de l'émulateur. Personne n'a écouté : ce sont les états rapportés par Android.
 

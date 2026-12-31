@@ -400,7 +400,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 
 ## Volume (`:volume`, `:volume-app`)
 
-- T-140 : rien n'a tourné sur un téléphone (R-121) ; le Bluetooth n'a jamais été essayé, l'émulateur n'en a pas.
+- T-140 : sortie par appli non validée sur le Nothing Phone (3a) (R-121, partie 3 à refaire avec la 0.0.3) ; volume par appli et sons simultanés validés.
 - T-140 : `ArbitreFocus` n'a jamais vu un vrai appel, une alarme ou un guidage (`TableFocusTest` seulement). À essayer avant de le garder dans l'étape 2.
 - T-140 : le secours `app_process` passe par `Shizuku.newProcess`, privée dans l'API 13 et annoncée supprimée dans l'API 14.
 - T-140 : les textes de l'écran de test sont en dur dans le code ; l'écran sera remplacé à l'étape 1.

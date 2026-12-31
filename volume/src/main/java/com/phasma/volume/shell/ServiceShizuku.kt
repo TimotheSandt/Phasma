@@ -1,5 +1,6 @@
 package com.phasma.volume.shell
 
+import android.os.Binder
 import android.os.Handler
 import android.os.Looper
 import com.phasma.volume.IServiceAudio
@@ -17,7 +18,16 @@ class ServiceShizuku : IServiceAudio.Stub() {
         }
     }
 
-    override fun executer(commande: String): String = service.executer(commande)
+    override fun executer(commande: String): String {
+        // Sinon Android croit que c'est l'appli, sans droits, qui agit : AudioPolicy vérifie
+        // l'appelant du binder et non ce processus (checkCallingOrSelfPermission).
+        val appelant = Binder.clearCallingIdentity()
+        return try {
+            service.executer(commande)
+        } finally {
+            Binder.restoreCallingIdentity(appelant)
+        }
+    }
 
     override fun destroy() {
         service.finir()

@@ -105,12 +105,12 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
 
     fun lancer(essai: Essai) = travail {
         val e = _etat.value
-        if (essai != Essai.MATERIEL && (e.a == null || (essai != Essai.VOLUME && e.b == null))) {
+        if (!essai.materiel && (e.a == null || (essai != Essai.VOLUME && e.b == null))) {
             return@travail dire("Choisis d'abord tes applis, plus haut.")
         }
         when (essai) {
             Essai.VOLUME -> essaiVolume(e.a!!)
-            Essai.MATERIEL -> essaiMateriel()
+            Essai.MATERIEL, Essai.MATERIEL_VOIX -> essaiMateriel(essai)
             else -> demarrer(essai, e.a!!, e.b!!)
         }
     }
@@ -163,14 +163,14 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
         )
     }
 
-    private suspend fun essaiMateriel() {
+    private suspend fun essaiMateriel(essai: Essai) {
         son.arreter()
         val hp = sortie(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
         val bt = bluetooth()
         if (hp == null || bt == null) return dire("Aucune enceinte Bluetooth connectée pour le son.")
-        val r = runCatching { withContext(Dispatchers.IO) { SondeMaterielle.jouer(hp, bt, 5_000) } }
+        val r = runCatching { withContext(Dispatchers.IO) { SondeMaterielle.jouer(hp, bt, voix = essai == Essai.MATERIEL_VOIX, dureeMs = 5_000) } }
         noter(
-            Essai.MATERIEL,
+            essai,
             r.fold(
                 { Resultat(if (it.reussi) Constat.REUSSI else Constat.ECHEC, it.detail) },
                 { Resultat(Constat.ECHEC, "sonde interrompue", "${it.javaClass.simpleName}: ${it.message}") },
@@ -268,7 +268,8 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
                 constat,
                 "ensemble ${enSecondes(ensemble)}" +
                     (if (essai.groupe == Groupe.SORTIES) ", séparées ${enSecondes(r.json.getLong("separesMs"))}" else "") +
-                    " ; $detail" + (relais?.let { " ; relais : $it" } ?: ""),
+                    " ; $detail" + (relais?.let { " ; relais : $it" } ?: "") +
+                    r.json.optString("canaux").let { if (it.isEmpty()) "" else " ; canaux : $it" },
                 erreurs.joinToString(" ; ").ifEmpty { null },
             ),
         )

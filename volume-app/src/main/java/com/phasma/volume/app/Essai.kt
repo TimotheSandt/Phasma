@@ -29,33 +29,41 @@ enum class Essai(val groupe: Groupe, val titre: String, val consigne: String, va
     ),
     MATERIEL(
         Groupe.SORTIES, "Le téléphone sait-il le faire ?",
-        "Mets A et B en pause. Deux sons de test : le grave sur le haut-parleur, l'aigu sur l'enceinte, 5 secondes.",
-        "As-tu entendu le grave sur le téléphone et l'aigu sur l'enceinte, ensemble ?",
+        "Mets A et B en pause. Deux sons de test : le grave sur le haut-parleur, l'aigu sur l'enceinte ou les écouteurs, 5 secondes.",
+        "As-tu entendu le grave sur le téléphone et l'aigu sur l'enceinte ou les écouteurs, ensemble ?",
+    ),
+    MATERIEL_VOIX(
+        Groupe.SORTIES, "Et par le canal des appels ?",
+        "Le même essai, 5 secondes, en passant par une autre voie du téléphone.",
+        "As-tu entendu le grave sur le téléphone et l'aigu sur l'enceinte ou les écouteurs, ensemble ?",
     ),
     SORTIE_EXCEPTION(
         Groupe.SORTIES, "Règle pour B seulement",
         "Touche Lancer, fais jouer A et B 10 secondes, reviens et touche Vérifier.",
-        "A sortait-elle sur l'enceinte et B sur le téléphone, en même temps ?",
+        "A sortait-elle sur l'enceinte ou les écouteurs et B sur le téléphone, en même temps ?",
     ),
     SORTIE_DEUX_REGLES(
         Groupe.SORTIES, "Une règle pour A, une pour B",
         "Même geste.",
-        "A sortait-elle sur l'enceinte et B sur le téléphone, en même temps ?",
+        "A sortait-elle sur l'enceinte ou les écouteurs et B sur le téléphone, en même temps ?",
     ),
     SORTIE_AFFINITE(
         Groupe.SORTIES, "Affinité (setUidDeviceAffinity)",
         "Même geste.",
-        "A sortait-elle sur l'enceinte et B sur le téléphone, en même temps ?",
+        "A sortait-elle sur l'enceinte ou les écouteurs et B sur le téléphone, en même temps ?",
     ),
     SORTIE_CAPTURE(
         Groupe.SORTIES, "Capture de B, rejouée sur le téléphone",
         "Même geste. Solution de rechange : le son de B arrive avec un peu de retard.",
-        "A sortait-elle sur l'enceinte et B sur le téléphone, en même temps ?",
+        "A sortait-elle sur l'enceinte ou les écouteurs et B sur le téléphone, en même temps ?",
     ),
     ;
 
     /** L'essai reste actif pendant qu'on va jouer dans les applis, jusqu'à « Vérifier ». */
-    val enDeuxTemps get() = this != VOLUME && this != MATERIEL
+    val enDeuxTemps get() = this != VOLUME && !materiel
+
+    /** Sons de l'appli elle-même : ni A ni B, ni Shizuku. */
+    val materiel get() = this == MATERIEL || this == MATERIEL_VOIX
 }
 
 enum class Groupe(val titre: String, val aide: String) {
@@ -66,6 +74,6 @@ enum class Groupe(val titre: String, val aide: String) {
     ),
     SORTIES(
         "3. Deux sorties en même temps",
-        "Connecte l'enceinte Bluetooth d'abord. Il faut qu'une méthode de la partie 2 marche et soit active.",
+        "Connecte l'enceinte ou les écouteurs d'abord, et lance l'arbitre du focus dans la partie 2. Choisis pour B une appli dont tu es sûr qu'elle joue un son en continu : le son de test convient.",
     ),
 }

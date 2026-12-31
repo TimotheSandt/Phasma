@@ -130,6 +130,8 @@ internal class Routage(private val contexte: Context, private val audio: AudioMa
         private val piste = AudioTrack.Builder()
             .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
             .setAudioFormat(FORMAT)
+            // Autre canal matériel que la musique (deep buffer), sinon les deux sons partagent la sortie.
+            .setPerformanceMode(AudioTrack.PERFORMANCE_MODE_LOW_LATENCY)
             .setBufferSizeInBytes(
                 AudioTrack.getMinBufferSize(TAUX, AudioFormat.CHANNEL_OUT_STEREO, AudioFormat.ENCODING_PCM_16BIT) * 2,
             )

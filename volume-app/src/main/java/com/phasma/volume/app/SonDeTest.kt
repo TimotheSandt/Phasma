@@ -13,14 +13,15 @@ import kotlin.math.sin
 private const val TAUX = 48_000
 
 /** Son continu d'une seconde répétée ; seules les API publiques d'Android sont utilisées. */
-internal fun pisteDeTest(frequence: Int): AudioTrack {
+internal fun pisteDeTest(frequence: Int, mode: Int = AudioTrack.PERFORMANCE_MODE_NONE, usage: Int = AudioAttributes.USAGE_MEDIA): AudioTrack {
     val echantillons = ShortArray(TAUX) { i -> (sin(2 * PI * frequence * i / TAUX) * Short.MAX_VALUE * 0.25).toInt().toShort() }
     return AudioTrack.Builder()
-        .setAudioAttributes(AudioAttributes.Builder().setUsage(AudioAttributes.USAGE_MEDIA).build())
+        .setAudioAttributes(AudioAttributes.Builder().setUsage(usage).build())
         .setAudioFormat(
             AudioFormat.Builder().setSampleRate(TAUX).setEncoding(AudioFormat.ENCODING_PCM_16BIT)
                 .setChannelMask(AudioFormat.CHANNEL_OUT_MONO).build(),
         )
+        .setPerformanceMode(mode)
         .setTransferMode(AudioTrack.MODE_STATIC)
         .setBufferSizeInBytes(echantillons.size * 2)
         .build()
@@ -66,13 +67,19 @@ internal class SonDeTest(contexte: Context, private val surChangement: (String) 
 
 /**
  * Le matériel sait-il jouer sur deux sorties à la fois ? Deux sons de cette seule appli, chacun
- * envoyé vers une sortie avec l'API publique, sans aucun droit spécial.
+ * envoyé vers une sortie avec l'API publique, sans aucun droit spécial. Les deux modes de latence
+ * les placent sur deux canaux matériels : sur un seul canal, ils sortiraient forcément ensemble.
  */
 internal object SondeMaterielle {
     data class Resultat(val reussi: Boolean, val detail: String)
 
-    fun jouer(grave: AudioDeviceInfo, aigu: AudioDeviceInfo, dureeMs: Long): Resultat {
-        val pistes = listOf(pisteDeTest(330) to grave, pisteDeTest(990) to aigu)
+    /** [voix] : le son grave passe par le canal des appels sur Internet au lieu du canal rapide. */
+    fun jouer(grave: AudioDeviceInfo, aigu: AudioDeviceInfo, voix: Boolean, dureeMs: Long): Resultat {
+        val usageGrave = if (voix) AudioAttributes.USAGE_VOICE_COMMUNICATION else AudioAttributes.USAGE_MEDIA
+        val pistes = listOf(
+            pisteDeTest(330, AudioTrack.PERFORMANCE_MODE_LOW_LATENCY, usageGrave) to grave,
+            pisteDeTest(990, AudioTrack.PERFORMANCE_MODE_POWER_SAVING) to aigu,
+        )
         try {
             pistes.forEach { (p, sortie) ->
                 if (!p.setPreferredDevice(sortie)) return Resultat(false, "setPreferredDevice refusé pour ${sortie.productName}")

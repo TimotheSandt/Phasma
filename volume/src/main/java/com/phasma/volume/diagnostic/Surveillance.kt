@@ -39,6 +39,9 @@ class Surveillance {
     /** Durée pendant laquelle [a] et [b] ont joué en même temps. */
     fun ensembleMs(a: Int, b: Int): Long = ensemble.filterKeys { a in it && b in it }.values.sum()
 
+    /** Plus longue durée cumulée d'un même groupe d'applis jouant ensemble. */
+    fun plusLongEnsembleMs(): Long = ensemble.values.maxOrNull() ?: 0
+
     /** Durée pendant laquelle [a] sortait sur [sortieA] en même temps que [b] sur [sortieB]. */
     fun separesMs(a: Int, sortieA: String, b: Int, sortieB: String): Long =
         sortiesDifferentes.filterKeys { SonJoue(a, sortieA) in it && SonJoue(b, sortieB) in it }.values.sum()

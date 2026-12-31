@@ -11,6 +11,7 @@ import android.os.Process
 import android.os.SystemClock
 import com.phasma.volume.diagnostic.SonJoue
 import com.phasma.volume.diagnostic.Surveillance
+import com.phasma.volume.diagnostic.decrireCanaux
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.concurrent.thread
@@ -31,6 +32,9 @@ internal class ServiceAudio(private val contexte: Context) {
 
     /** Pour chaque uid, raisons (cumulées) pour lesquelles Android a rendu muet un son en cours. */
     private val raisonsMuet = HashMap<Int, Int>()
+
+    /** Canaux matériels et leur sortie, relevés une fois pendant que deux applis jouent. */
+    private var canaux: String? = null
     @Volatile private var actif = true
 
     init {
@@ -44,6 +48,10 @@ internal class ServiceAudio(private val contexte: Context) {
                     synchronized(verrou) {
                         surveillance.relever(SystemClock.elapsedRealtime(), sons)
                         muets.forEach { raisonsMuet.merge(it.uid, it.muetPar!!, Int::or) }
+                    }
+                    if (synchronized(verrou) { canaux == null && surveillance.plusLongEnsembleMs() >= AVANT_CANAUX_MS }) {
+                        val releves = decrireCanaux(commande("dumpsys", "media.audio_policy"))
+                        synchronized(verrou) { canaux = releves }
                     }
                 } catch (e: Exception) {
                     synchronized(verrou) { erreurSurveillance = Reflexion.decrire(e) }
@@ -71,7 +79,7 @@ internal class ServiceAudio(private val contexte: Context) {
             "lecteurs" -> r.put("lecteurs", Lecteur.tous(audio).json())
             "volume" -> r.put("touches", volumes.regler(c.getInt("uid"), c.getDouble("volume").toFloat()))
             "volumes_fin" -> volumes.toutRemettre()
-            "surveillance_debut" -> synchronized(verrou) { surveillance = Surveillance(); erreurSurveillance = null; raisonsMuet.clear() }
+            "surveillance_debut" -> synchronized(verrou) { surveillance = Surveillance(); erreurSurveillance = null; raisonsMuet.clear(); canaux = null }
             "surveillance" -> releve(c, r)
             "focus_multi" -> {
                 val voulu = c.getBoolean("actif")
@@ -142,6 +150,7 @@ internal class ServiceAudio(private val contexte: Context) {
             )
         }
         r.put("applis", applis)
+        r.put("canaux", canaux.orEmpty())
         r.put("muets", JSONObject().also { m -> raisonsMuet.forEach { (uid, raisons) -> m.put("$uid", raisons) } })
         if (c.has("a") && c.has("b")) {
             val a = c.getInt("a")
@@ -177,6 +186,7 @@ internal class ServiceAudio(private val contexte: Context) {
 
     private companion object {
         const val PAS_MS = 400L
+        const val AVANT_CANAUX_MS = 1_500L
 val JOURNAL_AUDIO = Regex("^[WEF]/((Audio|APM|AS\\.|MediaFocus)[^:]*:|Binder *: .*Exception)")
         val ADRESSE = Regex("(?:[0-9A-Fa-f]{2}:){4}([0-9A-Fa-f]{2}:[0-9A-Fa-f]{2})")
         val DROITS = listOf(
