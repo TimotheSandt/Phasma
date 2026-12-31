@@ -9,7 +9,7 @@ Ne figure ici que ce qui a été vérifié, avec la commande et son résultat. L
 | Modules `:volume` et `:volume-app` | `./gradlew :volume:testDebugUnitTest :volume-app:assembleDebug :volume:lintDebug :volume-app:lintDebug` | 14 tests, 0 échec ; lint sans erreur |
 | Volume par appli, deux applis ensemble, deux sorties, sur émulateurs Android 15 et 17 | Commandes JSON envoyées à `com.phasma.volume.shell.Main` par adb, puis écran de l'appli avec Shizuku 13.6.0 | Détail et limites : `docs/VOLUME.md`, « Essais sur émulateur » |
 | R-121 sur le Nothing Phone (3a), Android 17 (rapport de Timothe) | Appli de test 0.0.1 | Volume par appli et deux applis ensemble : MARCHE. Deux sorties : non validé, partie 3 à refaire (`docs/VOLUME.md`) |
-| Étapes 1 et 2 (T-141, T-142) sur émulateur Android 15 | Touches par `sendevent`, `dumpsys audio`, captures | Panneau, volumes mémorisés, muet, verrouillage, sonnerie, deux applis ensemble : détail dans `docs/VOLUME.md` |
+| Étapes 1 et 2 (T-141, T-142) sur émulateurs Android 15 et 17 | Touches par `sendevent`, `dumpsys audio`, captures | Panneau, volumes mémorisés, muet, verrouillage, sonnerie, deux applis ensemble : détail dans `docs/VOLUME.md` |
 
 Non vérifié : deux sorties à la fois, les appels pendant que l'arbitre du focus est actif.
 

@@ -1,10 +1,18 @@
 package com.phasma.volume.lien
 
+import android.annotation.SuppressLint
 import android.content.ComponentName
 import android.content.Context
+import android.content.Intent
 import android.content.ServiceConnection
 import android.content.pm.PackageManager
+import android.os.Binder
+import android.os.Bundle
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.Parcel
+import android.os.SystemClock
 import com.phasma.volume.IServiceAudio
 import com.phasma.volume.shell.Main
 import com.phasma.volume.shell.ServiceShizuku
@@ -45,6 +53,38 @@ class ConnexionShizuku(private val contexte: Context) {
             Shizuku.removeBinderReceivedListener(recu)
             Shizuku.removeBinderDeadListener(mort)
             Shizuku.removeRequestPermissionResultListener(reponse)
+        }
+    }
+
+    private var derniereReclamation = -RECLAMATION_MS
+
+    /**
+     * Demande à Shizuku l'accès qu'il n'a pas envoyé de lui-même. Il ne le fait qu'au démarrage d'une
+     * appli ; sur Android 17, une appli déjà ouverte quand Shizuku démarre (après un redémarrage du
+     * téléphone, par exemple) n'en saurait rien. C'est le mécanisme de `rish`, son outil en ligne de
+     * commande. Sans réponse, rien ne change ; avec, [suivre] prévient.
+     */
+    @SuppressLint("RestrictedApi")
+    fun reclamer() {
+        val maintenant = SystemClock.elapsedRealtime()
+        if (Shizuku.pingBinder() || !installe() || maintenant - derniereReclamation < RECLAMATION_MS) return
+        derniereReclamation = maintenant
+        val reponse = object : Binder() {
+            override fun onTransact(code: Int, data: Parcel, reply: Parcel?, flags: Int): Boolean {
+                if (code != 1) return super.onTransact(code, data, reply, flags)
+                val acces = data.readStrongBinder() ?: return true
+                Handler(Looper.getMainLooper()).post {
+                    if (!Shizuku.pingBinder()) Shizuku.onBinderReceived(acces, contexte.packageName)
+                }
+                return true
+            }
+        }
+        runCatching {
+            contexte.sendBroadcast(
+                Intent("rikka.shizuku.intent.action.REQUEST_BINDER").setPackage(PAQUET)
+                    .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
+                    .putExtra("data", Bundle().apply { putBinder("binder", reponse) }),
+            )
         }
     }
 
@@ -131,5 +171,6 @@ class ConnexionShizuku(private val contexte: Context) {
         const val PAQUET = "moe.shizuku.privileged.api"
         const val VERSION_SERVICE = 2
         const val DELAI_SERVICE_S = 10L
+        const val RECLAMATION_MS = 2_000L
     }
 }

@@ -64,7 +64,8 @@ class MoteurVolume private constructor(private val contexte: Context) {
         audio.registerAudioPlaybackCallback(
             object : AudioManager.AudioPlaybackCallback() {
                 override fun onPlaybackConfigChanged(configs: MutableList<AudioPlaybackConfiguration>?) {
-                    if (panneauOuvert) rafraichir()
+                    // Sans connexion, un son qui démarre est aussi l'occasion de retrouver Shizuku.
+                    if (panneauOuvert || lien == null) rafraichir()
                 }
             },
             Handler(Looper.getMainLooper()),
@@ -83,6 +84,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
     fun rafraichir() = travail {
         val shizuku = connexion.etat()
         _etat.update { it.copy(shizuku = shizuku) }
+        if (shizuku == EtatShizuku.PAS_LANCE) connexion.reclamer()
         if (lien == null && shizuku == EtatShizuku.PRET) connecter()
         relireGeneral()
         if (panneauOuvert && lien != null) relireApplis()

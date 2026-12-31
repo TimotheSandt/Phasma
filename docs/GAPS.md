@@ -403,6 +403,6 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 - T-140 : sortie par appli non validée sur le Nothing Phone (3a) (R-121, partie 3 à refaire avec la 0.0.3) ; volume par appli et sons simultanés validés.
 - T-142 : `ArbitreFocus` a vu une sonnerie sur émulateur, jamais un guidage ; la reprise après un appel n'est testée que sur la JVM (R-123).
 - T-141 : sur l'écran de verrouillage de PHASMA sans code Android, le panneau montre aussi les applis (Android ne le dit pas verrouillé).
-- T-141 : consommation au repos non mesurée ; le panneau n'a pas encore tourné sur Android 17 (R-122).
+- T-141 : consommation au repos non mesurée. Après un redémarrage, les réglages par appli et les sons simultanés ne reviennent qu'une fois Shizuku relancé, au premier son ou au premier appui sur volume.
 - T-140 : le secours `app_process` passe par `Shizuku.newProcess`, privée dans l'API 13 et annoncée supprimée dans l'API 14.
 - T-140, T-141 : textes en français en dur dans le code, comme le reste de PHASMA.

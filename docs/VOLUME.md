@@ -97,6 +97,17 @@ Touches envoyées par `sendevent` (vrai clavier), Shizuku 13.6.0.
 | Alarme qui sonne : la touche reste à Android | Oui |
 | Dans PHASMA : Réglages > Son par application, connexion à Shizuku, panneau par-dessus l'accueil | Oui |
 
-Non essayés : plein écran, Android 17, PHASMA sur téléphone.
+Émulateur Android 17 (CE2A.260420.051), PHASMA :
+
+| Essai | Résultat |
+|---|---|
+| Sans Shizuku : panneau, volume général, appui long dans les deux sens, phrase d'aide | Oui |
+| Avec Shizuku : l'appli qui joue apparaît, l'arbitre du focus s'active | Oui |
+| Shizuku arrêté : Android reprend le focus | Oui |
+| Shizuku relancé pendant que PHASMA tourne (comme après un redémarrage du téléphone) | Retrouvé au premier appui sur une touche de volume |
+
+Shizuku ne se signale qu'aux applis qui démarrent ; sur Android 17, une appli déjà ouverte n'en savait rien. `ConnexionShizuku.reclamer` le lui demande (mécanisme de `rish`) à l'ouverture du panneau, des réglages, ou quand un son démarre.
+
+Non essayés : plein écran, l'appli seule 0.1.0 sur Android 17, le téléphone.
 
 **Supposé, pas vérifié** : tout ce qui dépend du Nothing Phone (3a), donc le Bluetooth et le haut-parleur en même temps, Nothing OS 5, Deezer et Instagram, les appels pendant que l'arbitre est actif (testé en logique pure seulement).

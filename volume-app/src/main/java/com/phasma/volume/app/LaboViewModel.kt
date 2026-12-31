@@ -81,6 +81,7 @@ class LaboViewModel(application: Application) : AndroidViewModel(application) {
     /** À chaque retour dans l'appli : état de Shizuku, connexion si possible, applis entendues. */
     fun rafraichir() = travail {
         _etat.update { it.copy(shizuku = connexion.etat()) }
+        if (_etat.value.shizuku == EtatShizuku.PAS_LANCE) connexion.reclamer()
         if (lien == null && _etat.value.shizuku == EtatShizuku.PRET) connecter()
         if (lien != null) relireApplis(commande("surveillance"))
     }
