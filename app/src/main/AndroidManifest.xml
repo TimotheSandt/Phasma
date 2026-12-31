@@ -248,6 +248,11 @@
                 <action android:name="android.intent.action.APPLICATION_PREFERENCES" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
+            <!-- "Réglages" of the volume panel (T-141). -->
+            <intent-filter>
+                <action android:name="com.phasma.volume.REGLAGES" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
         </activity>
 
     </application>

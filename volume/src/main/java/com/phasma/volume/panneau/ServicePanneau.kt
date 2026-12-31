@@ -3,6 +3,7 @@ package com.phasma.volume.panneau
 import android.accessibilityservice.AccessibilityService
 import android.annotation.SuppressLint
 import android.app.KeyguardManager
+import android.content.Intent
 import android.graphics.PixelFormat
 import android.media.AudioAttributes
 import android.media.AudioManager
@@ -142,7 +143,8 @@ class ServicePanneau : AccessibilityService() {
 
     private fun ouvrirAppli() {
         fermer()
-        packageManager.getLaunchIntentForPackage(packageName)?.let(::startActivity)
+        val reglages = Intent(ACTION_REGLAGES).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        runCatching { startActivity(reglages) }
     }
 
     override fun onAccessibilityEvent(evenement: AccessibilityEvent?) = Unit
@@ -155,9 +157,11 @@ class ServicePanneau : AccessibilityService() {
         super.onDestroy()
     }
 
-    private companion object {
-        const val DUREE_MS = 3_000L
-        const val AVANT_REPETITION_MS = 450L
-        const val REPETITION_MS = 110L
+    companion object {
+        /** Déclarée par l'écran de réglages de chaque hôte (PHASMA, appli seule). */
+        const val ACTION_REGLAGES = "com.phasma.volume.REGLAGES"
+        private const val DUREE_MS = 3_000L
+        private const val AVANT_REPETITION_MS = 450L
+        private const val REPETITION_MS = 110L
     }
 }

@@ -9,6 +9,7 @@ import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.launcher.core.theme.PhasmaLauncherTheme
 import com.phasma.launcher.core.theme.ThemeSettingsRepository
+import com.phasma.volume.panneau.ServicePanneau
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 
@@ -30,7 +31,8 @@ class SettingsActivity : ComponentActivity() {
                 PhasmaLauncherTheme(settings) {
                     SettingsScreen(
                         onBack = { finish() },
-                        modifier = Modifier.fillMaxSize()
+                        modifier = Modifier.fillMaxSize(),
+                        initialGroup = SettingsGroup.SOUND.takeIf { intent.action == ServicePanneau.ACTION_REGLAGES },
                     )
                 }
             }

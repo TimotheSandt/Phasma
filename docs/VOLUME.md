@@ -94,7 +94,9 @@ Touches envoyées par `sendevent` (vrai clavier), Shizuku 13.6.0.
 | Verrouillé par code : volume général seulement | Oui |
 | Deux applis ensemble ; un appel entrant arrête l'autre son | Oui ; la reprise après l'appel n'est testée qu'en logique pure |
 | Arrêt forcé : Android reprend le focus ; au retour du service, l'arbitre revient sans ouvrir l'appli | Oui |
+| Alarme qui sonne : la touche reste à Android | Oui |
+| Dans PHASMA : Réglages > Son par application, connexion à Shizuku, panneau par-dessus l'accueil | Oui |
 
-Non essayés : alarme, plein écran, Android 17, PHASMA sur téléphone.
+Non essayés : plein écran, Android 17, PHASMA sur téléphone.
 
 **Supposé, pas vérifié** : tout ce qui dépend du Nothing Phone (3a), donc le Bluetooth et le haut-parleur en même temps, Nothing OS 5, Deezer et Instagram, les appels pendant que l'arbitre est actif (testé en logique pure seulement).

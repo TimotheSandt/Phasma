@@ -75,12 +75,14 @@ import com.phasma.volume.reglages.EcranVolume
 fun SettingsScreen(
     onBack: () -> Unit,
     modifier: Modifier = Modifier,
+    /** Group shown first, when the screen is opened for it (volume panel, T-141). */
+    initialGroup: SettingsGroup? = null,
     viewModel: SettingsViewModel = hiltViewModel(),
 ) {
     val context = LocalContext.current
     val theme by viewModel.theme.collectAsStateWithLifecycle()
     val backdrop by viewModel.backdrop.collectAsStateWithLifecycle()
-    var group by rememberSaveable { mutableStateOf<SettingsGroup?>(null) }
+    var group by rememberSaveable { mutableStateOf(initialGroup) }
     BackHandler(enabled = group != null) { group = null }
     LaunchedEffect(viewModel) {
         viewModel.messages.collect { Toast.makeText(context, it, Toast.LENGTH_LONG).show() }
