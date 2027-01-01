@@ -94,6 +94,18 @@ Constat du 2026-12-31, 18:59, sur le téléphone : trois captures d'OpenDesk ouv
 
 Essayé sur émulateur Android 15 : chaque mode sonnerie, Ne pas déranger, volumes appel, notification et alarme, sous-titres, muet, retour, toucher à côté, écran éteint, écran verrouillé, paysage, gauche et droite, colonnes et lignes, styles Matrice, Strates, Spectre, Instrument et Index, panneau d'Android, style de PHASMA suivi après un changement. Par commandes : fausse capture détectée puis arrêtée, règle changée trois fois avec une seule inscription, sortie générale acceptée puis rendue. Non essayé : tout ceci sur Android 17, la sortie générale à l'oreille, « Libérer le son » contre le vrai OpenDesk.
 
+## 0.4.1 : retours du 2026-12-31 (émulateur Android 15 et 17)
+- **Bouton de sortie qui boucle** : un appui passe à la sortie suivante (par appli : « comme le reste » puis chaque sortie ; générale : d'une sortie à l'autre, dès qu'il y en a deux) au lieu d'ouvrir une feuille. L'icône de l'appli ouvre toujours le détail.
+- **Instagram ne met plus la musique en pause** : relevé sur le téléphone, Instagram demande un focus passager exclusif (`req=4`, usage multimédia) pour ses vidéos ; l'arbitre le prenait pour une interruption comme un appel. `TableFocus.gainEffectif` traite désormais une demande passagère d'un son de **contenu** (usage inconnu, multimédia ou jeu) comme durable : elle ne coupe plus la musique. Les voix (appel, sonnerie, guidage, assistant, alarme) gardent la priorité. YouTube (focus durable) n'était pas concerné.
+- **Après un redémarrage** : quand Shizuku est arrêté, le panneau montre un bouton « Ouvrir Shizuku » (au lieu de renvoyer aux réglages), pour démarrer en un geste depuis les touches de volume.
+- Vérifié sur émulateur Android 17 : le panneau s'affiche, le bouton « Ouvrir Shizuku » apparaît Shizuku arrêté. Le bouclage de sortie demande deux sorties (émulateur : une seule), à voir sur le téléphone (R-127).
+
+## Shizuku sans PC ni Wi-Fi particulier (Q-66, essais du 2026-12-31)
+Essais réels sur émulateur Android 17 (adb root, pour lire le système) :
+- Débogage sans fil activé **avec un point d'accès local monté** : `AdbDebuggingManager: Not connected to any wireless network. Not enabling adbwifi.`, port TLS = 0. Le point d'accès du téléphone ne compte pas comme un Wi-Fi client : la porte d'Android 17 est bien là. Mêmes échecs rapportés ailleurs sur Android 17 (Shizuku-Next #430 Pixel 9a, #354 Xiaomi 18 Pro).
+- `persist.adb.tcp.port` sur le Nothing Phone (3a) est `default_prop` : le compte shell ne peut pas l'écrire, donc le port ne survit pas au redémarrage sans root.
+- Conclusion : sur Android 17 sans root, pas de démarrage automatique fiable sans se connecter une fois à un Wi-Fi accepté (le sien au redémarrage, ou le partage de connexion d'un autre téléphone). Voir Q-66.
+
 ## Essais sur émulateur (2026-12-31)
 Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme une appli de musique. Émulateurs Google Android 15 (AE3A.240806.043) et Android 17 (CE2A.260420.051). Sans Bluetooth : la deuxième sortie est la sortie « téléphonie » de l'émulateur. Personne n'a écouté : ce sont les états rapportés par Android.
 

@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.phasma.volume.lien.EtatShizuku
+import com.phasma.volume.lien.PAQUET_SHIZUKU
 import com.phasma.volume.moteur.EtatVolume
 import com.phasma.volume.moteur.MoteurVolume
 import com.phasma.volume.moteur.ReglageAppli
@@ -179,8 +180,6 @@ internal fun Carte(titre: String, contenu: @Composable ColumnScope.() -> Unit) =
         contenu()
     }
 }
-
-private const val PAQUET_SHIZUKU = "moe.shizuku.privileged.api"
 
 /** Le service d'accessibilité est-il activé dans les réglages d'Android ? */
 private fun panneauAutorise(contexte: Context): Boolean {

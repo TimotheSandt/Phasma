@@ -47,6 +47,16 @@ class TableFocus<T> {
 
     /** Valeurs des constantes AUDIOFOCUS_* d'AudioManager. */
     companion object {
+        /** Usages d'AudioAttributes d'un son de contenu : inconnu, multimédia, jeu. */
+        private val USAGES_CONTENU = setOf(0, 1, 14)
+
+        /**
+         * Sous « sons simultanés », une demande passagère venue d'une appli de contenu (Instagram,
+         * une appli vidéo, un jeu) ne doit pas mettre la musique en pause : on la traite comme une
+         * demande durable. Les voix (appel, sonnerie, guidage, assistant, alarme) gardent la priorité.
+         */
+        fun gainEffectif(gain: Int, usage: Int): Int = if (gain != GAIN && usage in USAGES_CONTENU) GAIN else gain
+
         const val GAIN = 1
         const val GAIN_PASSAGER = 2
         const val GAIN_PASSAGER_BAISSE = 3

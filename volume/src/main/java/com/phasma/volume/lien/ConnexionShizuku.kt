@@ -22,6 +22,8 @@ import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import java.util.concurrent.TimeoutException
 
+internal const val PAQUET_SHIZUKU = "moe.shizuku.privileged.api"
+
 enum class EtatShizuku { PAS_INSTALLE, PAS_LANCE, PAS_AUTORISE, PRET }
 
 /** Obtient un [Lien] par Shizuku : UserService d'abord, simple processus sinon. */
@@ -39,7 +41,7 @@ class ConnexionShizuku(private val contexte: Context) {
         else -> EtatShizuku.PAS_INSTALLE
     }
 
-    private fun installe() = runCatching { contexte.packageManager.getPackageInfo(PAQUET, 0) }.isSuccess
+    private fun installe() = runCatching { contexte.packageManager.getPackageInfo(PAQUET_SHIZUKU, 0) }.isSuccess
 
     /** Prévient quand Shizuku démarre ou répond à la demande d'autorisation, et quand il s'arrête. */
     fun suivre(surChangement: () -> Unit, surArret: () -> Unit): AutoCloseable {
@@ -81,7 +83,7 @@ class ConnexionShizuku(private val contexte: Context) {
         }
         runCatching {
             contexte.sendBroadcast(
-                Intent("rikka.shizuku.intent.action.REQUEST_BINDER").setPackage(PAQUET)
+                Intent("rikka.shizuku.intent.action.REQUEST_BINDER").setPackage(PAQUET_SHIZUKU)
                     .addFlags(Intent.FLAG_INCLUDE_STOPPED_PACKAGES)
                     .putExtra("data", Bundle().apply { putBinder("binder", reponse) }),
             )
@@ -172,7 +174,6 @@ class ConnexionShizuku(private val contexte: Context) {
     }
 
     private companion object {
-        const val PAQUET = "moe.shizuku.privileged.api"
         const val VERSION_SERVICE = 4
         const val DELAI_SERVICE_S = 10L
         const val RECLAMATION_MS = 2_000L

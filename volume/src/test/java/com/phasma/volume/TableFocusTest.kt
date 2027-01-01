@@ -3,6 +3,7 @@ package com.phasma.volume
 import com.phasma.volume.diagnostic.TableFocus
 import com.phasma.volume.diagnostic.TableFocus.Avis
 import com.phasma.volume.diagnostic.TableFocus.Companion.GAIN
+import com.phasma.volume.diagnostic.TableFocus.Companion.GAIN_PASSAGER_EXCLUSIF
 import com.phasma.volume.diagnostic.TableFocus.Companion.GAIN_PASSAGER
 import com.phasma.volume.diagnostic.TableFocus.Companion.GAIN_PASSAGER_BAISSE
 import com.phasma.volume.diagnostic.TableFocus.Companion.PERTE
@@ -20,6 +21,20 @@ class TableFocusTest {
         assertEquals(rien, table.demander("a", "Deezer", GAIN))
         assertEquals(rien, table.demander("b", "Instagram", GAIN))
         assertEquals(rien, table.retirer("b"))
+    }
+
+    @Test
+    fun `une appli de contenu en demande passagere ne coupe pas la musique`() {
+        // Instagram demande un focus passager exclusif (req=4) pour ses vidéos, usage multimédia.
+        assertEquals(GAIN, TableFocus.gainEffectif(GAIN_PASSAGER_EXCLUSIF, 1))
+        assertEquals(GAIN, TableFocus.gainEffectif(GAIN_PASSAGER, 14))
+        // Un appel (usage voix) garde la priorité.
+        assertEquals(GAIN_PASSAGER, TableFocus.gainEffectif(GAIN_PASSAGER, 2))
+        assertEquals(GAIN, TableFocus.gainEffectif(GAIN, 2))
+
+        table.demander("deezer", "Deezer", GAIN)
+        assertEquals(rien, table.demander("insta", "Instagram", TableFocus.gainEffectif(GAIN_PASSAGER_EXCLUSIF, 1)))
+        assertEquals(rien, table.retirer("insta"))
     }
 
     @Test

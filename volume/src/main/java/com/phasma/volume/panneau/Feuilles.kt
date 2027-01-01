@@ -102,7 +102,10 @@ private fun ColumnScope.Complet(e: EtatVolume, sonSpatial: Boolean, gestes: Gest
     val phrase = phraseShizuku(e)
     if (e.applis.isNotEmpty() || phrase != null) {
         Titre("Applis en lecture")
-        phrase?.let { Phrase(it) }
+        phrase?.let {
+            Phrase(it)
+            BoutonShizuku(e, gestes)
+        }
         e.applis.forEach { LigneSon(it, e, gestes) }
         AvisSorties(e, gestes)
     }

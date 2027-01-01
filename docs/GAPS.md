@@ -401,7 +401,7 @@ wallpaper/WallpaperRenderer.kt:24:    layers: List<Any>, // TODO: Replace with a
 ## Volume (`:volume`, `:volume-app`)
 
 - T-143 : jamais essayé avec une appli tierce sur le haut-parleur (R-124). Une capture posée avant par une autre appli (OpenDesk) bloque la règle ; « Libérer le son » (T-144) l'arrête, à la demande et seulement si c'est un service Shizuku. Une seule sortie en plus de l'habituelle. Pas de réglage du niveau propre à la deuxième sortie dans le panneau.
-- T-144 : jamais essayé sur Android 17 ni sur le téléphone (R-125, R-126). Contrôle du bruit et son spatial : renvoi au panneau d'Android. Le panneau suit le style de PHASMA, mais pas celui d'un Screen State (T-110). Styles en verre sans flou derrière. Sans Shizuku : pas de Ne pas déranger, de sous-titres ni de sortie générale ; le silence peut être refusé.
+- T-144 : panneau vu sur émulateur Android 17 ; sur le téléphone, R-125 à R-127 à faire. Bouclage de sortie non vu avec deux sorties (émulateur : une seule). Contrôle du bruit et son spatial : renvoi au panneau d'Android. Le panneau suit le style de PHASMA, mais pas celui d'un Screen State (T-110). Styles en verre sans flou derrière. Sans Shizuku : pas de Ne pas déranger, de sous-titres ni de sortie générale ; le silence peut être refusé.
 - T-142 : `ArbitreFocus` a vu une sonnerie sur émulateur, jamais un guidage ; la reprise après un appel n'est testée que sur la JVM (R-123).
 - T-141 : sur l'écran de verrouillage de PHASMA sans code Android, le panneau montre aussi les applis (Android ne le dit pas verrouillé).
 - T-141 : consommation au repos non mesurée. Après un redémarrage, les réglages par appli et les sons simultanés ne reviennent qu'une fois Shizuku relancé, au premier son ou au premier appui sur volume.

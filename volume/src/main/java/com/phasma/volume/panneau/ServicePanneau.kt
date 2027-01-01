@@ -26,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.ui.platform.ComposeView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.phasma.volume.lien.PAQUET_SHIZUKU
 import com.phasma.volume.moteur.MoteurVolume
 import com.phasma.volume.style.AnimationPanneau
 import com.phasma.volume.style.Cote
@@ -202,6 +203,7 @@ class ServicePanneau : AccessibilityService() {
         aller = ::aller,
         fermer = ::fermer,
         ouvrirReglages = { ouvrir(Intent(ACTION_REGLAGES).setPackage(packageName)) },
+        ouvrirShizuku = { packageManager.getLaunchIntentForPackage(PAQUET_SHIZUKU)?.let(::ouvrir) },
         ouvrirSonAndroid = { ouvrir(Intent(Settings.ACTION_SOUND_SETTINGS)) },
         ouvrirPanneauAndroid = ::ouvrirPanneauAndroid,
         ouvrirBluetooth = { ouvrir(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },

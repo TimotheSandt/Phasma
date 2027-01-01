@@ -23,11 +23,18 @@ internal class ArbitreFocus(private val contexte: Context, private val audio: Au
     private val ecoute = object : AudioPolicy.AudioPolicyFocusListener() {
         override fun onAudioFocusRequest(afi: AudioFocusInfo, requestResult: Int) = proteger {
             Reflexion.appeler(audio, "setFocusRequestResult", afi, AudioManager.AUDIOFOCUS_REQUEST_GRANTED, politique)
-            envoyer(table.demander(afi.clientId, afi, afi.gainRequest, afi.clientUid in exclusives))
+            val exclusif = afi.clientUid in exclusives
+            // Une appli de contenu (Instagram, vidéo, jeu) qui demande un focus passager ne coupe pas la musique.
+            val gain = if (exclusif) afi.gainRequest else TableFocus.gainEffectif(afi.gainRequest, usage(afi))
+            envoyer(table.demander(afi.clientId, afi, gain, exclusif))
         }
 
         override fun onAudioFocusAbandon(afi: AudioFocusInfo) = proteger { envoyer(table.retirer(afi.clientId)) }
     }
+
+    /** Usage d'AudioAttributes de la demande, par réflexion (hors du SDK public) ; inconnu si illisible. */
+    private fun usage(afi: AudioFocusInfo): Int =
+        runCatching { Reflexion.appeler(Reflexion.appeler(afi, "getAttributes")!!, "getUsage") as Int }.getOrDefault(0)
 
     val actif: Boolean get() = politique != null
 

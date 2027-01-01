@@ -27,6 +27,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.phasma.volume.diagnostic.GenreSortie
 import com.phasma.volume.diagnostic.SortieDispo
 import com.phasma.volume.lien.EtatShizuku
 import com.phasma.volume.moteur.AppliSon
@@ -69,6 +70,7 @@ internal class GestesPanneau(
     val aller: (Page) -> Unit = {},
     val fermer: () -> Unit = {},
     val ouvrirReglages: () -> Unit = {},
+    val ouvrirShizuku: () -> Unit = {},
     val ouvrirSonAndroid: () -> Unit = {},
     val ouvrirPanneauAndroid: () -> Unit = {},
     val ouvrirBluetooth: () -> Unit = {},
@@ -154,8 +156,14 @@ private fun CarteShizuku(phrase: String, e: EtatVolume, gestes: GestesPanneau) =
     verticalArrangement = Arrangement.spacedBy(10.dp),
 ) {
     Phrase(phrase)
-    BoutonTexte("Ouvrir les réglages", Modifier.fillMaxWidth(), principal = true, action = gestes.ouvrirReglages)
+    BoutonShizuku(e, gestes)
 }
+
+/** Arrêté, c'est le cas de chaque redémarrage : on mène droit à Shizuku, sans passer par nos réglages. */
+@Composable
+internal fun BoutonShizuku(e: EtatVolume, gestes: GestesPanneau) =
+    if (e.shizuku == EtatShizuku.PAS_LANCE) BoutonTexte("Ouvrir Shizuku", Modifier.fillMaxWidth(), principal = true, action = gestes.ouvrirShizuku)
+    else BoutonTexte("Ouvrir les réglages", Modifier.fillMaxWidth(), principal = true, action = gestes.ouvrirReglages)
 
 // --- Lignes
 
@@ -180,7 +188,10 @@ private fun Lignes(e: EtatVolume, generalSeul: Boolean, tiroir: Boolean, ouvrirT
             e.applis.forEach { LigneSon(it, e, gestes) }
         }
     }
-    phraseShizuku(e)?.let { Phrase(it) }
+    phraseShizuku(e)?.let {
+        Phrase(it)
+        BoutonShizuku(e, gestes)
+    }
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
         BoutonSousTitres(e, gestes)
         BoutonIcone(Icones.Reglages, "Tous les réglages du son") { gestes.aller(Page.Complet) }
@@ -223,13 +234,24 @@ internal fun BoutonMuet(a: AppliSon, r: ReglageAppli, gestes: GestesPanneau, lar
 
 @Composable
 private fun BoutonSortie(a: AppliSon, r: ReglageAppli, e: EtatVolume, gestes: GestesPanneau, largeur: Dp = 48.dp) {
-    val sortie = e.sorties.firstOrNull { it.genre == r.sortie } ?: e.sortieGenerale
-    BoutonIcone(Icones.de(sortie?.genre), "Sortie de ${a.nom} : ${sortie?.nom ?: "inconnue"}", largeur = largeur) { gestes.aller(Page.Appli(a)) }
+    // Choix possibles : « comme le reste » (null), puis chaque sortie branchée.
+    val choix = listOf<GenreSortie?>(null) + e.sorties.map { it.genre }
+    val actuelle = e.sorties.firstOrNull { it.genre == r.sortie }
+    val nom = actuelle?.nom ?: "comme le reste (${e.sortieGenerale?.nom ?: "auto"})"
+    // Un appui passe à la sortie suivante et boucle ; l'icône de l'appli ouvre le détail.
+    BoutonIcone(Icones.de(actuelle?.genre ?: e.sortieGenerale?.genre), "Sortie de ${a.nom} : $nom. Toucher pour la suivante", largeur = largeur) {
+        val suivante = choix[(choix.indexOf(r.sortie).coerceAtLeast(0) + 1) % choix.size]
+        gestes.appli(a.paquet) { it.copy(sortie = suivante) }
+    }
 }
 
 @Composable
 private fun BoutonSortieGenerale(e: EtatVolume, gestes: GestesPanneau, largeur: Dp = 48.dp) =
-    BoutonIcone(Icones.de(e.sortieGenerale?.genre), "Lecture audio sur : ${e.sortieGenerale?.nom ?: "inconnue"}", largeur = largeur) { gestes.aller(Page.Sortie) }
+    // Avec au moins deux sorties, un appui passe à la suivante et boucle ; sinon il ouvre de quoi en associer une.
+    BoutonIcone(Icones.de(e.sortieGenerale?.genre), "Lecture audio sur : ${e.sortieGenerale?.nom ?: "inconnue"}. Toucher pour la suivante", largeur = largeur) {
+        val i = e.sorties.indexOfFirst { it.genre == e.sortieGenerale?.genre }
+        if (e.sorties.size >= 2 && i >= 0) gestes.sortieGenerale(e.sorties[(i + 1) % e.sorties.size]) else gestes.aller(Page.Sortie)
+    }
 
 @Composable
 private fun BoutonSonnerie(e: EtatVolume, hauteur: Dp, action: () -> Unit) = BoutonIcone(
