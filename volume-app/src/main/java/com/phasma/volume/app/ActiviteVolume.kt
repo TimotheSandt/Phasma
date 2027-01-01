@@ -16,22 +16,31 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
+import com.phasma.volume.moteur.MoteurVolume
 import com.phasma.volume.reglages.EcranVolume
+import com.phasma.volume.style.ThemeVolume
+import com.phasma.volume.style.fondClair
 import kotlinx.coroutines.launch
 
 /** Écran principal de l'appli seule : les réglages communs, et l'accès au diagnostic. */
 class ActiviteVolume : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        enableEdgeToEdge(SystemBarStyle.dark(Color.TRANSPARENT), SystemBarStyle.dark(Color.TRANSPARENT))
+        val moteur = MoteurVolume.obtenir(this)
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            val apparence = moteur.etat.collectAsStateWithLifecycle().value.apparence
+            val clair = fondClair(apparence)
+            LaunchedEffect(clair) {
+                val barre = if (clair) SystemBarStyle.light(Color.TRANSPARENT, Color.TRANSPARENT) else SystemBarStyle.dark(Color.TRANSPARENT)
+                enableEdgeToEdge(barre, barre)
+            }
+            ThemeVolume(apparence) {
                 val installation by InstallationShizuku.resultat.collectAsStateWithLifecycle()
                 Scaffold { marges ->
                     Column(

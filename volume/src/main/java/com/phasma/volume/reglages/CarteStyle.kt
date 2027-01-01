@@ -53,31 +53,33 @@ import com.phasma.volume.diagnostic.GenreSortie
 import com.phasma.volume.diagnostic.SortieDispo
 import com.phasma.volume.moteur.AppliSon
 import com.phasma.volume.moteur.EtatVolume
+import com.phasma.volume.moteur.Flux
 import com.phasma.volume.moteur.MoteurVolume
+import com.phasma.volume.moteur.Niveau
+import com.phasma.volume.moteur.ReglagesSon
 import com.phasma.volume.panneau.GestesPanneau
 import com.phasma.volume.panneau.PanneauVolume
 import com.phasma.volume.style.AnimationPanneau
 import com.phasma.volume.style.COULEURS
 import com.phasma.volume.style.Cote
-import com.phasma.volume.style.Curseur
 import com.phasma.volume.style.Disposition
 import com.phasma.volume.style.Hauteur
 import com.phasma.volume.style.StylePanneau
-import com.phasma.volume.style.ThemePanneau
+import com.phasma.volume.style.StylePhasma
 import kotlin.math.roundToInt
 
 /** Apparence du panneau : ouvre l'éditeur plein écran. */
 @Composable
 internal fun CarteStyle(e: EtatVolume, moteur: MoteurVolume, peutEssayer: Boolean) = Carte("Style du panneau") {
     var ouvert by rememberSaveable { mutableStateOf(false) }
-    Text("Thème, couleur, forme, position, taille, transparence, animation et durée, avec aperçu en direct.")
+    Text("Les styles de PHASMA, en colonnes ou en lignes, avec couleur, arrondi, position, taille, transparence, animation et durée. Aperçu en direct.")
     Button({ ouvert = true }) { Text("Personnaliser") }
-    if (ouvert) EditeurStyle(e.style, moteur, peutEssayer) { ouvert = false }
+    if (ouvert) EditeurStyle(e, moteur, peutEssayer) { ouvert = false }
 }
 
 /** L'aperçu reste en haut pendant que les réglages défilent : chaque geste s'y voit tout de suite. */
 @Composable
-private fun EditeurStyle(s: StylePanneau, moteur: MoteurVolume, peutEssayer: Boolean, fermer: () -> Unit) = Dialog(
+private fun EditeurStyle(e: EtatVolume, moteur: MoteurVolume, peutEssayer: Boolean, fermer: () -> Unit) = Dialog(
     fermer,
     DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false),
 ) {
@@ -87,30 +89,32 @@ private fun EditeurStyle(s: StylePanneau, moteur: MoteurVolume, peutEssayer: Boo
                 Text("Style du panneau", style = MaterialTheme.typography.titleLarge)
                 TextButton(fermer) { Text("Terminé") }
             }
-            Apercu(s)
+            Apercu(e)
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (peutEssayer) Button({ moteur.surApercu?.invoke() }) { Text("Voir en vrai") }
                 OutlinedButton({ moteur.changerStyle { StylePanneau() } }) { Text("Style par défaut") }
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Commandes(s, moteur)
+                Commandes(e, moteur)
             }
         }
     }
 }
 
 @Composable
-private fun Commandes(s: StylePanneau, moteur: MoteurVolume) {
-    Choix("Thème", ThemePanneau.entries, s.theme, ThemePanneau::nom) { v -> moteur.changerStyle { it.copy(theme = v) } }
+private fun Commandes(e: EtatVolume, moteur: MoteurVolume) {
+    val s = e.style
+    // Un style apporte sa couleur et son arrondi, comme dans PHASMA : les retouches à la main repartent de zéro.
+    Choix("Style", if (e.styleHote != null) listOf(null) + StylePhasma.entries else StylePhasma.entries, s.style ?: StylePhasma.MATRIX.takeIf { e.styleHote == null }, { it?.nom ?: "Celui de PHASMA" }) { v ->
+        moteur.changerStyle { it.copy(style = v, couleur = null, arrondiDp = null) }
+    }
     ChoixCouleur(s.couleur) { v -> moteur.changerStyle { it.copy(couleur = v) } }
     Choix("Disposition", Disposition.entries, s.disposition, Disposition::nom) { v -> moteur.changerStyle { it.copy(disposition = v) } }
-    // Les colonnes n'existent qu'en barres pleines.
-    if (s.disposition == Disposition.LIGNES) {
-        Choix("Curseurs", Curseur.entries, s.curseur, Curseur::nom) { v -> moteur.changerStyle { it.copy(curseur = v) } }
-    }
-    Choix("Côté", Cote.entries, s.cote, Cote::nom) { v -> moteur.changerStyle { it.copy(cote = v) } }
+    val auto = "Automatique (${e.coteFabricant.nom.lowercase()})"
+    Choix("Côté", Cote.entries, s.cote, { if (it == Cote.AUTO) auto else it.nom }) { v -> moteur.changerStyle { it.copy(cote = v) } }
+    Text("Automatique : du côté où le fabricant place le panneau d'Android, près des boutons.", style = MaterialTheme.typography.bodySmall)
     Choix("Hauteur", Hauteur.entries, s.hauteur, Hauteur::nom) { v -> moteur.changerStyle { it.copy(hauteur = v) } }
-    Reglette("Arrondi", s.arrondiDp, StylePanneau.ARRONDI, "") { v -> moteur.changerStyle { it.copy(arrondiDp = v) } }
+    Reglette("Arrondi", e.apparence.rayonDp, StylePanneau.ARRONDI, "") { v -> moteur.changerStyle { it.copy(arrondiDp = v) } }
     Reglette("Taille", s.taille, StylePanneau.TAILLE, " %") { v -> moteur.changerStyle { it.copy(taille = v) } }
     Reglette("Opacité", s.opacite, StylePanneau.OPACITE, " %") { v -> moteur.changerStyle { it.copy(opacite = v) } }
     Choix("Animation", AnimationPanneau.entries, s.animation, AnimationPanneau::nom) { v -> moteur.changerStyle { it.copy(animation = v) } }
@@ -119,26 +123,27 @@ private fun Commandes(s: StylePanneau, moteur: MoteurVolume) {
 
 /** Le vrai panneau, réduit, sur un faux écran : les curseurs y bougent sans toucher au son. */
 @Composable
-private fun Apercu(style: StylePanneau) {
+private fun Apercu(e: EtatVolume) {
     var faux by remember { mutableStateOf(EXEMPLE) }
     val gestes = GestesPanneau(
-        general = { faux = faux.copy(general = it) },
+        niveau = { flux, n -> faux = faux.copy(son = faux.son.copy(niveaux = mapOf(flux to faux.son.niveau(flux).copy(index = n)))) },
         appli = { paquet, changement -> faux = faux.copy(reglages = faux.reglages.avec(paquet, changement(faux.reglages.pour(paquet)))) },
-        ouvrirSysteme = {},
-        ouvrirReglages = {},
+        sonnerie = { faux = faux.copy(son = faux.son.copy(sonnerie = it)) },
+        nePasDeranger = { faux = faux.copy(son = faux.son.copy(nePasDeranger = it)) },
+        sousTitres = { faux = faux.copy(son = faux.son.copy(sousTitres = it)) },
     )
     val densite = LocalDensity.current
     Box(
         Modifier
             .fillMaxWidth()
-            .height(300.dp)
+            .height(310.dp)
             .clip(RoundedCornerShape(20.dp))
             .background(Brush.linearGradient(listOf(Color(0xFF26547C), Color(0xFFEF476F), Color(0xFFFFD166))))
             .semantics { contentDescription = "Aperçu du panneau" },
-        contentAlignment = BiasAlignment(style.cote.ordinal - 1f, style.hauteur.ordinal - 1f),
+        contentAlignment = BiasAlignment(when (e.cote) { Cote.CENTRE -> 0f; Cote.DROITE -> 1f; else -> -1f }, e.style.hauteur.ordinal - 1f),
     ) {
         CompositionLocalProvider(LocalDensity provides Density(densite.density * ECHELLE_APERCU, densite.fontScale)) {
-            PanneauVolume(faux.copy(style = style), generalSeul = false, gestes, Modifier.padding(12.dp))
+            PanneauVolume(faux.copy(style = e.style, styleHote = e.styleHote, coteFabricant = e.coteFabricant), generalSeul = false, gestes, Modifier.padding(12.dp))
         }
     }
 }
@@ -147,10 +152,9 @@ private const val ECHELLE_APERCU = 0.6f
 
 private val EXEMPLE = EtatVolume(
     connecte = true,
-    general = 9,
-    generalMax = 15,
+    son = ReglagesSon(mapOf(Flux.MULTIMEDIA to Niveau(9)), sousTitres = false),
     applis = listOf(AppliSon(1, "exemple.musique", "Musique", null), AppliSon(2, "exemple.video", "Vidéo", null)),
-    sorties = listOf(SortieDispo(1, GenreSortie.TELEPHONE, "Téléphone"), SortieDispo(2, GenreSortie.BLUETOOTH, "Enceinte")),
+    sorties = listOf(SortieDispo(1, GenreSortie.TELEPHONE, "Haut-parleur"), SortieDispo(2, GenreSortie.BLUETOOTH, "Enceinte")),
 )
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -167,7 +171,7 @@ private fun <T> Choix(titre: String, valeurs: List<T>, choisie: T, nom: (T) -> S
 private fun ChoixCouleur(choisie: Int?, choisir: (Int?) -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
     Text("Couleur", style = MaterialTheme.typography.labelLarge)
     FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        FilterChip(choisie == null, { choisir(null) }, { Text("Celle du thème") })
+        FilterChip(choisie == null, { choisir(null) }, { Text("Celle du style") })
         COULEURS.forEachIndexed { i, c ->
             Box(
                 Modifier

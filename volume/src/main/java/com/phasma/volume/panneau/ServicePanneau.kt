@@ -2,10 +2,15 @@ package com.phasma.volume.panneau
 
 import android.accessibilityservice.AccessibilityService
 import android.app.KeyguardManager
+import android.content.BroadcastReceiver
+import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.graphics.PixelFormat
 import android.media.AudioAttributes
 import android.media.AudioManager
+import android.media.Spatializer
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.PowerManager
@@ -23,7 +28,6 @@ import com.phasma.volume.moteur.MoteurVolume
 import com.phasma.volume.style.AnimationPanneau
 import com.phasma.volume.style.Cote
 import com.phasma.volume.style.Hauteur
-import com.phasma.volume.style.StylePanneau
 
 /**
  * Remplace le panneau de volume d'Android. Seules les touches de volume sont utilisées, et
@@ -100,7 +104,7 @@ class ServicePanneau : AccessibilityService() {
 
     private fun prolonger() {
         fil.removeCallbacks(fermeture)
-        fil.postDelayed(fermeture, moteur.etat.value.style.dureeS * 1_000L)
+        fil.postDelayed(fermeture, if (page.value == Page.Petit) moteur.etat.value.style.dureeS * 1_000L else DUREE_FEUILLE_MS)
     }
 
     /** Renvoie faux si la fenêtre n'a pas pu s'ouvrir. */
@@ -115,37 +119,20 @@ class ServicePanneau : AccessibilityService() {
         // Écran verrouillé : pas de nom d'appli visible par n'importe qui.
         val verrouille = getSystemService(KeyguardManager::class.java).isKeyguardLocked
         val porteur = ProprietaireVue()
-        val v = CadrePanneau(this) { dehors -> if (dehors) fermer() else prolonger() }
+        val v = CadrePanneau(this, retour = ::fermer) { dehors -> if (dehors) fermer() else prolonger() }
         porteur.attacher(v)
         val contenu = ComposeView(this)
         v.addView(contenu)
-        val gestes = GestesPanneau(
-            general = { prolonger(); moteur.changerGeneral(it) },
-            appli = { paquet, changement -> prolonger(); moteur.regler(paquet, changement) },
-            ouvrirSysteme = ::ouvrirPanneauAndroid,
-            ouvrirReglages = ::ouvrirAppli,
-        )
+        val gestes = gestes()
+        page.value = Page.Petit
         visible.value = true
         contenu.setContent {
             val e by moteur.etat.collectAsStateWithLifecycle()
-            ApparitionPanneau(e.style, visible.value, animations = animationsActives()) {
-                PanneauVolume(e, generalSeul = verrouille, gestes)
+            ApparitionPanneau(e, page.value, visible.value, animations = animationsActives()) { p ->
+                if (p == Page.Petit) PanneauVolume(e, generalSeul = verrouille, gestes) else FeuilleVolume(p, e, sonSpatial, gestes)
             }
         }
-        val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.WRAP_CONTENT,
-            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
-            PixelFormat.TRANSLUCENT,
-        ).apply {
-            val style = moteur.etat.value.style
-            gravity = gravite(style)
-            // Laisse la barre d'état et la barre de navigation visibles.
-            if (style.hauteur != Hauteur.MILIEU) y = (32 * resources.displayMetrics.density).toInt()
-        }
+        val params = fenetre(Page.Petit)
         try {
             fenetres.addView(v, params)
         } catch (e: WindowManager.BadTokenException) {
@@ -156,8 +143,63 @@ class ServicePanneau : AccessibilityService() {
         }
         vue = v
         proprietaire = porteur
+        registerReceiver(surExtinction, IntentFilter(Intent.ACTION_SCREEN_OFF))
         moteur.panneauOuvert = true
         return true
+    }
+
+    /** Le petit panneau tient dans un coin ; une feuille prend toute la largeur et reçoit le geste Retour. */
+    private fun fenetre(p: Page): WindowManager.LayoutParams {
+        val petit = p == Page.Petit
+        return WindowManager.LayoutParams(
+            if (petit) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+            (if (petit) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else 0) or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            PixelFormat.TRANSLUCENT,
+        ).apply {
+            val e = moteur.etat.value
+            gravity = if (petit) gravite(e.cote, e.style.hauteur) else Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            // Laisse la barre d'état et la barre de navigation visibles.
+            if (petit && e.style.hauteur != Hauteur.MILIEU) y = (32 * resources.displayMetrics.density).toInt()
+        }
+    }
+
+    private fun aller(p: Page) {
+        val v = vue ?: return
+        page.value = p
+        fenetres.updateViewLayout(v, fenetre(p))
+        prolonger()
+    }
+
+    private fun gestes() = GestesPanneau(
+        niveau = moteur::changerNiveau,
+        appli = moteur::regler,
+        sonnerie = moteur::changerSonnerie,
+        nePasDeranger = moteur::changerNePasDeranger,
+        sousTitres = moteur::changerSousTitres,
+        sonsSimultanes = moteur::activerSonsSimultanes,
+        sortieGenerale = moteur::changerSortieGenerale,
+        aller = ::aller,
+        fermer = ::fermer,
+        ouvrirReglages = { ouvrir(Intent(ACTION_REGLAGES).setPackage(packageName)) },
+        ouvrirSonAndroid = { ouvrir(Intent(Settings.ACTION_SOUND_SETTINGS)) },
+        ouvrirPanneauAndroid = ::ouvrirPanneauAndroid,
+        ouvrirBluetooth = { ouvrir(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) },
+    )
+
+    private val page = mutableStateOf<Page>(Page.Petit)
+
+    /** Le panneau peut montrer des applis : il ne reste pas par-dessus l'écran de verrouillage. */
+    private val surExtinction = object : BroadcastReceiver() {
+        override fun onReceive(contexte: Context?, intention: Intent?) = retirer()
+    }
+
+    /** Son spatial : réglable seulement dans le panneau d'Android, et seulement si le téléphone sait le faire. */
+    private val sonSpatial by lazy {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S_V2 && audio.spatializer.immersiveAudioLevel != Spatializer.SPATIALIZER_IMMERSIVE_LEVEL_NONE
     }
 
     /** Fait disparaître le panneau, puis retire sa fenêtre. */
@@ -180,21 +222,22 @@ class ServicePanneau : AccessibilityService() {
         val v = vue ?: return
         vue = null
         moteur.panneauOuvert = false
+        unregisterReceiver(surExtinction)
         fenetres.removeView(v)
         proprietaire?.detruire()
         proprietaire = null
     }
 
-    /** Sonnerie, alarme, choix de la sortie : le panneau d'Android reste à portée. */
+    /** Ce que PHASMA ne sait pas régler reste à portée. */
     private fun ouvrirPanneauAndroid() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && ouvrir(Intent(Settings.Panel.ACTION_VOLUME))) return
         retirer()
         audio.adjustStreamVolume(AudioManager.STREAM_MUSIC, AudioManager.ADJUST_SAME, AudioManager.FLAG_SHOW_UI)
     }
 
-    private fun ouvrirAppli() {
+    private fun ouvrir(intention: Intent): Boolean {
         retirer()
-        val reglages = Intent(ACTION_REGLAGES).setPackage(packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        runCatching { startActivity(reglages) }
+        return runCatching { startActivity(intention.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
     }
 
     override fun onAccessibilityEvent(evenement: AccessibilityEvent?) = Unit
@@ -213,18 +256,21 @@ class ServicePanneau : AccessibilityService() {
     companion object {
         /** Déclarée par l'écran de réglages de chaque hôte (PHASMA, appli seule). */
         const val ACTION_REGLAGES = "com.phasma.volume.REGLAGES"
+
+        /** Une feuille laisse le temps de lire, sans rester ouverte si on l'oublie. */
+        private const val DUREE_FEUILLE_MS = 30_000L
         private const val AVANT_REPETITION_MS = 450L
         private const val REPETITION_MS = 110L
     }
 }
 
-private fun gravite(style: StylePanneau): Int {
-    val horizontale = when (style.cote) {
-        Cote.GAUCHE -> Gravity.START
+private fun gravite(cote: Cote, hauteur: Hauteur): Int {
+    val horizontale = when (cote) {
         Cote.CENTRE -> Gravity.CENTER_HORIZONTAL
-        Cote.DROITE -> Gravity.END
+        Cote.DROITE -> Gravity.RIGHT
+        Cote.GAUCHE, Cote.AUTO -> Gravity.LEFT
     }
-    val verticale = when (style.hauteur) {
+    val verticale = when (hauteur) {
         Hauteur.HAUT -> Gravity.TOP
         Hauteur.MILIEU -> Gravity.CENTER_VERTICAL
         Hauteur.BAS -> Gravity.BOTTOM

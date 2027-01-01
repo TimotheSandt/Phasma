@@ -1,5 +1,6 @@
 package com.phasma.volume.moteur
 
+import android.app.NotificationManager
 import android.content.Context
 import android.graphics.Bitmap
 import android.media.AudioAttributes
@@ -19,7 +20,10 @@ import com.phasma.volume.lien.ConnexionShizuku
 import com.phasma.volume.lien.EtatShizuku
 import com.phasma.volume.lien.Lien
 import com.phasma.volume.lien.Reponse
+import com.phasma.volume.style.Apparence
+import com.phasma.volume.style.Cote
 import com.phasma.volume.style.StylePanneau
+import com.phasma.volume.style.coteDuFabricant
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -32,6 +36,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
+import java.util.concurrent.ConcurrentHashMap
 
 /** Une appli à montrer dans le panneau. */
 data class AppliSon(val uid: Int, val paquet: String, val nom: String, val icone: Bitmap?)
@@ -39,18 +44,28 @@ data class AppliSon(val uid: Int, val paquet: String, val nom: String, val icone
 data class EtatVolume(
     val shizuku: EtatShizuku = EtatShizuku.PAS_LANCE,
     val connecte: Boolean = false,
-    val general: Int = 0,
-    val generalMax: Int = 15,
+    val son: ReglagesSon = ReglagesSon(),
+    /** Dernier réglage du son qui n'a pas pu être changé, en une phrase. */
+    val avisSon: String? = null,
     /** Applis qui jouent en ce moment. */
     val applis: List<AppliSon> = emptyList(),
     val reglages: ReglagesVolume = ReglagesVolume(),
     /** Sorties branchées ; un choix n'a de sens qu'à partir de deux. */
     val sorties: List<SortieDispo> = emptyList(),
+    /** Où va le son sans règle par appli. */
+    val sortieGenerale: SortieDispo? = null,
     /** Pourquoi un choix de sortie n'est pas respecté, en une phrase. */
     val avisSorties: String? = null,
     val style: StylePanneau = StylePanneau(),
+    /** Style de PHASMA, absent dans l'appli seule. */
+    val styleHote: Apparence? = null,
+    /** Côté où le fabricant place le panneau d'Android. */
+    val coteFabricant: Cote = Cote.GAUCHE,
     val erreur: String? = null,
-)
+) {
+    val apparence: Apparence get() = style.apparence(styleHote)
+    val cote: Cote get() = if (style.cote == Cote.AUTO) coteFabricant else style.cote
+}
 
 /**
  * Cœur partagé par PHASMA et l'appli seule : garde la connexion au service shell, mémorise les
@@ -62,15 +77,25 @@ class MoteurVolume private constructor(private val contexte: Context) {
     private val connexion = ConnexionShizuku(contexte)
     private val memoire = MemoireReglages(contexte)
     private val audio = contexte.getSystemService(AudioManager::class.java)
+    private val notifications = contexte.getSystemService(NotificationManager::class.java)
     private val verrou = Mutex()
     private val icones = HashMap<String, Pair<String, Bitmap?>>()
     @Volatile private var lien: Lien? = null
     @Volatile private var derniereRelance = -RELANCE_MS
 
-    private val _etat = MutableStateFlow(EtatVolume(reglages = memoire.lire(), style = memoire.lireStyle()))
+    /** Dernier niveau demandé par flux : un curseur qui glisse n'envoie que le plus récent. */
+    private val demandes = ConcurrentHashMap<Flux, Int>()
+
+    /** Vrai quand la sortie générale vient de nous : on la rend dès qu'un appareil change. */
+    private var sortieImposee = false
+
+    private val _etat = MutableStateFlow(
+        EtatVolume(reglages = memoire.lire(), style = memoire.lireStyle(), styleHote = styleHote.value, coteFabricant = coteDuFabricant(contexte)),
+    )
     val etat: StateFlow<EtatVolume> = _etat.asStateFlow()
 
     init {
+        portee.launch { styleHote.collect { hote -> _etat.update { it.copy(styleHote = hote) } } }
         connexion.suivre(::rafraichir, ::surPerte)
         // Android prévient à chaque lecteur qui apparaît ou s'arrête, sans dire à qui il est :
         // c'est le signal pour demander la liste au service.
@@ -90,7 +115,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
             },
             Handler(Looper.getMainLooper()),
         )
-        relireGeneral()
+        relireNiveaux()
         rafraichir()
     }
 
@@ -115,7 +140,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
         _etat.update { it.copy(shizuku = shizuku) }
         if (shizuku == EtatShizuku.PAS_LANCE) connexion.reclamer()
         if (lien == null && shizuku == EtatShizuku.PRET) connecter() else envoyerSorties()
-        relireGeneral()
+        relireSon()
         if (listeVisible && lien != null) relireApplis()
     }
 
@@ -123,32 +148,115 @@ class MoteurVolume private constructor(private val contexte: Context) {
         runCatching { connexion.demanderAutorisation() }.onFailure { e -> _etat.update { it.copy(erreur = e.message) } }
     }
 
-    // --- Volume général
+    // --- Volumes et réglages du téléphone
 
-    fun relireGeneral() = _etat.update {
-        it.copy(general = audio.getStreamVolume(FLUX), generalMax = audio.getStreamMaxVolume(FLUX))
+    private fun relireNiveaux() = _etat.update { e -> e.copy(son = e.son.copy(niveaux = Flux.entries.associateWith(::niveau))) }
+
+    private fun niveau(flux: Flux) = Niveau(
+        audio.getStreamVolume(flux.type),
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) audio.getStreamMinVolume(flux.type) else 0,
+        audio.getStreamMaxVolume(flux.type),
+    )
+
+    private fun relireSon() {
+        relireNiveaux()
+        val r = if (listeVisible && lien != null) executer("reglages_son").takeIf { it.ok }?.json else null
+        _etat.update { e ->
+            e.copy(
+                son = e.son.copy(
+                    // Le mode public annonce « silence » pendant Ne pas déranger : celui du service est plus juste.
+                    sonnerie = ModeSonnerie.depuis(r?.optInt("sonnerie", audio.ringerMode) ?: audio.ringerMode),
+                    nePasDeranger = notifications.currentInterruptionFilter > NotificationManager.INTERRUPTION_FILTER_ALL,
+                    sousTitres = if (lien == null) null else if (r == null) e.son.sousTitres else if (r.has("sousTitres")) r.getBoolean("sousTitres") else null,
+                ),
+            )
+        }
     }
 
     /** Un cran de plus ou de moins. Renvoie faux si Android a refusé : il faut alors le laisser faire. */
-    fun cran(sens: Int): Boolean = changerGeneral((audio.getStreamVolume(FLUX) + sens))
+    fun cran(sens: Int): Boolean = changerMultimedia(audio.getStreamVolume(FLUX) + sens)
 
-    fun changerGeneral(index: Int): Boolean {
+    private fun changerMultimedia(index: Int): Boolean {
         val voulu = index.coerceIn(0, audio.getStreamMaxVolume(FLUX))
         val avant = audio.getStreamVolume(FLUX)
         if (voulu == avant) return true
         val refuse = runCatching { audio.setStreamVolume(FLUX, voulu, 0) }.isFailure || audio.getStreamVolume(FLUX) == avant
-        val service = lien
-        if (refuse && service != null) {
+        if (refuse && lien != null) {
             // Android 17 peut ignorer une appli en arrière-plan ; le compte shell, lui, passe.
             travail {
-                executer("general", "index" to voulu)
-                relireGeneral()
+                executer("flux", "flux" to FLUX, "index" to voulu)
+                relireNiveaux()
             }
-            _etat.update { it.copy(general = voulu) }
+            montrerNiveau(Flux.MULTIMEDIA, voulu)
             return true
         }
-        relireGeneral()
+        relireNiveaux()
         return !refuse
+    }
+
+    private fun montrerNiveau(flux: Flux, index: Int) = _etat.update { e ->
+        e.copy(son = e.son.copy(niveaux = e.son.niveaux + (flux to e.son.niveau(flux).copy(index = index))))
+    }
+
+    fun changerNiveau(flux: Flux, index: Int) {
+        if (index == _etat.value.son.niveau(flux).index) return
+        if (flux == Flux.MULTIMEDIA) {
+            changerMultimedia(index)
+            return
+        }
+        montrerNiveau(flux, index)
+        demandes[flux] = index
+        travail {
+            val voulu = demandes.remove(flux) ?: return@travail
+            runCatching { audio.setStreamVolume(flux.type, voulu, 0) }
+            if (audio.getStreamVolume(flux.type) != voulu) {
+                reglerSon("Android a refusé de changer le volume « ${flux.nom} ».") { executer("flux", "flux" to flux.type, "index" to voulu).ok }
+            }
+            // La sonnerie à zéro passe en vibreur : le mode change avec elle.
+            if (demandes.isEmpty()) relireSon()
+        }
+    }
+
+    fun changerSonnerie(mode: ModeSonnerie) = travail {
+        reglerSon("Pour « ${mode.nom} », démarre Shizuku.") {
+            if (lien != null) executer("sonnerie", "mode" to mode.mode).ok
+            else runCatching { audio.ringerMode = mode.mode }.isSuccess && audio.ringerMode == mode.mode
+        }
+        relireSon()
+    }
+
+    fun changerNePasDeranger(actif: Boolean) = travail {
+        reglerSon("Pour « Ne pas déranger », démarre Shizuku.") { lien != null && executer("ne_pas_deranger", "actif" to actif).ok }
+        relireSon()
+    }
+
+    fun changerSousTitres(actif: Boolean) = travail {
+        reglerSon("Android a refusé de changer les sous-titres.") { executer("sous_titres", "actif" to actif).ok }
+        relireSon()
+    }
+
+    fun changerSortieGenerale(sortie: SortieDispo) = travail {
+        reglerSon("Pour changer la sortie d'ici, démarre Shizuku.") { lien != null && imposerSortie(sortie) }
+        envoyerSorties()
+        relireNiveaux()
+    }
+
+    private fun imposerSortie(sortie: SortieDispo): Boolean {
+        // D'abord le choix d'Android : s'il convient, rien à imposer, et il continuera de suivre les branchements.
+        rendreSortie()
+        if (sortieHabituelle(sortiesBranchees()) == sortie.genre) return true
+        sortieImposee = executer("sortie_generale", "sortie" to sortie.id).ok
+        return sortieImposee
+    }
+
+    private fun rendreSortie() {
+        if (sortieImposee) executer("sortie_generale", "sortie" to 0)
+        sortieImposee = false
+    }
+
+    private fun reglerSon(avis: String, action: () -> Boolean) {
+        val reussi = action()
+        _etat.update { it.copy(avisSon = if (reussi) null else avis) }
     }
 
     // --- Réglages par appli
@@ -185,6 +293,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
         enregistrer { ReglagesVolume(panneauActif = panneau) }
         travail {
             val r = if (lien == null) null else executer("tout_annuler")
+            sortieImposee = false
             surFin(
                 when {
                     r == null -> "Réglages effacés. Sans Shizuku, rien d'autre n'était modifié."
@@ -217,6 +326,8 @@ class MoteurVolume private constructor(private val contexte: Context) {
 
     private fun surPerte() {
         lien = null
+        // Le service rend tout en s'arrêtant.
+        sortieImposee = false
         _etat.update { it.copy(connecte = false, applis = emptyList(), shizuku = connexion.etat()) }
         // Service arrêté alors que Shizuku tourne encore : on le relance, sans insister s'il retombe.
         val maintenant = SystemClock.elapsedRealtime()
@@ -248,12 +359,14 @@ class MoteurVolume private constructor(private val contexte: Context) {
     // --- Sorties
 
     private fun surSorties() = travail {
-        relireGeneral()
+        // Un casque qu'on branche doit prendre le son, comme d'habitude : l'ancien choix ne tient plus.
+        rendreSortie()
+        relireNiveaux()
         envoyerSorties()
     }
 
     private fun sortiesBranchees(): List<SortieDispo> = audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
-        .mapNotNull { d -> genre(d.type)?.let { SortieDispo(d.id, it, if (it == GenreSortie.TELEPHONE) "Téléphone" else d.productName.toString()) } }
+        .mapNotNull { d -> genre(d.type)?.let { SortieDispo(d.id, it, if (it == GenreSortie.TELEPHONE) "Haut-parleur" else d.productName.toString()) } }
         .distinctBy { it.genre }
         .sortedBy { it.genre }
 
@@ -269,7 +382,8 @@ class MoteurVolume private constructor(private val contexte: Context) {
     private fun envoyerSorties() {
         val branchees = sortiesBranchees()
         val voulues = _etat.value.reglages.applis.mapNotNull { (paquet, r) -> r.sortie?.let { s -> uid(paquet)?.to(s) } }.toMap()
-        val plan = planifierSorties(voulues, branchees, sortieHabituelle(branchees))
+        val habituelle = sortieHabituelle(branchees)
+        val plan = planifierSorties(voulues, branchees, habituelle)
         val r = lien?.let {
             executer("sorties", "uids" to JSONArray(plan.uids), "sortie" to (plan.sortie?.id ?: 0))
         }
@@ -281,7 +395,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
             plan.refuses.isNotEmpty() -> "Une seule sortie en plus de l'habituelle à la fois : ${plan.sortie.nom} est utilisée."
             else -> null
         }
-        _etat.update { it.copy(sorties = branchees, avisSorties = avis) }
+        _etat.update { it.copy(sorties = branchees, sortieGenerale = branchees.firstOrNull { s -> s.genre == habituelle }, avisSorties = avis) }
     }
 
     private fun relireApplis() {
@@ -331,6 +445,13 @@ class MoteurVolume private constructor(private val contexte: Context) {
             AudioDeviceInfo.TYPE_WIRED_HEADPHONES, AudioDeviceInfo.TYPE_WIRED_HEADSET -> GenreSortie.FILAIRE
             AudioDeviceInfo.TYPE_USB_DEVICE, AudioDeviceInfo.TYPE_USB_HEADSET -> GenreSortie.USB
             else -> null
+        }
+
+        private val styleHote = MutableStateFlow<Apparence?>(null)
+
+        /** PHASMA y donne son style, à chaque changement ; sans démarrer le moteur. */
+        fun suivreStyle(apparence: Apparence) {
+            styleHote.value = apparence
         }
 
         @Volatile private var instance: MoteurVolume? = null

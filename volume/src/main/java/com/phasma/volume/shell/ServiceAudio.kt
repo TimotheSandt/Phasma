@@ -27,6 +27,7 @@ internal class ServiceAudio(private val contexte: Context) {
     private val focus = FocusPartage(contexte, audio)
     private val arbitre = ArbitreFocus(contexte, audio)
     private val routage = Routage(contexte, audio)
+    private val systeme = ReglagesSysteme(audio)
 
     /** Captures d'autres applis passées avant notre règle de sortie, au dernier compte. */
     private var concurrentes = 0
@@ -94,7 +95,12 @@ internal class ServiceAudio(private val contexte: Context) {
             "surveillance_fin" -> releves = null
             "en_lecture" -> enLecture(r)
             "volumes" -> volumes.definir(volumesVoulus(c))
-            "general" -> audio.setStreamVolume(AudioManager.STREAM_MUSIC, c.getInt("index"), 0)
+            "flux" -> audio.setStreamVolume(c.getInt("flux"), c.getInt("index"), 0)
+            "reglages_son" -> systeme.lire(r)
+            "sonnerie" -> systeme.sonnerie(c.getInt("mode"))
+            "ne_pas_deranger" -> systeme.nePasDeranger(c.getBoolean("actif"))
+            "sous_titres" -> systeme.sousTitres(c.getBoolean("actif"))
+            "sortie_generale" -> systeme.sortieGenerale(c.getInt("sortie").takeIf { it != 0 }?.let(::sortie))
             "surveillance" -> releve(c, r)
             "focus_multi" -> {
                 val voulu = c.getBoolean("actif")
@@ -216,7 +222,7 @@ internal class ServiceAudio(private val contexte: Context) {
 
     /** Volumes, sorties et isolement. Le multi-focus et l'appop, durables, sont rendus par l'appli. */
     fun toutAnnuler() {
-        val erreurs = listOf(routage::arreter, arbitre::arreter, focus::finIsolement, volumes::toutRemettre)
+        val erreurs = listOf(routage::arreter, systeme::rendreSortie, arbitre::arreter, focus::finIsolement, volumes::toutRemettre)
             .mapNotNull { runCatching { it() }.exceptionOrNull() }
         erreurs.firstOrNull()?.let { throw it }
     }

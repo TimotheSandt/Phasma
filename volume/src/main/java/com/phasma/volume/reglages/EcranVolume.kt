@@ -34,8 +34,8 @@ import com.phasma.volume.lien.EtatShizuku
 import com.phasma.volume.moteur.EtatVolume
 import com.phasma.volume.moteur.MoteurVolume
 import com.phasma.volume.moteur.ReglageAppli
-import com.phasma.volume.panneau.LigneAppli
 import com.phasma.volume.panneau.ServicePanneau
+import com.phasma.volume.style.Habiller
 
 /**
  * Réglages du son par application, communs à PHASMA et à l'appli seule. L'hôte fournit le thème, le
@@ -55,42 +55,44 @@ fun EcranVolume(installerShizuku: () -> Unit, modifier: Modifier = Modifier) {
         onPauseOrDispose { moteur.reglagesOuverts = false }
     }
 
-    Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        CarteShizuku(e, moteur, installerShizuku) {
-            contexte.packageManager.getLaunchIntentForPackage(PAQUET_SHIZUKU)?.let(contexte::startActivity)
-        }
-        Carte("Panneau de volume") {
-            if (!serviceActif) {
-                Text("Pour remplacer le panneau d'Android, active « Panneau de volume PHASMA » dans les réglages d'accessibilité.")
-                Text(
-                    "Si Android affiche « Paramètre restreint » : infos de l'appli, menu ⋮, « Autoriser les paramètres restreints », puis réessaie.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Button({ contexte.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Ouvrir l'accessibilité") }
-            } else {
-                Interrupteur("Utiliser ce panneau", "Coupé : les touches ouvrent celui d'Android.", e.reglages.panneauActif, moteur::activerPanneau)
+    Habiller(e.apparence) {
+        Column(modifier, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            CarteShizuku(e, moteur, installerShizuku) {
+                contexte.packageManager.getLaunchIntentForPackage(PAQUET_SHIZUKU)?.let(contexte::startActivity)
             }
-        }
-        CarteStyle(e, moteur, peutEssayer = serviceActif)
-        Carte("Sons simultanés") {
-            Interrupteur(
-                "Laisser plusieurs applis jouer ensemble",
-                "Les appels, les sonneries et le guidage continuent de mettre les autres en pause.",
-                e.reglages.sonsSimultanes,
-                moteur::activerSonsSimultanes,
-            )
-            if (e.reglages.sonsSimultanes && !serviceActif) {
-                Text(
-                    "Active aussi le panneau ci-dessus : sans lui, Android peut fermer l'appli en arrière-plan, et ce réglage s'arrête avec elle.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
+            Carte("Panneau de volume") {
+                if (!serviceActif) {
+                    Text("Pour remplacer le panneau d'Android, active « Panneau de volume PHASMA » dans les réglages d'accessibilité.")
+                    Text(
+                        "Si Android affiche « Paramètre restreint » : infos de l'appli, menu ⋮, « Autoriser les paramètres restreints », puis réessaie.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Button({ contexte.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }) { Text("Ouvrir l'accessibilité") }
+                } else {
+                    Interrupteur("Utiliser ce panneau", "Coupé : les touches ouvrent celui d'Android.", e.reglages.panneauActif, moteur::activerPanneau)
+                }
             }
-        }
-        CarteApplis(e, moteur)
-        Carte("Remise à zéro") {
-            Text("Rend tous les volumes et le partage du son à Android, et oublie les réglages par appli.")
-            OutlinedButton({ moteur.toutRemettre { message = it } }) { Text("Tout remettre par défaut") }
-            message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            CarteStyle(e, moteur, peutEssayer = serviceActif)
+            Carte("Sons simultanés") {
+                Interrupteur(
+                    "Laisser plusieurs applis jouer ensemble",
+                    "Les appels, les sonneries et le guidage continuent de mettre les autres en pause.",
+                    e.reglages.sonsSimultanes,
+                    moteur::activerSonsSimultanes,
+                )
+                if (e.reglages.sonsSimultanes && !serviceActif) {
+                    Text(
+                        "Active aussi le panneau ci-dessus : sans lui, Android peut fermer l'appli en arrière-plan, et ce réglage s'arrête avec elle.",
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+            CarteApplis(e, moteur)
+            Carte("Remise à zéro") {
+                Text("Rend tous les volumes et le partage du son à Android, et oublie les réglages par appli.")
+                OutlinedButton({ moteur.toutRemettre { message = it } }) { Text("Tout remettre par défaut") }
+                message?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
+            }
         }
     }
 }

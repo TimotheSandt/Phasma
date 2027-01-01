@@ -8,11 +8,11 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontVariation
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.em
-import com.phasma.launcher.R
+import com.phasma.polices.R
 
 /**
  * Typefaces of the launcher, all under the SIL Open Font License 1.1 (texts in
- * `assets/licenses/`, shipped in the APK as the licence asks):
+ * `assets/licenses/` of the `:polices` module, shipped in the APK as the licence asks):
  * - Doto (Oliver Lalan, 2024): a variable dot-matrix face, for clocks, big numbers and titles;
  * - Space Mono (Colophon, 2016): a monospace face, for small captions in capitals;
  * - T-111 (Q-52, TY2 to TY5): Unbounded (NORD), Instrument Serif (Instrument), Geist and Geist

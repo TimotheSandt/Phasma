@@ -8,7 +8,7 @@ import java.io.File
 class FontLicensesTest {
 
     private fun main(path: String): File =
-        listOf(File("src/main/$path"), File("app/src/main/$path")).firstOrNull { it.exists() } ?: File("src/main/$path")
+        listOf(File("../polices/src/main/$path"), File("polices/src/main/$path")).firstOrNull { it.exists() } ?: File("../polices/src/main/$path")
 
     @Test
     fun `each listed licence exists and is the Open Font License`() {

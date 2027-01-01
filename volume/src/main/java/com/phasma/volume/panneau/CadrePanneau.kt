@@ -2,12 +2,13 @@ package com.phasma.volume.panneau
 
 import android.annotation.SuppressLint
 import android.content.Context
+import android.view.KeyEvent
 import android.view.MotionEvent
 import android.widget.FrameLayout
 
 /** Racine de la fenêtre du panneau. */
 @SuppressLint("ViewConstructor")
-internal class CadrePanneau(contexte: Context, private val surToucher: (dehors: Boolean) -> Unit) : FrameLayout(contexte) {
+internal class CadrePanneau(contexte: Context, private val retour: () -> Unit, private val surToucher: (dehors: Boolean) -> Unit) : FrameLayout(contexte) {
 
     /**
      * Android propose d'abord 320 dp aux fenêtres qui s'adaptent à leur contenu, et n'essaie plus
@@ -18,6 +19,12 @@ internal class CadrePanneau(contexte: Context, private val surToucher: (dehors: 
         if (MeasureSpec.getMode(largeur) == MeasureSpec.AT_MOST && measuredWidth >= MeasureSpec.getSize(largeur)) {
             setMeasuredDimension(measuredWidth or MEASURED_STATE_TOO_SMALL, measuredHeight)
         }
+    }
+
+    override fun dispatchKeyEvent(evenement: KeyEvent): Boolean {
+        if (evenement.keyCode != KeyEvent.KEYCODE_BACK) return super.dispatchKeyEvent(evenement)
+        if (evenement.action == KeyEvent.ACTION_UP) retour()
+        return true
     }
 
     override fun dispatchTouchEvent(evenement: MotionEvent): Boolean {
