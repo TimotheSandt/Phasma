@@ -147,6 +147,8 @@ class MoteurVolume private constructor(private val contexte: Context) {
         if (devientVisible) {
             rafraichir()
             opendesk.lier()
+            // Déjà lié : relire si le PC a été relié ou coupé entre-temps.
+            opendesk.rafraichir()
         } else if (!listeVisible) {
             opendesk.delier()
         }
@@ -430,18 +432,14 @@ class MoteurVolume private constructor(private val contexte: Context) {
     private fun poussePc() = opendesk.definirApplis(_etat.value.reglages.applis.filterValues { it.versPc }.keys)
 
     /**
-     * État du PC reçu d'OpenDesk. À la (re)connexion, on adopte les applis qu'il signale déjà sur le PC
-     * (pour refléter la réalité et ne pas les arrêter), puis on lui renvoie notre ensemble.
+     * État du PC reçu d'OpenDesk. PHASMA fait autorité sur l'ensemble des applis envoyées au PC : à la
+     * (re)connexion, on impose notre ensemble, pour qu'une appli sortie de « PC » (remise en Bluetooth,
+     * par exemple) n'y revienne pas parce qu'OpenDesk la gardait encore.
      */
     private fun surEtatPc(pc: LiaisonOpenDesk.EtatPc) {
         val etaitDisponible = _etat.value.pcDisponible
         _etat.update { it.copy(pcDisponible = pc.disponible) }
-        if (!pc.disponible) return
-        val inconnues = pc.applis - _etat.value.reglages.applis.filterValues { it.versPc }.keys
-        if (!etaitDisponible && inconnues.isNotEmpty()) {
-            enregistrer { r -> inconnues.fold(r) { acc, p -> acc.avec(p, acc.pour(p).copy(versPc = true, sortie = null)) } }
-            travail { poussePc() }
-        }
+        if (pc.disponible && !etaitDisponible) travail { poussePc() }
     }
 
     private fun relireApplis() {

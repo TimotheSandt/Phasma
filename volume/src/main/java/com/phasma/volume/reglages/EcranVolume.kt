@@ -130,7 +130,7 @@ private fun CarteApplis(e: EtatVolume, moteur: MoteurVolume) = Carte("Applis qui
     }
     e.applis.forEach { a ->
         val r = e.reglages.pour(a.paquet)
-        LigneAppli(a, r, e.sorties) { changement -> moteur.regler(a.paquet, changement) }
+        LigneAppli(a, r, e.sorties, e.pcDisponible) { changement -> moteur.regler(a.paquet, changement) }
         if (e.reglages.sonsSimultanes) {
             Interrupteur("${a.nom} joue seule", "Elle coupe les autres et se fait couper, comme sans PHASMA.", r.exclusive) { oui ->
                 moteur.regler(a.paquet) { it.copy(exclusive = oui) }

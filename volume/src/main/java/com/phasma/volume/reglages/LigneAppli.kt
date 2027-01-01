@@ -16,10 +16,12 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import com.phasma.volume.diagnostic.GenreSortie
 import com.phasma.volume.diagnostic.SortieDispo
 import com.phasma.volume.moteur.AppliSon
 import com.phasma.volume.moteur.ReglageAppli
+import com.phasma.volume.moteur.SortieAppli
+import com.phasma.volume.moteur.avecSortie
+import com.phasma.volume.moteur.sortieAppli
 import com.phasma.volume.panneau.BoutonMuet
 import com.phasma.volume.panneau.GestesPanneau
 import com.phasma.volume.panneau.IconeAppli
@@ -27,7 +29,7 @@ import kotlin.math.roundToInt
 
 /** Une appli dans l'écran de réglages : ici, la place permet d'écrire son nom à côté de l'icône. */
 @Composable
-internal fun LigneAppli(appli: AppliSon, reglage: ReglageAppli, sorties: List<SortieDispo>, changer: ((ReglageAppli) -> ReglageAppli) -> Unit) {
+internal fun LigneAppli(appli: AppliSon, reglage: ReglageAppli, sorties: List<SortieDispo>, pcDisponible: Boolean, changer: ((ReglageAppli) -> ReglageAppli) -> Unit) {
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         IconeAppli(appli, reglage.muet, 40.dp)
         Column(Modifier.weight(1f)) {
@@ -42,19 +44,20 @@ internal fun LigneAppli(appli: AppliSon, reglage: ReglageAppli, sorties: List<So
                 { v -> changer { it.copy(volume = v, muet = false) } },
                 Modifier.semantics { contentDescription = "Volume de ${appli.nom}" },
             )
-            if (sorties.size >= 2) ChoixSortie(reglage.sortie, sorties) { s -> changer { it.copy(sortie = s) } }
+            if (sorties.size >= 2 || pcDisponible) ChoixSortie(reglage.sortieAppli(), sorties, pcDisponible) { choix -> changer { it.avecSortie(choix) } }
         }
         BoutonMuet(appli, reglage, GestesPanneau(appli = { _, c -> changer(c) }), 44.dp)
     }
 }
 
-/** « Auto » suit Android ; un choix dont la sortie est débranchée reste mémorisé. */
+/** « Auto » suit Android ; « PC » (OpenDesk) n'apparaît que si un PC est relié ; une sortie débranchée reste mémorisée. */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-private fun ChoixSortie(choisie: GenreSortie?, sorties: List<SortieDispo>, choisir: (GenreSortie?) -> Unit) =
+private fun ChoixSortie(actuelle: SortieAppli, sorties: List<SortieDispo>, pcDisponible: Boolean, choisir: (SortieAppli) -> Unit) =
     FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        FilterChip(choisie == null, { choisir(null) }, { Text("Auto") })
+        FilterChip(actuelle == SortieAppli.Auto, { choisir(SortieAppli.Auto) }, { Text("Auto") })
         sorties.forEach { s ->
-            FilterChip(choisie == s.genre, { choisir(s.genre) }, { Text(s.nom, maxLines = 1, overflow = TextOverflow.Ellipsis) })
+            FilterChip(actuelle == SortieAppli.Appareil(s.genre), { choisir(SortieAppli.Appareil(s.genre)) }, { Text(s.nom, maxLines = 1, overflow = TextOverflow.Ellipsis) })
         }
+        if (pcDisponible) FilterChip(actuelle == SortieAppli.Pc, { choisir(SortieAppli.Pc) }, { Text("PC") })
     }
