@@ -1,6 +1,7 @@
 package com.phasma.volume.panneau
 
 import android.accessibilityservice.AccessibilityService
+import android.annotation.SuppressLint
 import android.app.KeyguardManager
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -18,6 +19,7 @@ import android.provider.Settings
 import android.util.Log
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.WindowInsets
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
 import androidx.compose.runtime.getValue
@@ -129,7 +131,7 @@ class ServicePanneau : AccessibilityService() {
         contenu.setContent {
             val e by moteur.etat.collectAsStateWithLifecycle()
             ApparitionPanneau(e, page.value, visible.value, animations = animationsActives()) { p ->
-                if (p == Page.Petit) PanneauVolume(e, generalSeul = verrouille, gestes) else FeuilleVolume(p, e, sonSpatial, gestes)
+                if (p == Page.Petit) PanneauVolume(e, generalSeul = verrouille, gestes) else FeuilleVolume(p, e, sonSpatial, barreNavigation(), gestes)
             }
         }
         val params = fenetre(Page.Petit)
@@ -155,17 +157,31 @@ class ServicePanneau : AccessibilityService() {
             if (petit) WindowManager.LayoutParams.WRAP_CONTENT else WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
-            (if (petit) WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE else 0) or
-                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
-                WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH,
+            if (petit) {
+                WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                    WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                    WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH
+            } else {
+                WindowManager.LayoutParams.FLAG_DIM_BEHIND
+            },
             PixelFormat.TRANSLUCENT,
         ).apply {
             val e = moteur.etat.value
             gravity = if (petit) gravite(e.cote, e.style.hauteur) else Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
+            if (!petit) {
+                dimAmount = 0.35f
+                // Jusqu'au bord de l'écran ; la feuille garde elle-même la place de la barre de navigation.
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) fitInsetsTypes = 0
+            }
             // Laisse la barre d'état et la barre de navigation visibles.
             if (petit && e.style.hauteur != Hauteur.MILIEU) y = (32 * resources.displayMetrics.density).toInt()
         }
     }
+
+    /** Hauteur de la barre de navigation, en pixels, quand la feuille passe dessous. */
+    private fun barreNavigation(): Int =
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) 0
+        else fenetres.currentWindowMetrics.windowInsets.getInsets(WindowInsets.Type.navigationBars()).bottom
 
     private fun aller(p: Page) {
         val v = vue ?: return
@@ -182,6 +198,7 @@ class ServicePanneau : AccessibilityService() {
         sousTitres = moteur::changerSousTitres,
         sonsSimultanes = moteur::activerSonsSimultanes,
         sortieGenerale = moteur::changerSortieGenerale,
+        libererSon = moteur::libererSon,
         aller = ::aller,
         fermer = ::fermer,
         ouvrirReglages = { ouvrir(Intent(ACTION_REGLAGES).setPackage(packageName)) },
@@ -264,6 +281,7 @@ class ServicePanneau : AccessibilityService() {
     }
 }
 
+@SuppressLint("RtlHardcoded") // Les boutons ne changent pas de côté avec la langue.
 private fun gravite(cote: Cote, hauteur: Hauteur): Int {
     val horizontale = when (cote) {
         Cote.CENTRE -> Gravity.CENTER_HORIZONTAL

@@ -81,12 +81,18 @@ A = Deezer, B = son de test, enceinte JBL Flip 5.
 - Effet de bord attendu : le canal rapide suit la règle, donc les sons courts d'autres applis aussi (vu avec OpenDesk au premier rapport).
 - Émulateur Android 15, avec la sortie « téléphonie » comptée comme Bluetooth pour l'essai : l'appli change de sortie en cours de lecture, revient avec « Auto », et retrouve sa sortie après l'arrêt brutal de PHASMA Volume.
 
-## Étape 4 : les styles
-- `StylePanneau` : thème (Sombre, Clair, Matrice, couleurs du téléphone), couleur, disposition en lignes ou en colonnes, curseur fin ou barre pleine, arrondi, côté, hauteur, taille, opacité, animation, durée. Valeurs bornées, lues champ par champ.
-- `EditeurStyle` : l'aperçu est le vrai `PanneauVolume` avec de fausses applis, et reste visible pendant qu'on règle. « Voir en vrai » ouvre le panneau lui-même.
-- « Supprimer les animations » d'Android coupe aussi celles du panneau. « Tout remettre par défaut » ne touche pas au style, qui a son propre bouton.
-- `CadrePanneau` : sans lui, Android limitait la fenêtre à 320 dp et écrasait un panneau agrandi.
-- Émulateur Android 15 : Matrice en colonnes en bas à gauche avec zoom ; Clair, bleu, barres, 120 %, 70 % d'opacité, en haut au centre, 6 s ; style par défaut. Barre glissée, fermeture au toucher dehors.
+## Étape 4 : panneau façon Android et styles (0.4.0)
+Wireframe validé par Timothe le 2026-12-31 : https://claude.ai/artifact/VAgKbcFrLwbmSmbczjRcFj (colonnes, lignes en option, icône à la place du nom, panneau du côté des boutons).
+- **Petit panneau** (`PanneauVolume`) : mode sonnerie, volume multimédia, sortie, sous-titres, réglages ; une colonne par appli. Écran verrouillé : sonnerie et volume seulement.
+- **Feuilles** (`Feuilles.kt`) : « Son et vibreur » (tous les volumes d'Android, applis, sous-titres), une appli (toucher son icône ou sa sortie), sortie générale. Ce qui n'existe que chez Android (contrôle du bruit, son spatial) renvoie à son panneau.
+- **Réglages du téléphone** (`ReglagesSysteme`, compte shell) : `setRingerModeInternal`, `cmd notification set_dnd`, `odi_captions_enabled`, `setPreferredDeviceForStrategy`. La sortie générale imposée est rendue dès qu'un appareil est branché ou débranché, et à l'arrêt du service.
+- **Côté automatique** (`CoteFabricant`) : Android ne dit pas où sont les boutons, mais `com.android.systemui` déclare où le fabricant place son panneau (`volume_dialog_gravity`). Lu sur le Nothing Phone (3a) : 19, à gauche. AOSP : à droite.
+- **Styles** (`StylePhasma`) : ceux de PHASMA, polices comprises (module `:polices`). Dans PHASMA, le panneau suit le style du launcher (`settings/VolumePanelStyle.kt`) ; `VolumePanelStyleTest` empêche les deux listes de diverger.
+- **Captures d'autres applis** : changer les applis d'une même sortie met la règle à jour sur place (`updateMixingRules`, Android 14 et plus) au lieu de la retirer, ce qui la faisait passer derrière une capture arrivée entre-temps. « Libérer le son » arrête le service Shizuku de l'appli dont la capture passe devant, seulement quand on le touche.
+
+Constat du 2026-12-31, 18:59, sur le téléphone : trois captures d'OpenDesk ouvertes à 18:56 (six laissées en tout), puis notre règle reposée à 18:59 en septième position, donc ignorée.
+
+Essayé sur émulateur Android 15 : chaque mode sonnerie, Ne pas déranger, volumes appel, notification et alarme, sous-titres, muet, retour, toucher à côté, écran éteint, écran verrouillé, paysage, gauche et droite, colonnes et lignes, styles Matrice, Strates, Spectre, Instrument et Index, panneau d'Android, style de PHASMA suivi après un changement. Par commandes : fausse capture détectée puis arrêtée, règle changée trois fois avec une seule inscription, sortie générale acceptée puis rendue. Non essayé : tout ceci sur Android 17, la sortie générale à l'oreille, « Libérer le son » contre le vrai OpenDesk.
 
 ## Essais sur émulateur (2026-12-31)
 Deux exemplaires de l'appli, chacun jouant un son et respectant le focus comme une appli de musique. Émulateurs Google Android 15 (AE3A.240806.043) et Android 17 (CE2A.260420.051). Sans Bluetooth : la deuxième sortie est la sortie « téléphonie » de l'émulateur. Personne n'a écouté : ce sont les états rapportés par Android.

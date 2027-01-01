@@ -56,6 +56,8 @@ data class EtatVolume(
     val sortieGenerale: SortieDispo? = null,
     /** Pourquoi un choix de sortie n'est pas respecté, en une phrase. */
     val avisSorties: String? = null,
+    /** Nom de l'appli dont la capture bloque le choix de sortie, si on sait l'arrêter. */
+    val capturePar: String? = null,
     val style: StylePanneau = StylePanneau(),
     /** Style de PHASMA, absent dans l'appli seule. */
     val styleHote: Apparence? = null,
@@ -387,15 +389,24 @@ class MoteurVolume private constructor(private val contexte: Context) {
         val r = lien?.let {
             executer("sorties", "uids" to JSONArray(plan.uids), "sortie" to (plan.sortie?.id ?: 0))
         }
+        val genant = r?.json?.optString("genant")?.ifEmpty { null }?.let { presenter(it).first }
         val avis = when {
             r == null || plan.sortie == null -> null
             !r.ok -> "Android a refusé la sortie choisie : ${r.erreur}"
+            genant != null -> "$genant capture le son du téléphone et bloque le choix de sortie."
             r.json.optInt("concurrentes") > 0 ->
                 "Une autre appli capture le son du téléphone et peut bloquer le choix de sortie. Si c'est le cas, ferme-la ou redémarre le téléphone."
             plan.refuses.isNotEmpty() -> "Une seule sortie en plus de l'habituelle à la fois : ${plan.sortie.nom} est utilisée."
             else -> null
         }
-        _etat.update { it.copy(sorties = branchees, sortieGenerale = branchees.firstOrNull { s -> s.genre == habituelle }, avisSorties = avis) }
+        _etat.update { it.copy(sorties = branchees, sortieGenerale = branchees.firstOrNull { s -> s.genre == habituelle }, avisSorties = avis, capturePar = genant) }
+    }
+
+    /** Arrête la capture d'une autre appli qui passe devant nos règles. Seulement à la demande. */
+    fun libererSon() = travail {
+        val r = executer("liberer")
+        if (r.ok) Thread.sleep(APRES_LIBERATION_MS)
+        envoyerSorties()
     }
 
     private fun relireApplis() {
@@ -435,6 +446,9 @@ class MoteurVolume private constructor(private val contexte: Context) {
         private const val FLUX = AudioManager.STREAM_MUSIC
         private const val ICONE = 96
         private const val RELANCE_MS = 10_000L
+
+        /** Le temps qu'Android retire les captures du processus arrêté. */
+        private const val APRES_LIBERATION_MS = 500L
 
         /** Priorité d'Android entre les sorties, avant Android 13 où il ne la dit pas. */
         private val ORDRE_ANDROID = listOf(GenreSortie.BLUETOOTH, GenreSortie.USB, GenreSortie.FILAIRE)

@@ -25,15 +25,35 @@ internal class Routage(private val contexte: Context, private val audio: AudioMa
 
     private var enPlace: Pair<Int, Set<Int>>? = null
 
+    /** Mélange de la règle unique, gardé pour changer ses applis sans la retirer. */
+    private var melangeUnique: Any? = null
+
     /**
      * Toutes les applis de [uids] sortent sur [sortie], par une règle unique. Sans effet si la même
      * règle est déjà posée : la reposer couperait brièvement le son. Renvoie vrai si elle a changé.
      */
     fun exception(sortie: AudioDeviceInfo, uids: Set<Int>): Boolean {
         if (enPlace == sortie.id to uids) return false
-        remplacer { enregistrer(listOf(melange(regleUid(*uids.toIntArray()), RENDER, sortie))) }
+        val regle = regleUid(*uids.toIntArray())
+        if (enPlace?.first != sortie.id || !changerRegle(regle)) {
+            remplacer {
+                val m = melange(regle, RENDER, sortie)
+                enregistrer(listOf(m))
+                melangeUnique = m
+            }
+        }
         enPlace = sortie.id to uids
         return true
+    }
+
+    /**
+     * Change les applis de la règle posée (Android 14 et plus). La retirer pour la reposer la ferait
+     * passer derrière les captures arrivées entre-temps, et Android ne la regarderait plus.
+     */
+    private fun changerRegle(regle: Any): Boolean {
+        val p = politique ?: return false
+        val m = melangeUnique ?: return false
+        return runCatching { Reflexion.appeler(p, "updateMixingRules", listOf(android.util.Pair(m, regle))) as Int == 0 }.getOrDefault(false)
     }
 
     /** Une règle « cet uid sort ici » par couple ; les autres applis ne sont pas touchées. */
@@ -95,6 +115,7 @@ internal class Routage(private val contexte: Context, private val audio: AudioMa
         relais = null
         politique?.let { Reflexion.appeler(audio, "unregisterAudioPolicy", it) }
         politique = null
+        melangeUnique = null
         enPlace = null
     }
 

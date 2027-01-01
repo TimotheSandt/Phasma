@@ -31,6 +31,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -45,7 +46,8 @@ import com.phasma.volume.style.LocalHabillage
 
 /** Les feuilles qui montent du bas de l'écran : tous les réglages, une appli, ou la sortie du son. */
 @Composable
-internal fun FeuilleVolume(page: Page, e: EtatVolume, sonSpatial: Boolean, gestes: GestesPanneau) = CadreStyle(e) {
+internal fun FeuilleVolume(page: Page, e: EtatVolume, sonSpatial: Boolean, barreNavigation: Int, gestes: GestesPanneau) = CadreStyle(e) {
+    val bas = with(LocalDensity.current) { barreNavigation.toDp() } + 12.dp
     val haut = LocalConfiguration.current.screenHeightDp * 100f / e.style.taille
     val rayon = LocalHabillage.current.rayon
     Column(
@@ -70,7 +72,7 @@ internal fun FeuilleVolume(page: Page, e: EtatVolume, sonSpatial: Boolean, geste
             e.avisSon?.let { Phrase(it) }
         }
         // Toujours visible, même quand la liste défile.
-        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Bas(page, gestes) }
+        Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = bas), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Bas(page, gestes) }
     }
 }
 
@@ -102,7 +104,7 @@ private fun ColumnScope.Complet(e: EtatVolume, sonSpatial: Boolean, gestes: Gest
         Titre("Applis en lecture")
         phrase?.let { Phrase(it) }
         e.applis.forEach { LigneSon(it, e, gestes) }
-        e.avisSorties?.let { Phrase(it) }
+        AvisSorties(e, gestes)
     }
     Titre("Autres réglages")
     val sousTitres = e.son.sousTitres
@@ -159,11 +161,20 @@ private fun ColumnScope.Appli(a: AppliSon, e: EtatVolume, gestes: GestesPanneau)
         // Un choix dont la sortie est débranchée reste mémorisé : le dire plutôt que de ne rien cocher.
         r.sortie?.takeIf { s -> e.sorties.none { it.genre == s } }?.let { Option(it.nomCourt, "Débranchée, reprise à son retour", true) {} }
     }
-    e.avisSorties?.let { Phrase(it) }
+    AvisSorties(e, gestes)
     if (e.reglages.sonsSimultanes) {
         Bascule("Jouer avec les autres applis", "Coupé : elle met les autres en pause", !r.exclusive) { oui -> gestes.appli(a.paquet) { it.copy(exclusive = !oui) } }
     } else {
         Bascule("Laisser plusieurs applis jouer ensemble", "Pour toutes les applis, sauf appels et sonneries", false, gestes.sonsSimultanes)
+    }
+}
+
+@Composable
+private fun AvisSorties(e: EtatVolume, gestes: GestesPanneau) {
+    e.avisSorties?.let { Phrase(it) }
+    e.capturePar?.let { nom ->
+        BoutonTexte("Libérer le son", Modifier.fillMaxWidth(), action = gestes.libererSon)
+        Phrase("Arrête la capture de $nom, qui devra peut-être se reconnecter.")
     }
 }
 

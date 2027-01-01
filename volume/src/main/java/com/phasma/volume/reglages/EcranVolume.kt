@@ -137,6 +137,10 @@ private fun CarteApplis(e: EtatVolume, moteur: MoteurVolume) = Carte("Applis qui
         }
     }
     e.avisSorties?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
+    e.capturePar?.let { nom ->
+        OutlinedButton(moteur::libererSon) { Text("Libérer le son") }
+        Text("Arrête la capture de $nom, qui devra peut-être se reconnecter.", style = MaterialTheme.typography.bodySmall)
+    }
     if (e.reglages.applis.values.any { it.sortie != null }) {
         Text(
             "Pendant qu'une appli est envoyée ailleurs, les sons très courts (touches, certains jeux) peuvent la suivre. " +

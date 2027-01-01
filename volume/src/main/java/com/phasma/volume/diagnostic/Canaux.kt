@@ -25,18 +25,30 @@ fun decrireCanaux(rapport: String): String {
 
 private val MELANGE = Regex("""^\s*Audio Policy Mix \d+ """)
 private val DRAPEAUX = Regex("""^\s*- Route Flags: (\S+)""")
+private val ADRESSE_MELANGE = Regex("""^\s*- device address: (\S+?)mix""")
 
 /**
- * Nombre de captures posées par d'autres applis qui détournent le son des lecteurs. Android s'arrête
- * à la première règle qui convient, dans l'ordre d'arrivée : celles-ci passent donc avant les nôtres.
- * Une capture qui laisse aussi entendre le son (RENDER) ne gêne pas. À compter avant de poser une règle.
+ * Captures d'autres applis qui détournent le son avant notre règle, par identifiant de politique
+ * (`-277991447:ap:71`). Android s'arrête à la première règle qui convient, dans l'ordre d'arrivée :
+ * celles qui suivent la nôtre (RENDER seul) ne gênent pas, celles qui laissent entendre le son non plus.
  */
-fun capturesConcurrentes(rapport: String): Int {
+fun capturesDevant(rapport: String): List<String> {
+    val captures = mutableListOf<String>()
+    var drapeaux: String? = null
     var dansMelange = false
-    return rapport.lineSequence().count { ligne ->
-        if (MELANGE.containsMatchIn(ligne)) dansMelange = true
-        val drapeaux = if (dansMelange) DRAPEAUX.find(ligne)?.groupValues?.get(1) else null
-        if (drapeaux != null) dansMelange = false
-        drapeaux == "MIX_ROUTE_FLAG_LOOP_BACK"
+    rapport.lineSequence().forEach { ligne ->
+        if (MELANGE.containsMatchIn(ligne)) { dansMelange = true; drapeaux = null }
+        if (!dansMelange) return@forEach
+        DRAPEAUX.find(ligne)?.let { drapeaux = it.groupValues[1] }
+        if (drapeaux == "MIX_ROUTE_FLAG_RENDER") return captures
+        ADRESSE_MELANGE.find(ligne)?.let { if (drapeaux == "MIX_ROUTE_FLAG_LOOP_BACK") captures += it.groupValues[1] }
     }
+    return captures
 }
+
+private val INSCRIPTION = Regex("""registerAudioPolicy for \S+ u/pid:(\d+)/(\d+) with config:reg:(\S+:ap:\d+)""")
+
+/** Processus du compte shell ([uid]) qui ont posé ces politiques, d'après le journal de `dumpsys audio`. */
+fun auteurs(politiques: Collection<String>, journal: String, uid: Int): Set<Int> = INSCRIPTION.findAll(journal)
+    .filter { it.groupValues[1].toInt() == uid && it.groupValues[3] in politiques }
+    .mapTo(LinkedHashSet()) { it.groupValues[2].toInt() }

@@ -65,6 +65,7 @@ internal class GestesPanneau(
     val sousTitres: (Boolean) -> Unit = {},
     val sonsSimultanes: (Boolean) -> Unit = {},
     val sortieGenerale: (SortieDispo) -> Unit = {},
+    val libererSon: () -> Unit = {},
     val aller: (Page) -> Unit = {},
     val fermer: () -> Unit = {},
     val ouvrirReglages: () -> Unit = {},

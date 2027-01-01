@@ -28,7 +28,10 @@ internal class CadrePanneau(contexte: Context, private val retour: () -> Unit, p
     }
 
     override fun dispatchTouchEvent(evenement: MotionEvent): Boolean {
-        surToucher(evenement.actionMasked == MotionEvent.ACTION_OUTSIDE)
+        // Petit panneau : Android signale le toucher voisin. Feuille, qui reçoit tout : il arrive hors de ses bords.
+        val voisin = evenement.actionMasked == MotionEvent.ACTION_DOWN &&
+            (evenement.x < 0 || evenement.y < 0 || evenement.x > width || evenement.y > height)
+        surToucher(voisin || evenement.actionMasked == MotionEvent.ACTION_OUTSIDE)
         return super.dispatchTouchEvent(evenement)
     }
 }

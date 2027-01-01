@@ -12,10 +12,12 @@ import android.os.Process
 import android.os.SystemClock
 import com.phasma.volume.diagnostic.SonJoue
 import com.phasma.volume.diagnostic.Surveillance
-import com.phasma.volume.diagnostic.capturesConcurrentes
+import com.phasma.volume.diagnostic.auteurs
+import com.phasma.volume.diagnostic.capturesDevant
 import com.phasma.volume.diagnostic.decrireCanaux
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.File
 import kotlin.concurrent.thread
 import kotlin.system.exitProcess
 
@@ -30,7 +32,7 @@ internal class ServiceAudio(private val contexte: Context) {
     private val systeme = ReglagesSysteme(audio)
 
     /** Captures d'autres applis passées avant notre règle de sortie, au dernier compte. */
-    private var concurrentes = 0
+    private var concurrentes = emptyList<String>()
 
     private val verrou = Any()
     private var surveillance = Surveillance()
@@ -126,12 +128,20 @@ internal class ServiceAudio(private val contexte: Context) {
                 val uids = entiers(c.getJSONArray("uids"))
                 if (uids.isEmpty()) {
                     routage.arreter()
-                    concurrentes = 0
-                } else if (routage.exception(sortie(c.getInt("sortie")), uids) || concurrentes > 0) {
+                    concurrentes = emptyList()
+                } else if (routage.exception(sortie(c.getInt("sortie")), uids) || concurrentes.isNotEmpty()) {
                     // Une capture arrivée après la règle ne la gêne pas : inutile de recompter à chaque fois.
-                    concurrentes = capturesConcurrentes(commande("dumpsys", "media.audio_policy"))
+                    concurrentes = capturesDevant(commande("dumpsys", "media.audio_policy"))
                 }
-                r.put("concurrentes", concurrentes)
+                r.put("concurrentes", concurrentes.size)
+                if (concurrentes.isNotEmpty()) auteursGenants().keys.firstOrNull()?.let { r.put("genant", it) }
+            }
+            "liberer" -> {
+                val genants = auteursGenants()
+                check(genants.isNotEmpty()) { "auteur de la capture introuvable" }
+                // Même compte que nous : le noyau l'autorise, et Android retire ses captures à sa mort.
+                genants.values.flatten().forEach { Process.killProcess(it) }
+                r.put("arretes", JSONArray(genants.keys))
             }
             "sortie_uid" -> avecConcurrence(r) { routage.parUid(regles(c)) }
             "sortie_affinite" -> avecConcurrence(r) { routage.parAffinite(regles(c), sortie(c.getInt("defaut"))) }
@@ -156,6 +166,16 @@ internal class ServiceAudio(private val contexte: Context) {
         r.put("applis", applis)
     }
 
+    /** Paquet vers processus des applis dont la capture passe devant nous, comme OpenDesk (qui passe aussi par Shizuku). */
+    private fun auteursGenants(): Map<String, List<Int>> = auteurs(concurrentes, commande("dumpsys", "audio"), Process.myUid())
+        .filter { it != Process.myPid() }
+        .mapNotNull { pid ->
+            val nom = runCatching { File("/proc/$pid/cmdline").readText().substringBefore('\u0000') }.getOrDefault("")
+            // Un service lancé par Shizuku s'appelle « paquet:suffixe ». Tout le reste (serveur, adb) est intouchable.
+            if (':' in nom) nom.substringBefore(':') to pid else null
+        }
+        .groupBy({ it.first }, { it.second })
+
     private fun volumesVoulus(c: JSONObject): Map<Int, Float> {
         val t = c.getJSONArray("applis")
         return (0 until t.length()).associate { i -> t.getJSONObject(i).let { it.getInt("uid") to it.getDouble("volume").toFloat() } }
@@ -166,7 +186,7 @@ internal class ServiceAudio(private val contexte: Context) {
     /** Pose une règle de sortie, en signalant les captures d'autres applis qui l'empêcheraient d'agir. */
     private fun avecConcurrence(r: JSONObject, poser: () -> Unit) {
         routage.arreter()
-        r.put("concurrentes", capturesConcurrentes(commande("dumpsys", "media.audio_policy")))
+        r.put("concurrentes", capturesDevant(commande("dumpsys", "media.audio_policy")).size)
         poser()
     }
 

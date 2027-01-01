@@ -1,6 +1,6 @@
 # CLAUDE.md
 
-**PHASMA** est un launcher Android (`com.phasma.launcher`) : fond d'écran découpé en couches de profondeur par IA (MiDaS) et animé en parallax, widgets branchés sur des API, lock screen et AOD, et un moteur d'états contextuels (« Screen States »). Distribution en sideload uniquement. Android 8.0+ (minSdk 26), compileSdk/targetSdk 35. Module principal `app/` ; contrôle du son par application dans `volume/` (code commun), `volume-app/` (appli seule) et `volume-api-cachees/` (voir `docs/VOLUME.md`). Kotlin + Jetpack Compose + Hilt + Room + DataStore.
+**PHASMA** est un launcher Android (`com.phasma.launcher`) : fond d'écran découpé en couches de profondeur par IA (MiDaS) et animé en parallax, widgets branchés sur des API, lock screen et AOD, et un moteur d'états contextuels (« Screen States »). Distribution en sideload uniquement. Android 8.0+ (minSdk 26), compileSdk/targetSdk 35. Module principal `app/` ; contrôle du son par application dans `volume/` (code commun), `volume-app/` (appli seule) et `volume-api-cachees/` (voir `docs/VOLUME.md`) ; polices des styles dans `polices/`. Kotlin + Jetpack Compose + Hilt + Room + DataStore.
 
 Cible : **Android d'abord**, une distribution Linux ensuite (voir `docs/MILESTONES.md`). iOS est hors périmètre pour l'instant.
 
