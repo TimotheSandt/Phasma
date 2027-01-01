@@ -120,7 +120,27 @@ private fun CarteShizuku(e: EtatVolume, moteur: MoteurVolume, installer: () -> U
             }
             OutlinedButton({ moteur.rafraichir() }) { Text("Réessayer") }
         }
+        GuideShizuku()
     }
+}
+
+/** Le pas à pas de la première configuration de Shizuku, sans root (Android le demande, PHASMA ne peut pas l'automatiser). */
+@Composable
+private fun GuideShizuku() = Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Text("Première configuration", style = MaterialTheme.typography.labelLarge)
+    listOf(
+        "1. Installe Shizuku (bouton ci-dessus) et connecte-toi à un Wi-Fi.",
+        "2. Réglages d'Android → Options pour les développeurs → Débogage sans fil : active-le.",
+        "3. Ouvre Shizuku → « Appairer un appareil avec un code », entre le code du débogage sans fil, puis touche Démarrer.",
+        "4. Reviens ici et touche Autoriser.",
+    ).forEach { Text(it, style = MaterialTheme.typography.bodySmall) }
+    Text(
+        "Après un redémarrage, rouvre Shizuku et touche Démarrer, sur un Wi-Fi. Le panneau propose « Ouvrir Shizuku » " +
+            "pour y aller vite. Astuce : dans les réglages de Shizuku, « Démarrer au démarrage » peut le lancer seul " +
+            "quand tu rejoins ton Wi-Fi (non garanti sur Android 17).",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 }
 
 @Composable
