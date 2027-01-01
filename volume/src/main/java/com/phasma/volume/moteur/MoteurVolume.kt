@@ -22,6 +22,7 @@ import com.phasma.volume.lien.Lien
 import com.phasma.volume.lien.Reponse
 import com.phasma.volume.style.Apparence
 import com.phasma.volume.style.Cote
+import com.phasma.volume.pc.LiaisonOpenDesk
 import com.phasma.volume.style.StylePanneau
 import com.phasma.volume.style.coteDuFabricant
 import kotlinx.coroutines.CoroutineScope
@@ -63,6 +64,8 @@ data class EtatVolume(
     val styleHote: Apparence? = null,
     /** Côté où le fabricant place le panneau d'Android. */
     val coteFabricant: Cote = Cote.GAUCHE,
+    /** Vrai si un PC (OpenDesk) est relié et peut recevoir le son : « PC » apparaît alors dans le sélecteur de sortie. */
+    val pcDisponible: Boolean = false,
     val erreur: String? = null,
 ) {
     val apparence: Apparence get() = style.apparence(styleHote)
@@ -78,6 +81,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
     private val portee = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private val connexion = ConnexionShizuku(contexte)
     private val memoire = MemoireReglages(contexte)
+    private val opendesk = LiaisonOpenDesk(contexte)
     private val audio = contexte.getSystemService(AudioManager::class.java)
     private val notifications = contexte.getSystemService(NotificationManager::class.java)
     private val verrou = Mutex()
@@ -98,6 +102,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
 
     init {
         portee.launch { styleHote.collect { hote -> _etat.update { it.copy(styleHote = hote) } } }
+        portee.launch { opendesk.etat.collect(::surEtatPc) }
         connexion.suivre(::rafraichir, ::surPerte)
         // Android prévient à chaque lecteur qui apparaît ou s'arrête, sans dire à qui il est :
         // c'est le signal pour demander la liste au service.
@@ -125,7 +130,7 @@ class MoteurVolume private constructor(private val contexte: Context) {
     @Volatile var reglagesOuverts = false
         set(v) {
             field = v
-            if (v) rafraichir()
+            surVisibilite(v)
         }
 
     private val listeVisible get() = panneauOuvert || reglagesOuverts
@@ -134,8 +139,18 @@ class MoteurVolume private constructor(private val contexte: Context) {
     @Volatile var panneauOuvert = false
         set(v) {
             field = v
-            if (v) rafraichir()
+            surVisibilite(v)
         }
+
+    /** La liste et la liaison OpenDesk ne sont tenues à jour que quand le panneau ou les réglages sont visibles. */
+    private fun surVisibilite(devientVisible: Boolean) {
+        if (devientVisible) {
+            rafraichir()
+            opendesk.lier()
+        } else if (!listeVisible) {
+            opendesk.delier()
+        }
+    }
 
     fun rafraichir() = travail {
         val shizuku = connexion.etat()
@@ -270,7 +285,8 @@ class MoteurVolume private constructor(private val contexte: Context) {
         travail {
             if (apres.volumeEffectif != avant.volumeEffectif) envoyerVolumes()
             if (apres.exclusive != avant.exclusive) envoyerFocus()
-            if (apres.sortie != avant.sortie) envoyerSorties()
+            if (apres.versPc != avant.versPc) poussePc()
+            if (apres.sortie != avant.sortie || apres.versPc != avant.versPc) envoyerSorties()
         }
     }
 
@@ -383,7 +399,8 @@ class MoteurVolume private constructor(private val contexte: Context) {
 
     private fun envoyerSorties() {
         val branchees = sortiesBranchees()
-        val voulues = _etat.value.reglages.applis.mapNotNull { (paquet, r) -> r.sortie?.let { s -> uid(paquet)?.to(s) } }.toMap()
+        // Une appli envoyée au PC est routée par OpenDesk (règle LOOP_BACK) : PHASMA ne pose aucune règle pour elle.
+        val voulues = _etat.value.reglages.applis.mapNotNull { (paquet, r) -> if (r.versPc) null else r.sortie?.let { s -> uid(paquet)?.to(s) } }.toMap()
         val habituelle = sortieHabituelle(branchees)
         val plan = planifierSorties(voulues, branchees, habituelle)
         val r = lien?.let {
@@ -407,6 +424,24 @@ class MoteurVolume private constructor(private val contexte: Context) {
         val r = executer("liberer")
         if (r.ok) Thread.sleep(APRES_LIBERATION_MS)
         envoyerSorties()
+    }
+
+    /** Envoie à OpenDesk l'ensemble des applis assignées au « PC ». */
+    private fun poussePc() = opendesk.definirApplis(_etat.value.reglages.applis.filterValues { it.versPc }.keys)
+
+    /**
+     * État du PC reçu d'OpenDesk. À la (re)connexion, on adopte les applis qu'il signale déjà sur le PC
+     * (pour refléter la réalité et ne pas les arrêter), puis on lui renvoie notre ensemble.
+     */
+    private fun surEtatPc(pc: LiaisonOpenDesk.EtatPc) {
+        val etaitDisponible = _etat.value.pcDisponible
+        _etat.update { it.copy(pcDisponible = pc.disponible) }
+        if (!pc.disponible) return
+        val inconnues = pc.applis - _etat.value.reglages.applis.filterValues { it.versPc }.keys
+        if (!etaitDisponible && inconnues.isNotEmpty()) {
+            enregistrer { r -> inconnues.fold(r) { acc, p -> acc.avec(p, acc.pour(p).copy(versPc = true, sortie = null)) } }
+            travail { poussePc() }
+        }
     }
 
     private fun relireApplis() {

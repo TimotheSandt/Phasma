@@ -15,6 +15,8 @@ data class ReglageAppli(
     val exclusive: Boolean = false,
     /** Sortie choisie ; null : celle qu'Android utilise d'habitude. */
     val sortie: GenreSortie? = null,
+    /** Envoyée au PC par OpenDesk (sortie exclusive) : PHASMA ne la route pas lui-même. */
+    val versPc: Boolean = false,
 ) {
     val volumeEffectif: Float get() = if (muet) 0f else volume
     val parDefaut: Boolean get() = this == ReglageAppli()
@@ -36,7 +38,7 @@ data class ReglagesVolume(
         .put("simultanes", sonsSimultanes)
         .put("applis", JSONObject().also { o ->
             applis.forEach { (paquet, r) ->
-                o.put(paquet, JSONObject().put("volume", r.volume.toDouble()).put("muet", r.muet).put("exclusive", r.exclusive).put("sortie", r.sortie?.name ?: JSONObject.NULL))
+                o.put(paquet, JSONObject().put("volume", r.volume.toDouble()).put("muet", r.muet).put("exclusive", r.exclusive).put("sortie", r.sortie?.name ?: JSONObject.NULL).put("pc", r.versPc))
             }
         })
         .toString()
@@ -55,6 +57,7 @@ data class ReglagesVolume(
                         r.getDouble("volume").toFloat().coerceIn(0f, 1f), r.getBoolean("muet"), r.getBoolean("exclusive"),
                         // Absente des réglages écrits par la 0.1.
                         GenreSortie.entries.firstOrNull { it.name == r.optString("sortie") },
+                        r.optBoolean("pc", false),
                     )
                 },
             )

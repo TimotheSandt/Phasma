@@ -42,6 +42,9 @@ import com.phasma.volume.moteur.AppliSon
 import com.phasma.volume.moteur.EtatVolume
 import com.phasma.volume.moteur.Flux
 import com.phasma.volume.moteur.ReglageAppli
+import com.phasma.volume.moteur.SortieAppli
+import com.phasma.volume.moteur.avecSortie
+import com.phasma.volume.moteur.sortieAppli
 import com.phasma.volume.style.LocalHabillage
 
 /** Les feuilles qui montent du bas de l'écran : tous les réglages, une appli, ou la sortie du son. */
@@ -158,11 +161,14 @@ private fun ColumnScope.Appli(a: AppliSon, e: EtatVolume, gestes: GestesPanneau)
     }
     Titre("Sortie du son")
     Column {
-        fun choisir(s: GenreSortie?) = gestes.appli(a.paquet) { it.copy(sortie = s) }
-        Option("Comme le reste", e.sortieGenerale?.let { "Suit la sortie générale : ${it.nom}" } ?: "Suit la sortie générale", r.sortie == null) { choisir(null) }
-        e.sorties.forEach { s -> Option(s.nom, "Toujours sur cette sortie", r.sortie == s.genre) { choisir(s.genre) } }
-        // Un choix dont la sortie est débranchée reste mémorisé : le dire plutôt que de ne rien cocher.
-        r.sortie?.takeIf { s -> e.sorties.none { it.genre == s } }?.let { Option(it.nomCourt, "Débranchée, reprise à son retour", true) {} }
+        val actuelle = r.sortieAppli()
+        fun choisir(choix: SortieAppli) = gestes.appli(a.paquet) { it.avecSortie(choix) }
+        Option("Comme le reste", e.sortieGenerale?.let { "Suit la sortie générale : ${it.nom}" } ?: "Suit la sortie générale", actuelle == SortieAppli.Auto) { choisir(SortieAppli.Auto) }
+        e.sorties.forEach { s -> Option(s.nom, "Toujours sur cette sortie", actuelle == SortieAppli.Appareil(s.genre)) { choisir(SortieAppli.Appareil(s.genre)) } }
+        // PC : OpenDesk capte l'appli et l'envoie au PC ; elle est muette sur le téléphone (sortie exclusive).
+        if (e.pcDisponible) Option("PC (OpenDesk)", "Envoyée à ton PC, muette sur le téléphone", actuelle == SortieAppli.Pc) { choisir(SortieAppli.Pc) }
+        // Une sortie matérielle mémorisée mais débranchée : le dire plutôt que de ne rien cocher.
+        (actuelle as? SortieAppli.Appareil)?.genre?.takeIf { g -> e.sorties.none { it.genre == g } }?.let { Option(it.nomCourt, "Débranchée, reprise à son retour", true) {} }
     }
     AvisSorties(e, gestes)
     if (e.reglages.sonsSimultanes) {

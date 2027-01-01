@@ -31,6 +31,7 @@ internal object Icones {
     val Reglages = icone("M4 7h9M17 7h3M4 17h3M11 17h9" + rond(15.0, 7.0, 2.0) + rond(9.0, 17.0, 2.0))
     val Suite = icone("M9 5l7 7-7 7")
     val Bruit = icone("M7 10a5 5 0 0 1 10 0c0 4-4 4-4 8a2.5 2.5 0 0 1-4.5 1.5M10 10a2 2 0 0 1 4 0")
+    val Pc = icone(cadre(3.0, 4.0, 18.0, 12.0, 2.0) + "M9 20h6M12 16v4")
     val Spatial = icone(rond(12.0, 12.0, 3.0) + "M5.5 7a8.5 8.5 0 0 0 0 10M18.5 7a8.5 8.5 0 0 1 0 10")
 
     fun de(flux: Flux) = when (flux) {

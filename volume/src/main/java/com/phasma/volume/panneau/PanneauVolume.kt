@@ -26,6 +26,7 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import com.phasma.volume.diagnostic.GenreSortie
 import com.phasma.volume.diagnostic.SortieDispo
@@ -35,6 +36,11 @@ import com.phasma.volume.moteur.EtatVolume
 import com.phasma.volume.moteur.Flux
 import com.phasma.volume.moteur.ModeSonnerie
 import com.phasma.volume.moteur.ReglageAppli
+import com.phasma.volume.moteur.SortieAppli
+import com.phasma.volume.moteur.avecSortie
+import com.phasma.volume.moteur.choixSortie
+import com.phasma.volume.moteur.sortieAppli
+import com.phasma.volume.moteur.suivante
 import com.phasma.volume.style.Cote
 import com.phasma.volume.style.Disposition
 import com.phasma.volume.style.Habiller
@@ -234,15 +240,27 @@ internal fun BoutonMuet(a: AppliSon, r: ReglageAppli, gestes: GestesPanneau, lar
 
 @Composable
 private fun BoutonSortie(a: AppliSon, r: ReglageAppli, e: EtatVolume, gestes: GestesPanneau, largeur: Dp = 48.dp) {
-    // Choix possibles : « comme le reste » (null), puis chaque sortie branchée.
-    val choix = listOf<GenreSortie?>(null) + e.sorties.map { it.genre }
-    val actuelle = e.sorties.firstOrNull { it.genre == r.sortie }
-    val nom = actuelle?.nom ?: "comme le reste (${e.sortieGenerale?.nom ?: "auto"})"
-    // Un appui passe à la sortie suivante et boucle ; l'icône de l'appli ouvre le détail.
-    BoutonIcone(Icones.de(actuelle?.genre ?: e.sortieGenerale?.genre), "Sortie de ${a.nom} : $nom. Toucher pour la suivante", largeur = largeur) {
-        val suivante = choix[(choix.indexOf(r.sortie).coerceAtLeast(0) + 1) % choix.size]
-        gestes.appli(a.paquet) { it.copy(sortie = suivante) }
+    // Un appui passe au choix suivant (« comme le reste », chaque sortie, puis PC s'il est relié) et boucle ;
+    // l'icône de l'appli ouvre le détail.
+    val actuelle = r.sortieAppli()
+    val choix = choixSortie(e.sorties.map { it.genre }, e.pcDisponible)
+    BoutonIcone(iconeSortie(actuelle, e), "Sortie de ${a.nom} : ${nomSortie(actuelle, e)}. Toucher pour la suivante", largeur = largeur) {
+        gestes.appli(a.paquet) { it.avecSortie(actuelle.suivante(choix)) }
     }
+}
+
+/** Nom lisible d'un choix de sortie par appli. */
+internal fun nomSortie(choix: SortieAppli, e: EtatVolume): String = when (choix) {
+    SortieAppli.Auto -> "comme le reste (${e.sortieGenerale?.nom ?: "auto"})"
+    is SortieAppli.Appareil -> e.sorties.firstOrNull { it.genre == choix.genre }?.nom ?: choix.genre.name.lowercase()
+    SortieAppli.Pc -> "PC (OpenDesk)"
+}
+
+/** Icône d'un choix de sortie par appli. */
+internal fun iconeSortie(choix: SortieAppli, e: EtatVolume): ImageVector = when (choix) {
+    SortieAppli.Auto -> Icones.de(e.sortieGenerale?.genre)
+    is SortieAppli.Appareil -> Icones.de(choix.genre)
+    SortieAppli.Pc -> Icones.Pc
 }
 
 @Composable

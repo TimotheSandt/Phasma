@@ -3,6 +3,8 @@
 
     <queries>
         <package android:name="moe.shizuku.privileged.api" />
+        <!-- Pont « PC » : PHASMA signale à OpenDesk quelles applis envoyer au PC (T-146). -->
+        <package android:name="org.opendesk.client" />
         <!-- Nom et icône des applis qui jouent du son. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
